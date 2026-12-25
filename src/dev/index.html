@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>VueFI · Live preview</title>
+    <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/client.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <svg width="32" height="32" viewBox="0 0 40 40" aria-hidden="true">
+          <path fill="#66efbc" d="M1 6h9l10 18L30 6h9L20 39Z" />
+          <path fill="#a496ff" d="M14 6h12l-6 11Z" /></svg
+        >VueFI
+      </div>
+      <span class="divider"></span><span class="hint">Live preview</span>
+      <div id="status" role="status">Connecting</div>
+      <select id="size" aria-label="Screen resolution">
+        <option value="800x600">800 × 600</option>
+        <option value="1024x768">1024 × 768</option>
+        <option value="1280x800" selected>1280 × 800</option>
+        <option value="1920x1080">1920 × 1080</option>
+      </select>
+      <button id="restart" title="Start again with fresh state">↻ &nbsp;Restart</button>
+    </header>
+    <main>
+      <canvas id="screen" width="1280" height="800" aria-label="Application preview" tabindex="0"></canvas>
+      <pre id="error" role="alert" hidden></pre>
+    </main>
+    <footer>
+      <span><kbd>Tab</kbd> Focus</span><span><kbd>Enter</kbd> Select</span><span><kbd>Esc</kbd> Exit</span>
+      <span class="note">Simulated firmware · <code>vuefi run</code> for QEMU</span>
+    </footer>
+  </body>
+</html>

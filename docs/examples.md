@@ -1,0 +1,59 @@
+# Huit applications pour apprendre
+
+Les noms de modèles sont ceux de `npx vuefi new mon-projet -t modèle`. Dans un clone du dépôt, partez de `npm ci` puis utilisez directement `node bin/vuefi.js dev examples/dashboard` ou `node bin/vuefi.js run examples/dashboard`. Les illustrations proviennent des tests sous QEMU et OVMF.
+
+## Les huit dans une seule machine virtuelle
+
+Avec [QEMU et OVMF](uefi.md), lancez `npm run gallery -- --run` à la racine du dépôt. Dans la [galerie écrite en VueFI](../tools/gallery/App.vue), tapez un chiffre de 1 à 8 ou choisissez un bouton avec Tab et Entrée. Échap quitte l’application en cours et ramène au menu qui l’a lancée. Une seconde pression depuis la galerie rend la main au firmware.
+
+`npm run gallery` seul prépare `tools/gallery/dist/EFI`. Ce volume contient onze images autonomes, dont la galerie, les huit modèles et les deux outils du menu de démarrage. Le [script d’assemblage](../tools/gallery.js) utilise les sources des exemples directement. Conservez toute l’arborescence pour tester les liens entre les programmes.
+
+![Galerie native des huit applications sous OVMF](images/gallery.png)
+
+## 1. Hello UEFI · `hello`
+
+[Lire le composant](../examples/hello/App.vue). Saisissez votre prénom et appuyez sur Entrée. Recommencez avec un prénom accentué. Le champ conserve son contenu quand la vue change. Le logo est un PNG compilé dans l’application.
+
+![Champ de saisie et logo de VueFI](images/hello.png)
+
+## 2. Compteur · `counter`
+
+[Lire le composant](../examples/counter/App.vue). Ajoutez des points, utilisez Gauche et Droite, puis passez une dizaine. Le compteur combine `ref`, `computed`, conditions, classes dynamiques et boucle sur dix indicateurs. Pour un premier exercice, changez le seuil et le nombre de segments ensemble.
+
+![Compteur après une activation au clavier et un clic USB](images/counter-click.png)
+
+## 3. Tableau de bord · `dashboard`
+
+[Vue principale](../examples/dashboard/App.vue) · [Carte Metric](../examples/dashboard/Metric.vue). Observez le temps de session, puis activez « View devices ». Les cartes réutilisent des propriétés typées. Le décor est dessiné en pixel art dans [tools/art.js](../tools/art.js). L’heure vient du firmware et la mémoire correspond aux pages conventionnelles disponibles au lancement.
+
+![Tableau de bord sous OVMF](images/dashboard.png)
+
+## 4. Calculatrice · `calculator`
+
+[Lire le composant](../examples/calculator/App.vue). Tapez `24*3=`, puis `C` pour effacer. Testez `8/0=` pour afficher l’erreur. Vous pouvez aussi sélectionner les touches graphiques. Cette calculatrice traite jusqu’à neuf chiffres, exécute les opérations dans l’ordre de saisie et tronque les divisions vers zéro.
+
+![Calculatrice entière et clavier graphique](images/calculator.png)
+
+## 5. Explorateur · `explorer`
+
+[Lire le composant](../examples/explorer/App.vue). Dans QEMU, entrez dans `EFI` puis `BOOT` et sélectionnez `BOOTX64.EFI` pour lire sa taille. « Up » remonte d’un dossier. Les pages affichent six entrées à la fois. La lecture se limite au volume de lancement. Dans l’aperçu, le volume fictif propose `EFI` et `README.TXT`.
+
+![Taille du fichier BOOTX64.EFI obtenue par Simple File System](images/explorer-file.png)
+
+## 6. Diagnostic · `diagnostics`
+
+[Lire le composant](../examples/diagnostics/App.vue). Lisez le fournisseur et la révision UEFI, la résolution, les pages conventionnelles disponibles et l’horloge. « Inspect volume » teste une nouvelle lecture du répertoire. La présence d’une interface de pointeur n’atteste pas qu’une souris est physiquement branchée.
+
+![Rapport du firmware](images/diagnostics.png)
+
+## 7. Night Shift · `game`
+
+[Lire le composant](../examples/game/App.vue). Éteignez les neuf fenêtres. Chaque action inverse la case sélectionnée et ses voisines orthogonales. Un entier stocke les neuf bits de la grille. Le chronomètre démarre au premier coup et s’arrête à la victoire. Quatre tableaux sont disponibles. Pour le premier, essayez les trois cases de la diagonale descendante.
+
+![Premier niveau de Night Shift](images/game.png)
+
+## 8. Menu de démarrage · `boot`
+
+[Menu](../examples/boot/App.vue) · [Bouton réutilisable](../examples/boot/LaunchButton.vue) · [Moniteur](../examples/boot/apps/Monitor/App.vue) · [Mire](../examples/boot/apps/Signal/App.vue). Démarrez avec `npx vuefi run`. Entrée lance un programme distinct. Revenez au menu et essayez la mire. La commande `build` prépare automatiquement les deux EFI enfants. Pour ajouter un troisième choix, suivez le [guide des services UEFI](uefi.md).
+
+![Menu et sélection du premier exécutable](images/boot.png)

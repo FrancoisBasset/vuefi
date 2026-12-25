@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="340" height="102" viewBox="0 0 340 102" role="img" aria-labelledby="name">
+  <title id="name">VueFI</title>
+  <rect x="1" y="1" width="338" height="100" rx="26" fill="#101520"/>
+  <path fill="#66efbc" d="M25 22h19l22 39 22-39h19L66 91Z"/>
+  <path fill="#b9a7ff" d="M53 22h26L66 46Z"/>
+  <text x="121" y="73" font-family="Inter,system-ui,sans-serif" font-size="65" font-weight="750" letter-spacing="-3" fill="#f3f6ff">Vue<tspan fill="#66efbc">FI</tspan></text>
+</svg>

@@ -1,0 +1,194 @@
+import fs from 'node:fs/promises'
+import path from 'node:path'
+import os from 'node:os'
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
+import { createRequire } from 'node:module'
+import { fileURLToPath } from 'node:url'
+import { compile } from './compiler/index.js'
+import { bytes } from './compiler/font.js'
+
+const exec = promisify(execFile)
+const runtime = fileURLToPath(new URL('../runtime', import.meta.url))
+
+export function toolchain() {
+  const { platform, arch, env } = process
+  if (env.VUEFI_TOOLCHAIN === 'system') {
+    return { cc: ['clang'], efi: ['lld-link'], wasm: ['wasm-ld'], env }
+  }
+  try {
+    const require = createRequire(import.meta.resolve('@zigc/cli/package.json'))
+    const zig = require.resolve(`@zigc/${platform}-${arch}/bin/zig${platform === 'win32' ? '.exe' : ''}`)
+    const lib = path.dirname(require.resolve('@zigc/lib/package.json'))
+    return {
+      cc: [zig, 'cc'],
+      efi: [zig, 'lld-link'],
+      wasm: [zig, 'wasm-ld'],
+      env: { ...env, ZIG_LIB_DIR: lib }
+    }
+  } catch {
+    throw new Error(
+      `No bundled toolchain for ${platform}/${arch}. Run npm install --include=optional or use VUEFI_TOOLCHAIN=system with Clang and LLD.`
+    )
+  }
+}
+
+async function native(cmd, args, options) {
+  try {
+    await exec(cmd[0], [...cmd.slice(1), ...args], { ...options, windowsHide: true, timeout: 90000 })
+  } catch (error) {
+    if (error.code === 'ENOENT') throw new Error('Missing compiler tool ' + cmd[0] + '. Run vuefi doctor.')
+    throw new Error('Native compilation failed.\n' + (error.stderr || error.message).slice(0, 3000))
+  }
+}
+
+export function inspectEFI(data) {
+  const fail = (message) => {
+    throw new Error('Invalid EFI output. ' + message)
+  }
+  if (data.length < 256 || data.toString('ascii', 0, 2) !== 'MZ') fail('Missing MZ header.')
+  const pe = data.readUInt32LE(60)
+  if (pe + 264 > data.length || data.readUInt32LE(pe) !== 0x4550) fail('Missing PE signature.')
+  const opt = pe + 24
+  if (
+    data.readUInt16LE(pe + 4) !== 0x8664 ||
+    data.readUInt16LE(opt) !== 0x20b ||
+    data.readUInt16LE(opt + 68) !== 10 ||
+    !data.readUInt32LE(opt + 16)
+  )
+    fail('Expected x64 EFI Application.')
+  if (data.readUInt32LE(opt + 120) || data.readUInt32LE(opt + 124)) fail('Unexpected runtime imports.')
+  if (!data.readUInt32LE(opt + 152) || !data.readUInt32LE(opt + 156)) fail('Missing base relocations.')
+  return { bytes: data.length, entry: data.readUInt32LE(opt + 16) }
+}
+
+async function linkProject(project, preview, onStage) {
+  const target = preview ? 'wasm' : 'efi'
+  onStage('Compiling components')
+  const program = compile(project)
+  const tools = toolchain()
+  const cwd = await fs.mkdtemp(path.join(os.tmpdir(), 'vuefi-'))
+  const opts = {
+    cwd,
+    env: {
+      ...tools.env,
+      ZIG_GLOBAL_CACHE_DIR: path.join(cwd, 'cache'),
+      ZIG_LOCAL_CACHE_DIR: path.join(cwd, 'local')
+    }
+  }
+  try {
+    await fs.writeFile(path.join(cwd, 'app.c'), program.body)
+    const notices = await Promise.all(
+      ['LICENSE', 'THIRD_PARTY.md'].map((name) => fs.readFile(new URL('../' + name, import.meta.url), 'utf8'))
+    )
+    const metadata = `__attribute__((used,section(".vuefi"))) const u8 vuefi_notices[] = ${bytes(notices.join('\n'))};\n`
+    await fs.writeFile(path.join(cwd, 'assets.h'), program.assets + (preview ? '' : metadata))
+    onStage(preview ? 'Rendering preview' : 'Compiling x86-64 code')
+    const flags = [
+      '-std=c11',
+      '-ffreestanding',
+      '-fshort-wchar',
+      '-fno-builtin',
+      '-fno-stack-protector',
+      '-fwrapv',
+      '-Oz',
+      '-g0',
+      '-I',
+      runtime,
+      '-Werror',
+      '-Wno-parentheses-equality',
+      '-Wno-unused-function',
+      '-Wno-unused-variable',
+      '-Wno-unused-parameter'
+    ]
+    const machine = preview
+      ? ['-target', tools.cc.length > 1 ? 'wasm32-freestanding' : 'wasm32-unknown-unknown', '-DPREVIEW=1']
+      : ['-target', 'x86_64-windows-msvc', '-mno-red-zone', '-mno-stack-arg-probe']
+    await native(tools.cc, [...machine, ...flags, '-c', 'app.c', '-o', 'app.o'], opts)
+    onStage(preview ? 'Linking preview' : 'Linking EFI Application')
+    const link = preview
+      ? ['--no-entry', '--export-memory', '--strip-all', '-o', 'app.wasm', 'app.o']
+      : [
+          '/entry:efi_main',
+          '/subsystem:efi_application',
+          '/nodefaultlib',
+          '/machine:x64',
+          '/timestamp:0',
+          '/opt:ref',
+          '/out:app.efi',
+          'app.o'
+        ]
+    await native(tools[target], link, opts)
+    const data = await fs.readFile(path.join(cwd, 'app.' + target))
+    if (preview) {
+      if (!WebAssembly.validate(data)) throw new Error('Invalid WebAssembly preview.')
+    } else inspectEFI(data)
+    return { data, files: program.files, stateLayout: program.stateLayout }
+  } finally {
+    await fs.rm(cwd, { force: true, recursive: true })
+  }
+}
+
+export async function companions(project) {
+  const dir = path.join(project, 'apps')
+  const entries = await fs.readdir(dir, { withFileTypes: true }).catch((error) => {
+    if (error.code === 'ENOENT') return []
+    throw error
+  })
+  const results = []
+  for (const entry of entries) {
+    if (!entry.isDirectory()) continue
+    const name = entry.name
+    results.push({ dir: path.join(dir, name), name })
+  }
+  return validateApps(results)
+}
+
+function validateApps(apps) {
+  const seen = new Set()
+  for (const { name } of apps) {
+    if (!/^[A-Za-z][A-Za-z0-9_-]{0,47}$/.test(name) || seen.has(name.toLowerCase()))
+      throw new Error('Use distinct ASCII application names under apps/. Invalid name ' + name)
+    seen.add(name.toLowerCase())
+  }
+  return apps
+}
+
+async function save(project, file, data) {
+  const output = path.resolve(project, 'dist/EFI', file)
+  let dir = path.resolve(project)
+  for (const part of ['dist', 'EFI', ...(file.startsWith('BOOT/') ? ['BOOT'] : [])]) {
+    dir = path.join(dir, part)
+    try {
+      await fs.mkdir(dir)
+    } catch (error) {
+      if (error.code !== 'EEXIST' || !(await fs.lstat(dir)).isDirectory())
+        throw new Error('Expected an output directory without symlinks at ' + dir)
+    }
+  }
+  const tmp = await fs.mkdtemp(path.join(dir, '.vuefi-'))
+  try {
+    await fs.writeFile(path.join(tmp, 'image'), data)
+    await fs.rename(path.join(tmp, 'image'), output)
+  } finally {
+    await fs.rm(tmp, { recursive: true, force: true })
+  }
+  return output
+}
+
+export async function build(
+  project,
+  { preview = false, write = !preview, onStage = () => {}, include = [] } = {}
+) {
+  const main = await linkProject(project, preview, onStage)
+  const outputs = []
+  if (write && !preview) {
+    // Validate and link all companions before replacing any working image.
+    const children = []
+    for (const { dir, name } of validateApps([...(await companions(project)), ...include]))
+      children.push({ name, result: await linkProject(dir, false, onStage) })
+    for (const { name, result } of children) outputs.push(await save(project, name + '.efi', result.data))
+    main.output = await save(project, 'BOOT/BOOTX64.EFI', main.data)
+  }
+  return { ...main, outputs }
+}

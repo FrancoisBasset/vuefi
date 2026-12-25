@@ -1,0 +1,92 @@
+#pragma once
+// Host simulator. It has no imports, and no access to the developer's filesystem.
+static u32 screen[1920 * 1200];
+static void read_dir(void) {
+    sys.status = L"Preview volume";
+    sys.file_count = 2;
+    if (!sys.path[1]) {
+        copy(sys.files[0].name, L"EFI", TEXT_CAP);
+        sys.files[0].directory = 1;
+        copy(sys.files[1].name, L"README.TXT", TEXT_CAP);
+        sys.files[1].size = 745;
+    } else {
+        sys.file_count = 1;
+        copy(sys.files[0].name, L"DEMO.EFI", TEXT_CAP);
+        sys.files[0].directory = 0;
+        sys.files[0].size = 98304;
+    }
+}
+static void open_entry(int i) {
+    if (fault) return;
+    if (i == 0 && !sys.path[1]) {
+        copy(sys.path, L"\\EFI", COUNT(sys.path));
+        read_dir();
+    } else
+        sys.status = L"Select a directory";
+}
+static void parent_dir(void) {
+    sys.path[1] = 0;
+    read_dir();
+}
+static void launch(Text path) {
+    (void)path;
+    sys.status = L"Test image launch in QEMU";
+}
+
+#define EXPORT(name) __attribute__((export_name(#name)))
+typedef struct {
+    void *ptr;
+    int size;
+} Binding;
+EXPORT(init) u32 *init(int width, int height) {
+    pixels = screen;
+    sys.width = clamp(width, 1, 1920);
+    sys.height = clamp(height, 1, 1200);
+    sys.vendor = L"VueFI Preview";
+    sys.status = L"Ready";
+    sys.path[0] = '\\';
+    sys.memory = 192;
+    sys.pointer = 1;
+    copy(sys.version, L"2.10", COUNT(sys.version));
+#if USE_FILES
+    read_dir();
+#endif
+    app_init();
+    redraw();
+    return pixels;
+}
+EXPORT(key) void key(int k) {
+    keyboard(k);
+}
+EXPORT(pointer) void pointer(int x, int y, int pressed) {
+    pointer_event(x, y, pressed);
+}
+EXPORT(exited) int exited(void) {
+    return sys.exit_requested;
+}
+EXPORT(tick) int tick(int y, int m, int d, int h, int min, int sec, int step) {
+#if USE_TIME
+    set_clock(y, m, d, h, min, sec);
+    if (step && !fault) app_tick();
+    if (pixels) redraw();
+    return 1;
+#else
+    return 0;
+#endif
+}
+// Read-only inspection for integration tests and assistive text in the preview.
+EXPORT(node_count) int node_count(void) {
+    return fault ? 0 : count;
+}
+EXPORT(node_text) Text node_text(int i) {
+    if (fault || i < 0 || i >= count || !nodes[i].font) return 0;
+    return pool + nodes[i].start;
+}
+EXPORT(error_text) Text error_text(void) {
+    return fault;
+}
+EXPORT(bounds) int bounds(int i, int field) {
+    if (fault || i < 0 || i >= count) return -1;
+    Node *n = &nodes[i];
+    return field == 0 ? n->x : field == 1 ? n->y - scroll : field == 2 ? n->w : n->h;
+}

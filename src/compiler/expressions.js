@@ -1,0 +1,159 @@
+// Typed expression lowering. All identifiers in emitted C come from the compiler.
+// A value carries a native representation, never a JS value evaluated at build time.
+export const num = (code) => ({ type: 'number', code })
+export const bool = (code) => ({ type: 'boolean', code })
+export const str = (code) => ({ type: 'string', code })
+export const cType = (type) => (type === 'string' ? 'Text' : 'int')
+export const scalar = (v) => ['number', 'boolean', 'string'].includes(v.type)
+export const property = (n) => (!n.computed && n.property?.type === 'Identifier' ? n.property.name : null)
+export const named = (n, name) => n?.type === 'Identifier' && n.name === name
+
+export function expect(ctx, node, value, type) {
+  if (value.type !== type) ctx.source.fail(node, `Expected ${type}, got ${value.type}.`)
+  return value.code
+}
+export function truth(ctx, node, value = expr(ctx, node)) {
+  if (!scalar(value)) ctx.source.fail(node, 'Expected a number, boolean or string condition.')
+  return value.type === 'string' ? `(*${value.code} != 0)` : value.code
+}
+
+function firmware(ctx, n, field) {
+  const { features } = ctx.build
+  switch (field) {
+    case 'clock':
+    case 'date':
+      features.add('TIME')
+      return str('sys.' + field)
+    case 'vendor':
+    case 'version':
+    case 'status':
+      return str('sys.' + field)
+    case 'width':
+    case 'height':
+      return num('sys.' + field)
+    case 'memory':
+      features.add('MEMORY')
+      return num('sys.memory')
+    case 'pointer':
+      return bool('sys.pointer')
+    case 'path':
+      features.add('FILES')
+      return str('sys.path')
+    case 'files':
+      features.add('FILES')
+      return { type: 'array', item: 'file', code: 'sys.files', length: 'sys.file_count' }
+    default:
+      ctx.source.fail(n, `Unknown firmware property. See docs/uefi.md for the uefi API.`)
+  }
+}
+function member(ctx, n) {
+  const p = property(n)
+  if (named(n.object, 'uefi')) return firmware(ctx, n, p)
+  const object = expr(ctx, n.object)
+  if (p === 'value' && (object.ref || object.computed)) return { ...object, computed: false, ref: false }
+  if (p === 'length') {
+    if (object.type === 'array') return num(object.length)
+    if (object.type === 'string') return num(`length(${object.code})`)
+  }
+  if (object.type === 'array' && n.computed) {
+    const index = expect(ctx, n.property, expr(ctx, n.property), 'number')
+    return { type: object.item, code: `${object.code}[index_of(${index}, ${object.length})]` }
+  }
+  if (object.type === 'props' && object.fields.has(p)) return object.fields.get(p)
+  if (object.type === 'file') {
+    if (p === 'name') return str(object.code + '.name')
+    if (p === 'size') return num(object.code + '.size')
+    if (p === 'directory') return bool(object.code + '.directory')
+  }
+  ctx.source.fail(n, `Unsupported property on ${object.type}.`)
+}
+function binary(ctx, n) {
+  const a = expr(ctx, n.left),
+    b = expr(ctx, n.right),
+    op = n.operator
+  if (['===', '!==', '==', '!='].includes(op)) {
+    if (!scalar(a)) ctx.source.fail(n, 'Only scalar values can be compared.')
+    expect(ctx, n.right, b, a.type)
+    const test = a.type === 'string' ? `equal(${a.code},${b.code})` : `(${a.code} == ${b.code})`
+    return bool(op[0] === '!' ? `(!${test})` : test)
+  }
+  if (op === '&&' || op === '||') {
+    expect(ctx, n.left, a, 'boolean')
+    expect(ctx, n.right, b, 'boolean')
+    return bool(`(${a.code} ${op} ${b.code})`)
+  }
+  if (op === '+' && a.type === 'string' && b.type === 'string') return str(`concat(${a.code}, ${b.code})`)
+  const x = expect(ctx, n.left, a, 'number'),
+    y = expect(ctx, n.right, b, 'number')
+  if (['<', '<=', '>', '>='].includes(op)) return bool(`(${x} ${op} ${y})`)
+  if (['+', '-', '*', '^', '&', '|'].includes(op)) return num(`(${x} ${op} ${y})`)
+  if (op === '/' || op === '%') return num(`${op === '/' ? 'divide' : 'modulo'}(${x}, ${y})`)
+  ctx.source.fail(n, `Unsupported operator ${op}.`)
+}
+export function expr(ctx, n) {
+  // Lowering computed values substitutes earlier expressions. Count the
+  // expanded form so even a short chain of repeated references stays bounded.
+  const lowered = lower(ctx, n)
+  const cost = lowered.code?.length ?? 1
+  ctx.build.expressionCost += cost
+  if (cost > 65536 || ctx.build.expressionCost > 8 * 1024 * 1024)
+    ctx.source.fail(n, 'Expression expansion is too large. Use smaller computed values or a local variable.')
+  return lowered
+}
+
+function lower(ctx, n) {
+  const { source, vars } = ctx
+  switch (n.type) {
+    case 'NumericLiteral':
+      if (!Number.isInteger(n.value) || n.value > 2147483647) source.fail(n, 'Use signed 32-bit integers.')
+      return num(String(n.value))
+    case 'BooleanLiteral':
+      return bool(n.value ? '1' : '0')
+    case 'StringLiteral':
+      return str(source.literal(n.value, n))
+    case 'Identifier': {
+      if (!vars.has(n.name))
+        source.fail(n, `Unknown variable "${n.name}". Declare it in <script setup> with const or ref().`)
+      return vars.get(n.name)
+    }
+    case 'MemberExpression':
+      return member(ctx, n)
+    case 'UnaryExpression': {
+      if (n.operator === '!') return bool(`(!${truth(ctx, n.argument)})`)
+      if (['+', '-'].includes(n.operator)) {
+        const code = expect(ctx, n, expr(ctx, n.argument), 'number')
+        return num(`(${n.operator}(${code}))`)
+      }
+      break
+    }
+    case 'LogicalExpression':
+    case 'BinaryExpression':
+      return binary(ctx, n)
+    case 'ConditionalExpression': {
+      const condition = truth(ctx, n.test)
+      const a = expr(ctx, n.consequent),
+        b = expr(ctx, n.alternate)
+      if (!scalar(a)) source.fail(n, 'Use scalar values in a conditional expression.')
+      expect(ctx, n.alternate, b, a.type)
+      return { type: a.type, code: `(${condition} ? ${a.code} : ${b.code})` }
+    }
+    case 'CallExpression': {
+      const callee = n.callee
+      if (
+        callee.type === 'MemberExpression' &&
+        named(callee.object, 'Math') &&
+        ['min', 'max'].includes(property(callee)) &&
+        n.arguments.length === 2
+      ) {
+        const args = n.arguments.map((arg) => expect(ctx, arg, expr(ctx, arg), 'number'))
+        return num(`${property(callee)}_i(${args.join(',')})`)
+      }
+      source.fail(
+        n,
+        'Only Math.min(a,b) and Math.max(a,b) return values. Use computed(() => ...) for derived state.'
+      )
+      break
+    }
+  }
+  source.fail(n, `Unsupported expression (${n.type}). Use integers, strings, refs and simple operators.`)
+}

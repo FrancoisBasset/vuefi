@@ -1,0 +1,175 @@
+#pragma once
+static void two(u16 *to, int n) {
+    to[0] = (u16)('0' + (n / 10) % 10);
+    to[1] = (u16)('0' + n % 10);
+}
+static void set_clock(int year, int month, int day, int hour, int minute, int second) {
+    copy(sys.clock, L"00:00:00", COUNT(sys.clock));
+    two(sys.clock, hour);
+    two(sys.clock + 3, minute);
+    two(sys.clock + 6, second);
+    copy(sys.date, L"0000-00-00", COUNT(sys.date));
+    two(sys.date, year / 100);
+    two(sys.date + 2, year);
+    two(sys.date + 5, month);
+    two(sys.date + 8, day);
+}
+
+#ifdef PREVIEW
+#include "preview.h"
+#else
+#include "efi.h"
+#include "storage.h"
+
+static void refresh_clock(void) {
+    Time t;
+    if (st->runtime && !st->runtime->time(&t, 0))
+        set_clock(t.year, t.month, t.day, t.hour, t.minute, t.second);
+    else
+        copy(sys.clock, L"--:--:--", COUNT(sys.clock));
+}
+static int conventional_memory(void) {
+    u64 size = 0, stride = 0, key;
+    u32 version;
+    bs->map(&size, 0, &key, &stride, &version);
+    if (!size || size > 16 * 1024 * 1024) return -1;
+    size += 4096;
+    void *buffer = 0;
+    if (bs->alloc(2, size, &buffer)) return -1;
+    int result = -1;
+    if (!bs->map(&size, buffer, &key, &stride, &version) && stride >= sizeof(MemoryRange)) {
+        u64 pages = 0;
+        for (u64 pos = 0; pos + stride <= size; pos += stride) {
+            MemoryRange *range = (MemoryRange *)((u8 *)buffer + pos);
+            if (range->type == 7) pages += range->pages;
+        }
+        result = (int)(pages / 256);
+    }
+    bs->free(buffer);
+    return result;
+}
+static int translate(Key key) {
+    switch (key.scan) {
+    case 1:
+        return KEY_UP;
+    case 2:
+        return KEY_DOWN;
+    case 3:
+        return KEY_RIGHT;
+    case 4:
+        return KEY_LEFT;
+    case 9:
+        return 65541;
+    case 10:
+        return 65542;
+    case 23:
+        return KEY_ESCAPE;
+    default:
+        return key.character == 27 ? KEY_ESCAPE : key.character;
+    }
+}
+static Status present(void) {
+    // EfiBltBufferToVideo. Firmware handles channel order, stride and Blt-only GPUs.
+    return display->blit(display, pixels, 2, 0, 0, 0, 0, sys.width, sys.height, 0);
+}
+static Status run(void) {
+    Handle events[2] = {0, st->input->ready};
+    int timer = !bs->event(0x80000000u, 0, 0, 0, &events[0]);
+    if (timer && bs->timer(events[0], 1, 200000)) {
+        bs->close(events[0]);
+        timer = 0;
+    }
+    int mx = sys.width / 2, my = sys.height / 2, visible = 0, down = 0, ticks = 0;
+    redraw();
+    Status result = present();
+    while (!result && !sys.exit_requested) {
+        u64 which = 0;
+        if (timer) {
+            result = bs->wait(events[1] ? 2 : 1, events, &which);
+            if (result) break;
+        } else
+            bs->stall(20000);
+        int changed = 0;
+        if (which == 0 && ++ticks >= 50) {
+            ticks = 0;
+#if USE_TIME
+            refresh_clock();
+            if (!fault) app_tick();
+            redraw();
+            changed = 1;
+#endif
+        }
+        Key k;
+        if (!st->input->read(st->input, &k) && translate(k)) {
+            keyboard(translate(k));
+            changed = 1;
+        }
+        Motion m;
+        if (read_mouse(&m)) {
+            mx = clamp(mx + m.dx, 0, sys.width - 1);
+            my = clamp(my + m.dy, 0, sys.height - 1);
+            pointer_event(mx, my, m.left && !down);
+            down = m.left;
+            visible = changed = 1;
+        }
+        if (changed && !sys.exit_requested) {
+            if (visible) cursor(mx, my);
+            result = present();
+        }
+    }
+    if (timer) bs->close(events[0]);
+    return result;
+}
+Status efi_main(Handle handle, System *system) {
+    st = system;
+    bs = st->boot;
+    image_handle = handle;
+    display = st->output_handle ? protocol(st->output_handle, &graphics_id) : 0;
+    if (!display) display = protocol(0, &graphics_id);
+    if (!display || !display->mode || !display->mode->info || !st->input) {
+        if (st->output) st->output->print(st->output, L"VueFI requires GOP graphics and keyboard input.\r\n");
+        return 0x8000000000000003ULL;
+    }
+    sys.width = display->mode->info->width;
+    sys.height = display->mode->info->height;
+    if (sys.width <= 0 || sys.width > 8192 || sys.height <= 0 || sys.height > 8192)
+        return 0x8000000000000003ULL;
+    void *buffer = 0;
+    Status result = bs->alloc(2, (u64)sys.width * sys.height * 4, &buffer);
+    if (result) return result;
+    pixels = buffer;
+    bs->watchdog(0, 0, 0, 0);
+    if (st->output) {
+        st->output->clear(st->output);
+        st->output->show(st->output, 0);
+    }
+    sys.vendor = st->vendor ? st->vendor : L"Unknown";
+    sys.status = L"Ready";
+    copy(sys.version, L"0.00", COUNT(sys.version));
+    sys.version[0] = (u16)('0' + (st->header.revision >> 16));
+    two(sys.version + 2, st->header.revision & 0xffff);
+    pointers();
+#if USE_STORAGE
+    Loaded *loaded = protocol(handle, &loaded_id);
+    if (loaded) device = loaded->device;
+    sys.path[0] = '\\';
+#if USE_FILES
+    read_dir();
+#endif
+#endif
+#if USE_MEMORY
+    sys.memory = conventional_memory();
+#endif
+#if USE_TIME
+    refresh_clock();
+#endif
+    app_init();
+    result = run();
+    bs->free(buffer);
+    if (st->output) {
+        st->output->clear(st->output);
+        st->output->show(st->output, 1);
+    }
+    return result;
+}
+#endif

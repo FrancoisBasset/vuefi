@@ -1,0 +1,156 @@
+# Référence du langage VueFI 0.1
+
+[Guide de démarrage](guide.md) · [API du firmware](uefi.md) · [Exemples complets](examples.md)
+
+VueFI réutilise la syntaxe des composants Vue 3 et compile un sous-ensemble fermé du langage. Le compilateur vérifie les expressions avant d’appeler Clang. Les expressions des fichiers source ne sont jamais évaluées par Node.js.
+
+## Organisation
+
+- `App.vue` est le point d’entrée. Chaque composant contient exactement un `<template>`, au plus un `<script setup>` et au plus un `<style>` ou `<style scoped>`.
+- Le template a un seul élément racine stable. Placez les conditions et les boucles à l’intérieur de cette racine.
+- Les chemins des composants locaux et des PNG sont relatifs au composant qui les importe et restent dans le dossier du projet. Les imports de composants commencent par une majuscule.
+- Les styles sont locaux, même sans `scoped`. Une règle de la page parente ne cible pas directement les éléments du composant enfant. La couleur, la taille et la graisse du texte, son espacement et son alignement sont hérités par défaut.
+- Le script accepte des déclarations `const`, des imports, des fonctions nommées et `onTick(handler)`. Les assistants `ref`, `computed`, `defineProps`, `defineEmits`, `uefi` et `onTick` sont intégrés. Vous pouvez écrire `import { ref, computed } from 'vue'` sans installer Vue. Aucun module tiers n’est exécuté.
+
+## État et expressions
+
+```vue
+<script setup>
+const visits = ref(0)
+const double = computed(() => visits.value * 2)
+const names = ['Lune', 'Mars', 'Vénus']
+
+function visit(index) {
+  const step = index + 1
+  if (visits.value > 100) {
+    visits.value = 0
+    return
+  }
+  visits.value += step
+}
+</script>
+
+<template>
+  <main>
+    <h1>{{ visits }} / {{ double }}</h1>
+    <button v-for="(name, i) in names" :key="i" @click="visit(i)">
+      {{ name }} +{{ i + 1 }}
+    </button>
+    <p v-if="visits === 0">À vous de jouer !</p>
+    <p v-else-if="visits > 100">Le prochain clic remet le score à zéro.</p>
+    <p v-else>Encore un tour ?</p>
+  </main>
+</template>
+
+<style>
+main { padding: 28px; gap: 16px; }
+</style>
+```
+
+Les références sont initialisées une fois par instance. Utilisez `count.value` dans les fonctions ou directement `count` dans un template. Les deux écritures sont acceptées pour les références dans les expressions. Une constante ordinaire garde sa valeur initiale. Un `computed(() => expression)` est relu à chaque utilisation, sans cache ni effets de bord. Le rendu est recalculé après une action ou un tick actif.
+
+| Type | Valeurs et opérations |
+| --- | --- |
+| Nombre | Entier signé sur 32 bits. Les littéraux positifs vont de 0 à 2 147 483 647. `+ - * / %` et `& \| ^`. Les débordements de `+ - *` rebouclent sur 32 bits. `7 / 2` vaut 3 et `-7 / 2` vaut -3. |
+| Booléen | `true`, `false`, `!`, `&&` et `\|\|`. Les deux opérandes de `&&` et `\|\|` doivent être booléens. |
+| Chaîne | Guillemets simples ou doubles. Concaténation de deux chaînes par `+`. `.length` mesure les unités UTF-16. Les variables de texte gardent au plus 255 unités. |
+| Tableau | `const labels = ['A', 'B']` ou tableau homogène de littéraux numériques ou booléens. De 1 à 512 éléments. Lecture par `labels[i]`, `labels.length`, `v-for`. Aucun ajout ni modification. |
+
+Les comparaisons `=== !== == !=` exigent des types identiques et comparent les chaînes par contenu. Les comparaisons ordonnées `< <= > >=` portent sur des nombres. Les conditions acceptent des booléens, des nombres et des chaînes. Zéro et la chaîne vide sont faux. Les deux branches de `test ? a : b` ont le même type. `Math.min(a, b)` et `Math.max(a, b)` prennent deux entiers.
+
+**Effets.** Un gestionnaire peut utiliser des paramètres scalaires, des variables locales `const` ou `let` initialisées, des blocs, `if / else`, `return` sans valeur, des appels à d’autres gestionnaires et des affectations. Les opérations prises en charge sont `=`, `++`, `--`, `+=`, `-=` et `*=` sur les nombres, `=` et `+=` sur les chaînes, `=` sur les booléens. Utilisez une fonction nommée pour regrouper plusieurs instructions. Aucun appel récursif. Les fonctions déclarées doivent être utilisées.
+
+## Composants et événements
+
+Dans `CounterCard.vue`, déclarez les propriétés obligatoires avec `String`, `Number` et `Boolean`. Les événements déclarés n’ont pas de charge utile.
+
+```vue
+<script setup>
+const props = defineProps({ title: String, value: Number })
+const emit = defineEmits(['add'])
+</script>
+
+<template>
+  <button @click="emit('add')">{{ props.title }} · {{ props.value }}</button>
+</template>
+
+<style scoped>
+button { background: #384568; color: white; }
+</style>
+```
+
+Dans `App.vue`, utilisez le composant autant de fois que nécessaire. Les chaînes statiques sont passées par attribut, les autres valeurs par liaison `:nom`.
+
+```vue
+<script setup>
+import CounterCard from './CounterCard.vue'
+const blue = ref(0)
+const red = ref(0)
+</script>
+
+<template>
+  <main>
+    <CounterCard title="Bleu" :value="blue" @add="blue++" />
+    <CounterCard title="Rouge" :value="red" @add="red++" />
+    <p>Total · {{ blue + red }}</p>
+  </main>
+</template>
+
+<style>
+main { gap: 16px; padding: 32px; }
+</style>
+```
+
+Chaque emplacement statique crée une instance distincte. Un composant masqué par `v-if` garde ses références et ses ticks. Dans `v-for`, utilisez un composant sans `ref` interne ni `onTick`. Remontez l’état au parent. Les slots, les composants dynamiques et les références DOM sont hors du sous-ensemble.
+
+## Templates et saisie
+
+| Forme | Rôle |
+| --- | --- |
+| `main div section header footer nav` | Conteneurs. Une boîte avec du texte seul devient un élément de texte. Évitez de mélanger texte et éléments enfants. |
+| `h1 h2 p span label` | Texte et interpolations `{{ expression }}`. Chaque élément prend sa place dans le flux. |
+| `<button @click="add">+1</button>` | Activation au clavier ou au pointeur. Le gestionnaire peut être un nom, un appel, un incrément ou une affectation. |
+| `<input v-model="name" placeholder="Nom" />` | Champ texte monoligne lié à `ref('')`. Saisie en fin de chaîne et effacement par Retour arrière. |
+| `<img src="./logo.png" />` | PNG local, transparence incluse. Maximum 1024 × 1024 pixels et 4 Mio compressés. Redimensionnement au plus proche voisin. |
+| `v-if`, `v-else-if`, `v-else` | Branches adjacentes. Placez les boucles et les conditions sur des éléments distincts. |
+| `v-for="n in 4"` | Valeurs de 1 à 4. Le second alias facultatif donne l’indice à partir de zéro. |
+| `v-for="(item, i) in items"` | Tableau ou `uefi.files`. La liaison facultative `:key` est vérifiée comme expression scalaire. Le rendu reconstruit la liste dans l’ordre sans réconciliation des instances. |
+| `class="panel"` et `:class="ok ? 'on' : 'off'"` | Une ou plusieurs classes statiques, plus une condition à deux chaînes littérales. |
+
+Les directives d’événements utilisent les formes courtes `@click` et `@keydown`. Sur la racine de l’application, `@keydown.left`, `.right`, `.up`, `.down`, `.enter`, `.space` et `.backspace` interceptent la touche correspondante. Pour les caractères imprimables hors espace, utilisez `@keydown="typeKey($event.key)"`. Le paramètre reçu est une chaîne d’un caractère. Voir la [calculatrice](../examples/calculator/App.vue).
+
+La saisie de texte et l’effacement d’un champ actif ont priorité. En l’absence de raccourcis, Tab, Bas et Droite passent au contrôle suivant, Haut et Gauche au précédent. Entrée et Espace activent la sélection. Page Up et Page Down font défiler une page trop haute. Échap quitte toujours l’application.
+
+## Styles
+
+VueFI traite les règles de balise et de classe simple, ainsi que les listes séparées par une virgule. Les classes passent après les balises. À spécificité égale, la dernière déclaration gagne. Les sélecteurs imbriqués, les pseudo-classes, les variables CSS, les styles en ligne et `!important` ne sont pas pris en charge.
+
+Chaque conteneur utilise une disposition flexible en colonne par défaut. Les tailles incluent le padding. La racine remplit l’écran, sauf dimension explicite. Pour centrer un panneau, donnez à la racine `align-items: center` et `justify-content: center`, puis au panneau `width: 100%` et `max-width: 640px`.
+
+| Propriété | Valeurs prises en charge |
+| --- | --- |
+| `background`, `background-color`, `color` | `#rgb`, `#rrggbb` et noms ci-dessous. `transparent` est réservé au fond. |
+| `display`, `flex-direction` | `flex`, puis `row` ou `column`. |
+| `flex` ou `flex-grow` | Poids entier de 0 à 9 pour partager l’espace restant sur l’axe principal. |
+| `align-items` | `start`, `center`, `end`, `stretch`. |
+| `justify-content` | `start`, `center`, `end`, `space-between`. Les alias `flex-start` et `flex-end` sont compris. |
+| `width`, `height` | `auto`, 1 à 8192 px, ou pourcentage entier de 1 à 100. Donnez une hauteur au parent pour les hauteurs relatives. |
+| `max-width` | 1 à 8192 px. |
+| `padding`, `gap` | 0 à 4096 px. Padding accepte une valeur ou deux dans l’ordre vertical puis horizontal. |
+| `border-radius`, `border-width`, `border-color` | Rayon de 0 à 512 px, trait de 0 à 16 px, couleur unie. |
+| `font-size`, `font-weight` | De 10 à 96 px. `400` ou `normal`, `700` ou `bold`. |
+| `text-align`, `letter-spacing` | `left`, `center`, `right` et espacement de 0 à 24 px. |
+
+Les valeurs en pixels sont entières, par exemple `12px`. Le zéro sans unité est accepté pour les propriétés qui l’autorisent. Les noms de couleurs reconnus sont `white black red green blue yellow gray grey orange purple`.
+
+Le moteur calcule la taille naturelle, les largeurs disponibles, les retours à la ligne et les positions. Il ne distribue pas automatiquement les éléments sur plusieurs lignes comme `flex-wrap`. Une rangée de largeurs fixes peut déborder. Testez le plus petit écran attendu. Les textes d’une hauteur fixe trop petite sont coupés.
+
+## Limites et erreurs
+
+- Une image peut afficher 512 éléments à la fois, racine comprise. Une boucle admet 0 à 512 itérations. Le compilateur limite l’expansion à 2 048 éléments et la profondeur à 40 niveaux. Les appels imbriqués sont limités à 16, avec un total de 4 096 appels développés. Les expressions développées sont limitées à 65 536 caractères chacune et à 8 388 608 caractères cumulés, sous-expressions comprises.
+- Le pool de rendu contient 32 768 unités UTF-16, terminateurs inclus. Les concaténations temporaires partagent 16 384 unités par passe. Les valeurs persistantes sont copiées dans des tampons distincts.
+- Les polices couvrent les caractères imprimables Latin-1, `ŒœŸ€‘’“”–—…•→←↑↓−` et jusqu’à 24 couples taille/graisse, police de diagnostic comprise. Pas d’emoji, de composition complexe ni de texte multiligne explicite. Les caractères externes inconnus utilisent un glyphe de remplacement.
+- Une division par zéro, un indice invalide ou un dépassement de capacité à l’exécution affichent une erreur VueFI. Échap rend la main au firmware.
+- TypeScript, promesses, `async`, boucles JavaScript, objets arbitraires, paquets npm applicatifs, DOM, réseau, audio et exécution dynamique de code n’entrent pas dans cette version.
+
+Pour isoler une erreur, exécutez `npx vuefi check`. Le premier diagnostic identifie le fichier, la ligne, la colonne et l’expression concernée. Les limites liées aux valeurs saisies ou aux services disponibles se vérifient à l’exécution.

@@ -1,0 +1,140 @@
+import postcss from 'postcss'
+
+const colors = new Map(
+  Object.entries({
+    white: 0xffffff,
+    black: 0,
+    red: 0xff0000,
+    green: 0x008000,
+    blue: 0x0000ff,
+    yellow: 0xffff00,
+    gray: 0x808080,
+    grey: 0x808080,
+    orange: 0xffa500,
+    purple: 0x800080
+  })
+)
+
+function declaration(prop, raw, fail) {
+  const value = raw.trim().toLowerCase()
+  function invalid(expected) {
+    fail(`Invalid ${prop} value "${raw}". Expected ${expected}.`)
+  }
+  function color() {
+    if (colors.has(value)) return colors.get(value)
+    if (value === 'transparent' && prop.startsWith('background')) return 0x1000000
+    if (/^#[0-9a-f]{6}$/.test(value)) return Number.parseInt(value.slice(1), 16)
+    if (/^#[0-9a-f]{3}$/.test(value)) return Number.parseInt(value.slice(1).replace(/./g, '$&$&'), 16)
+    invalid('#rgb, #rrggbb or a supported color name')
+  }
+  function px(text = value, max = 4096, min = 0) {
+    if (!/^(?:\d+px|0)$/.test(text)) invalid('whole pixels, for example 12px')
+    const n = parseInt(text)
+    if (n < min || n > max) invalid(`${min}..${max}px`)
+    return n
+  }
+  function oneOf(values) {
+    if (!Object.hasOwn(values, value)) invalid(Object.keys(values).join(' / '))
+    return values[value]
+  }
+  const align = { start: 0, 'flex-start': 0, center: 1, end: 2, 'flex-end': 2 }
+  switch (prop) {
+    case 'background':
+    case 'background-color':
+      return { bg: color() }
+    case 'color':
+      return { color: color() }
+    case 'border-color':
+      return { stroke: color() }
+    case 'border-width':
+      return { border: px(value, 16) }
+    case 'border-radius':
+      return { radius: px(value, 512) }
+    case 'gap':
+      return { gap: px() }
+    case 'letter-spacing':
+      return { spacing: px(value, 24) }
+    case 'font-size':
+      return { size: px(value, 96, 10) }
+    case 'font-weight':
+      return { bold: oneOf({ normal: 0, 400: 0, bold: 1, 700: 1 }) }
+    case 'padding': {
+      const parts = value.split(/\s+/)
+      if (parts.length > 2) invalid('one or two pixel values')
+      return { py: px(parts[0]), px: px(parts[1] ?? parts[0]) }
+    }
+    case 'width':
+    case 'height': {
+      if (/^(?:[1-9]\d?|100)%$/.test(value)) return { [prop]: -parseInt(value) }
+      return { [prop]: value === 'auto' ? 0 : px(value, 8192, 1) }
+    }
+    case 'max-width':
+      return { max_width: px(value, 8192, 1) }
+    case 'display':
+      oneOf({ flex: 1 })
+      return {}
+    case 'flex':
+    case 'flex-grow':
+      if (!/^[0-9]$/.test(value)) invalid('a weight from 0 to 9')
+      return { grow: Number(value) }
+    case 'flex-direction':
+      return { row: oneOf({ row: 1, column: 0 }) }
+    case 'align-items':
+      return { align: oneOf({ ...align, stretch: 3 }) }
+    case 'justify-content':
+      return { justify: oneOf({ ...align, 'space-between': 4 }) }
+    case 'text-align':
+      return { text_align: oneOf({ left: 0, center: 1, right: 2 }) }
+    default:
+      fail(`Unsupported CSS property "${prop}". See docs/syntax.md for native layout options.`)
+  }
+}
+
+export function parseStyles(source) {
+  const { style, fail } = source
+  if (!style) return []
+  function at(pos) {
+    return {
+      line: style.start.line + pos.line - 1,
+      column: pos.column + (pos.line === 1 ? style.start.column - 1 : 0)
+    }
+  }
+  let css
+  try {
+    css = postcss.parse(style.source, { from: undefined })
+  } catch (e) {
+    fail(at(e), e.reason)
+  }
+  const rules = []
+  for (const rule of css.nodes) {
+    if (rule.type === 'comment') continue
+    if (rule.type !== 'rule') fail(at(rule.source.start), 'Only native style rules are supported.')
+    const fields = {}
+    for (const d of rule.nodes) {
+      if (d.type === 'comment') continue
+      const error = (message) => fail(at(d.source.start), message)
+      if (d.type !== 'decl' || d.important) error('Nested rules and !important are unsupported.')
+      Object.assign(fields, declaration(d.prop, d.value, error))
+    }
+    for (const selector of rule.selectors) {
+      if (!/^(?:\.[A-Za-z_][\w-]*|[a-z][a-z0-9]*)$/.test(selector))
+        fail(at(rule.source.start), 'Use a single tag or .class selector.')
+      rules.push({ selector, fields })
+    }
+  }
+  return rules.sort((a, b) => Number(a.selector.startsWith('.')) - Number(b.selector.startsWith('.')))
+}
+
+export function styleFor(rules, tag, classes) {
+  const names = new Set(
+    classes
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean)
+      .map((s) => '.' + s)
+  )
+  const fields = {}
+  for (const { selector, fields: values } of rules)
+    if (selector === tag || names.has(selector)) Object.assign(fields, values)
+  return fields
+}

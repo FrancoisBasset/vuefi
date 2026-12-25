@@ -1,0 +1,187 @@
+#pragma once
+// UEFI 2.11, x64. Clang's Windows target already uses the Microsoft x64 ABI.
+// Unused entries stay opaque to preserve offsets. No EDK II SDK is required.
+typedef u64 Status;
+typedef void *Handle;
+typedef struct {
+    u32 a;
+    u16 b, c;
+    u8 d[8];
+} Guid;
+typedef struct {
+    u64 signature;
+    u32 revision, size, crc, reserved;
+} Header;
+typedef struct {
+    u16 scan, character;
+} Key;
+typedef struct Input Input;
+struct Input {
+    void *reset;
+    Status (*read)(Input *, Key *);
+    Handle ready;
+};
+typedef struct Console Console;
+struct Console {
+    void *reset;
+    Status (*print)(Console *, Text);
+    void *unused[4];
+    Status (*clear)(Console *);
+    void *position;
+    Status (*show)(Console *, u8);
+};
+typedef struct {
+    u16 year;
+    u8 month, day, hour, minute, second, pad;
+    u32 ns;
+    short zone;
+    u8 dst, pad2;
+} Time;
+typedef struct {
+    Header header;
+    Status (*time)(Time *, void *);
+} Runtime;
+typedef struct {
+    Header header;
+    void *tpl[2], *pages[2];
+    Status (*map)(u64 *, void *, u64 *, u64 *, u32 *);
+    Status (*alloc)(u32, u64, void **);
+    Status (*free)(void *);
+    Status (*event)(u32, u64, void *, void *, Handle *);
+    Status (*timer)(Handle, u32, u64);
+    Status (*wait)(u64, Handle *, u64 *);
+    void *signal;
+    Status (*close)(Handle);
+    void *check, *protocols[3];
+    Status (*protocol)(Handle, const Guid *, void **);
+    void *misc[5];
+    Status (*load)(u8, Handle, void *, void *, u64, Handle *);
+    Status (*start)(Handle, u64 *, u16 **);
+    void *exit;
+    Status (*unload)(Handle);
+    void *exit_services, *counter;
+    Status (*stall)(u64);
+    Status (*watchdog)(u64, u64, u64, u16 *);
+    void *drivers[2], *open_protocols[3], *per_handle;
+    Status (*handles)(u32, const Guid *, void *, u64 *, Handle **);
+    Status (*locate)(const Guid *, void *, void **);
+} Boot;
+typedef struct {
+    Header header;
+    Text vendor;
+    u32 revision;
+    Handle input_handle;
+    Input *input;
+    Handle output_handle;
+    Console *output;
+    Handle error_handle;
+    Console *error;
+    Runtime *runtime;
+    Boot *boot;
+} System;
+typedef struct {
+    u32 version, width, height, format, mask[4], stride;
+} Info;
+typedef struct {
+    u32 count, index;
+    Info *info;
+    u64 info_size, framebuffer, size;
+} Mode;
+typedef struct Graphics Graphics;
+struct Graphics {
+    void *query;
+    Status (*set)(Graphics *, u32);
+    Status (*blit)(Graphics *, u32 *, u32, u64, u64, u64, u64, u64, u64, u64);
+    Mode *mode;
+};
+typedef struct {
+    int dx, dy, dz;
+    u8 left, right;
+} Motion;
+typedef struct Pointer Pointer;
+struct Pointer {
+    Status (*reset)(Pointer *, u8);
+    Status (*read)(Pointer *, Motion *);
+    Handle ready;
+    void *mode;
+};
+typedef struct {
+    u32 revision;
+    Handle parent;
+    System *system;
+    Handle device;
+    void *path;
+} Loaded;
+typedef struct File File;
+struct File {
+    u64 revision;
+    Status (*open)(File *, File **, Text, u64, u64);
+    Status (*close)(File *);
+    void *remove;
+    Status (*read)(File *, u64 *, void *);
+};
+typedef struct Volume Volume;
+struct Volume {
+    u64 revision;
+    Status (*root)(Volume *, File **);
+};
+typedef struct {
+    u64 record_size, size, physical;
+    Time created, accessed, changed;
+    u64 attributes;
+    u16 name[512];
+} FileInfo;
+typedef struct {
+    u32 type, pad;
+    u64 physical, virtual_address, pages, attributes;
+} MemoryRange;
+
+_Static_assert(__builtin_offsetof(System, boot) == 96, "System table ABI");
+_Static_assert(__builtin_offsetof(Boot, locate) == 24 + 37 * 8, "Boot services ABI");
+_Static_assert(__builtin_offsetof(Boot, load) == 24 + 22 * 8, "LoadImage ABI");
+_Static_assert(__builtin_offsetof(FileInfo, name) == 80, "File information ABI");
+
+static const Guid graphics_id = {
+    0x9042a9de, 0x23dc, 0x4a38, {0x96, 0xfb, 0x7a, 0xde, 0xd0, 0x80, 0x51, 0x6a}};
+static const Guid pointer_id = {0x31878c87, 0x0b75, 0x11d5, {0x9a, 0x4f, 0, 0x90, 0x27, 0x3f, 0xc1, 0x4d}};
+static const Guid loaded_id = {0x5b1b31a1, 0x9562, 0x11d2, {0x8e, 0x3f, 0, 0xa0, 0xc9, 0x69, 0x72, 0x3b}};
+static const Guid volume_id = {0x964e5b22, 0x6459, 0x11d2, {0x8e, 0x39, 0, 0xa0, 0xc9, 0x69, 0x72, 0x3b}};
+static const Guid path_id = {0x09576e91, 0x6d3f, 0x11d2, {0x8e, 0x39, 0, 0xa0, 0xc9, 0x69, 0x72, 0x3b}};
+
+static Boot *bs;
+static System *st;
+static Graphics *display;
+static Handle image_handle, device;
+static Pointer *mice[8];
+static int mouse_count;
+static void *protocol(Handle handle, const Guid *id) {
+    void *p = 0;
+    if (handle) {
+        if (bs->protocol(handle, id, &p)) return 0;
+    } else if (bs->locate(id, 0, &p))
+        return 0;
+    return p;
+}
+
+#include "usb.h"
+// LocateProtocol can return a console proxy with no connected mouse. Query
+// every pointer handle, including separate USB controllers, before giving up.
+static void pointers(void) {
+    Handle *list = 0;
+    u64 total = 0;
+    mouse_count = 0;
+    if (!bs->handles(2, &pointer_id, 0, &total, &list)) {
+        for (u64 i = 0; i < total && mouse_count < COUNT(mice); ++i) {
+            Pointer *p = protocol(list[i], &pointer_id);
+            if (p && !p->reset(p, 0)) mice[mouse_count++] = p;
+        }
+        bs->free(list);
+    }
+    find_usb_mouse();
+    sys.pointer = mouse_count > 0 || qemu_mouse;
+}
+static int read_mouse(Motion *m) {
+    for (int i = 0; i < mouse_count; ++i)
+        if (!mice[i]->read(mice[i], m)) return 1;
+    return usb_motion(m);
+}

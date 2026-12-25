@@ -1,0 +1,123 @@
+import fs from 'node:fs'
+import http from 'node:http'
+import path from 'node:path'
+import { once } from 'node:events'
+import { build } from '../build.js'
+
+const pages = new Map([
+  ['/', ['index.html', 'text/html; charset=utf-8']],
+  ['/client.js', ['client.js', 'text/javascript; charset=utf-8']],
+  ['/style.css', ['style.css', 'text/css; charset=utf-8']]
+])
+
+// Poll the small source tree instead of a recursive fs.watch on node_modules.
+// Includes newly added components and handles atomic saves and deleted files.
+function fingerprint(root) {
+  const result = []
+  function scan(dir) {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (entry.name.startsWith('.') || ['node_modules', 'dist'].includes(entry.name)) continue
+      const file = path.join(dir, entry.name)
+      if (entry.isDirectory()) scan(file)
+      else if (entry.isFile() && /\.(vue|png)$/.test(file)) {
+        const { mtimeMs, size, ino } = fs.statSync(file)
+        result.push([file, mtimeMs, size, ino])
+      }
+    }
+  }
+  try {
+    scan(root)
+  } catch {
+    return ''
+  }
+  return JSON.stringify(result)
+}
+
+export async function serve(root, { port = 5173, report = () => {} } = {}) {
+  const clients = new Set()
+  let stateLayout,
+    epoch = 0
+  let state = { phase: 'building' },
+    wasm,
+    busy = false,
+    pending = false,
+    stopped = false,
+    revision = 0
+  function publish(next) {
+    state = next
+    report(state)
+    for (const res of clients) res.write('data: ' + JSON.stringify(state) + '\n\n')
+  }
+  async function rebuild() {
+    if (busy) {
+      pending = true
+      return
+    }
+    busy = true
+    do {
+      pending = false
+      publish({ phase: 'building' })
+      const start = performance.now()
+      try {
+        const result = await build(root, { preview: true })
+        if (stopped) return
+        wasm = result.data
+        if (!result.stateLayout || result.stateLayout !== stateLayout) ++epoch
+        stateLayout = result.stateLayout
+        publish({ phase: 'ready', revision: ++revision, epoch, ms: Math.round(performance.now() - start) })
+      } catch (error) {
+        if (!stopped) publish({ phase: 'error', message: error.message })
+      }
+    } while (pending && !stopped)
+    busy = false
+  }
+  const server = http.createServer((req, res) => {
+    res.setHeader('Cache-Control', 'no-store')
+    res.setHeader('X-Content-Type-Options', 'nosniff')
+    res.setHeader(
+      'Content-Security-Policy',
+      "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; frame-ancestors 'none'; base-uri 'none'"
+    )
+    const host = '127.0.0.1:' + server.address().port
+    if (
+      req.method !== 'GET' ||
+      req.headers.host !== host ||
+      (req.headers.origin && req.headers.origin !== 'http://' + host)
+    ) {
+      res.writeHead(403).end()
+      return
+    }
+    if (req.url === '/events') {
+      res.writeHead(200, { 'Content-Type': 'text/event-stream', Connection: 'keep-alive' })
+      res.write('retry: 1000\ndata: ' + JSON.stringify(state) + '\n\n')
+      clients.add(res)
+      res.on('close', () => clients.delete(res))
+    } else if (req.url === '/app.wasm' && wasm) {
+      res.writeHead(200, { 'Content-Type': 'application/wasm' }).end(wasm)
+    } else if (pages.has(req.url)) {
+      const [file, type] = pages.get(req.url)
+      res.writeHead(200, { 'Content-Type': type }).end(fs.readFileSync(new URL(file, import.meta.url)))
+    } else res.writeHead(404).end()
+  })
+  server.listen(port, '127.0.0.1')
+  await once(server, 'listening')
+  let last = fingerprint(root)
+  const timer = setInterval(() => {
+    const fingerprintNow = fingerprint(root)
+    if (last !== fingerprintNow) {
+      last = fingerprintNow
+      void rebuild()
+    }
+  }, 200)
+  void rebuild()
+  return {
+    url: 'http://127.0.0.1:' + server.address().port,
+    async close() {
+      stopped = true
+      clearInterval(timer)
+      for (const res of clients) res.end()
+      server.closeAllConnections()
+      await new Promise((resolve) => server.close(resolve))
+    }
+  }
+}

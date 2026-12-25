@@ -1,0 +1,60 @@
+{
+  "name": "vuefi",
+  "version": "0.1.0",
+  "description": "Build standalone UEFI applications from Vue-style components",
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/FrancoisBasset/vuefi.git"
+  },
+  "keywords": [
+    "uefi",
+    "vue",
+    "compiler",
+    "firmware",
+    "efi"
+  ],
+  "bin": {
+    "vuefi": "bin/vuefi.js"
+  },
+  "files": [
+    "bin",
+    "src",
+    "runtime",
+    "examples/**/*.vue",
+    "examples/**/*.png",
+    "THIRD_PARTY.md",
+    "docs",
+    "CONTRIBUTING.md",
+    "CHANGELOG.md",
+    "tools/*.js",
+    "tools/gallery/*.vue",
+    "tools/gallery/*.png"
+  ],
+  "engines": {
+    "node": ">=20.19"
+  },
+  "scripts": {
+    "test": "node test/index.js",
+    "test:uefi": "node test/firmware.qemu.js",
+    "dev": "node bin/vuefi.js dev examples/counter",
+    "build": "node bin/vuefi.js build examples/counter",
+    "gallery": "node tools/gallery.js",
+    "test:package": "node test/package.js",
+    "format:check": "prettier --check bin src tools test",
+    "format": "prettier --write bin src tools test"
+  },
+  "dependencies": {
+    "@babel/parser": "7.29.21",
+    "@fontsource/inter": "5.3.2",
+    "@vue/compiler-dom": "3.5.48",
+    "@zigc/cli": "0.16.0",
+    "opentype.js": "1.3.4",
+    "pngjs": "7.0.0",
+    "postcss": "8.5.35"
+  },
+  "devDependencies": {
+    "prettier": "3.10.3"
+  }
+}

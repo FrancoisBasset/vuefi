@@ -1,0 +1,129 @@
+// Shared by the firmware and the development preview. No libc at either end.
+#pragma once
+typedef unsigned char u8;
+typedef unsigned short u16;
+typedef unsigned int u32;
+typedef unsigned long long u64;
+typedef __SIZE_TYPE__ usize;
+typedef const u16 *Text;
+typedef struct {
+    int width, height;
+    const u8 *rgba;
+} Image;
+typedef struct {
+    int start;
+    short x, y, width, height, advance;
+} Glyph;
+typedef struct {
+    int size, bold;
+    const Glyph *glyph;
+    const u8 *alpha;
+} Font;
+
+void *memcpy(void *to, const void *from, usize count) {
+    u8 *d = to;
+    const u8 *s = from;
+    for (usize i = 0; i < count; ++i)
+        d[i] = s[i];
+    return to;
+}
+void *memset(void *to, int byte, usize count) {
+    u8 *d = to;
+    for (usize i = 0; i < count; ++i)
+        d[i] = (u8)byte;
+    return to;
+}
+
+#define COUNT(xs) ((int)(sizeof(xs) / sizeof((xs)[0])))
+#define TEXT_CAP 256
+#define FILE_CAP 128
+static int min_i(int a, int b) {
+    return a < b ? a : b;
+}
+static int max_i(int a, int b) {
+    return a > b ? a : b;
+}
+static int clamp(int x, int lo, int hi) {
+    return max_i(lo, min_i(x, hi));
+}
+static int length(Text s) {
+    int i = 0;
+    while (s && s[i])
+        ++i;
+    return i;
+}
+static int equal(Text a, Text b) {
+    if (!a || !b) return a == b;
+    while (*a && *a == *b) {
+        ++a;
+        ++b;
+    }
+    return *a == *b;
+}
+static Text fault;
+static void check(int ok, Text message) {
+    if (!ok && !fault) fault = message;
+}
+static void copy(u16 *to, Text from, int capacity) {
+    int i = 0;
+    while (i + 1 < capacity && from[i]) {
+        to[i] = from[i];
+        ++i;
+    }
+    check(!from[i], L"String too long");
+    to[i] = 0;
+}
+static int divide(int a, int b) {
+    check(b != 0, L"Division by zero");
+    if (!b) return 0;
+    return b == -1 ? -a : a / b;
+}
+static int modulo(int a, int b) {
+    check(b != 0, L"Modulo by zero");
+    return !b || b == -1 ? 0 : a % b;
+}
+static int index_of(int i, int count) {
+    if (i >= 0 && i < count) return i;
+    check(0, L"Array index out of bounds");
+    return 0;
+}
+
+typedef struct {
+    u16 name[TEXT_CAP];
+    int directory, size;
+} FileEntry;
+static struct {
+    Text vendor, status;
+    u16 version[24], clock[12], date[16], path[512];
+    int width, height, memory, pointer, file_count, exit_requested;
+    FileEntry files[FILE_CAP];
+} sys;
+static u32 *pixels;
+static void open_entry(int index);
+static void parent_dir(void);
+static void read_dir(void);
+static void launch(Text path);
+static void app_init(void);
+static void app_view(int action);
+static int app_key(int key);
+static void app_tick(void);
+
+// Reserved keys are above the BMP. Printable characters use their UTF-16 value.
+enum { KEY_UP = 65536, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_ESCAPE };
+enum { KEY_TAB = 9, KEY_BACKSPACE = 8, KEY_ENTER = 13, KEY_SPACE = 32 };
+
+// Temporary results live until the next render pass. Persistent refs own their data.
+static u16 strings[16384];
+static int next_string;
+static Text concat(Text left, Text right) {
+    int a = length(left), b = length(right);
+    if (next_string + a + b + 1 > COUNT(strings)) {
+        check(0, L"Too many temporary strings");
+        return L"";
+    }
+    u16 *s = strings + next_string;
+    next_string += a + b + 1;
+    memcpy(s, left, a * sizeof(u16));
+    memcpy(s + a, right, (b + 1) * sizeof(u16));
+    return s;
+}

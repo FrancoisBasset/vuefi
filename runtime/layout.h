@@ -1,0 +1,253 @@
+#pragma once
+// One bounded arena for the current frame. The descendants of node i occupy
+// [i + 1, nodes[i].end), so neither layout nor hit testing needs allocations.
+#define MAX_NODES 512
+#define TRANSPARENT 0x1000000u
+enum { BOX, LABEL, TITLE, SUBTITLE, BUTTON, INPUT, PICTURE };
+enum { START, CENTER, END, STRETCH, BETWEEN };
+typedef struct {
+    int width, height, max_width, px, py, gap, radius, border;
+    int row, align, justify, text_align, grow, size, bold, spacing;
+    u32 color, bg, stroke;
+} Style;
+typedef struct {
+    int kind, end, x, y, w, h, start, interactive;
+    Style s;
+    u16 *model;
+    Text placeholder;
+    const Image *image;
+    const Font *font;
+} Node;
+static Node nodes[MAX_NODES + 1];
+static int count, used, focus = -1, hover = -1, scroll, content_height;
+static u16 pool[32768];
+
+static void append_char(u16 c) {
+    if (used < COUNT(pool) - 1) {
+        pool[used++] = c;
+        pool[used] = 0;
+    } else
+        check(0, L"Too much text in one frame");
+}
+static void append_str(Text s) {
+    if (s)
+        while (*s)
+            append_char(*s++);
+}
+static void append_int(int n) {
+    u16 digits[10];
+    u32 value = (u32)n;
+    if (n < 0) {
+        append_char('-');
+        value = 0u - value;
+    }
+    int i = 0;
+    do {
+        digits[i++] = (u16)('0' + value % 10);
+        value /= 10;
+    } while (value);
+    while (i)
+        append_char(digits[--i]);
+}
+static int loop_count(int n) {
+    check(n >= 0 && n <= MAX_NODES, L"Loop count outside 0..512");
+    return clamp(n, 0, MAX_NODES);
+}
+static Node *begin_node(int kind, Node *parent) {
+    Node *node = &nodes[min_i(count, MAX_NODES)];
+    ++count;
+    check(count <= MAX_NODES, L"More than 512 elements");
+    *node = (Node){.kind = kind, .start = used};
+    Style *s = &node->s;
+    s->size = parent ? parent->s.size : 18;
+    s->bold = parent ? parent->s.bold : 0;
+    s->color = parent ? parent->s.color : 0xf1f6ff;
+    s->spacing = parent ? parent->s.spacing : 0;
+    s->text_align = parent ? parent->s.text_align : START;
+    s->align = STRETCH;
+    s->bg = TRANSPARENT;
+    s->stroke = 0x384657;
+    if (kind == TITLE || kind == SUBTITLE) {
+        s->size = kind == TITLE ? 36 : 24;
+        s->bold = 1;
+    }
+    if (kind == BUTTON || kind == INPUT) {
+        node->interactive = 1;
+        s->px = 18;
+        s->py = 11;
+        s->radius = 10;
+        if (kind == BUTTON) {
+            s->bg = 0x5be5b0;
+            s->color = 0x092922;
+            s->text_align = CENTER;
+            s->bold = 1;
+        } else {
+            s->bg = 0x192331;
+            s->border = 1;
+        }
+    }
+    return node;
+}
+static void end_node(Node *node) {
+    node->end = count;
+    if (node->kind == INPUT) append_str(*node->model ? node->model : node->placeholder);
+    if (node->kind != BOX && node->kind != PICTURE) {
+        append_char(0);
+        for (int i = 0; i < COUNT(fonts); ++i) {
+            if (fonts[i].size == node->s.size && fonts[i].bold == node->s.bold) {
+                node->font = &fonts[i];
+                return;
+            }
+        }
+        check(0, L"Missing font size");
+        node->font = fonts;
+    }
+}
+static const Glyph *glyph(const Font *font, u16 c) {
+    if (c >= 32 && c <= 255) return &font->glyph[c - 32];
+    for (int i = 0; i < COUNT(extra_chars); ++i)
+        if (extra_chars[i] == c) return &font->glyph[224 + i];
+    return &font->glyph['?' - 32];
+}
+static int string_width(Node *n, Text str, int len) {
+    int w = 0;
+    for (int i = 0; str[i] && i < len; ++i) {
+        if (i) w += n->s.spacing;
+        w += glyph(n->font, str[i])->advance;
+    }
+    return w;
+}
+static int line_height(Node *n) {
+    return (n->s.size * 5 + 3) / 4;
+}
+static int next_line(Node *n, Text str, int limit) {
+    int w = 0, space = 0;
+    for (int i = 0;; ++i) {
+        if (!str[i]) return i;
+        if (str[i] == ' ') space = i;
+        w += glyph(n->font, str[i])->advance + (i ? n->s.spacing : 0);
+        if (i && w > limit && n->kind != INPUT) return space ? space : i;
+    }
+}
+
+#define CHILDREN(i, child) for (int child = (i) + 1; child < nodes[i].end; child = nodes[child].end)
+static int dimension(int value, int available, int natural) {
+    return value < 0 ? (int)((long long)available * -value / 100) : value ? value : natural;
+}
+static int offset(int align, int free) {
+    return max_i(0, align == CENTER ? free / 2 : align == END ? free : 0);
+}
+static void measure(int i) {
+    Node *n = &nodes[i];
+    Style *s = &n->s;
+    int w = 0, h = 0;
+    if (n->font) {
+        w = string_width(n, pool + n->start, COUNT(pool));
+        if (n->kind == INPUT) w = max_i(w, 200);
+        h = line_height(n);
+    } else if (n->image) {
+        w = n->image->width;
+        h = n->image->height;
+    } else {
+        CHILDREN(i, c) {
+            measure(c);
+            Node *child = &nodes[c];
+            int gap = c == i + 1 ? 0 : s->gap;
+            w = s->row ? w + gap + child->w : max_i(w, child->w);
+            h = s->row ? max_i(h, child->h) : h + gap + child->h;
+        }
+    }
+    n->w = s->width > 0 ? s->width : w + 2 * s->px;
+    if (s->max_width) n->w = min_i(n->w, s->max_width);
+    n->h = s->height > 0 ? s->height : h + 2 * s->py;
+}
+
+// Resolve widths before vertical placement so wrapping can change row height.
+static void size_children(int i, int fixed_height) {
+    Node *n = &nodes[i];
+    Style *s = &n->s;
+    int w = max_i(0, n->w - 2 * s->px), h = max_i(0, n->h - 2 * s->py);
+    if (n->font && !s->height && !fixed_height) {
+        Text str = pool + n->start;
+        int lines = 0;
+        do {
+            str += next_line(n, str, w);
+            while (*str == ' ')
+                ++str;
+            ++lines;
+        } while (*str);
+        int text_height = lines * line_height(n) + 2 * s->py;
+        n->h = i ? text_height : max_i(n->h, text_height);
+        return;
+    }
+    int grow = 0, rest = s->row ? w : h;
+    CHILDREN(i, c) {
+        Node *a = &nodes[c];
+        int fill = !s->row && s->align == STRETCH && !a->image;
+        a->w = dimension(a->s.width, w, fill ? w : min_i(w, a->w));
+        if (a->s.max_width) a->w = min_i(a->w, a->s.max_width);
+        a->h = dimension(a->s.height, h, a->h);
+        rest -= (c == i + 1 ? 0 : s->gap);
+        grow += a->s.grow;
+        if (!a->s.grow) rest -= s->row ? a->w : a->h;
+    }
+    int total = 0;
+    CHILDREN(i, c) {
+        Node *a = &nodes[c];
+        if (a->s.grow && grow) {
+            int amount = max_i(rest, 0) * a->s.grow / grow;
+            if (s->row)
+                a->w = amount;
+            else
+                a->h = amount;
+        }
+        int grows_vertically = !s->row && a->s.grow;
+        if (a->image && !a->s.height && !grows_vertically) a->h = a->w * a->image->height / a->image->width;
+        size_children(c, grows_vertically);
+        total = s->row ? max_i(total, a->h) : total + a->h + (c == i + 1 ? 0 : s->gap);
+    }
+    if (n->kind == BOX) {
+        if (!s->height && i != 0 && !fixed_height) n->h = total + 2 * s->py;
+        if (!i) n->h = max_i(n->h, total + 2 * s->py);
+        if (s->row && s->align == STRETCH) {
+            CHILDREN(i, c) {
+                Node *a = &nodes[c];
+                if (!a->s.height && a->kind != PICTURE) a->h = max_i(0, n->h - 2 * s->py);
+            }
+        }
+    }
+}
+static void place(int i, int x, int y) {
+    Node *n = &nodes[i];
+    Style *s = &n->s;
+    n->x = x;
+    n->y = y;
+    int w = n->w - s->px * 2, h = n->h - s->py * 2;
+    int rest = s->row ? w : h, items = 0;
+    CHILDREN(i, c) {
+        rest -= (s->row ? nodes[c].w : nodes[c].h) + (items ? s->gap : 0);
+        ++items;
+    }
+    int gap = s->gap;
+    if (s->justify == BETWEEN && items > 1) gap += max_i(0, rest / (items - 1));
+    int pos = offset(s->justify, rest);
+    CHILDREN(i, c) {
+        Node *a = &nodes[c];
+        int cx = s->row ? pos : offset(s->align, w - a->w);
+        int cy = s->row ? offset(s->align, h - a->h) : pos;
+        place(c, x + s->px + cx, y + s->py + cy);
+        pos += (s->row ? a->w : a->h) + gap;
+    }
+}
+static void arrange(void) {
+    if (!count || count > MAX_NODES || fault) return;
+    measure(0);
+    Node *root = nodes;
+    root->w = dimension(root->s.width, sys.width, sys.width);
+    if (root->s.max_width) root->w = min_i(root->w, root->s.max_width);
+    root->h = dimension(root->s.height, sys.height, sys.height);
+    size_children(0, 0);
+    content_height = root->h;
+    scroll = clamp(scroll, 0, content_height - sys.height);
+    place(0, (sys.width - root->w) / 2, 0);
+}

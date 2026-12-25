@@ -1,0 +1,5 @@
+import './compiler.test.js'
+import './examples.test.js'
+import './cli.test.js'
+import './dev.test.js'
+import './docs.test.js'

@@ -1,0 +1,77 @@
+# Architecture et choix techniques
+
+[Guide du développeur](guide.md) · [Contribuer](../CONTRIBUTING.md)
+
+## Deux cibles pour une seule application
+
+```text
+App.vue + composants locaux + PNG
+          │
+          ├── Analyse du SFC et du template      @vue/compiler-dom
+          ├── Analyse des expressions             @babel/parser
+          ├── Lecture des règles de style         PostCSS
+          └── Résolution et vérification          VueFI
+                        │
+              C11 généré + ressources
+                        │
+       Moteur de rendu et d’événements partagé
+                   ┌────┴────┐
+                   │         │
+             x86-64 COFF   wasm32
+               lld-link    wasm-ld
+                   │         │
+               PE32+ EFI   Aperçu local
+                   │         │
+              GOP + UEFI   Canvas + entrées
+```
+
+Le compilateur analyse les scripts sans les lancer. Il reconnaît un ensemble explicite de nœuds de syntaxe et représente chaque expression par son type et sa forme C. Les noms de variables C sont attribués par le compilateur. Les chaînes passent par des codes numériques et les couleurs par des entiers validés. Un gestionnaire devient une suite d’instructions natives. Il n’existe aucune machine virtuelle de scripts dans l’EFI.
+
+## Pourquoi ces choix
+
+| Question | Décision et compromis |
+| --- | --- |
+| Comment conserver une syntaxe familière ? | Utiliser le parseur de templates Vue et Babel sur le poste de développement. Ils fournissent des positions source fiables et évitent une grammaire de balises maison. L’analyse sémantique de VueFI reste spécifique. |
+| Comment obtenir un fichier réellement natif ? | Émettre du C freestanding puis un objet COFF x64. Clang assure l’optimisation et la convention d’appel Microsoft x64. LLD produit le sous-système EFI Application. Cette voie permet de relire le code moteur et de partager sa logique entre cibles. Un backend assembleur maison demanderait un second générateur pour l’aperçu. |
+| Comment installer les outils ? | [Zig distribué par npm](https://www.npmjs.com/package/@zigc/cli) fournit Clang et les éditeurs de liens. La CLI résout le binaire local, passe des arguments séparés et n’utilise aucun script de téléchargement à la compilation. Le coût est l’espace disque occupé à l’installation. |
+| Pourquoi un moteur graphique dédié ? | Le firmware fournit une sortie graphique et des services d’entrée. Un moteur borné permet d’en maîtriser les allocations et de produire un rendu déterministe. Une couche HTML complète aurait considérablement élargi la surface à maintenir. |
+| Pourquoi WebAssembly dans `dev` ? | La compilation du même programme vers wasm32 permet un retour rapide sans lancer une VM à chaque frappe. Le navigateur convertit le tampon en RGBA et transmet les entrées. QEMU vérifie ensuite le vrai chemin de chargement, l’ABI et les pilotes. |
+| Pourquoi se limiter à x64 ? | Une cible donne une suite de référence vérifiable. Une deuxième architecture demanderait ses propres contrôles d’ABI, son image de firmware et des essais de démarrage dédiés. |
+
+## Du fichier source aux pixels
+
+1. [source.js](../src/compiler/source.js) délimite les blocs, rattache les diagnostics aux emplacements du composant et vérifie les chemins locaux. [styles.js](../src/compiler/styles.js) convertit les déclarations prises en charge en champs numériques.
+2. [script.js](../src/compiler/script.js) attribue une zone d’état à chaque instance statique, résout propriétés et événements, et développe les fonctions appelées. [expressions.js](../src/compiler/expressions.js) vérifie les opérandes, les accès aux tableaux et la liste fermée de services.
+3. [template.js](../src/compiler/template.js) transforme les conditions, boucles et composants en construction d’arbre de rendu. Chaque appel à un gestionnaire se trouve à son emplacement lexical, y compris dans une boucle. La réactivité repose sur une nouvelle passe après mutation. Elle ne nécessite pas de suivi dynamique des dépendances.
+4. [font.js](../src/compiler/font.js) convertit les tracés de police en masques de couverture avec quatre lignes d’échantillonnage par pixel. Les textes littéraux et les valeurs numériques utilisent des sous-ensembles de glyphes. Les champs et chaînes dynamiques gardent le jeu complet. Les PNG sont décodés sur le poste hôte et stockés en RGBA.
+5. [build.js](../src/build.js) compile en répertoire temporaire, contrôle l’architecture, le point d’entrée, les imports et les relocalisations puis remplace chaque fichier par renommage. Les programmes secondaires sont liés avant le remplacement des images existantes. L’ensemble de plusieurs fichiers ne constitue pas une transaction atomique.
+6. [layout.h](../runtime/layout.h) décrit une arène bornée et un arbre en ordre préfixe. Chaque élément connaît la fin de son sous-arbre. Les passes de mesure et de placement traitent les tailles naturelles, les proportions, les poids et la coupure du texte. [paint.h](../runtime/paint.h) réalise les aplats, bords arrondis, masques et images dans un tampon de 4 octets par pixel.
+7. [events.h](../runtime/events.h) gère focus et sélection. Une navigation simple ne reconstruit pas l’arbre. Une activation rejoue sa construction jusqu’à l’élément choisi pour retrouver ses variables locales, exécute l’action puis redessine l’ensemble. La complexité d’un rendu croît avec le nombre d’éléments et les surfaces dessinées.
+
+## Contrat natif
+
+Les en-têtes dans [runtime](../runtime) font partie d’une seule unité de traduction. La cible `x86_64-windows-msvc` fournit l’ABI x64 attendue. La liaison spécifie `/subsystem:efi_application`, `/entry:efi_main`, `/nodefaultlib` et un horodatage nul. Les compilations sur un même poste et avec les mêmes dépendances sont comparées octet par octet dans les tests.
+
+Les structures du [tableau système](https://uefi.org/specs/UEFI/2.11/04_EFI_System_Table.html) et des protocoles nécessaires sont décrites dans [efi.h](../runtime/efi.h), avec vérifications statiques de plusieurs décalages. Le firmware fournit les [services de démarrage](https://uefi.org/specs/UEFI/2.11/07_Services_Boot_Services.html). L’application alloue son écran via le pool du firmware, utilise `Blt` pour la présentation, attend les événements clavier et un temporisateur, et libère son tampon avant de retourner à l’appelant. Elle n’appelle jamais `ExitBootServices`.
+
+La souris utilise Simple Pointer. Certains OVMF exposent uniquement un relais vide. [usb.h](../runtime/usb.h) possède une solution de repli limitée à la souris USB QEMU reconnue par identifiant et descripteur HID. Elle lit le rapport de mouvement par EFI USB I/O lorsque l’interface n’a pas déjà de protocole de pointeur. Le support universel de tablettes, pavés tactiles et périphériques hot-plug reste à réaliser.
+
+[storage.h](../runtime/storage.h) limite l’accès au volume de l’image chargée, via [Loaded Image](https://uefi.org/specs/UEFI/2.11/09_Protocols_EFI_Loaded_Image.html). Les API de liste et de lancement sont compilées à la demande. L’heure est obtenue par [GetTime](https://uefi.org/specs/UEFI/2.11/08_Services_Runtime_Services.html). Le même code de vue est généré pour l’[aperçu](../runtime/preview.h), dont les informations machine et le système de fichiers sont simulés.
+
+## Serveur de développement
+
+Le serveur écoute uniquement sur `127.0.0.1` et sert une liste fixe de ressources. Il compare les métadonnées des fichiers toutes les 200 ms, hors répertoires cachés, `node_modules` et `dist`. Les compilations sont sérialisées. Des événements SSE annoncent les changements. Aucun script source ne passe dans le navigateur pour y être évalué.
+
+Le serveur compare localement les scripts, instances et références. Si la disposition des valeurs est compatible, le client recopie uniquement les zones explicitement exposées par la cible d’aperçu, puis relance le rendu. Cette fonctionnalité ne modifie ni le stockage du firmware ni les images EFI. Une reconnexion, une erreur ou une application qui lit un volume conduit à un nouvel état. La simulation n’a aucun import WebAssembly et n’accède à aucun fichier du poste.
+
+## Compilateur système en option
+
+Pour travailler sur la chaîne native ou utiliser les binaires disponibles localement, définissez `VUEFI_TOOLCHAIN=system`. Le `PATH` doit contenir `clang`, `lld-link` et `wasm-ld` avec les cibles nécessaires.
+
+```sh
+VUEFI_TOOLCHAIN=system node bin/vuefi.js doctor
+VUEFI_TOOLCHAIN=system node bin/vuefi.js build examples/counter
+VUEFI_TOOLCHAIN=system npm run test:uefi
+```
+
+Les tests locaux ont également exercé ce mode avec Clang et LLD 23 sur Linux x64. Cette option ne désinstalle pas la chaîne fournie par npm.

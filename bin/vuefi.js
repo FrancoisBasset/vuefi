@@ -1,0 +1,166 @@
+#!/usr/bin/env node
+import { parseArgs } from 'node:util'
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
+import { spawnSync } from 'node:child_process'
+import { templates, scaffold } from '../src/scaffold.js'
+
+const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url)))
+const tty = process.stdout.isTTY && !process.env.CI
+const color = tty && !('NO_COLOR' in process.env) && process.env.TERM !== 'dumb'
+const tone = (code, text) => (color ? `\x1b[${code}m${text}\x1b[0m` : text)
+const mint = (text) => tone('38;5;85', text)
+const dim = (text) => tone('2', text)
+const log = console.log
+const badge = mint('  ▾ VueFI') + dim('  ' + version)
+function help() {
+  log(`
+${badge}     From a Vue component to bare metal.
+
+  ${mint('vuefi new')} [name] [-t template] [-y]    Create a project
+  ${mint('vuefi dev')} [dir] [--port 5173]          Start the local live preview
+  ${mint('vuefi check')} [dir]                      Check syntax, types and assets
+  ${mint('vuefi build')} [dir]                      Write dist/EFI/BOOT/BOOTX64.EFI
+  ${mint('vuefi run')} [dir]                        Build and boot under QEMU + OVMF
+  ${mint('vuefi doctor')}                           Check installed tools
+  ${mint('vuefi help')}                             Show this guide
+
+  -t, --template   ${[...templates.keys()].join(', ')}
+  -y, --yes        Skip questions (defaults to my-first-app and counter)
+  -h, --help       Show help             -v, --version   Show version
+
+  ${dim('Try it')}
+    npx vuefi new orbit -t dashboard
+    cd orbit
+    npx vuefi dev
+    npx vuefi build
+
+  ${dim('Tab to focus · Enter to activate · Esc to leave the app')}
+`)
+}
+
+function progress() {
+  const symbols = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏']
+  let stage,
+    i = 0
+  function draw() {
+    if (stage && tty && color)
+      process.stdout.write(`\r\x1b[2K  ${mint(symbols[i++ % symbols.length])}  ${stage}`)
+  }
+  const timer = color ? setInterval(draw, 85) : null
+  return {
+    set(label) {
+      stage = label
+      draw()
+    },
+    stop() {
+      clearInterval(timer)
+      if (color) process.stdout.write('\r\x1b[2K')
+    }
+  }
+}
+async function doctor() {
+  const { toolchain } = await import('../src/build.js')
+  const { firmware, qemuReady } = await import('../src/qemu.js')
+  const chain = toolchain()
+  log(badge, '\n')
+  log('  Node       ' + process.version + ' · ' + process.platform + '/' + process.arch)
+  const bundled = chain.cc.length === 2
+  for (const [tool, args] of bundled
+    ? [[chain.cc[0], ['version']]]
+    : Object.values(chain)
+        .filter(Array.isArray)
+        .map((x) => [x[0], ['--version']])) {
+    const result = spawnSync(tool, args, { env: chain.env, encoding: 'utf8', timeout: 10000 })
+    if (result.status !== 0)
+      throw new Error('Cannot start ' + tool + '. Reinstall with npm install --include=optional.')
+    log('  ' + (bundled ? 'Zig' : tool).padEnd(11) + result.stdout.split('\n')[0])
+  }
+  log('  QEMU       ' + (qemuReady() ? 'available' : 'optional · install qemu-system-x86_64 for run'))
+  log('  OVMF       ' + (firmware()?.code ?? 'optional · set VUEFI_OVMF for run'))
+}
+async function main() {
+  const { values, positionals } = parseArgs({
+    allowPositionals: true,
+    strict: true,
+    options: {
+      template: { type: 'string', short: 't' },
+      yes: { type: 'boolean', short: 'y' },
+      port: { type: 'string' },
+      help: { type: 'boolean', short: 'h' },
+      version: { type: 'boolean', short: 'v' }
+    }
+  })
+  const [command = 'help', arg] = positionals
+  if (values.version) return log(version)
+  if (values.help || command === 'help') return help()
+  if (positionals.length > 2 || (command === 'doctor' && arg))
+    throw new Error('Unexpected argument. See vuefi help.')
+  if (
+    (command !== 'new' && (values.yes || values.template !== undefined)) ||
+    (command !== 'dev' && values.port !== undefined)
+  )
+    throw new Error('Option unavailable for ' + command + '. See vuefi help.')
+  if (command === 'doctor') return doctor()
+  if (command === 'new') {
+    log('\n' + badge + '    Make UEFI development fun again.\n')
+    const project = await scaffold(arg, values.template, values)
+    log(
+      `\n  ${mint('✓')}  ${project.name} is ready  ${dim('· ' + project.template)}\n\n     cd ${project.name}\n     npx vuefi dev\n\n  Edit App.vue, then run ${mint('npx vuefi build')}.\n`
+    )
+    return
+  }
+  const root = path.resolve(arg ?? '.')
+  if (command === 'dev') {
+    const port = Number(values.port ?? 5173)
+    if (!Number.isInteger(port) || port < 1 || port > 65535)
+      throw new Error('Choose a port between 1 and 65535.')
+    const { serve } = await import('../src/dev/server.js')
+    const server = await serve(root, {
+      port,
+      report(state) {
+        if (state.phase === 'error') console.error('\n' + state.message + '\n  Waiting for an edit…')
+        if (state.phase === 'ready')
+          log(`  ${mint('✓')}  Preview ${state.revision}  ${dim(state.ms + ' ms')}`)
+      }
+    })
+    log(`\n${badge}     ${mint(server.url)}\n  ${dim('Watching .vue and .png files · Ctrl+C to stop')}\n`)
+    for (const sig of ['SIGINT', 'SIGTERM'])
+      process.once(sig, () => {
+        void server.close()
+      })
+    return
+  }
+  if (command === 'check') {
+    const { compile } = await import('../src/compiler/index.js')
+    const { companions } = await import('../src/build.js')
+    const projects = [root, ...(await companions(root)).map((c) => c.dir)]
+    const files = projects.flatMap((dir) => compile(dir, { check: true }).files)
+    return log(`  ${mint('✓')}  Checked ${files.length} file(s)`)
+  }
+  if (!['build', 'run'].includes(command)) throw new Error(`Unknown command "${command}". Try vuefi help.`)
+  const { build } = await import('../src/build.js')
+  const spinner = progress()
+  const start = performance.now()
+  let result
+  try {
+    result = await build(root, { onStage: spinner.set })
+  } finally {
+    spinner.stop()
+  }
+  log(
+    `  ${mint('✓')}  ${path.relative(process.cwd(), result.output)}  ${dim('x86-64 · ' + (result.data.length / 1024).toFixed(1) + ' KiB · ' + Math.round(performance.now() - start) + ' ms')}`
+  )
+  for (const file of result.outputs) log(`  ${mint('✓')}  ${path.relative(process.cwd(), file)}`)
+  if (command === 'run') {
+    const { run } = await import('../src/qemu.js')
+    log('  Starting QEMU · read-only volume · no network')
+    await run(path.join(root, 'dist'))
+  }
+}
+
+main().catch((error) => {
+  const text = error.code === 'EADDRINUSE' ? 'Port in use. Try vuefi dev --port 5174.' : error.message
+  console.error('\n' + tone('31', '  ✕  VueFI') + '  ' + text + '\n')
+  process.exitCode = 1
+})
