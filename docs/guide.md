@@ -14,11 +14,11 @@ La version 0.1.0 est distribuée depuis GitHub et sous forme d’archive npm. Le
 mkdir atelier
 cd atelier
 npm init -y
-npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master
+npm install FrancoisBasset/vuefi
 npx vuefi doctor
 ```
 
-Si vous avez déjà l’archive, remplacez la ligne d’installation par `npm install ./vuefi-0.1.0.tgz`, en adaptant son chemin. Avec un clone Git, utilisez `npm ci` à la racine du dépôt puis `npm run dev` pour ouvrir le serveur de l’exemple compteur, ou `node bin/vuefi.js help` pour voir toutes les commandes.
+La commande courte utilise Git. Sans Git, remplacez la ligne d’installation par `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master`. Si vous avez déjà l’archive, utilisez `npm install ./vuefi-0.1.0.tgz`, en adaptant son chemin. Avec un clone Git, utilisez `npm ci` à la racine du dépôt puis `npm run dev` pour ouvrir le serveur de l’exemple compteur, ou `node bin/vuefi.js help` pour voir toutes les commandes.
 
 Le paquet de compilation déclare des binaires x64 et arm64 pour Linux, macOS et Windows. La configuration vérifiée localement est Linux x64. **La cible produite est toujours UEFI x86-64**, indépendamment du processeur du poste de développement.
 
@@ -44,7 +44,7 @@ Ouvrez l’adresse locale affichée, habituellement `http://127.0.0.1:5173`. App
 
 La CLI surveille les fichiers `.vue` et `.png`. Le navigateur exécute une version WebAssembly du rendu natif. Le bouton **Restart** réinitialise l’état. Le menu des résolutions fait varier la taille de l’écran virtuel. Placez le focus dans l’aperçu pour taper, utilisez Maj+Tab pour revenir aux commandes du navigateur.
 
-Lors d’une modification compatible du style ou du texte, VueFI recopie les valeurs des `ref`. Le script, les instances ou les références qui changent provoquent un redémarrage. Les applications qui lisent un répertoire repartent toujours à la racine au rechargement. Une erreur affiche son emplacement dans le terminal et dans l’aperçu. Corrigez-la et enregistrez de nouveau.
+Lors d’une modification compatible du style ou du texte, VueFI recopie les valeurs des `ref`. Le script, les instances ou les références qui changent provoquent un redémarrage. Les applications qui lisent un répertoire repartent toujours à la racine au rechargement. Une erreur affiche son emplacement dans le terminal et dans l’aperçu. Corrigez-la et enregistrez de nouveau. Même après une erreur de compilation, la dernière valeur des références est rétablie si le composant corrigé reste compatible.
 
 ## 4. Écrire une application à deux vues
 
@@ -107,7 +107,7 @@ Installez les outils facultatifs [QEMU et OVMF](uefi.md), puis utilisez `npx vue
 | Commande | Comportement |
 | --- | --- |
 | `new [nom] [-t modèle] [-y]` | Assistant interactif. `--template` choisit le modèle. `--yes` ou une entrée non interactive utilise `my-first-app` et `counter` par défaut. |
-| `dev [dossier] [--port 5173]` | Aperçu local. Un port entier de 1 à 65535 est accepté. |
+| `dev [dossier] [--port 5173]` | Aperçu local. Sans option, le serveur essaie les ports 5173 à 5183. Une valeur explicite, entre 1 et 65535, impose le port. |
 | `check [dossier]` | Analyse les composants, styles et ressources des applications sans appeler le compilateur natif. |
 | `build [dossier]` | Produit et vérifie les EFI. Le chemin par défaut est le dossier courant. |
 | `run [dossier]` | Compile et lance QEMU avec le dossier `dist` comme volume FAT en lecture seule. |

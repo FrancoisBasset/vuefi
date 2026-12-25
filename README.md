@@ -9,7 +9,8 @@
   <a href="docs/syntax.md">Syntax</a> ·
   <a href="docs/examples.md">Examples</a> ·
   <a href="docs/uefi.md">Firmware</a> ·
-  <a href="CONTRIBUTING.md">Contribute</a>
+  <a href="CONTRIBUTING.md">Contribute</a> ·
+  <a href="https://github.com/FrancoisBasset/vuefi/actions/workflows/ci.yml">Builds &amp; tests</a>
 </p>
 
 ![VueFI dashboard running in OVMF, with firmware time, memory and volume entries](docs/images/dashboard.png)
@@ -22,17 +23,19 @@ VueFI compiles a small, typed subset of Vue 3 single-file components to **standa
 
 Use Node.js 20.19 or newer with npm. Node 24 on Linux x64 is the locally tested setup. The compiler arrives as an npm dependency. Allow roughly 420 MiB for the installed tools. QEMU and OVMF are optional for development.
 
-**0.1.0 is a source release.** Install from GitHub or the local npm tarball. The short command `npm install vuefi` requires a separate public npm release.
+**0.1.0 is a source release.** Install from GitHub with npm and Git. The short command `npm install vuefi` requires a separate public npm release.
 
 ```sh
 mkdir vuefi-lab
 cd vuefi-lab
 npm init -y
-npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master
+npm install FrancoisBasset/vuefi
 npx vuefi new my-first-app --template counter
 cd my-first-app
 npx vuefi dev
 ```
+
+Without Git, use `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master` or `npm install ./vuefi-0.1.0.tgz` at the installation step.
 
 Open the URL printed in your terminal. Press **Enter**, then change the color in `App.vue` and save. Compatible edits keep your counter. Stop the server with Ctrl+C, or open a second terminal in the app directory.
 

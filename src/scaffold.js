@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises'
+import { existsSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createInterface } from 'node:readline/promises'
@@ -14,22 +15,37 @@ export const templates = new Map([
   ['boot', 'Custom EFI launcher']
 ])
 const examples = fileURLToPath(new URL('../examples/', import.meta.url))
-const validName = (name) => /^[a-z0-9][a-z0-9_-]{0,63}$/.test(name) && name !== 'node_modules'
 const names = [...templates.keys()]
+function nameError(name) {
+  if (!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(name) || name === 'node_modules')
+    return 'Use a project name of 1–64 lowercase letters, digits, hyphens or underscores. Start with a letter or digit and avoid node_modules.'
+  if (existsSync(name)) return `${name} already exists. Pick a new name to preserve its contents.`
+}
 
 export async function scaffold(name, template, { yes = false, log = console.log } = {}) {
-  if (process.stdin.isTTY && process.stdout.isTTY && !yes && (!name || !template)) {
+  const invalid = name !== undefined && nameError(name)
+  if (invalid) throw new Error(invalid)
+  if (process.stdin.isTTY && process.stdout.isTTY && !process.env.CI && !yes && (!name || !template)) {
     const rl = createInterface({ input: process.stdin, output: process.stdout })
     const ask = async (label, fallback) =>
       (await rl.question(`  ◆  ${label} (${fallback})  `)).trim() || fallback
     try {
-      if (!name) name = await ask('Project name', 'my-first-app')
+      while (!name) {
+        const answer = await ask('Project name', 'my-first-app')
+        const issue = nameError(answer)
+        if (issue) log('     ' + issue)
+        else name = answer
+      }
       if (!template) {
         log('')
         names.forEach((key, index) => log(`     ${index + 1}  ${key.padEnd(14)} ${templates.get(key)}`))
         log('')
-        const answer = await ask('Template name or number', 'counter')
-        template = names[Number(answer) - 1] ?? answer
+        while (!template) {
+          const answer = await ask('Template name or number', 'counter')
+          const choice = names[Number(answer) - 1] ?? answer
+          if (templates.has(choice)) template = choice
+          else log(`     Choose a name from the list or a number from 1 to ${names.length}.`)
+        }
       }
     } finally {
       rl.close()
@@ -37,10 +53,6 @@ export async function scaffold(name, template, { yes = false, log = console.log 
   }
   name ??= 'my-first-app'
   template ??= 'counter'
-  if (!validName(name))
-    throw new Error(
-      'Use a project name of 1–64 lowercase letters, digits, hyphens or underscores. Start with a letter or digit.'
-    )
   if (!templates.has(template)) throw new Error('Pick a template from ' + names.join(', ') + '.')
   const dir = path.resolve(name)
   try {

@@ -60,9 +60,9 @@ La souris utilise Simple Pointer. Certains OVMF exposent uniquement un relais vi
 
 ## Serveur de développement
 
-Le serveur écoute uniquement sur `127.0.0.1` et sert une liste fixe de ressources. Il compare les métadonnées des fichiers toutes les 200 ms, hors répertoires cachés, `node_modules` et `dist`. Les compilations sont sérialisées. Des événements SSE annoncent les changements. Aucun script source ne passe dans le navigateur pour y être évalué.
+Le serveur écoute uniquement sur `127.0.0.1` et sert une liste fixe de ressources. Il compare les métadonnées des fichiers toutes les 150 ms, hors répertoires cachés, `node_modules` et `dist`. Il vérifie que les modifications se stabilisent pendant 60 ms et écarte les résultats devenus obsolètes en cours de compilation. Les compilations sont sérialisées. Des événements SSE annoncent les changements. Aucun script source ne passe dans le navigateur pour y être évalué.
 
-Le serveur compare localement les scripts, instances et références. Si la disposition des valeurs est compatible, le client recopie uniquement les zones explicitement exposées par la cible d’aperçu, puis relance le rendu. Cette fonctionnalité ne modifie ni le stockage du firmware ni les images EFI. Une reconnexion, une erreur ou une application qui lit un volume conduit à un nouvel état. La simulation n’a aucun import WebAssembly et n’accède à aucun fichier du poste.
+Le serveur compare localement les scripts, instances et références. Si la disposition des valeurs est compatible, le client recopie uniquement les zones explicitement exposées par la cible d’aperçu, puis relance le rendu. Une erreur de compilation suspend les valeurs jusqu’à la prochaine compilation réussie. Cette fonctionnalité ne modifie ni le stockage du firmware ni les images EFI. Une reconnexion, une erreur d’exécution ou une application qui lit un volume conduit à un nouvel état. La simulation n’a aucun import WebAssembly et n’accède à aucun fichier du poste.
 
 ## Compilateur système en option
 

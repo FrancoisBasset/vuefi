@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { build } from '../src/build.js'
 
 export const root = fileURLToPath(new URL('../', import.meta.url))
+export const simpleCounter = fileURLToPath(new URL('./fixtures/simple-counter.vue', import.meta.url))
 export const example = (name) => path.join(root, 'examples', name)
 export async function scratch(t, source) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'VueFI test '))

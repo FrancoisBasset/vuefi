@@ -118,6 +118,7 @@ async function main() {
     const { serve } = await import('../src/dev/server.js')
     const server = await serve(root, {
       port,
+      autoPort: values.port === undefined,
       report(state) {
         if (state.phase === 'error') console.error('\n' + state.message + '\n  Waiting for an edit…')
         if (state.phase === 'ready')
@@ -160,7 +161,10 @@ async function main() {
 }
 
 main().catch((error) => {
-  const text = error.code === 'EADDRINUSE' ? 'Port in use. Try vuefi dev --port 5174.' : error.message
+  const text =
+    error.code === 'EADDRINUSE'
+      ? 'Port in use. Choose another --port or let vuefi dev pick a free port.'
+      : error.message
   console.error('\n' + tone('31', '  ✕  VueFI') + '  ' + text + '\n')
   process.exitCode = 1
 })

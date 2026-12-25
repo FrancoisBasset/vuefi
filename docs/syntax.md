@@ -62,7 +62,7 @@ Les comparaisons `=== !== == !=` exigent des types identiques et comparent les c
 
 ## Composants et événements
 
-Dans `CounterCard.vue`, déclarez les propriétés obligatoires avec `String`, `Number` et `Boolean`. Les événements déclarés n’ont pas de charge utile.
+Dans `CounterCard.vue`, déclarez les propriétés obligatoires avec `String`, `Number` et `Boolean`. Les événements déclarés n’ont pas de charge utile. Le compilateur signale une propriété fournie deux fois, un événement déclaré deux fois ou un écouteur pour lequel l’enfant n’émet jamais l’événement.
 
 ```vue
 <script setup>
@@ -113,6 +113,7 @@ Chaque emplacement statique crée une instance distincte. Un composant masqué p
 | `<input v-model="name" placeholder="Nom" />` | Champ texte monoligne lié à `ref('')`. Saisie en fin de chaîne et effacement par Retour arrière. |
 | `<img src="./logo.png" />` | PNG local, transparence incluse. Maximum 1024 × 1024 pixels et 4 Mio compressés. Redimensionnement au plus proche voisin. |
 | `v-if`, `v-else-if`, `v-else` | Branches adjacentes. Placez les boucles et les conditions sur des éléments distincts. |
+| `<p v-pre>{{ brut }}</p>` | Affiche les accolades et leur contenu comme du texte littéral. Les balises restent limitées aux éléments natifs pris en charge. |
 | `v-for="n in 4"` | Valeurs de 1 à 4. Le second alias facultatif donne l’indice à partir de zéro. |
 | `v-for="(item, i) in items"` | Tableau ou `uefi.files`. La liaison facultative `:key` est vérifiée comme expression scalaire. Le rendu reconstruit la liste dans l’ordre sans réconciliation des instances. |
 | `class="panel"` et `:class="ok ? 'on' : 'off'"` | Une ou plusieurs classes statiques, plus une condition à deux chaînes littérales. |

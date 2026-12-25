@@ -3,7 +3,9 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { once, EventEmitter } from 'node:events'
+import { setTimeout as delay } from 'node:timers/promises'
 import { serve } from '../src/dev/server.js'
+import { snapshot, restore } from '../src/dev/state.js'
 import { scratch, simulate } from './support.js'
 import { build } from '../src/build.js'
 
@@ -21,6 +23,7 @@ test(
     const [first] = await once(events, 'phase:ready')
     const get = (url) => fetch(server.url + url)
     assert.match(await (await get('/')).text(), /Live preview/)
+    assert.equal((await get('/state.js')).status, 200)
     assert.equal((await get('/App.vue')).status, 404)
     assert.equal((await fetch(server.url, { headers: { Origin: 'https://other.invalid' } })).status, 403)
     const stream = await get('/events')
@@ -74,11 +77,52 @@ test('a style edit preserves numeric and text ref storage without sharing the ol
   const second = await render('#abcfed')
   assert.equal(first.stateLayout, second.stateLayout)
   const { app, texts, rgb } = await simulate(second.data)
-  for (let i = 0; old.binding_size(i); ++i) {
-    const saved = new Uint8Array(old.memory.buffer, old.binding(i), old.binding_size(i))
-    new Uint8Array(app.memory.buffer, app.binding(i), app.binding_size(i)).set(saved)
-  }
-  app.refresh()
+  const saved = snapshot(old)
+  old.key(13)
+  assert.equal(restore(app, saved.slice(0, 1)), false)
+  assert.equal(restore(app, saved), true)
   assert.deepEqual(texts(), ['A', '2'])
   assert.ok(rgb.includes(0xabcfed))
 })
+
+test('a busy port is respected when explicit and skipped when automatic', async (t) => {
+  const dir = await scratch(t, '<template><p>Preview</p></template>')
+  const first = await serve(dir, { port: 0 })
+  t.after(() => first.close())
+  const port = Number(new URL(first.url).port)
+  await assert.rejects(serve(dir, { port }), { code: 'EADDRINUSE' })
+  const second = await serve(dir, { port, autoPort: true })
+  t.after(() => second.close())
+  assert.notEqual(first.url, second.url)
+  assert.equal((await fetch(second.url)).status, 200)
+})
+
+test(
+  'a write that finishes during compilation does not publish an error for the empty file',
+  { timeout: 10000 },
+  async (t) => {
+    const dir = await scratch(t, '<template><p>First</p></template>')
+    const events = new EventEmitter()
+    const errors = []
+    const server = await serve(dir, {
+      port: 0,
+      report(state) {
+        if (state.phase === 'error') errors.push(state.message)
+        events.emit(state.phase, state)
+      }
+    })
+    t.after(() => server.close())
+    await once(events, 'ready')
+    const saving = once(events, 'building')
+    const ready = once(events, 'ready')
+    const file = path.join(dir, 'App.vue')
+    await fs.writeFile(file, '')
+    await saving
+    await delay(10)
+    await fs.writeFile(file, '<template><p>Complete</p></template>')
+    await ready
+    assert.deepEqual(errors, [])
+    const ui = await simulate(await (await fetch(server.url + '/app.wasm')).arrayBuffer())
+    assert.deepEqual(ui.texts(), ['Complete'])
+  }
+)

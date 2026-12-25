@@ -39,7 +39,7 @@ npm run test:uefi
 Le format JavaScript, HTML et CSS est vérifié avec Prettier. Les sources C suivent `.clang-format`. Les SFC d’exemple sont mis en forme manuellement pour conserver le sous-ensemble accepté.
 
 - `npm test` compile la documentation, lance les modèles en WebAssembly et vérifie les interactions, la CLI, les erreurs, les limites et le rechargement. Le serveur de test choisit un port local libre.
-- `npm run test:package` crée le véritable paquet, l’installe dans un répertoire temporaire et compile un tableau de bord depuis un sous-répertoire. Le cache npm ou une connexion au registre est nécessaire.
+- `npm run test:package` crée le véritable paquet, l’installe dans un répertoire temporaire, ouvre le serveur installé, teste un bouton dans l’aperçu puis compile un tableau de bord depuis un sous-répertoire. Le cache npm ou une connexion au registre est nécessaire.
 - `npm run test:uefi` demande QEMU et OVMF, sans environnement graphique ni virtualisation matérielle obligatoire. Les essais utilisent QMP, un clavier et une souris USB virtuels, et vérifient les captures d’écran. Ils parcourent le volume et lancent deux EFI enfants.
 - `npm run gallery -- --run` regroupe les exemples sur un volume de test et ouvre la galerie sous QEMU. `npm run gallery` se limite à la compilation.
 - Pour sauvegarder les captures, utilisez `VUEFI_CAPTURE_DIR=./.vuefi/screens npm run test:uefi`. Inspectez les PNG avant d’actualiser les illustrations de `docs/images`.

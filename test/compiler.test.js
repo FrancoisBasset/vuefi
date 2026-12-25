@@ -5,25 +5,13 @@ import path from 'node:path'
 import { compile } from '../src/compiler/index.js'
 import { Diagnostic } from '../src/compiler/source.js'
 import { build, inspectEFI } from '../src/build.js'
-import { scratch, preview } from './support.js'
+import { scratch, preview, simpleCounter } from './support.js'
 
 const sfc = (script, html, css = '') =>
   `<script setup>\n${script}\n</script>\n<template>\n  ${html}\n</template>\n<style>\n${css}\n</style>`
 
-test('user-style single file component compiles and runs, with no imported runtime', async (t) => {
-  const dir = await scratch(
-    t,
-    sfc(
-      'const count = ref(0)',
-      `<div class="container">
-    <h1>Hello, UEFI!</h1>
-    <p>You clicked {{ count }} times.</p>
-    <button @click="count++">Click me!</button>
-  </div>`,
-      `.container { background-color: #121212; color: white; padding: 24px; }
-  button { background-color: #42b883; border-radius: 8px; padding: 12px; }`
-    )
-  )
+test('a minimal single-file counter compiles and runs with no imported runtime', async (t) => {
+  const dir = await scratch(t, await fs.readFile(simpleCounter, 'utf8'))
   const ui = await preview(dir)
   assert.equal(ui.rgb[0], 0x121212)
   ui.click('Click me!')
@@ -41,6 +29,26 @@ test('user-style single file component compiles and runs, with no imported runti
   await fs.writeFile(path.join(dir, 'App.vue'), '<template><oops /></template>')
   await assert.rejects(() => build(dir), /Unsupported/)
   assert.deepEqual(await fs.readFile(first.output), first.data, 'a broken rebuild preserves the good output')
+})
+
+test('v-pre preserves the original interpolation markers as literal text', async (t) => {
+  const dir = await scratch(t, '<template><p v-pre>{{ brut }}</p></template>')
+  assert.deepEqual((await preview(dir)).texts(), ['{{ brut }}'])
+})
+
+test('a broken companion preserves every image from the last successful build', async (t) => {
+  const dir = await scratch(t, '<template><p>Home</p></template>')
+  const child = path.join(dir, 'apps/Child/App.vue')
+  await fs.mkdir(path.dirname(child), { recursive: true })
+  await fs.writeFile(child, '<template><p>Child</p></template>')
+  const first = await build(dir)
+  const childImage = await fs.readFile(first.outputs[0])
+  assert.ok(inspectEFI(childImage).entry)
+  await fs.writeFile(path.join(dir, 'App.vue'), '<template><p>New home</p></template>')
+  await fs.writeFile(child, '<template><p>{{ typo }}</p></template>')
+  await assert.rejects(() => build(dir), /typo/)
+  assert.deepEqual(await fs.readFile(first.output), first.data)
+  assert.deepEqual(await fs.readFile(first.outputs[0]), childImage)
 })
 
 test('components own separate refs and forward emits to their caller', async (t) => {

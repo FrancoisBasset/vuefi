@@ -1,3 +1,5 @@
+import { snapshot, restore } from './state.js'
+
 const get = (id) => document.getElementById(id)
 const canvas = get('screen'),
   context = canvas.getContext('2d', { alpha: false })
@@ -6,6 +8,7 @@ let app,
   bytes,
   pixels,
   epoch,
+  suspended = [],
   generation = 0,
   pending = false
 const keys = new Map(
@@ -60,30 +63,20 @@ function tick(step) {
     step
   )
 }
-function snapshot() {
-  if (!app || app.exited() || app.error_text()) return []
-  const saved = []
-  for (let i = 0; app.binding_size(i); ++i) {
-    saved.push(new Uint8Array(app.memory.buffer, app.binding(i), app.binding_size(i)).slice())
-  }
-  return saved
-}
 async function restart(keep = false) {
   if (!bytes) return
   const id = ++generation
   const { instance } = await WebAssembly.instantiate(bytes)
   if (generation !== id) return
-  const saved = keep ? snapshot() : []
+  const saved = keep ? (app ? snapshot(app) : suspended) : []
+  suspended = []
   app = instance.exports
   const [width, height] = get('size').value.split('x').map(Number)
   canvas.width = width
   canvas.height = height
   tick(0)
   const offset = app.init(width, height)
-  if (saved.length && saved.every((value, i) => value.length === app.binding_size(i))) {
-    saved.forEach((value, i) => new Uint8Array(app.memory.buffer, app.binding(i), value.length).set(value))
-    app.refresh()
-  }
+  restore(app, saved)
   pixels = new Uint32Array(app.memory.buffer, offset, width * height)
   frame = context.createImageData(width, height)
   message('')
@@ -137,6 +130,7 @@ setInterval(() => {
 const events = new EventSource('/events')
 events.onerror = () => {
   epoch = undefined
+  suspended = []
   status('Reconnecting')
 }
 events.onmessage = async (event) => {
@@ -145,6 +139,7 @@ events.onmessage = async (event) => {
   if (update.phase === 'building') return status('Compiling')
   if (update.phase === 'error') {
     status('Check your code', 'error')
+    if (app) suspended = snapshot(app)
     app = bytes = null
     return message(update.message)
   }

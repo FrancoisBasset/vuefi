@@ -11,15 +11,17 @@ import path from 'node:path'
 import { PNG } from 'pngjs'
 import { machine, executable } from '../src/qemu.js'
 import { build, inspectEFI } from '../src/build.js'
-import { example, scratch, preview } from './support.js'
+import { example, scratch, preview, simpleCounter } from './support.js'
 import { gallery, buildGallery } from '../tools/gallery.js'
 
 async function boot(t, name, background) {
   const project = await scratch(t)
-  await fs.cp(name === 'gallery' ? gallery : example(name), project, {
-    recursive: true,
-    filter: (file) => path.basename(file) !== 'dist'
-  })
+  if (name === 'simple-counter') await fs.copyFile(simpleCounter, path.join(project, 'App.vue'))
+  else
+    await fs.cp(name === 'gallery' ? gallery : example(name), project, {
+      recursive: true,
+      filter: (file) => path.basename(file) !== 'dist'
+    })
   const { data, outputs } = await (name === 'gallery' ? buildGallery(project) : build(project))
   if (name === 'gallery') assert.equal(outputs.length, 10)
   inspectEFI(data)
@@ -132,6 +134,19 @@ function sameFrame(screen, ui, tolerance = 0) {
 function testBoot(name, background, check) {
   test('OVMF · ' + name, { timeout: 90000 }, async (t) => check(await boot(t, name, background)))
 }
+
+testBoot('simple-counter', 0x121212, async ({ keys, shot, screen, ui, capture }) => {
+  sameFrame(screen, ui)
+  assert.ok(ui.find('You clicked 0 times.'))
+  assert.ok(screen.rgb.includes(0x42b883))
+  await keys('ret', 'spc')
+  ui.app.key(13)
+  ui.app.key(32)
+  assert.ok(ui.find('You clicked 2 times.'))
+  const changed = await shot()
+  sameFrame(changed, ui)
+  await capture('simple-counter-click', changed)
+})
 
 testBoot('counter', 0x0c101a, async ({ keys, shot, screen, ui, input, capture }) => {
   sameFrame(screen, ui)

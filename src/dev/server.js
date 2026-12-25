@@ -2,11 +2,13 @@ import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
 import { once } from 'node:events'
+import { setTimeout as delay } from 'node:timers/promises'
 import { build } from '../build.js'
 
 const pages = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
   ['/client.js', ['client.js', 'text/javascript; charset=utf-8']],
+  ['/state.js', ['state.js', 'text/javascript; charset=utf-8']],
   ['/style.css', ['style.css', 'text/css; charset=utf-8']]
 ])
 
@@ -33,7 +35,7 @@ function fingerprint(root) {
   return JSON.stringify(result)
 }
 
-export async function serve(root, { port = 5173, report = () => {} } = {}) {
+export async function serve(root, { port = 5173, autoPort = false, report = () => {} } = {}) {
   const clients = new Set()
   let stateLayout,
     epoch = 0
@@ -56,17 +58,22 @@ export async function serve(root, { port = 5173, report = () => {} } = {}) {
     busy = true
     do {
       pending = false
+      const inputs = last
       publish({ phase: 'building' })
       const start = performance.now()
       try {
         const result = await build(root, { preview: true })
         if (stopped) return
+        if (changes() || inputs !== last) continue
         wasm = result.data
         if (!result.stateLayout || result.stateLayout !== stateLayout) ++epoch
         stateLayout = result.stateLayout
         publish({ phase: 'ready', revision: ++revision, epoch, ms: Math.round(performance.now() - start) })
       } catch (error) {
-        if (!stopped) publish({ phase: 'error', message: error.message })
+        // An editor can truncate the file just as the compiler reads it.
+        // Suppress a transient diagnostic if this save is still in progress.
+        await delay(60)
+        if (!stopped && !changes() && inputs === last) publish({ phase: 'error', message: error.message })
       }
     } while (pending && !stopped)
     busy = false
@@ -99,22 +106,36 @@ export async function serve(root, { port = 5173, report = () => {} } = {}) {
       res.writeHead(200, { 'Content-Type': type }).end(fs.readFileSync(new URL(file, import.meta.url)))
     } else res.writeHead(404).end()
   })
-  server.listen(port, '127.0.0.1')
-  await once(server, 'listening')
-  let last = fingerprint(root)
-  const timer = setInterval(() => {
-    const fingerprintNow = fingerprint(root)
-    if (last !== fingerprintNow) {
-      last = fingerprintNow
-      void rebuild()
+  // Only retry implicit ports. An explicit --port is a contract with callers.
+  for (let candidate = port; ; candidate++) {
+    try {
+      server.listen(candidate, '127.0.0.1')
+      await once(server, 'listening')
+      break
+    } catch (error) {
+      if (!autoPort || error.code !== 'EADDRINUSE' || candidate >= Math.min(port + 10, 65535)) throw error
     }
-  }, 200)
+  }
+  let last = fingerprint(root),
+    settle
+  function changes() {
+    const now = fingerprint(root)
+    if (last === now) return false
+    last = now
+    clearTimeout(settle)
+    settle = setTimeout(() => {
+      if (!stopped && !changes()) void rebuild()
+    }, 60)
+    return true
+  }
+  const timer = setInterval(changes, 150)
   void rebuild()
   return {
     url: 'http://127.0.0.1:' + server.address().port,
     async close() {
       stopped = true
       clearInterval(timer)
+      clearTimeout(settle)
       for (const res of clients) res.end()
       server.closeAllConnections()
       await new Promise((resolve) => server.close(resolve))
