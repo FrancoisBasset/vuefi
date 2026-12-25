@@ -31,9 +31,15 @@ test('help, version, diagnostics and invalid options work without a project', as
 
 test('all templates scaffold, validate and exclude local build products', async (t) => {
   const dir = await scratch(t)
+  const version = (await cli(dir, '--version')).stdout.trim()
   for (const name of templates.keys()) {
     await cli(dir, 'new', name, '-t', name, '--yes')
     const project = path.join(dir, name)
+    const manifest = JSON.parse(await fs.readFile(path.join(project, 'package.json'), 'utf8'))
+    assert.deepEqual(manifest.devDependencies, {
+      vuefi: `https://github.com/FrancoisBasset/vuefi/releases/download/v${version}/vuefi-${version}.tgz`
+    })
+    assert.equal(manifest.private, true)
     assert.match((await cli(project, 'check')).stdout, /Checked/)
     const files = await fs.readdir(project)
     assert.ok(files.includes('App.vue') && files.includes('package.json') && !files.includes('dist'))

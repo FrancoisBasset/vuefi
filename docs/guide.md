@@ -8,17 +8,19 @@ Un ordinateur doté d’un firmware UEFI sait lancer des programmes avant de cha
 
 Vous avez besoin de Node.js à partir de 20.19 et de npm. Vérifiez votre installation avec `node --version` et `npm --version`. La chaîne de compilation Zig, qui fournit Clang et LLD, arrive avec les dépendances npm. Prévoyez environ 420 Mio pour une installation Linux x64. Aucun SDK firmware à configurer.
 
-La version 0.1.0 est distribuée depuis GitHub et sous forme d’archive npm. Le nom court `npm install vuefi` sera utilisable après publication sur le registre. Depuis un nouveau répertoire de travail, utilisez les commandes suivantes.
+Installez [VueFI 0.1.0 depuis GitHub](https://github.com/FrancoisBasset/vuefi/releases/tag/v0.1.0) dans un nouveau répertoire de travail. Cette commande utilise Git et npm.
 
 ```sh
 mkdir atelier
 cd atelier
 npm init -y
-npm install FrancoisBasset/vuefi
+npm install FrancoisBasset/vuefi#v0.1.0
 npx vuefi doctor
 ```
 
-La commande courte utilise Git. Sans Git, remplacez la ligne d’installation par `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master`. Si vous avez déjà l’archive, utilisez `npm install ./vuefi-0.1.0.tgz`, en adaptant son chemin. Avec un clone Git, utilisez `npm ci` à la racine du dépôt puis `npm run dev` pour ouvrir le serveur de l’exemple compteur, ou `node bin/vuefi.js help` pour voir toutes les commandes.
+Sans Git, téléchargez [vuefi-0.1.0.tgz](https://github.com/FrancoisBasset/vuefi/releases/download/v0.1.0/vuefi-0.1.0.tgz) dans `atelier`, puis remplacez la ligne d’installation par `npm install ./vuefi-0.1.0.tgz`. Avec un clone Git, utilisez `npm ci` à la racine du dépôt puis `npm run dev` pour ouvrir le serveur de l’exemple compteur, ou `node bin/vuefi.js help` pour voir toutes les commandes.
+
+Vous souhaitez d’abord essayer les applications ? Décompressez [la galerie x64](https://github.com/FrancoisBasset/vuefi/releases/download/v0.1.0/vuefi-gallery-x64.zip) et suivez le fichier `README.txt` pour lancer les huit exemples dans QEMU. Cette méthode ne nécessite ni Node.js ni compilation.
 
 Le paquet de compilation déclare des binaires x64 et arm64 pour Linux, macOS et Windows. La configuration vérifiée localement est Linux x64. **La cible produite est toujours UEFI x86-64**, indépendamment du processeur du poste de développement.
 
@@ -36,7 +38,7 @@ cd my-first-app
 npx vuefi dev
 ```
 
-La CLI refuse d’écraser un répertoire existant. Le nom accepte 1 à 64 lettres minuscules, chiffres, tirets ou soulignements et commence par une lettre ou un chiffre. Le projet peut utiliser l’installation npm de son répertoire parent dès sa création. Si vous déplacez le dossier, exécutez `npm install` dedans et conservez son `package-lock.json` pour figer la version résolue.
+La CLI refuse d’écraser un répertoire existant. Le nom accepte 1 à 64 lettres minuscules, chiffres, tirets ou soulignements et commence par une lettre ou un chiffre. Le projet peut utiliser l’installation npm de son répertoire parent dès sa création. Son `package.json` déclare la version exacte de VueFI utilisée pour le créer. Si vous déplacez le dossier, exécutez `npm install` dedans et conservez son `package-lock.json` pour figer les dépendances.
 
 ## 3. Faire sa première modification
 
@@ -121,7 +123,7 @@ Préfixez chaque commande par `npx vuefi`. Dans les projets générés, les équ
 
 | Symptôme | Action |
 | --- | --- |
-| `npm` renvoie 404 pour le nom court | Utilisez l’URL GitHub ou le fichier `.tgz` ci-dessus. |
+| `npm` renvoie 404 pour `vuefi` | La distribution se fait sur GitHub. Utilisez `npm install FrancoisBasset/vuefi#v0.1.0` ou l’archive indiquée plus haut. |
 | `No App.vue` | Placez-vous dans le projet généré, ou passez son dossier à la commande. Vérifiez la casse du nom. |
 | `No bundled toolchain` | Réinstallez avec `npm install --include=optional`. Vérifiez l’architecture de Node. L’alternative système est détaillée dans [l’architecture](architecture.md). |
 | `Port in use` | Essayez `npx vuefi dev --port 5180`. Utilisez exactement l’adresse imprimée, avec `127.0.0.1`. |

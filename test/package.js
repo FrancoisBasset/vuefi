@@ -64,6 +64,13 @@ try {
   await npm(cwd, 'install', './' + tarball.filename, '--ignore-scripts', '--prefer-offline')
   await npm(cwd, 'exec', '--offline', '--', 'vuefi', 'new', 'orbit', '-t', 'dashboard', '-y')
   const child = path.join(cwd, 'orbit')
+  const project = JSON.parse(await fs.readFile(path.join(child, 'package.json'), 'utf8'))
+  const source = new URL(project.devDependencies.vuefi)
+  assert.equal(source.origin, 'https://github.com')
+  assert.equal(
+    source.pathname,
+    `/FrancoisBasset/vuefi/releases/download/v${tarball.version}/${tarball.filename}`
+  )
   await checkDev(child)
   await npm(child, 'exec', '--offline', '--', 'vuefi', 'build')
   const { bytes } = inspectEFI(await fs.readFile(path.join(child, 'dist/EFI/BOOT/BOOTX64.EFI')))

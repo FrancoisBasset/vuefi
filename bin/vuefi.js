@@ -1,11 +1,9 @@
 #!/usr/bin/env node
 import { parseArgs } from 'node:util'
-import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
-import { templates, scaffold } from '../src/scaffold.js'
+import { templates, scaffold, version } from '../src/scaffold.js'
 
-const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url)))
 const tty = process.stdout.isTTY && !process.env.CI
 const color = tty && !('NO_COLOR' in process.env) && process.env.TERM !== 'dumb'
 const tone = (code, text) => (color ? `\x1b[${code}m${text}\x1b[0m` : text)

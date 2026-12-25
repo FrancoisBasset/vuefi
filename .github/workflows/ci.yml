@@ -36,9 +36,75 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends qemu-system-x86 ovmf
       - run: node bin/vuefi.js doctor
       - run: npm run test:uefi
-      - run: npm run gallery
+      - run: python3 tools/pack-release.py
+      - run: cd dist/release && sha256sum -c SHA256SUMS && unzip -t vuefi-gallery-x64.zip
       - uses: actions/upload-artifact@v4
         with:
           name: vuefi-gallery-x64
           path: tools/gallery/dist/
           if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vuefi-release
+          path: dist/release/
+          if-no-files-found: error
+
+  # One deployment for this release only. Normal CI has read-only access.
+  release-0-1-0:
+    if: >-
+      github.event_name == 'push' &&
+      github.repository == 'FrancoisBasset/vuefi' &&
+      github.ref == 'refs/heads/master' &&
+      github.event.before == '6332d426c9a9d9e5c01ab6fee1bf8f3a59b64db7' &&
+      startsWith(github.event.head_commit.message, 'Publish VueFI v0.1.0 from the verified GitHub build')
+    needs: [compiler, firmware]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Publish the tested artifacts for v0.1.0
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name vuefi-release --dir release
+          cd release
+          sha256sum --check SHA256SUMS
+          test -s BOOTX64.EFI
+          test -s vuefi-gallery-x64.zip
+          test -s vuefi-0.1.0.tgz
+          cat > notes.md <<'END'
+          **Write an App.vue. Boot a native x86-64 EFI application.**
+
+          VueFI compiles a typed subset of Vue 3 components to standalone UEFI applications. Explore eight starters, edit with live preview and run the compiled image under QEMU and OVMF.
+
+          ### Build your first app
+
+          Use Node.js 20.19 or newer, npm and Git in a fresh directory.
+
+          ```sh
+          npm init -y
+          npm install FrancoisBasset/vuefi#v0.1.0
+          npx vuefi new my-first-app --template counter
+          cd my-first-app
+          npx vuefi build
+          ```
+
+          Run `npx vuefi dev` for live preview. The build writes `dist/EFI/BOOT/BOOTX64.EFI`.
+
+          ### Downloads
+
+          - **vuefi-0.1.0.tgz** contains the CLI, runtime, examples and documentation. Install without Git using `npm install ./vuefi-0.1.0.tgz`.
+          - **vuefi-gallery-x64.zip** opens a boot menu for all eight examples. Extract the entire archive and follow README.txt. Press 1–8 to launch an app and Esc to return.
+          - **BOOTX64.EFI** runs the [standalone click counter](https://github.com/FrancoisBasset/vuefi/blob/v0.1.0/test/fixtures/simple-counter.vue). Place it at `EFI/BOOT/BOOTX64.EFI` on a separate test volume.
+          - **SHA256SUMS** lists the checksums of the three downloads.
+
+          The images are unsigned and require x86-64 UEFI with GOP. Tested in QEMU using OVMF. Physical hardware remains unverified.
+
+          [Guide en français](https://github.com/FrancoisBasset/vuefi/blob/v0.1.0/docs/guide.md) · [Examples](https://github.com/FrancoisBasset/vuefi/blob/v0.1.0/docs/examples.md) · [UEFI testing](https://github.com/FrancoisBasset/vuefi/blob/v0.1.0/docs/uefi.md)
+          END
+          gh release create v0.1.0 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "VueFI 0.1.0 · First boot" --notes-file notes.md --latest \
+            vuefi-0.1.0.tgz vuefi-gallery-x64.zip BOOTX64.EFI SHA256SUMS

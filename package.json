@@ -4,6 +4,10 @@
   "description": "Build standalone UEFI applications from Vue-style components",
   "type": "module",
   "license": "MIT",
+  "homepage": "https://github.com/FrancoisBasset/vuefi#first-boot",
+  "bugs": {
+    "url": "https://github.com/FrancoisBasset/vuefi/issues"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/FrancoisBasset/vuefi.git"

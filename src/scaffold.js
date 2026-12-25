@@ -1,9 +1,11 @@
 import fs from 'node:fs/promises'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createInterface } from 'node:readline/promises'
 
+export const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+const archive = `https://github.com/FrancoisBasset/vuefi/releases/download/v${version}/vuefi-${version}.tgz`
 export const templates = new Map([
   ['counter', 'Click, count, reset'],
   ['hello', 'Hello UEFI and a name field'],
@@ -68,7 +70,7 @@ export async function scaffold(name, template, { yes = false, log = console.log 
     private: true,
     version: '0.1.0',
     scripts: { dev: 'vuefi dev', build: 'vuefi build', check: 'vuefi check', qemu: 'vuefi run' },
-    devDependencies: { vuefi: 'https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master' }
+    devDependencies: { vuefi: archive }
   }
   await fs.cp(starter, dir, {
     recursive: true,

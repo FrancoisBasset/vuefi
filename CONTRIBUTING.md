@@ -46,6 +46,14 @@ Le format JavaScript, HTML et CSS est vérifié avec Prettier. Les sources C sui
 
 Les commandes ci-dessus utilisent la syntaxe d’un shell POSIX. Pour reproduire un échec, indiquez les versions affichées par `doctor`, la commande exacte, le plus petit composant déclencheur et le comportement attendu. Évitez les clés, journaux contenant des chemins privés et images de disques personnels.
 
+## Préparer une version GitHub
+
+Depuis un clone propre, après `npm ci` et les tests, exécutez `python3 tools/pack-release.py`. Python 3 sert uniquement à assembler la distribution avec sa bibliothèque standard. Le script ne signe et ne publie aucun fichier.
+
+Le dossier `dist/release` contient le paquet créé par `npm pack`, le compteur autonome `BOOTX64.EFI` issu de `test/fixtures/simple-counter.vue`, la galerie complète `vuefi-gallery-x64.zip` et le manifeste `SHA256SUMS`. Sous Linux, vérifiez les fichiers avec `cd dist/release && sha256sum -c SHA256SUMS`. Le ZIP inclut son propre manifeste. Le compteur et la galerie utilisent tous deux le chemin UEFI de secours, sur des volumes distincts.
+
+La balise GitHub doit correspondre à la version de `package.json` précédée de `v`. Gardez le nom `vuefi-<version>.tgz` pour la pièce jointe. Les projets générés par la CLI téléchargent cette archive lorsqu’on y exécute `npm install`. Après publication, vérifiez l’installation depuis la balise dans un répertoire neuf et depuis un projet déplacé hors de son dossier parent.
+
 ## Ajouter une fonctionnalité
 
 1. Décrivez le comportement observable dans un test court. Ajoutez un cas valide et un exemple de syntaxe ou de valeur refusée.

@@ -16,6 +16,7 @@ export async function buildGallery(root = gallery) {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const result = await buildGallery()
-  console.log(`✓ ${result.outputs.length + 1} native images in tools/gallery/dist/EFI`)
+  if (process.argv.includes('--json')) console.log(JSON.stringify([result.output, ...result.outputs]))
+  else console.log(`✓ ${result.outputs.length + 1} native images in tools/gallery/dist/EFI`)
   if (process.argv.includes('--run')) await run(path.join(gallery, 'dist'))
 }
