@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.0 · Hybrid UEFI images
+
+- `vuefi build` now writes `dist/vuefi.iso` alongside the native EFI files. The image includes the current build’s companion applications and needs no external packaging tools.
+- Use `vuefi build --no-iso` for EFI files alone. Existing images are left untouched.
+- `vuefi run` boots the ISO as a virtual USB drive. Use `--media cdrom` for optical boot or `--media folder` for the previous directory mode.
+- `npm run gallery` also builds a hybrid image with the eight examples and both launcher tools.
+
 ## 0.1.0 · First source release
 
 - Compile Vue-style single-file components to standalone x86-64 UEFI applications.

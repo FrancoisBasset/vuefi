@@ -8,7 +8,7 @@ Un ordinateur doté d’un firmware UEFI sait lancer des programmes avant de cha
 
 Vous avez besoin de Node.js à partir de 20.19 et de npm. Vérifiez votre installation avec `node --version` et `npm --version`. La chaîne de compilation Zig, qui fournit Clang et LLD, arrive avec les dépendances npm. Prévoyez environ 420 Mio pour une installation Linux x64. Aucun SDK firmware à configurer.
 
-La version 0.1.0 est distribuée depuis GitHub et sous forme d’archive npm. Le nom court `npm install vuefi` sera utilisable après publication sur le registre. Depuis un nouveau répertoire de travail, utilisez les commandes suivantes.
+VueFI est distribué depuis GitHub et sous forme d’archive npm. Le nom court `npm install vuefi` nécessite une publication sur le registre. Depuis un nouveau répertoire de travail, utilisez les commandes suivantes.
 
 ```sh
 mkdir atelier
@@ -18,7 +18,9 @@ npm install FrancoisBasset/vuefi
 npx vuefi doctor
 ```
 
-La commande courte utilise Git. Sans Git, remplacez la ligne d’installation par `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master`. Si vous avez déjà l’archive, utilisez `npm install ./vuefi-0.1.0.tgz`, en adaptant son chemin. Avec un clone Git, utilisez `npm ci` à la racine du dépôt puis `npm run dev` pour ouvrir le serveur de l’exemple compteur, ou `node bin/vuefi.js help` pour voir toutes les commandes.
+La commande courte utilise Git. Sans Git, remplacez la ligne d’installation par `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master`. Si vous avez déjà l’archive, utilisez `npm install ./vuefi-0.2.0.tgz`, en adaptant son chemin. Avec un clone Git, utilisez `npm ci` à la racine du dépôt puis `npm run dev` pour ouvrir le serveur de l’exemple compteur, ou `node bin/vuefi.js help` pour voir toutes les commandes.
+
+**Projet existant.** Dans le dossier de votre `App.vue`, exécutez `npm install -D FrancoisBasset/vuefi` puis `npx vuefi --version`. La création d’ISO nécessite la version 0.2.0 ou ultérieure. Vous pouvez garder vos composants.
 
 Le paquet de compilation déclare des binaires x64 et arm64 pour Linux, macOS et Windows. La configuration vérifiée localement est Linux x64. **La cible produite est toujours UEFI x86-64**, indépendamment du processeur du poste de développement.
 
@@ -98,9 +100,19 @@ npx vuefi check
 npx vuefi build
 ```
 
-Vous obtenez `dist/EFI/BOOT/BOOTX64.EFI`. Si le projet contient des applications secondaires sous `apps/`, VueFI les compile dans `dist/EFI/`. Les fichiers `.vue` et `node_modules` restent sur la machine de développement. Un fichier EFI est destiné au firmware, le double-clic dans un explorateur de bureau ne le lance pas.
+Le dossier de sortie d’un projet simple ressemble à ceci.
 
-Installez les outils facultatifs [QEMU et OVMF](uefi.md), puis utilisez `npx vuefi run`. Cette commande recompile le projet et démarre une machine virtuelle. Vous pouvez vérifier les entrées, les données du firmware et les échanges entre exécutables sans redémarrer votre ordinateur.
+```text
+dist/
+├── EFI/
+│   └── BOOT/
+│       └── BOOTX64.EFI
+└── vuefi.iso
+```
+
+`BOOTX64.EFI` est le programme natif. `vuefi.iso` est une image amorçable pour CD et clé USB. Les programmes secondaires de `apps/` sont compilés dans `dist/EFI/` et inclus dans cette image. Elle est construite en mémoire à partir des exécutables de la compilation en cours. Les sources, les dépendances, les anciens fichiers EFI et les autres documents de `dist` en sont exclus.
+
+Installez les outils facultatifs [QEMU et OVMF](uefi.md), puis utilisez `npx vuefi run`. Cette commande recompile le projet et démarre l’ISO sur une clé USB virtuelle. Pour tester la voie optique, utilisez `npx vuefi run --media cdrom`. Pour un PC physique, lisez [Démarrer sur une clé USB](uefi.md#démarrer-sur-une-clé-usb) avant toute écriture.
 
 ## Aide-mémoire de la CLI
 
@@ -109,8 +121,8 @@ Installez les outils facultatifs [QEMU et OVMF](uefi.md), puis utilisez `npx vue
 | `new [nom] [-t modèle] [-y]` | Assistant interactif. `--template` choisit le modèle. `--yes` ou une entrée non interactive utilise `my-first-app` et `counter` par défaut. |
 | `dev [dossier] [--port 5173]` | Aperçu local. Sans option, le serveur essaie les ports 5173 à 5183. Une valeur explicite, entre 1 et 65535, impose le port. |
 | `check [dossier]` | Analyse les composants, styles et ressources des applications sans appeler le compilateur natif. |
-| `build [dossier]` | Produit et vérifie les EFI. Le chemin par défaut est le dossier courant. |
-| `run [dossier]` | Compile et lance QEMU avec le dossier `dist` comme volume FAT en lecture seule. |
+| `build [dossier] [--no-iso]` | Produit les EFI et l’ISO. `--no-iso` produit seulement les EFI et laisse toute ISO existante inchangée. |
+| `run [dossier] [--media usb]` | Compile et lance QEMU en lecture seule. Choisissez `usb` (par défaut), `cdrom` ou `folder` pour présenter tout le dossier `dist`. |
 | `doctor` | Affiche les versions des outils et détecte QEMU et OVMF. |
 | `help`, `-h`, `--help` | Liste les commandes, les options et les modèles. |
 | `-v`, `--version` | Affiche la version de VueFI. |
@@ -123,6 +135,7 @@ Préfixez chaque commande par `npx vuefi`. Dans les projets générés, les équ
 | --- | --- |
 | `npm` renvoie 404 pour le nom court | Utilisez l’URL GitHub ou le fichier `.tgz` ci-dessus. |
 | `No App.vue` | Placez-vous dans le projet généré, ou passez son dossier à la commande. Vérifiez la casse du nom. |
+| Aucune ISO dans `dist` | Vérifiez `npx vuefi --version` (0.2.0 minimum), le dossier du projet et l’absence de `--no-iso`. |
 | `No bundled toolchain` | Réinstallez avec `npm install --include=optional`. Vérifiez l’architecture de Node. L’alternative système est détaillée dans [l’architecture](architecture.md). |
 | `Port in use` | Essayez `npx vuefi dev --port 5180`. Utilisez exactement l’adresse imprimée, avec `127.0.0.1`. |
 | `Unknown variable` | Vérifiez l’orthographe et la déclaration avant utilisation dans `<script setup>`. |

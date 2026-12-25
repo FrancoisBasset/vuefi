@@ -7,6 +7,7 @@ import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { compile } from './compiler/index.js'
 import { bytes } from './compiler/font.js'
+import { createISO } from './media/iso.js'
 
 const exec = promisify(execFile)
 const runtime = fileURLToPath(new URL('../runtime', import.meta.url))
@@ -155,9 +156,9 @@ function validateApps(apps) {
 }
 
 async function save(project, file, data) {
-  const output = path.resolve(project, 'dist/EFI', file)
+  const output = path.resolve(project, 'dist', file)
   let dir = path.resolve(project)
-  for (const part of ['dist', 'EFI', ...(file.startsWith('BOOT/') ? ['BOOT'] : [])]) {
+  for (const part of ['dist', ...file.split('/').slice(0, -1)]) {
     dir = path.join(dir, part)
     try {
       await fs.mkdir(dir)
@@ -178,17 +179,28 @@ async function save(project, file, data) {
 
 export async function build(
   project,
-  { preview = false, write = !preview, onStage = () => {}, include = [] } = {}
+  { preview = false, write = !preview, iso = true, onStage = () => {}, include = [] } = {}
 ) {
   const main = await linkProject(project, preview, onStage)
   const outputs = []
   if (write && !preview) {
     // Validate and link all companions before replacing any working image.
     const children = []
-    for (const { dir, name } of validateApps([...(await companions(project)), ...include]))
-      children.push({ name, result: await linkProject(dir, false, onStage) })
-    for (const { name, result } of children) outputs.push(await save(project, name + '.efi', result.data))
-    main.output = await save(project, 'BOOT/BOOTX64.EFI', main.data)
+    for (const { dir, name } of validateApps([...(await companions(project)), ...include])) {
+      const { data } = await linkProject(dir, false, onStage)
+      children.push({ name: name + '.efi', data })
+    }
+    let image
+    if (iso) {
+      onStage('Building hybrid UEFI ISO')
+      image = createISO(main.data, children)
+    }
+    for (const { name, data } of children) outputs.push(await save(project, 'EFI/' + name, data))
+    main.output = await save(project, 'EFI/BOOT/BOOTX64.EFI', main.data)
+    if (image) {
+      main.iso = await save(project, 'vuefi.iso', image)
+      main.isoBytes = image.length
+    }
   }
   return { ...main, outputs }
 }

@@ -14,7 +14,7 @@ import { build, inspectEFI } from '../src/build.js'
 import { example, scratch, preview, simpleCounter } from './support.js'
 import { gallery, buildGallery } from '../tools/gallery.js'
 
-async function boot(t, name, background) {
+async function boot(t, name, background, media = 'folder') {
   const project = await scratch(t)
   if (name === 'simple-counter') await fs.copyFile(simpleCounter, path.join(project, 'App.vue'))
   else
@@ -22,11 +22,20 @@ async function boot(t, name, background) {
       recursive: true,
       filter: (file) => path.basename(file) !== 'dist'
     })
-  const { data, outputs } = await (name === 'gallery' ? buildGallery(project) : build(project))
+  const { data, outputs, iso } = await (name === 'gallery'
+    ? buildGallery(project)
+    : build(project, { iso: media !== 'folder' }))
   if (name === 'gallery') assert.equal(outputs.length, 10)
   inspectEFI(data)
   for (const file of outputs) inspectEFI(await fs.readFile(file))
-  const vm = machine(path.join(project, 'dist'), ['-display', 'none', '-qmp', 'stdio', '-monitor', 'none'])
+  let source = media === 'folder' ? path.join(project, 'dist') : iso
+  if (media === 'usb') {
+    // Like a raw write to a larger stick, with unused sectors after the ESP.
+    source = path.join(project, 'usb.img')
+    await fs.copyFile(iso, source)
+    await fs.truncate(source, 256 * 1024 * 1024)
+  }
+  const vm = machine(source, ['-display', 'none', '-qmp', 'stdio', '-monitor', 'none'], media)
   const qemu = spawn(executable, vm.args, { stdio: ['pipe', 'pipe', 'pipe'] })
   const done = once(qemu, 'exit')
   let id = 0,
@@ -120,7 +129,7 @@ async function boot(t, name, background) {
       frame.rgb[0] === background && [0xf1f6ff, 0x102b2b, 0xffffff].some((c) => frame.rgb.includes(c)),
     name + ' startup'
   )
-  await capture(name, screen)
+  await capture(media === 'folder' ? name : name + '-' + media, screen)
   const ui = await preview(project, screen.w, screen.h)
   return { ui, screen, shot, keys, input, until, capture }
 }
@@ -245,7 +254,7 @@ testBoot('diagnostics', 0x101520, async ({ keys, shot, screen, capture }) => {
   await capture('diagnostics-storage', smaller)
 })
 
-testBoot('explorer', 0x0b1518, async ({ keys, shot, screen, capture }) => {
+async function exerciseExplorer({ keys, shot, screen, capture }) {
   assert.ok(screen.rgb.includes(0x86f2ca), 'EFI directory')
   await keys('ret', 'ret')
   const listing = await shot()
@@ -256,6 +265,12 @@ testBoot('explorer', 0x0b1518, async ({ keys, shot, screen, capture }) => {
   await capture('explorer-file', selected)
   await keys('left', 'left')
   assert.ok((await shot()).rgb.includes(0x86f2ca))
+}
+testBoot('explorer', 0x0b1518, exerciseExplorer)
+test('OVMF · explorer on USB shows the EFI tree without the ISO container', { timeout: 90000 }, async (t) => {
+  const app = await boot(t, 'explorer', 0x0b1518, 'usb')
+  assert.ok(!app.screen.rgb.includes(0xe2ebf4), 'no loose files in the USB root')
+  await exerciseExplorer(app)
 })
 
 testBoot('boot', 0x101725, async ({ keys, until, capture }) => {
@@ -271,7 +286,21 @@ testBoot('boot', 0x101725, async ({ keys, until, capture }) => {
   await until((f) => f.rgb[0] === 0x101725, 'second return to launcher')
 })
 
-testBoot('gallery', 0x101623, async ({ keys, until, screen, ui }) => {
+for (const media of ['usb', 'cdrom']) {
+  test('OVMF · hybrid ISO · ' + media, { timeout: 90000 }, async (t) => {
+    // The VM only sees the ISO. No fallback disk or host directory is attached.
+    const { screen, ui, keys, until } = await boot(t, 'boot', 0x101725, media)
+    // The header shows the live firmware clock. Compare the whole menu below it.
+    const first = ui.find('Choose an application').y * screen.w
+    assert.ok(screen.rgb.subarray(first).every((pixel, i) => pixel === ui.rgb[first + i]))
+    await keys('ret')
+    await until((f) => f.rgb[0] === 0x102927, 'monitor from ' + media)
+    await keys('esc')
+    await until((f) => f.rgb[0] === 0x101725, 'return to launcher on ' + media)
+  })
+}
+
+async function exerciseGallery({ keys, until, screen, ui }) {
   sameFrame(screen, ui)
   const backgrounds = [0xeef4f1, 0x0c101a, 0x101520, 0x171922, 0x0b1518, 0x101520, 0x19172a, 0x101725]
   for (const [index, color] of backgrounds.entries()) {
@@ -286,4 +315,8 @@ testBoot('gallery', 0x101623, async ({ keys, until, screen, ui }) => {
     await keys('esc')
     await until((f) => f.rgb[0] === 0x101623, 'return to gallery')
   }
+}
+testBoot('gallery', 0x101623, exerciseGallery)
+test('OVMF · gallery ISO on USB with long EFI filenames', { timeout: 90000 }, async (t) => {
+  await exerciseGallery(await boot(t, 'gallery', 0x101623, 'usb'))
 })

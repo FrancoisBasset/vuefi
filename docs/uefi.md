@@ -8,7 +8,7 @@
 | --- | --- | --- | --- |
 | Code | Rendu et logique compilés en WebAssembly | EFI x86-64 | Le même EFI x86-64 |
 | Écran | Canvas du navigateur | Sortie graphique OVMF | Protocole graphique de la machine |
-| Fichiers | Petit volume fictif | Dossier `dist` en lecture seule | Volume qui a fourni l’image |
+| Fichiers | Petit volume fictif | Partition EFI de l’ISO en lecture seule | Volume qui a fourni l’image |
 | Horloge | Date locale du navigateur | Horloge de la machine virtuelle | Heure communiquée par le firmware |
 | Lanceur | Message d’information | Chargement des EFI enfants | Selon la politique du firmware |
 | Validation | Testé | Testé avec QEMU et OVMF | À valider sur chaque machine |
@@ -42,7 +42,35 @@ VUEFI_QEMU=qemu-system-x86_64 \
 npx vuefi run
 ```
 
-La VM dispose de 256 Mio de RAM, d’une carte graphique virtuelle, d’un clavier et d’une souris USB. Le volume FAT virtuel expose le contenu de `dist` en lecture seule. La VM n’a pas de carte réseau. Cliquez dans sa fenêtre pour lui donner le focus. Échap quitte l’application et rend la main au firmware ou au programme parent. Fermez la fenêtre QEMU pour terminer la session. Si QEMU capture le pointeur, utilisez le raccourci de libération indiqué par son interface.
+La VM dispose de 256 Mio de RAM, d’une carte graphique virtuelle, d’un clavier et d’une souris USB. Elle n’a pas de carte réseau. Cliquez dans sa fenêtre pour lui donner le focus. Échap quitte l’application et rend la main au firmware ou au programme parent. Fermez la fenêtre QEMU pour terminer la session. Si QEMU capture le pointeur, utilisez le raccourci de libération indiqué par son interface.
+
+Chaque mode recompile le projet et présente un seul support en lecture seule à la VM.
+
+| Commande | Support présenté au firmware |
+| --- | --- |
+| `npx vuefi run` ou `npx vuefi run --media usb` | `dist/vuefi.iso` comme clé USB virtuelle. Le firmware cherche la partition EFI. |
+| `npx vuefi run --media cdrom` | La même image comme disque optique. Le firmware utilise le catalogue El Torito. |
+| `npx vuefi run --media folder` | Tout le dossier `dist` comme volume FAT, y compris les fichiers ajoutés à la main. Ce mode ne régénère pas l’ISO. |
+
+## Démarrer sur une clé USB
+
+Utilisez un PC de test avec un firmware **UEFI x86-64**, une console d’entrée et le [Graphics Output Protocol](https://uefi.org/specs/UEFI/2.11/12_Protocols_Console_Support.html). La cible exclut le BIOS classique, l’UEFI 32 bits et ARM64. Les deux modes d’amorçage ont été testés sous QEMU et OVMF. La compatibilité avec un PC physique dépend de son firmware.
+
+1. Dans le dossier de l’application, lancez `npx vuefi build`. Vérifiez que la sortie indique `dist/vuefi.iso`. L’image contient le programme principal et ses applications secondaires.
+2. **L’écriture de l’image efface le contenu de la clé.** Sauvegardez vos fichiers. Vérifiez le nom du périphérique, sa capacité et sa connexion USB. Si le choix est ambigu, arrêtez-vous et débranchez les autres supports amovibles.
+3. Écrivez l’image sur le périphérique USB entier. Sous Linux, ouvrez **Disques** (GNOME), sélectionnez la clé dans la colonne de gauche, puis ouvrez le menu **⋮** de la fenêtre et choisissez **Restaurer l’image disque…**. Sélectionnez `vuefi.iso`, vérifiez une dernière fois la destination puis confirmez. Voir le [guide illustré pour Disques](https://ubuntu.com/os/docs/latest/tutorial/try-ubuntu-desktop/). Avec un autre outil, choisissez l’écriture brute (« DD ») s’il propose plusieurs modes. Une simple copie du fichier `.iso` ne crée pas la partition de démarrage.
+4. Attendez la fin de l’écriture, éjectez la clé proprement et branchez-la directement sur le PC éteint. Au démarrage, ouvrez le menu de démarrage ponctuel du constructeur et choisissez l’entrée UEFI de la clé. L’ordre de démarrage permanent peut rester inchangé.
+5. Pour revenir au système habituel, quittez avec Échap. Retirez la clé une fois la machine arrêtée puis rallumez-la.
+
+Une petite application produit une ISO de 10 Mio. Après écriture, l’espace restant de la clé est normalement non alloué. Une partition système EFI peut rester invisible dans le gestionnaire de fichiers. Si le système propose un formatage, annulez-le pour conserver l’image.
+
+### Si la clé ne figure pas dans le menu
+
+- **Aucun périphérique USB détecté.** Essayez un autre port physique, sans concentrateur, puis un démarrage à froid avec la clé déjà branchée. Vérifiez dans le manuel du constructeur que le démarrage USB en mode UEFI est pris en charge et autorisé.
+- **Clé détectée mais absente des choix UEFI.** Vérifiez comment l’image a été écrite. Si le firmware propose « Boot from file », sélectionnez le volume de la clé et ouvrez [`\EFI\BOOT\BOOTX64.EFI`](https://uefi.org/specs/UEFI/2.11/03_Boot_Manager.html). Autre possibilité sur une clé de test vide déjà préparée en FAT32, copiez le dossier `dist/EFI` à sa racine en conservant tous les fichiers enfants. Cette méthode utilise les fichiers natifs à la place de l’ISO.
+- **Message de refus ou de signature.** Les exécutables VueFI sont non signés, y compris dans l’ISO. Un firmware exigeant une signature de confiance peut les refuser. Respectez sa [politique de démarrage sécurisé](https://uefi.org/specs/UEFI/2.11/32_Secure_Boot_and_Driver_Signing.html). Si la machine n’autorise pas votre image, utilisez QEMU ou une machine de test adaptée.
+
+Le build crée des fichiers dans le projet. Il ne formate aucune clé et ne modifie aucun réglage UEFI.
 
 ## Services accessibles depuis le composant
 
@@ -93,7 +121,7 @@ Le premier accès à la liste ou au chemin active la lecture du répertoire de d
 - `uefi.refresh()` relit le répertoire courant. Réinitialisez les indices de sélection devenus invalides.
 - Consultez `uefi.status` en cas de répertoire vide, de dépassement de capacité ou d’erreur d’ouverture.
 
-La version 0.1 lit les noms, types et tailles. Elle ne modifie aucun fichier et ne propose ni accès au contenu des fichiers ni exploration des autres volumes. Consultez [l’explorateur](../examples/explorer/App.vue) pour la pagination et les contrôles d’indice. Le protocole utilisé est [Simple File System](https://uefi.org/specs/UEFI/2.11/13_Protocols_Media_Access.html).
+VueFI lit les noms, types et tailles. Il ne modifie aucun fichier et ne propose ni accès au contenu des fichiers ni exploration des autres volumes. Consultez [l’explorateur](../examples/explorer/App.vue) pour la pagination et les contrôles d’indice. Le protocole utilisé est [Simple File System](https://uefi.org/specs/UEFI/2.11/13_Protocols_Media_Access.html).
 
 ### Lancer une autre image EFI
 
@@ -118,17 +146,11 @@ Chaque sous-dossier direct de `apps` constitue un projet autonome. Son nom comme
 
 `uefi.launch('/EFI/Monitor.efi')` exige un chemin littéral absolu vers une image du même volume. VueFI appelle [LoadImage et StartImage](https://uefi.org/specs/UEFI/2.11/07_Services_Boot_Services.html) et respecte les vérifications du firmware. `uefi.exit()` rend la main au programme appelant. Une image absente ou refusée produit un message dans `uefi.status`. Utilisez des images de confiance et évitez les cycles entre lanceurs.
 
-## À propos du matériel réel
-
-Le chemin [de démarrage par défaut x64](https://uefi.org/specs/UEFI/2.11/03_Boot_Manager.html) est `\EFI\BOOT\BOOTX64.EFI`. Sur un support de test FAT32 déjà préparé et vide, copiez le dossier `EFI` de `dist` à la racine. Conservez les fichiers enfants d’un lanceur. Utilisez le menu de démarrage ponctuel d’une machine de test compatible x64. L’application attend une console d’entrée et le [Graphics Output Protocol](https://uefi.org/specs/UEFI/2.11/12_Protocols_Console_Support.html).
-
-**Les images générées sont non signées.** Un firmware qui exige une signature de confiance peut refuser le démarrage. Utilisez QEMU pour le premier essai. Respectez la [politique de signature](https://uefi.org/specs/UEFI/2.11/32_Secure_Boot_and_Driver_Signing.html) du matériel. VueFI ne signe pas les images et ne modifie pas les paramètres de sécurité, le disque système ou l’ordre de démarrage.
-
-### Si la VM ne démarre pas
+## Si la VM ne démarre pas
 
 - **Firmware introuvable.** Exécutez `npx vuefi doctor` puis renseignez les variables d’environnement décrites ci-dessus. Choisissez bien l’architecture x64.
 - **Écran du gestionnaire UEFI.** Vérifiez que `dist/EFI/BOOT/BOOTX64.EFI` existe. Sur un shell UEFI de test où le volume s’appelle `fs0:`, lancez `fs0:\EFI\BOOT\BOOTX64.EFI`.
 - **Écran noir ou erreur GOP.** Utilisez la configuration de `vuefi run` avec une carte graphique active. L’application ne possède pas de mode console de remplacement.
 - **Souris sans effet.** Les pilotes disponibles varient selon le firmware. La CLI ajoute une souris USB émulée reconnue par VueFI. Tab, Entrée et les flèches restent disponibles.
 - **Image enfant refusée.** Vérifiez son nom, sa présence sur le volume et la politique de signature. Le message d’échec ne permet pas de déduire à lui seul la cause exacte.
-- **Fichier disparu du projet mais présent dans `dist`.** La compilation remplace les images qu’elle produit. Elle ne supprime pas automatiquement les anciens fichiers du volume. Vérifiez le contenu avant de le distribuer.
+- **Fichier disparu du projet mais présent dans `dist`.** La compilation conserve les fichiers qu’elle ne produit plus. Seuls les programmes de la compilation en cours entrent dans la nouvelle ISO. `--no-iso` laisse une éventuelle ISO précédente intacte.

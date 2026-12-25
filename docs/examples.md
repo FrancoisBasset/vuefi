@@ -6,7 +6,7 @@ Les noms de modèles sont ceux de `npx vuefi new mon-projet -t modèle`. Dans un
 
 Avec [QEMU et OVMF](uefi.md), lancez `npm run gallery -- --run` à la racine du dépôt. Dans la [galerie écrite en VueFI](../tools/gallery/App.vue), tapez un chiffre de 1 à 8 ou choisissez un bouton avec Tab et Entrée. Échap quitte l’application en cours et ramène au menu qui l’a lancée. Une seconde pression depuis la galerie rend la main au firmware.
 
-`npm run gallery` seul prépare `tools/gallery/dist/EFI`. Ce volume contient onze images autonomes, dont la galerie, les huit modèles et les deux outils du menu de démarrage. Le [script d’assemblage](../tools/gallery.js) utilise les sources des exemples directement. Conservez toute l’arborescence pour tester les liens entre les programmes.
+`npm run gallery` prépare `tools/gallery/dist/vuefi.iso` et le dossier `tools/gallery/dist/EFI`. Ce volume contient onze exécutables autonomes, dont la galerie, les huit modèles et les deux outils du menu de démarrage. Le [script d’assemblage](../tools/gallery.js) utilise les sources des exemples directement. L’option `--run` démarre l’ISO comme clé USB virtuelle. Pour un support physique, suivez le [guide de démarrage USB](uefi.md#démarrer-sur-une-clé-usb).
 
 ![Galerie native des huit applications sous OVMF](images/gallery.png)
 

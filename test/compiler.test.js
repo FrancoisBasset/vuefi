@@ -43,12 +43,15 @@ test('a broken companion preserves every image from the last successful build', 
   await fs.writeFile(child, '<template><p>Child</p></template>')
   const first = await build(dir)
   const childImage = await fs.readFile(first.outputs[0])
+  const image = await fs.readFile(first.iso)
+  assert.ok(image.includes(childImage))
   assert.ok(inspectEFI(childImage).entry)
   await fs.writeFile(path.join(dir, 'App.vue'), '<template><p>New home</p></template>')
   await fs.writeFile(child, '<template><p>{{ typo }}</p></template>')
   await assert.rejects(() => build(dir), /typo/)
   assert.deepEqual(await fs.readFile(first.output), first.data)
   assert.deepEqual(await fs.readFile(first.outputs[0]), childImage)
+  assert.ok((await fs.readFile(first.iso)).equals(image))
 })
 
 test('components own separate refs and forward emits to their caller', async (t) => {

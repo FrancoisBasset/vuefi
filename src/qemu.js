@@ -35,7 +35,21 @@ export function qemuReady() {
 }
 
 const escapeOption = (file) => file.replaceAll(',', ',,')
-export function machine(root, extra = []) {
+function bootDrive(source, media) {
+  const file = escapeOption(path.resolve(source))
+  if (media === 'folder') return ['-drive', `format=raw,file=fat:ro:${file},readonly=on,if=virtio`]
+  if (media === 'cdrom') return ['-drive', `format=raw,file=${file},media=cdrom,readonly=on,if=ide`]
+  if (media === 'usb')
+    return [
+      '-drive',
+      `format=raw,file=${file},media=disk,readonly=on,if=none,id=stick`,
+      '-device',
+      'usb-storage,drive=stick,removable=on,bootindex=1'
+    ]
+  throw new Error('Choose a boot medium with --media usb, cdrom or folder.')
+}
+
+export function machine(source, extra = [], media = 'folder') {
   const rom = firmware()
   if (!rom) throw new Error('Install OVMF or set VUEFI_OVMF to OVMF.fd. See docs/uefi.md.')
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'vuefi-vm-'))
@@ -67,8 +81,7 @@ export function machine(root, extra = []) {
       'usb-kbd',
       '-device',
       'usb-mouse',
-      '-drive',
-      `format=raw,file=fat:ro:${escapeOption(path.resolve(root))},readonly=on,if=virtio`,
+      ...bootDrive(source, media),
       '-net',
       'none',
       '-serial',
@@ -83,10 +96,10 @@ export function machine(root, extra = []) {
   }
 }
 
-export async function run(root) {
+export async function run(source, media = 'folder') {
   if (!qemuReady())
     throw new Error('Install qemu-system-x86_64 to run the EFI, or use vuefi dev for the preview.')
-  const vm = machine(root, ['-monitor', 'none', '-name', 'VueFI'])
+  const vm = machine(source, ['-monitor', 'none', '-name', 'VueFI'], media)
   try {
     const child = spawn(executable, vm.args, { stdio: 'inherit' })
     const [code, signal] = await once(child, 'exit')

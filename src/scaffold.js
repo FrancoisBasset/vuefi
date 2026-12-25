@@ -87,8 +87,11 @@ export async function scaffold(name, template, { yes = false, log = console.log 
       '',
       '- `npm run dev` starts the live preview server. Compatible style edits preserve refs.',
       '- `npm run check` checks components and styles.',
-      '- `npm run build` writes `dist/EFI/BOOT/BOOTX64.EFI`.',
-      '- `npm run qemu` boots in QEMU with OVMF (optional).',
+      '- `npm run build` writes `dist/EFI/BOOT/BOOTX64.EFI` and the hybrid UEFI image `dist/vuefi.iso`.',
+      '- `npm run qemu -- --media usb` boots the ISO as a virtual USB drive in QEMU with OVMF.',
+      '- `npm run qemu -- --media cdrom` uses the optical boot path.',
+      '',
+      'Writing an ISO to a USB drive erases it. Read the [firmware guide](https://github.com/FrancoisBasset/vuefi/blob/master/docs/uefi.md) first.',
       '',
       'Use Tab or the arrow keys to navigate, Enter to activate, Esc to exit.',
       ''

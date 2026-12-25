@@ -66,8 +66,13 @@ try {
   const child = path.join(cwd, 'orbit')
   await checkDev(child)
   await npm(child, 'exec', '--offline', '--', 'vuefi', 'build')
-  const { bytes } = inspectEFI(await fs.readFile(path.join(child, 'dist/EFI/BOOT/BOOTX64.EFI')))
-  console.log(`✓ ${tarball.filename} installed and built a ${bytes}-byte dashboard`)
+  const efi = await fs.readFile(path.join(child, 'dist/EFI/BOOT/BOOTX64.EFI'))
+  const { bytes } = inspectEFI(efi)
+  const image = await fs.readFile(path.join(child, 'dist/vuefi.iso'))
+  assert.ok(image.includes(efi))
+  assert.equal(image.toString('ascii', 32769, 32774), 'CD001')
+  assert.equal(image[450], 0xef)
+  console.log(`✓ ${tarball.filename} built a ${bytes}-byte dashboard and a ${image.length}-byte ISO`)
 } finally {
   await fs.rm(cwd, { force: true, recursive: true })
 }

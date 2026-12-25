@@ -23,7 +23,7 @@ VueFI compiles a small, typed subset of Vue 3 single-file components to **standa
 
 Use Node.js 20.19 or newer with npm. Node 24 on Linux x64 is the locally tested setup. The compiler arrives as an npm dependency. Allow roughly 420 MiB for the installed tools. QEMU and OVMF are optional for development.
 
-**0.1.0 is a source release.** Install from GitHub with npm and Git. The short command `npm install vuefi` requires a separate public npm release.
+Install from GitHub with npm and Git. The short command `npm install vuefi` requires a separate public npm release.
 
 ```sh
 mkdir vuefi-lab
@@ -35,7 +35,7 @@ cd my-first-app
 npx vuefi dev
 ```
 
-Without Git, use `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master` or `npm install ./vuefi-0.1.0.tgz` at the installation step.
+Without Git, use `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master` or `npm install ./vuefi-0.2.0.tgz` at the installation step. For an existing app, run `npm install -D FrancoisBasset/vuefi` inside the project and check `npx vuefi --version`. ISO support starts with 0.2.0.
 
 Open the URL printed in your terminal. Press **Enter**, then change the color in `App.vue` and save. Compatible edits keep your counter. Stop the server with Ctrl+C, or open a second terminal in the app directory.
 
@@ -44,7 +44,16 @@ npx vuefi build
 npx vuefi run
 ```
 
-`build` writes **`dist/EFI/BOOT/BOOTX64.EFI`**. `run` rebuilds and boots the directory read-only in a networkless QEMU VM. It needs `qemu-system-x86_64` and x64 OVMF. On Ubuntu, install them with `sudo apt install qemu-system-x86 ovmf`. See the [firmware guide](docs/uefi.md) for other paths, the signed-boot limitation and safe testing.
+Each build produces two ways to boot the same app.
+
+| Output | Use |
+| --- | --- |
+| `dist/EFI/BOOT/BOOTX64.EFI` | Native x86-64 UEFI executable. Companion apps live alongside the `BOOT` directory. |
+| `dist/vuefi.iso` | Hybrid UEFI image containing this build’s executables. Boot it as a virtual CD or write it as a disk image to a test USB drive. |
+
+`run` rebuilds and boots the ISO as a read-only USB drive in a networkless QEMU VM. Try `npx vuefi run --media cdrom` for optical boot. Only emulation needs `qemu-system-x86_64` and x64 OVMF. On Ubuntu, install them with `sudo apt install qemu-system-x86 ovmf`.
+
+**Writing the image erases the selected drive.** Back it up and verify the target first. Use a disk image writer on the whole USB device. Copying the ISO as an ordinary file will not create the EFI partition. The images are unsigned and require x64 UEFI. See the [firmware guide](docs/uefi.md#démarrer-sur-une-clé-usb) for instructions and Secure Boot limitations.
 
 ## Your whole app
 
@@ -83,8 +92,8 @@ button { background: #66efbc; border-radius: 12px; padding: 12px 20px; }
 | `vuefi new [name] [-t template] [-y]` | Ask for a name and a starter, or use explicit choices. |
 | `vuefi dev [dir] [--port 5173]` | Watch components and PNGs. Preview the shared C renderer compiled to WebAssembly on localhost. |
 | `vuefi check [dir]` | Check syntax, types, assets and companion apps without linking. |
-| `vuefi build [dir]` | Compile the app and check its PE header, imports and relocations. |
-| `vuefi run [dir]` | Boot the real EFI under QEMU and OVMF. |
+| `vuefi build [dir] [--no-iso]` | Compile the native EFI files and build a hybrid ISO. Use `--no-iso` to skip packaging. |
+| `vuefi run [dir] [--media usb]` | Test the image as `usb` (default) or `cdrom`. Use `folder` to boot the loose files in `dist`. |
 | `vuefi doctor` | Check Node, compiler and optional emulation tools. |
 | `vuefi help` | List commands, options and examples. |
 
@@ -100,9 +109,9 @@ Tab or the arrows move focus. Enter or Space activates a button. Esc returns to 
 
 All eight images are firmware captures. Try `npx vuefi new arcade -t game` or `npx vuefi new launcher -t boot`. The launcher includes two separately compiled child applications.
 
-**Try them all in a single boot.** From a checkout, run `npm ci` and `npm run gallery -- --run` with QEMU and OVMF installed. The [gallery](tools/gallery/App.vue) is itself a VueFI application. Type 1–8 to launch an example, then press Esc to return. `npm run gallery` alone builds the complete volume in `tools/gallery/dist`.
+**Try them all in a single boot.** From a checkout, run `npm ci` and `npm run gallery -- --run` with QEMU and OVMF installed. The [gallery](tools/gallery/App.vue) is itself a VueFI application. Type 1–8 to launch an example, then press Esc to return. `npm run gallery` alone builds `tools/gallery/dist/vuefi.iso` and its EFI files.
 
-## Scope of 0.1
+## Scope of 0.2
 
 - Local components, typed props, payload-free emits, refs, computed expressions, integer math, strings, events, conditions, loops, inputs, PNGs and a small flex-style layout engine.
 - Firmware clock, graphics dimensions, available memory at startup, read-only directory listing on the app volume and launching a named EFI through firmware image services.

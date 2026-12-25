@@ -58,6 +58,16 @@ La souris utilise Simple Pointer. Certains OVMF exposent uniquement un relais vi
 
 [storage.h](../runtime/storage.h) limite l’accès au volume de l’image chargée, via [Loaded Image](https://uefi.org/specs/UEFI/2.11/09_Protocols_EFI_Loaded_Image.html). Les API de liste et de lancement sont compilées à la demande. L’heure est obtenue par [GetTime](https://uefi.org/specs/UEFI/2.11/08_Services_Runtime_Services.html). Le même code de vue est généré pour l’[aperçu](../runtime/preview.h), dont les informations machine et le système de fichiers sont simulés.
 
+## Une image pour deux modes de démarrage
+
+L’assembleur d’image est écrit en JavaScript et s’exécute uniquement sur le poste de développement. Un outil comme `xorriso` sait produire des images bien plus générales. Pour le petit arbre fixe de VueFI, cet assembleur évite d’imposer un utilitaire externe, un montage de volume ou des droits administrateur. Il utilise les tampons contrôlés par le compilateur, sans relire le dossier de sortie.
+
+- [fat.js](../src/media/fat.js) place `EFI/BOOT/BOOTX64.EFI` et les applications secondaires dans une partition FAT16. Les noms longs utilisent VFAT. Chaque fichier occupe des groupes de secteurs contigus de 2 048 octets, alignés sur les blocs optiques.
+- [iso.js](../src/media/iso.js) décrit les mêmes octets dans les arbres ISO 9660 et Joliet. Un [catalogue El Torito](https://uefi.org/specs/UEFI/2.11/13_Protocols_Media_Access.html) désigne le volume FAT comme image EFI sans émulation. Au-delà de 65 535 secteurs de 512 octets, le compteur du catalogue vaut zéro pour indiquer que le volume s’étend jusqu’à la fin du support.
+- Une [entrée MBR de type `0xEF`](https://uefi.org/specs/UEFI/2.11/05_GUID_Partition_Table_Format.html) désigne cette même partition à partir du premier Mio. Le démarrage sur clé USB utilise des secteurs logiques de 512 octets. L’image ne contient aucun chargeur BIOS.
+
+La partition croît par pas de 1 Mio entre 9 et 128 Mio, métadonnées comprises. L’ISO est donc comprise entre 10 et 129 Mio. Les tables de répertoires ISO doivent tenir dans le premier Mio. Si une limite est atteinte, la compilation indique comment utiliser `vuefi build --no-iso`. Les dates sont fixes et les identifiants de volume dépendent du contenu. Chaque image est préparée avant le remplacement des fichiers de sortie.
+
 ## Serveur de développement
 
 Le serveur écoute uniquement sur `127.0.0.1` et sert une liste fixe de ressources. Il compare les métadonnées des fichiers toutes les 150 ms, hors répertoires cachés, `node_modules` et `dist`. Il vérifie que les modifications se stabilisent pendant 60 ms et écarte les résultats devenus obsolètes en cours de compilation. Les compilations sont sérialisées. Des événements SSE annoncent les changements. Aucun script source ne passe dans le navigateur pour y être évalué.

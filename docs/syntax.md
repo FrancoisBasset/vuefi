@@ -1,4 +1,4 @@
-# Référence du langage VueFI 0.1
+# Référence du langage VueFI 0.2
 
 [Guide de démarrage](guide.md) · [API du firmware](uefi.md) · [Exemples complets](examples.md)
 
