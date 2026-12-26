@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.21.0 · Reactive selectors and data attributes
+
+- Compile inherited [CSS variables](docs/selectors.md) with fallbacks, class and state changes, media queries and local overrides. Limit the number of compiled alternatives per declaration.
+- Style sibling elements with `+` and `~`, group selectors in `:is()`, `:where()` and `:not()` and count elements by position or type. Recompute positions when conditional children change.
+- Match attributes by word, prefix, suffix or substring. Read reactive `data-*` values through `dataset` on element references, event targets and listener owners.
+- Preserve the clicked child through native button activation and check the same selector interactions on a booted ISO and in the preview.
+
 ## 0.20.0 · Scrolling and borders
 
 - Add [two-axis viewports](docs/table.md) with draggable thumbs, sticky columns, keyboard paging, nested scroll chaining and stable position by element identity. Expose dimensions and scroll offsets to native refs and event handlers.

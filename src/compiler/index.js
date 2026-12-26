@@ -84,6 +84,9 @@ export function compile(project, { check = false } = {}) {
     features: new Set(),
     styleAssets: new Map(),
     areaNames: new Map(),
+    siblingBits: 0,
+    elementTypes: new Map(),
+    dataNames: new Map(),
     families: [],
     extraGlyphs: new Set(),
     stack: [],
@@ -133,6 +136,9 @@ export function compile(project, { check = false } = {}) {
     'MOTION',
     'COMPOSITE',
     'PSEUDO',
+    'SIBLINGS',
+    'STRUCTURAL',
+    'DATASET',
     'GRID',
     'SURFACES',
     'EDGES',
@@ -147,6 +153,7 @@ export function compile(project, { check = false } = {}) {
     [
       ...flags,
       '#define MAX_NODES ' + limit,
+      '#define CSS_TYPES ' + (build.elementTypes.size + 1),
       '#define TEXT_CAP ' + build.textCap,
       ...(build.features.has('MOTION')
         ? [
@@ -165,6 +172,7 @@ export function compile(project, { check = false } = {}) {
       '#include "media.h"',
       '#include "assets.h"',
       '#include "layout.h"',
+      '#include "dataset.h"',
       '#include "bitmap.h"',
       '#include "strings.h"',
       '#include "motion.h"',

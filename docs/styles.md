@@ -32,10 +32,10 @@ button:focus { outline-color: #db7014; }
 
 Les feuilles restent locales au composant. Le moteur classe les sélecteurs par spécificité puis par ordre de déclaration. Un style en ligne vient après la feuille. `!important` prend priorité sur une déclaration ordinaire. Les propriétés héritées incluent la couleur du texte, sa police, l’interligne, l’alignement et le curseur. Les [valeurs de départ](syntax.md#styles) sont neutres.
 
-- Sélecteurs de balise, `*`, `#id`, `.classe`, attributs littéraux `[type="email"]`, combinaisons comme `section > button.save`, descendants et listes séparées par une virgule. `:not()` accepte un sélecteur simple.
+- Sélecteurs de balise, `*`, `#id`, `.classe`, attributs comme `[type="email"]` ou `[data-unit^="USB" i]`, combinaisons comme `section > button.save`, descendants et listes séparées par une virgule. Les combinateurs `+` et `~` ciblent les frères. `:not()`, `:where()` et `:is()` acceptent une liste de sélecteurs simples ou composés. Voir les [sélecteurs en pratique](selectors.md).
 - `:hover`, `:active`, `:focus`, `:focus-visible`, `:focus-within`, `:disabled`, `:enabled`, `:checked`, `:required`, `:optional`, `:valid`, `:invalid`, `:read-only`, `:read-write` et `:open`. Le focus initial dépend de la [navigation](forms.md).
-- `:root`, `:empty`, `:first-child`, `:last-child`, `:only-child` et `:nth-child(odd)`, `even` ou indice positif. La numérotation commence à 1, suit l’ordre du template et garde les nœuds masqués avec `v-show`. Un nœud absent par `v-if` ne compte plus.
-- Variables statiques `--accent` et `var(--accent, #456)`. Les cycles et les valeurs manquantes sans repli sont signalés. Pour changer le thème, appliquez une classe au parent. Les sélecteurs réactifs ne déclarent pas de variables.
+- `:root`, `:empty`, `:first-child`, `:last-child`, `:only-child` et `:nth-child(odd)`, `even`, un indice ou une formule `an+b`. Variantes `-of-type`, `:nth-last-child()` et `:nth-last-of-type()`. La numérotation commence à 1, suit l’ordre du template et garde les nœuds masqués avec `v-show`. Un nœud absent par `v-if` ne compte plus.
+- Variables `--accent` et `var(--accent, #456)`. Les cycles et les valeurs manquantes sans repli sont signalés. Pour changer le thème, appliquez une classe au parent. Les variables peuvent dépendre de classes, d’états ou d’une requête média.
 - `@media (min-width: 800px)`, `max-width`, `min-height`, `max-height` et orientation `portrait` ou `landscape`. Les dimensions sont celles de la surface de dessin.
 
 `:class` accepte une chaîne, un objet réactif, un objet à clés littérales, une condition et des tableaux combinant ces formes. Pour `:style`, utilisez une chaîne littérale, un objet littéral ou réactif ou une liste de ces objets, par exemple `:style="[{ width: level + '%' }, ready ? { color: 'green' } : null]"`. Les clés des objets peuvent suivre la convention `backgroundColor`. Les couleurs variables sont des chaînes `#rrggbb`. Pour les noms de couleurs, utilisez des branches littérales. Les dimensions, positions, l’arrondi, le poids flex, l’opacité, les marges, le padding et le gap peuvent dépendre d’un entier. `opacity: level / 100` passe de 0 à 100 %.
@@ -81,7 +81,7 @@ Les unités usuelles sont `px`, `em`, `rem` (base 16 px), `vw` et `vh`. Les vale
 | `text-align`, `line-height`, `letter-spacing` | `left`, `center` ou `right`. Interligne en longueur ou facteur de 0,5 à 5. Espacement de 0 à 24 px. |
 | `white-space`, `text-overflow` | `normal`, `nowrap`, `pre` ou `pre-wrap`. `ellipsis` tronque une ligne trop longue. |
 
-Les sous-grilles, les pistes nommées individuellement, les flottants, la fusion des marges, les pseudo-éléments et les sélecteurs de frères ne sont pas disponibles. Le moteur conserve un arbre de 512 éléments. Utilisez `vuefi check` puis le plus petit écran attendu pour vérifier votre mise en page.
+Les sous-grilles, les pistes nommées individuellement, les flottants, la fusion des marges, les pseudo-éléments et `:has()` ne sont pas disponibles. Le moteur conserve un arbre de 512 éléments. Utilisez `vuefi check` puis le plus petit écran attendu pour vérifier votre mise en page.
 
 ## Polices locales
 

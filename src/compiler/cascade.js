@@ -3,32 +3,14 @@ import { fieldNode } from './dynamic.js'
 import { motionProgram } from './motion.js'
 import { resolveFamily } from './typefaces.js'
 import { attrName } from './attributes.js'
-import { descriptor, matchSelector } from './selectors.js'
+import { descriptor, matchSelector, recordSelectors } from './selectors.js'
 import { defaults, inlineStyles } from './styles.js'
 import { declaration } from './declarations.js'
 import { expr, expect, truth } from './expressions.js'
 import { picture } from './images.js'
 import { alphabet } from './font.js'
 
-function resolveVars(raw, vars, fail, chain = []) {
-  if (chain.length > 16 || raw.length > 16384) fail('CSS variable expansion is too large.')
-  let result = raw
-  for (let n = 0; result.includes('var('); n++) {
-    if (n > 64) fail('Too many var() substitutions.')
-    const match = /var\(\s*(--[\w-]+)\s*(?:,\s*([^()]*))?\)/.exec(result)
-    if (!match) fail('Use var(--name) or a simple fallback.')
-    const [, key, fallback] = match
-    if (chain.includes(key)) fail('Circular CSS variable ' + key + '.')
-    const value = vars.get(key) ?? fallback
-    if (value === undefined) fail('Unknown CSS variable ' + key + '.')
-    result =
-      result.slice(0, match.index) +
-      resolveVars(value, vars, fail, [...chain, key]) +
-      result.slice(match.index + match[0].length)
-    if (result.length > 16384) fail('CSS variable expansion is too large.')
-  }
-  return result
-}
+import { resolveDeclarations } from './variables.js'
 
 function asset(ctx, value, el, node) {
   if (typeof value !== 'object') return value
@@ -111,9 +93,10 @@ function boundDeclaration(ctx, prop, value, when, entries) {
     return
   }
   if (value.type === 'StringLiteral') {
-    entries.push({ prop, raw: value.value, when, fail })
+    entries.push({ prop, raw: value.value, when, fail, custom: prop.startsWith('--') })
     return
   }
+  if (prop.startsWith('--')) fail('Use literal strings or a ternary of literal values for a CSS variable.')
   const numbers = [
     'opacity',
     'z-index',
@@ -247,7 +230,7 @@ function boundStyles(ctx, n, when, entries) {
       if (typeof key !== 'string') fail('Use literal property names in :style.')
       boundDeclaration(
         ctx,
-        key.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase()),
+        key.startsWith('--') ? key : key.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase()),
         p.value,
         when,
         entries
@@ -263,7 +246,7 @@ function boundStyles(ctx, n, when, entries) {
     for (const key of value.fields.keys())
       boundDeclaration(
         ctx,
-        key.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase()),
+        key.startsWith('--') ? key : key.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase()),
         fieldNode(n, key),
         when,
         entries
@@ -278,6 +261,7 @@ export function cascade(ctx, el, a, node, kind, inherited, root, type) {
     return attrs
   }
   const cssParent = descriptor(ctx, el, node, takeAll('class'))
+  recordSelectors(cssParent)
   const entries = []
   const tag = el.styleTag || el.tag
   const base = defaults(kind, root, tag, type)
@@ -304,16 +288,10 @@ export function cascade(ctx, el, a, node, kind, inherited, root, type) {
     } else boundStyles(ctx, source.expr(style.exp), '1', entries)
   }
   entries.sort((a, b) => Number(!!a.important) - Number(!!b.important))
-  for (const d of entries)
-    if (d.custom) {
-      if (d.when !== '1') d.fail('Declare CSS variables on static selectors.')
-      cssParent.variables.set(d.prop, d.raw)
-    }
   const layers = [{ fields: base, when: '1' }]
   const edges = new Set()
-  for (const d of entries) {
-    if (d.custom) continue
-    let fields = d.fields || declaration(d.prop, resolveVars(d.raw, cssParent.variables, d.fail), d.fail)
+  for (const d of resolveDeclarations(entries, cssParent.variables)) {
+    let fields = d.fields || declaration(d.prop, d.raw, d.fail)
     fields = resetEdges(fields, edges)
     if (fields.family?.type === 'family')
       fields = { ...fields, ...resolveFamily(source, fields.family.names, d.fail) }

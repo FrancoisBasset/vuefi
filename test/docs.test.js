@@ -28,6 +28,11 @@ test('all documented Vue components compile, including the two-file example', as
       await build(dir)
       const ui = await preview(dir)
       assert.ok(ui.texts().length)
+      if (file === 'docs/selectors.md') {
+        ui.click('Thème')
+        ui.click('Écran 5')
+        assert.ok(ui.find('Choix 5'))
+      }
       if (file === 'docs/table.md') {
         ui.click('Fin')
         ui.click('Ouvrir 8')

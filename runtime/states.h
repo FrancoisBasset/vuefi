@@ -15,11 +15,18 @@ enum {
     CSS_FIRST_CHILD = 512,
     CSS_LAST_CHILD = 1024,
     CSS_ONLY_CHILD = 2048,
-    CSS_OPEN = 4096
+    CSS_OPEN = 4096,
+    CSS_FIRST_OF_TYPE = 8192,
+    CSS_LAST_OF_TYPE = 16384,
+    CSS_ONLY_OF_TYPE = 32768,
+    CSS_EMPTY = 65536
 };
 typedef struct {
     u64 key;
-    int flags, index;
+    int flags;
+#if USE_STRUCTURAL
+    int index, total, type_index, type_total;
+#endif
 } CssState;
 static CssState css_state[MAX_NODES];
 static int css_total;
@@ -33,13 +40,53 @@ static CssState css_previous(Node *n) {
 static int css_match(Node *n, int bit) {
     return css_previous(n).flags & bit;
 }
-static int css_index(Node *n) {
-    return css_previous(n).index;
+#if USE_STRUCTURAL
+// Count and index all direct children in two scans per parent. Anonymous
+// text runs take part in painting but never consume a CSS child index.
+static int css_positions(void) {
+    static int totals[CSS_TYPES], seen[CSS_TYPES];
+    int changed = 0;
+    for (int i = 0; i < count; i++) {
+        int total = 0, index = 0;
+        for (int j = i + 1; j < nodes[i].end; j = nodes[j].end) {
+            int tag = nodes[j].css_type;
+            if (!tag) continue;
+            total++;
+            totals[tag]++;
+        }
+        for (int j = i + 1; j < nodes[i].end; j = nodes[j].end) {
+            int tag = nodes[j].css_type;
+            if (!tag) continue;
+            CssState *s = css_state + j;
+            int k = ++seen[tag], n = totals[tag];
+            index++;
+            if (s->index != index || s->total != total || s->type_index != k || s->type_total != n)
+                changed = 1;
+            s->index = index;
+            s->total = total;
+            s->type_index = k;
+            s->type_total = n;
+            if (k == n) seen[tag] = totals[tag] = 0;
+        }
+    }
+    return changed;
 }
+static int css_nth(Node *n, int step, int offset, int reverse, int same_type) {
+    CssState previous = css_previous(n);
+    int index = same_type ? previous.type_index : previous.index;
+    if (!index) return 0;
+    if (reverse) index = (same_type ? previous.type_total : previous.total) + 1 - index;
+    if (!step) return index == offset;
+    return (index - offset) % step == 0 && (index - offset) / step >= 0;
+}
+#endif
 static int css_pointer;
 static int css_capture(void) {
     if (fault || count > MAX_NODES) return 0;
     int changed = css_total != count;
+#if USE_STRUCTURAL
+    changed |= css_positions();
+#endif
     int active = down_button ? lookup(drag_key) : -1;
     css_pointer = pointed();
     for (int i = 0; i < count; i++) {
@@ -56,20 +103,22 @@ static int css_capture(void) {
         if (n->field.readonly) flags |= CSS_READ_ONLY;
         if (!field_valid(n)) flags |= CSS_INVALID;
         if (n->state && n->state->open) flags |= CSS_OPEN;
-        int index = 1;
-        if (n->parent >= 0) {
-            Node *p = nodes + n->parent;
-            for (int j = n->parent + 1; j < i; j = nodes[j].end)
-                index++;
-            if (index == 1) flags |= CSS_FIRST_CHILD;
-            if (n->end >= p->end) {
-                flags |= CSS_LAST_CHILD;
-                if (index == 1) flags |= CSS_ONLY_CHILD;
-            }
-        }
-        CssState old = css_state[i];
-        if (old.key != n->key || old.flags != flags || old.index != index) changed = 1;
-        css_state[i] = (CssState){n->key, flags, index};
+        if (n->end == i + 1 && (!n->font || !pool[n->start] || n->kind == INPUT)) flags |= CSS_EMPTY;
+        CssState *s = css_state + i;
+#if USE_STRUCTURAL
+        if (n->parent >= 0 && n->css_type) {
+            if (s->index == 1) flags |= CSS_FIRST_CHILD;
+            if (s->index == s->total) flags |= CSS_LAST_CHILD;
+            if (s->total == 1) flags |= CSS_ONLY_CHILD;
+            if (s->type_index == 1) flags |= CSS_FIRST_OF_TYPE;
+            if (s->type_index == s->type_total) flags |= CSS_LAST_OF_TYPE;
+            if (s->type_total == 1) flags |= CSS_ONLY_OF_TYPE;
+        } else
+            s->index = s->total = s->type_index = s->type_total = 0;
+#endif
+        if (s->key != n->key || s->flags != flags) changed = 1;
+        s->key = n->key;
+        s->flags = flags;
     }
     css_total = count;
     return changed;

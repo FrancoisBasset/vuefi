@@ -2,7 +2,7 @@ import postcss from 'postcss'
 import { keyframes } from './motion.js'
 import { typeface } from './typefaces.js'
 import { declaration } from './declarations.js'
-import { selector } from './selectors.js'
+import { registerSelector } from './selectors.js'
 import { mediaQuery } from './images.js'
 
 // Low-priority defaults, shared by font collection and native code generation.
@@ -135,7 +135,8 @@ export function parseStyles(source, component, build) {
       }
       if (rule.type !== 'rule') error('Use CSS selectors or @media rules.')
       const values = declarations(rule.nodes, (d, m) => fail(at(d.source.start), m))
-      for (const name of rule.selectors) rules.push({ ...selector(name, error), values, query })
+      for (const name of rule.selectors)
+        rules.push({ ...registerSelector(name, component, build, error), values, query })
       if (rules.length > 4096) error('Use at most 4096 CSS selectors per sheet.')
     }
   }

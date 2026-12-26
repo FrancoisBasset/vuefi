@@ -52,7 +52,9 @@ static void event_timer(int delta) {
 static u64 context_key;
 static int fire_pair(u64 key, int a, int b) {
     int changed = fire(lookup(key), a);
+    int prevent = ev.prevent;
     changed |= fire(lookup(key), b);
+    ev.prevent |= prevent;
     return changed;
 }
 // The original preview ABI sends 1 for a click. A held report is 2. A
@@ -153,12 +155,15 @@ static int pointer_event(int x, int y, int pressed, int wheel) {
                 prevent |= ev.prevent;
             }
             int i = lookup(key);
+            while (i >= 0 && !can_focus(i) && !nodes[i].disabled && nodes[i].role != ROLE_FRAME)
+                i = nodes[i].parent;
 #if USE_DRAG
             if (!prevent && drag_begin(key))
                 changed = 1;
             else
 #endif
                 if (!prevent && can_focus(i)) {
+                key = nodes[i].key;
                 activate(i, 1);
                 changed = 1;
                 i = lookup(key);

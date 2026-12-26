@@ -1,6 +1,8 @@
 // Typed attribute consumption. Every attribute must have a consumer, even
 // on an element hidden by a condition. Attribute values never become C names.
 import { bool, expr, expect, num, str, truth } from './expressions.js'
+import { attributeId } from './dataset.js'
+import { stringify } from './strings.js'
 import { alphabet } from './font.js'
 import { defaultFont } from './styles.js'
 import { handler } from './script.js'
@@ -108,6 +110,7 @@ export function eventObject() {
       ['selectedIndex', num('ev.index')],
       ['selectionStart', num('ev.selection_start')],
       ['selectionEnd', num('ev.selection_end')],
+      ['dataset', { type: 'dataset', code: 'ev.target' }],
       ...metrics('ev.target')
     ])
   }
@@ -116,6 +119,7 @@ export function eventObject() {
     fields: new Map([
       ['id', str('ev.receiver_id')],
       ['name', str('ev.receiver_name')],
+      ['dataset', { type: 'dataset', code: 'event_receiver' }],
       ...metrics('event_receiver')
     ])
   }
@@ -235,6 +239,17 @@ export function common(ctx, el, node, kind, a) {
       if (name === 'tabindex') push('interactive', '1')
     }
   }
+  for (const p of el.props) {
+    const name = attrName(p)
+    if (!name?.startsWith('data-')) continue
+    const id = attributeId(ctx, p, name)
+    const value =
+      p.type === 6
+        ? source.literal(p.value?.content ?? '', p)
+        : stringify(ctx, p, expr(ctx, source.expr(p.exp)))
+    build.view.push(`if(action<0)data_write(${node}->key,${id},${value});`)
+    a.rest.delete(p)
+  }
   const draggable = a.take('draggable')
   if (draggable) {
     const literal = draggable.value?.content
@@ -243,7 +258,8 @@ export function common(ctx, el, node, kind, a) {
         ? Number(literal === 'true')
         : a.value(draggable, 'boolean')
     push('draggable', flag)
-    push('drag_value', a.get('data-drag', 'string', '0'))
+    const drag = el.props.find((p) => attrName(p) === 'data-drag')
+    if (drag) push('drag_value', `data_read(${node}->key,${attributeId(ctx, drag, 'data-drag')})`)
     build.features.add('DRAG')
   }
   if (kind !== 'MEDIA' && a.find('ref')) {

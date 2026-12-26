@@ -128,6 +128,12 @@ typedef struct {
 typedef struct {
     int kind, end, x, y, w, h, start, interactive;
     u64 key, listeners;
+#if USE_STRUCTURAL || USE_SIBLINGS
+    int css_type;
+#endif
+#if USE_SIBLINGS
+    u64 sibling_bits, last_child_bits, child_bits;
+#endif
     int role, parent, hidden, disabled, tab_index, autofocus, skip_validation, draggable;
     Text id, name, title, aria, aria_role, value, target, lang, drag_value;
     int fx, fy, extent, inner_scroll, alpha;
@@ -158,6 +164,18 @@ typedef struct {
     const Font *font;
 } Node;
 static Node nodes[MAX_NODES + 1];
+static void tree_tag(Node *n, int type) {
+#if USE_STRUCTURAL || USE_SIBLINGS
+    n->css_type = type;
+#endif
+}
+#if USE_SIBLINGS
+static int css_sibling(Node *n, int bit, int previous) {
+    if (n->parent < 0 || !n->css_type) return 0;
+    Node *parent = nodes + n->parent;
+    return ((previous ? parent->last_child_bits : parent->child_bits) >> bit) & 1;
+}
+#endif
 static int count, used, focus = -1, hover = -1, scroll, content_height;
 static u16 pool[32768];
 
@@ -269,6 +287,12 @@ static Node *begin_node(int kind, Node *parent, int site, u64 path) {
 #include "controls.h"
 static void end_node(Node *node) {
     node->end = count;
+#if USE_SIBLINGS
+    if (node->parent >= 0 && node->css_type) {
+        nodes[node->parent].last_child_bits = node->sibling_bits;
+        nodes[node->parent].child_bits |= node->sibling_bits;
+    }
+#endif
     if (node->role == ROLE_LABEL && node->target) node->interactive = 1;
     if (node->listeners & (LISTEN(EV_CLICK) | LISTEN(EV_DBLCLICK))) node->interactive = 1;
     if (node->hidden || node->disabled || node->s.invisible) node->interactive = 0;

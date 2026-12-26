@@ -22,7 +22,7 @@ async function boot(t, name, background, media = 'folder', pointing = 'tablet') 
       await fs.writeFile(path.join(project, 'App.vue'), film.replace('<video ', '<video storage="external" '))
   } else if (name === 'typeface') await makeTypeProject(project)
   else if (name === 'simple-counter') await fs.copyFile(simpleCounter, path.join(project, 'App.vue'))
-  else if (['scroll', 'focus', 'drawing', 'volumes', 'grid', 'ports'].includes(name))
+  else if (['scroll', 'focus', 'drawing', 'volumes', 'grid', 'ports', 'palette'].includes(name))
     await fs.copyFile(new URL(`./fixtures/${name}.vue`, import.meta.url), path.join(project, 'App.vue'))
   else
     await fs.cp(name === 'gallery' ? gallery : example(name), project, {
@@ -932,5 +932,33 @@ test(
     ui.app.key(65543)
     assert.ok(ui.find('360 / 0 of 720 · Disk 8'))
     await waitForFrame(shot, ui, { x: 275, y: 219 })
+  }
+)
+
+test(
+  'OVMF · reactive variables, sibling combinators and data attributes agree with the preview',
+  { timeout: 90000 },
+  async (t) => {
+    const { ui, screen, keys, until, shot } = await boot(t, 'palette', 0xe8eef4, 'cdrom')
+    sameFrame(screen, ui)
+    await keys('ret')
+    ui.app.key(13)
+    sameFrame(await until((f) => f.rgb[0] === 0x162635, 'night theme'), ui)
+    const before = ui.find('Display 1').y
+    await keys('tab', 'ret')
+    ui.app.key(9)
+    ui.app.key(13)
+    assert.ok(ui.find('Display 1').y > before)
+    await waitForFrame(shot, ui)
+    await keys('tab', 'ret')
+    ui.app.key(9)
+    ui.app.key(13)
+    assert.ok(ui.find('Selected 1'))
+    const first = ui.find('Display 1')
+    const picked = await until(
+      (f) => f.rgb[(first.y + 6) * f.w + first.x + 6] === 0x42bf9f,
+      'selected data attribute'
+    )
+    sameFrame(picked, ui)
   }
 )

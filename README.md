@@ -35,7 +35,7 @@ cd my-first-app
 npx vuefi dev
 ```
 
-Without Git, use `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master` or `npm install ./vuefi-0.20.0.tgz` at the installation step. For an existing app, run `npm install -D FrancoisBasset/vuefi` inside the project and check `npx vuefi --version`.
+Without Git, use `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master` or `npm install ./vuefi-0.21.0.tgz` at the installation step. For an existing app, run `npm install -D FrancoisBasset/vuefi` inside the project and check `npx vuefi --version`.
 
 Open the URL printed in your terminal. Type your name and watch the heading change. The default [minimal starter](examples/minimal/App.vue) has no CSS. Try adding `<style>h1 { color: #234567; }</style>` and save. Compatible style edits keep the name you typed. Stop the server with Ctrl+C, or open a second terminal in the app directory.
 
@@ -104,7 +104,7 @@ For [VirtualBox](docs/uefi.md#virtualbox), choose **EFI 64-bit**, **USB Tablet**
 
 **Compare easing curves.** Try `npx vuefi new race -t motion`. [Form and time](examples/motion/App.vue) animates native widgets and SVG on the same timeline. See [motion and filters](docs/motion.md) and [local fonts](docs/styles.md#polices-locales).
 
-**Try a responsive setup screen.** Run `npx vuefi new settings -t setup`. [Axis](examples/setup/App.vue) changes contrast, spacing and text size for the current session without writing to firmware variables. See the [native CSS guide](docs/styles.md), [named grid areas](docs/grid.md) and [scrollable tables](docs/table.md).
+**Try a responsive setup screen.** Run `npx vuefi new settings -t setup`. [Axis](examples/setup/App.vue) changes contrast, spacing and text size for the current session without writing to firmware variables. See the [native CSS guide](docs/styles.md), [reactive variables and selectors](docs/selectors.md), [named grid areas](docs/grid.md) and [scrollable tables](docs/table.md).
 
 **Draw and animate.** Try `npx vuefi new sky -t orbits`. [Orbit lab](examples/orbits/App.vue) combines Canvas 2D, SVG controls, MathML and elapsed time. Read the [graphics and lifecycle guide](docs/graphics.md).
 

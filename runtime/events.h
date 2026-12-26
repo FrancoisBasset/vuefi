@@ -114,6 +114,9 @@ static void frame(int action) {
     root_modal = -1;
     if (action < 0) {
         generation++;
+#if USE_DATASET
+        data_begin();
+#endif
 #if PICTURE_COUNT
         picture_begin();
 #endif
@@ -483,6 +486,11 @@ static void set_slider(Node *n, int x) {
     int value = (int)(f->lo + (((long long)f->hi - f->lo) * position + w / 2) / w);
     if (set_amount(n, value)) changed_field(n->key, 1);
 }
+static int click_target(int id, int mouse) {
+    if (!mouse || id < 0) return id;
+    int hit = pointed();
+    return hit > id && hit < nodes[id].end && !nodes[hit].disabled ? hit : id;
+}
 static void activate(int id, int mouse) {
     if (!can_focus(id)) return;
     Node *n = nodes + id;
@@ -497,7 +505,7 @@ static void activate(int id, int mouse) {
                 }
         if (can_focus(selected) && nodes[selected].kind == INPUT)
             request_action(nodes[selected].key, ACT_CLICK);
-        fire(id, EV_CLICK);
+        fire(click_target(id, mouse), EV_CLICK);
         return;
     }
     change_focus(id);
@@ -505,7 +513,7 @@ static void activate(int id, int mouse) {
     if (!can_focus(id)) return;
     n = nodes + id;
     int type = n->field.type, role = n->role;
-    fire(id, EV_CLICK);
+    fire(click_target(id, mouse), EV_CLICK);
     if (ev.prevent) return;
     id = lookup(key);
     if (!can_focus(id)) return;

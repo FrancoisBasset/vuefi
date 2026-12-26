@@ -1,3 +1,4 @@
+import { dataId } from './dataset.js'
 import { pureCall } from './script.js'
 import { builtin, templateString, stringify } from './strings.js'
 import { arrayItem } from './state.js'
@@ -116,7 +117,13 @@ function member(ctx, n) {
     const value = mediaValue(object.code, p)
     if (value) return value
   }
+  if (object.type === 'dataset') {
+    const name = n.computed && n.property.type === 'StringLiteral' ? n.property.value : p
+    if (!name) ctx.source.fail(n, 'Use dataset.name or a literal data key.')
+    return str(`data_read(${object.code},${dataId(ctx, n, name)})`)
+  }
   if (object.type === 'element') {
+    if (p === 'dataset') return { type: 'dataset', code: object.code }
     const metric = [
       'scrollLeft',
       'scrollTop',

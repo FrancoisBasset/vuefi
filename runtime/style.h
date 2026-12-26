@@ -1,4 +1,5 @@
 #pragma once
+#include "attributes.h"
 #if USE_EDGES
 static int border_pattern(const Style *s, int side) {
     return s->edge[side].pattern < 0 ? s->pattern : s->edge[side].pattern;
