@@ -1,6 +1,6 @@
 # Architecture et choix techniques
 
-[Guide du développeur](guide.md) · [Contribuer](../CONTRIBUTING.md)
+[Guide du développeur](guide.md) · [Temps de rendu et mémoire](performance.md) · [Contribuer](../CONTRIBUTING.md)
 
 ## Deux cibles pour une seule application
 
@@ -64,7 +64,7 @@ Lorsqu’aucun de ces protocoles n’est installé sur l’interface USB, [usb.h
 
 Après normalisation, VueFI applique la même accélération aux mouvements relatifs de Simple Pointer et de l’USB HID. Il prend la plus grande des deux amplitudes par rapport reçu. Jusqu’à 2 unités, le facteur vaut 1. Il croît linéairement jusqu’à 8 unités, où il atteint la longueur du grand côté de l’écran divisée par 640, bornée entre 1,5 et 4. Les deux axes partagent le même facteur et gardent leurs propres fractions. Chaque rapport déplace le curseur d’au plus un quart du petit côté sur l’axe dominant. La molette et les positions absolues ne passent pas par cette accélération.
 
-[cursor.h](../runtime/cursor.h) calcule une fois les contours des trois pointeurs à l’échelle de l’écran. Chaque dessin temporaire est retiré du tampon après la copie vers le GPU. Quand seule la position du pointeur ou sa forme change, le firmware ne recopie que les rectangles concernés. Le navigateur utilise ses curseurs natifs sur les mêmes zones interactives.
+[cursor.h](../runtime/cursor.h) calcule une fois les contours des pointeurs à l’échelle de l’écran. Chaque dessin temporaire est retiré du tampon après la copie vers le GPU. Quand seule la position du pointeur ou sa forme change, le firmware ne recopie que les rectangles concernés. Le navigateur utilise ses curseurs natifs sur les mêmes zones interactives.
 
 [storage.h](../runtime/storage.h) énumère les volumes accessibles aux applications qui en ont besoin. Le chargement d’une autre application reste limité au volume de démarrage, identifié via [Loaded Image](https://uefi.org/specs/UEFI/2.11/09_Protocols_EFI_Loaded_Image.html). Les API de liste et de lancement sont compilées à la demande. L’heure est obtenue par [GetTime](https://uefi.org/specs/UEFI/2.11/08_Services_Runtime_Services.html). Le même code de vue est généré pour l’[aperçu](../runtime/preview.h), dont les informations machine et le système de fichiers sont simulés.
 

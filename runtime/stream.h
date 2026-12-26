@@ -16,15 +16,19 @@ static int file_read(Stream *s, u32 offset, u32 bytes, void *out) {
 }
 static void file_close(Stream *s);
 static int stream_dirty;
+#if USE_VIDEO
 static struct {
     Stream *owner;
     u32 offset, bytes;
     u8 data[MAX_FRAME_BYTES];
 } packed;
+#endif
 
 static void stream_close(Player *p) {
     if (p->stream) {
+#if USE_VIDEO
         if (packed.owner == p->stream) packed.owner = 0;
+#endif
         file_close(p->stream);
         p->stream = 0;
     }
@@ -123,6 +127,7 @@ static u32 stream_pair(Player *p, u32 sample) {
     int right = (short)(a >> 16) * (32768 - f) + (short)(b >> 16) * f;
     return (u16)(left >> 15) | ((u32)(right >> 15) << 16);
 }
+#if USE_VIDEO
 static const u8 *stream_frame(Stream *s, u32 at, u32 bytes) {
     if (packed.owner != s || at < packed.offset || at + bytes > packed.offset + packed.bytes) {
         packed.owner = 0;
@@ -133,3 +138,4 @@ static const u8 *stream_frame(Stream *s, u32 at, u32 bytes) {
     }
     return packed.data + (at - packed.offset);
 }
+#endif

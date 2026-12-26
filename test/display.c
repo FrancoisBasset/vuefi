@@ -1,0 +1,100 @@
+// Host GOP sink, deliberately using non-aligned widths and clipped edges.
+#include <assert.h>
+#include "base.h"
+#include "efi.h"
+#include "scanout.h"
+enum { CAP = 1920 * 1080 };
+static u32 buffer[2][CAP], output[CAP];
+static int calls, area, fail;
+static Status transfer(Graphics *g, u32 *p, u32 op, u64 sx, u64 sy, u64 dx, u64 dy, u64 w, u64 h,
+                       u64 stride) {
+    assert(op == 2 && !sx && !sy && w && h && g == display);
+    assert(dx + w <= sys.width && dy + h <= sys.height && stride == 4 * sys.width);
+    calls++;
+    area += (int)(w * h);
+    if (fail) return 7;
+    for (int j = 0; j < h; j++)
+        copy_pixels(output + (dy + j) * sys.width + dx, p + j * sys.width, (int)w);
+    return 0;
+}
+static void compare(Region cursor) {
+    calls = area = 0;
+    assert(!present_frame(cursor));
+    assert(calls <= (sys.height + BAND_HEIGHT - 1) / BAND_HEIGHT);
+    assert(area <= sys.width * sys.height);
+    for (int i = 0; i < sys.width * sys.height; i++)
+        assert(output[i] == pixels[i]);
+}
+static void exercise(int width, int height) {
+    sys.width = width;
+    sys.height = height;
+    int count = width * height;
+    spare = buffer[1];
+    retained = 0;
+    pixels = buffer[0];
+    fill_pixels(pixels, count, 0x151515);
+    compare((Region){0});
+    assert(area == count && calls == 1);
+    begin_paint();
+    assert(pixels != retained);
+    begin_paint();
+    assert(pixels != retained);
+    copy_pixels(pixels, retained, count);
+    compare((Region){0});
+    assert(!area && !calls);
+    begin_paint();
+    copy_pixels(pixels, retained, count);
+    pixels[count - 1] = 0x223344;
+    compare((Region){0});
+    assert(area <= BAND_HEIGHT && calls == 1);
+    // The overlay was restored in memory but is still visible on the GPU.
+    begin_paint();
+    copy_pixels(pixels, retained, count);
+    int w = min_i(60, width), h = min_i(60, height);
+    for (int y = height - h; y < height; y++)
+        fill_pixels(output + y * width + (width - w), w, 0xffffff);
+    compare((Region){width - w, height - h, w, h});
+    assert(area <= w * (h + BAND_HEIGHT - 1));
+    u32 seed = 42;
+    for (int j = 0; j < 90; j++) {
+        begin_paint();
+        copy_pixels(pixels, retained, count);
+        for (int i = 0; i < j % 27; i++) {
+            seed = 1664525u * seed + 1013904223;
+            pixels[seed % count] ^= 0x5aa5fa;
+        }
+        compare((Region){0});
+    }
+    // A dense change is one blit. A failed transfer propagates to EFI.
+    begin_paint();
+    for (int i = 0; i < count; i++)
+        pixels[i] = retained[i] ^ 0xff;
+    compare((Region){0});
+    assert(area == count && calls == 1);
+    begin_paint();
+    pixels[0] = retained[0] ^ 0xff;
+    fail = 1;
+    assert(present_frame((Region){0}) == 7);
+    fail = 0;
+    // Without memory for a second frame every refresh remains correct.
+    spare = retained = 0;
+    compare((Region){0});
+    begin_paint();
+    pixels[count - 1]++;
+    compare((Region){0});
+    assert(area == count && calls == 1);
+}
+int main(void) {
+    Graphics g = {.blit = transfer};
+    display = &g;
+    exercise(1, 1);
+    exercise(15, 9);
+    exercise(16, 16);
+    exercise(17, 17);
+    exercise(31, 83);
+    exercise(97, 76);
+    exercise(639, 481);
+    exercise(1280, 800);
+    exercise(1920, 1080);
+    return 0;
+}

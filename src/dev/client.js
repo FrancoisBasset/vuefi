@@ -1,3 +1,4 @@
+import { paintFrame } from './frames.js'
 import { snapshot, restore } from './state.js'
 
 const get = (id) => document.getElementById(id)
@@ -113,15 +114,7 @@ function display() {
     app = null
     return
   }
-  const data = frame.data
-  for (let i = 0; i < pixels.length; i++) {
-    const color = pixels[i]
-    data[4 * i] = color >>> 16
-    data[4 * i + 1] = (color >>> 8) & 255
-    data[4 * i + 2] = color & 255
-    data[4 * i + 3] = 255
-  }
-  context.putImageData(frame, 0, 0)
+  paintFrame(context, frame, pixels)
 }
 function tick(step) {
   const d = new Date()

@@ -90,6 +90,11 @@ export function compile(project, { check = false } = {}) {
     expandedCalls: 0,
     expressionCost: 0,
     elements: 0,
+    nodes: 0,
+    loopBounds: new Map(),
+    occurrences(loop) {
+      return loop ? (this.loopBounds.get(loop) ?? 512) : 1
+    },
     refs: [],
     instances: [],
     load(file) {
@@ -119,6 +124,7 @@ export function compile(project, { check = false } = {}) {
     'STORAGE',
     'MEMORY',
     'MEDIA',
+    'VIDEO',
     'AUDIO',
     'ANIMATION',
     'ELAPSED',
@@ -131,9 +137,14 @@ export function compile(project, { check = false } = {}) {
     'SCROLLING',
     'WRAPPING'
   ].map((f) => `#define USE_${f} ${Number(build.features.has(f))}`)
+  // All component branches and projected slots are already expanded here.
+  // Reserve two generations for control identity. The hash table requires a
+  // power of two. Dynamic loop bounds keep the normal 512-element ceiling.
+  const limit = Math.min(512, 2 ** Math.ceil(Math.log2(Math.max(32, 2 * build.nodes))))
   const body =
     [
       ...flags,
+      '#define MAX_NODES ' + limit,
       '#define TEXT_CAP ' + build.textCap,
       ...(build.features.has('MOTION')
         ? [

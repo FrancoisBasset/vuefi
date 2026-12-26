@@ -8,6 +8,10 @@ static int corner(Style *s, int x, int y, int w, int h, int inset) {
 #endif
     return clamp(r - inset, 0, max_i(0, min_i(w, h) / 2));
 }
+static int rounded(Style *style, int w, int h, int inset) {
+    return corner(style, 0, 0, w, h, inset) || corner(style, w - 1, 0, w, h, inset) ||
+           corner(style, 0, h - 1, w, h, inset) || corner(style, w - 1, h - 1, w, h, inset);
+}
 static u32 image_pixel(const Image *im, Fit fit, int x, int y) {
     x -= fit.x;
     y -= fit.y;

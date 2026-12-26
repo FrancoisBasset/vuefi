@@ -158,6 +158,7 @@ function shape(ctx, el, scene, parent, depth) {
     source.fail(el, 'Put events on the visible shape, outside a mask or clipPath.')
   push(`{v_save(${s});`)
   if (variable) {
+    build.nodes += build.occurrences(ctx.loop)
     push(
       `Node *${variable}=begin_node(BOX,${node},${build.elements},${ctx.loop || 0});if(fault)return;${variable}->s.outline_width=1;`
     )

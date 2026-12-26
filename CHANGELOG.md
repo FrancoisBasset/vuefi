@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.17.0 · Display and memory
+
+- Retain the previous frame when memory allows. Send changed bands to GOP, restore the cursor and invalidate the screen after launching another EFI. Keep a single-buffer fallback.
+- Speed up opaque fills, native video scaling and image compositing. Upload only the changed area in the preview.
+- Budget node storage from the expanded component tree and literal loop bounds. Exclude video buffers and decoding from audio-only programs.
+- Add a [repeatable benchmark](docs/performance.md) for QEMU and WebAssembly, plus exact pixel and allocation fallback tests.
+
 ## 0.16.0 · One boot, 24 apps
 
 - Add [Firefly ferry](examples/lantern/App.vue), a playable Canvas game, [Frame monitor](examples/pulse/App.vue) for live timing samples, and [Departures](examples/departure/App.vue), a video launcher with two native utilities.

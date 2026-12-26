@@ -5,6 +5,7 @@ import path from 'node:path'
 import { once, EventEmitter } from 'node:events'
 import { setTimeout as delay } from 'node:timers/promises'
 import { serve } from '../src/dev/server.js'
+import { paintFrame } from '../src/dev/frames.js'
 import { snapshot, restore } from '../src/dev/state.js'
 import { scratch, simulate } from './support.js'
 import { build } from '../src/build.js'
@@ -24,6 +25,7 @@ test(
     const get = (url) => fetch(server.url + url)
     assert.match(await (await get('/')).text(), /Live preview/)
     assert.equal((await get('/state.js')).status, 200)
+    assert.equal((await get('/frames.js')).status, 200)
     assert.equal((await get('/App.vue')).status, 404)
     assert.equal((await fetch(server.url, { headers: { Origin: 'https://other.invalid' } })).status, 403)
     const stream = await get('/events')
@@ -126,3 +128,30 @@ test(
     assert.deepEqual(ui.texts(), ['Complete'])
   }
 )
+
+test('preview uploads only changed pixels and handles a fresh black framebuffer', () => {
+  const frame = { width: 103, height: 91, data: new Uint8ClampedArray(103 * 91 * 4) }
+  const pixels = new Uint32Array(103 * 91)
+  const regions = []
+  const context = {
+    putImageData(image, x, y, ...region) {
+      assert.equal(image, frame)
+      assert.equal(x | y, 0)
+      regions.push(region)
+    }
+  }
+  paintFrame(context, frame, pixels)
+  paintFrame(context, frame, pixels)
+  assert.deepEqual(regions, [[0, 0, 103, 91]])
+  pixels[103 * 82 + 91] = 0x123456
+  pixels[103 * 81 + 99] = 0xabc123
+  paintFrame(context, frame, pixels)
+  assert.deepEqual(regions.at(-1), [91, 81, 9, 2])
+  assert.deepEqual(
+    Array.from(frame.data.subarray(4 * (103 * 82 + 91), 4 * (103 * 82 + 92))),
+    [18, 52, 86, 255]
+  )
+  pixels[103 * 82 + 91] = 0
+  paintFrame(context, frame, pixels)
+  assert.deepEqual(regions.at(-1), [91, 82, 1, 1])
+})

@@ -183,6 +183,7 @@ function captions(ctx, el) {
 export function compileMedia(ctx, el, node, picture) {
   const { build, source } = ctx,
     video = el.tag === 'video'
+  if (video) build.features.add('VIDEO')
   if (ctx.loop) source.fail(el, 'Place each media player outside v-for. Use a bound source to switch clips.')
   const ref = attr(el, 'ref')
   const binding = ref ? ctx.vars.get(ref.value?.content) : player(ctx)

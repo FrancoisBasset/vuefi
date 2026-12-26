@@ -12,6 +12,10 @@ const sfc = (script, html, css = '') =>
 
 test('a minimal single-file counter compiles and runs with no imported runtime', async (t) => {
   const dir = await scratch(t, await fs.readFile(simpleCounter, 'utf8'))
+  const { body } = compile(dir)
+  assert.match(body, /#define MAX_NODES 32\b/)
+  for (const name of ['MEDIA', 'AUDIO', 'VIDEO', 'VECTOR', 'COMPOSITE', 'MOTION'])
+    assert.ok(body.includes('#define USE_' + name + ' 0'))
   const ui = await preview(dir)
   assert.equal(ui.rgb[0], 0x121212)
   ui.click('Click me!')
@@ -23,6 +27,12 @@ test('a minimal single-file counter compiles and runs with no imported runtime',
   assert.ok(first.data.includes('MIT License'))
   assert.deepEqual((await build(dir)).data, first.data, 'reproducible image')
   const pe = first.data.readUInt32LE(60)
+  assert.ok(
+    first.data.readUInt32LE(pe + 24 + 56) < 768 * 1024,
+    'small static image should stay below 768 KiB mapped'
+  )
+  assert.ok(!first.data.includes(Buffer.from('Invalid video frame', 'utf16le')))
+  assert.ok(!first.data.includes(Buffer.from('AC97', 'utf16le')))
   const corrupt = Buffer.from(first.data)
   corrupt.writeUInt32LE(42, pe + 24 + 120)
   assert.throws(() => inspectEFI(corrupt), /imports/)
@@ -250,4 +260,39 @@ test('source strings stay data through C generation', async (t) => {
   const ui = await preview(dir)
   assert.equal(ui.app.exited(), 0)
   assert.equal(ui.texts()[0], '"; uefi.exit(); // \\ $')
+})
+
+test('native arena covers nested loops, slots and shape targets and leaves dynamic bounds open', async (t) => {
+  const dir = await scratch(
+    t,
+    `<script setup>import Box from './Box.vue'</script><template>
+    <main>
+      <Box v-for="i in 3" :key="i">
+        <p v-for="j in 5" :key="j">{{i}}.{{j}}</p>
+      </Box>
+      <svg width="100" height="40">
+        <circle v-for="k in 9" :key="k" :cx="10*k" cy="12" r="4" @click="uefi.exit()" />
+      </svg>
+    </main></template>`
+  )
+  await fs.writeFile(path.join(dir, 'Box.vue'), '<template><section><slot /></section></template>')
+  assert.match(compile(dir).body, /#define MAX_NODES 64\b/)
+  const ui = await preview(dir)
+  assert.equal(ui.fault(), '')
+  assert.ok(ui.find('3.5'))
+  await fs.writeFile(
+    path.join(dir, 'App.vue'),
+    sfc('const count=ref(200)', '<main><p v-for="n in count">{{n}}</p></main>')
+  )
+  assert.match(compile(dir).body, /#define MAX_NODES 512\b/)
+  assert.equal((await preview(dir)).fault(), '')
+})
+
+test('select choices have storage independent of the static render node budget', async (t) => {
+  const options = Array.from({ length: 80 }, (_, i) => '<option>Item ' + i + '</option>').join('')
+  const dir = await scratch(t, '<template><select>' + options + '</select></template>')
+  assert.match(compile(dir).body, /#define MAX_NODES 32\b/)
+  const ui = await preview(dir)
+  assert.equal(ui.fault(), '')
+  assert.ok(ui.find('Item 0'))
 })

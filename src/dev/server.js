@@ -8,6 +8,7 @@ import { build } from '../build.js'
 const pages = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
   ['/client.js', ['client.js', 'text/javascript; charset=utf-8']],
+  ['/frames.js', ['frames.js', 'text/javascript; charset=utf-8']],
   ['/state.js', ['state.js', 'text/javascript; charset=utf-8']],
   ['/style.css', ['style.css', 'text/css; charset=utf-8']]
 ])

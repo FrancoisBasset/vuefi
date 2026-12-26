@@ -111,6 +111,11 @@ test('two native audio players mix, stop and unmount independently', async (t) =
     </main></template>`
   )
   await ffmpeg(dir, ['-f', 'lavfi', '-i', 'sine=frequency=300:duration=1', 'tone.wav'])
+  const { body } = compile(dir)
+  assert.ok(body.includes('#define USE_AUDIO 1'))
+  assert.ok(body.includes('#define USE_VIDEO 0'))
+  const { data } = await build(dir)
+  assert.ok(!data.includes(Buffer.from('Invalid video frame', 'utf16le')))
   const ui = await preview(dir)
   const one = amplitude(ui.app)
   assert.ok(one > 100)

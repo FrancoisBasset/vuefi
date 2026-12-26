@@ -5,7 +5,8 @@ typedef struct {
     Text label, value;
     int number, disabled, selected, heading;
 } Choice;
-static Choice choices[MAX_NODES];
+// Options do not consume render nodes. A small static form may have a long list.
+static Choice choices[512];
 static int choice_count;
 static Control controls[MAX_NODES];
 static u32 seen[MAX_NODES], generation;

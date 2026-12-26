@@ -55,6 +55,19 @@ static int elapsed_ms(void) {
 }
 #endif
 
+static int conventional_memory(void);
+static void reserve_back_buffer(void) {
+    // At most a second 4K frame. Leave room for another application,
+    // a streaming cache and firmware allocations. Blt also works without it.
+    int size = sys.width * sys.height * 4;
+    if (size > 32 * 1024 * 1024 || conventional_memory() < 32 + size / (1024 * 1024)) return;
+    void *room = 0;
+    if (!bs->alloc(2, size, &room)) spare = room;
+}
+static void release_back_buffer(void) {
+    if (spare) bs->free(spare);
+    spare = retained = 0;
+}
 #include "storage.h"
 #if BITMAP_COUNT
 static u8 *bitmap_alloc(int id, u32 bytes) {
@@ -247,6 +260,7 @@ Status efi_main(Handle handle, System *system) {
     }
     layer_data = room;
 #endif
+    reserve_back_buffer();
     bs->watchdog(0, 0, 0, 0);
     if (st->output) {
         st->output->clear(st->output);
@@ -293,7 +307,8 @@ Status efi_main(Handle handle, System *system) {
 #if USE_COMPOSITE
     bs->free(layer_data);
 #endif
-    bs->free(buffer);
+    release_back_buffer();
+    bs->free(pixels);
     if (st->output) {
         st->output->clear(st->output);
         st->output->show(st->output, 1);

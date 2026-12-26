@@ -68,6 +68,7 @@ static void media_bind(Node *n, Player *p, const Clip *clip, Text file, int vide
         if (!n->s.height) n->s.height = 36;
     }
 }
+#if USE_VIDEO
 static u16 video_frame[480 * 270];
 static int read_frame(Player *p, int frame) {
     const Clip *clip = p->clip;
@@ -152,22 +153,54 @@ static const Image *video_snapshot(Player *p) {
     image = (Image){w, h, rgba};
     return &image;
 }
-static void video_pixels(Node *n, int x, int y, int w, int h, int radius) {
+static void video_pixels(Node *n, int x, int y, int w, int h, int inset) {
     Player *p = n->player;
     if (!current_frame(p)) return;
-    const Clip *clip = p->clip;
-    int iw = clip->width, ih = clip->height;
+    int iw = p->clip->width, ih = p->clip->height;
     Fit fit = fit_image(n->s.fit, w, h, iw, ih);
-    int dw = fit.w, dh = fit.h, left = fit.x, top = fit.y;
-    rect(x, y, w, h, radius, 0, 0, 0);
-    for (int j = max_i(max_i(0, top), -y); j < min_i(min_i(h, top + dh), sys.height - y); ++j) {
-        int row = (j - top) * ih / dh * iw;
-        for (int i = max_i(max_i(0, left), -x); i < min_i(min_i(w, left + dw), sys.width - x); ++i) {
-            u32 rgb = rgb565(video_frame[row + (i - left) * iw / dw]);
-            dot(x + i, y + j, rgb, coverage(i, j, w, h, radius));
+    int left = max_i(max_i(0, fit.x), clip.left - x), right = min_i(min_i(w, fit.x + fit.w), clip.right - x);
+    int top = max_i(max_i(0, fit.y), clip.top - y), bottom = min_i(min_i(h, fit.y + fit.h), clip.bottom - y);
+    int curved = rounded(&n->s, w, h, inset);
+    int flat = !curved && clip.alpha == 255;
+#if USE_COMPOSITE
+    flat = flat && !layer_depth;
+#endif
+    // Letterbox or composite only when needed. A fully opaque film can
+    // overwrite the destination without a second full-area fill.
+    if (!flat || fit.w < w || fit.h < h) {
+        if (!curved)
+            rect(x, y, w, h, 0, 0, 0, 0);
+        else
+            for (int j = max_i(0, clip.top - y); j < min_i(h, clip.bottom - y); j++)
+                for (int i = max_i(0, clip.left - x); i < min_i(w, clip.right - x); i++)
+                    dot(x + i, y + j, 0, coverage(i, j, w, h, corner(&n->s, i, j, w, h, inset)));
+    }
+    if (left >= right || top >= bottom) return;
+    // The clipped span fits even when cover scales beyond the screen.
+    static u16 columns[8192];
+    for (int i = left; i < right; i++)
+        columns[i - left] = (u16)((long long)(i - fit.x) * iw / fit.w);
+    int last = -1;
+    for (int j = top; j < bottom; j++) {
+        int row = (int)((long long)(j - fit.y) * ih / fit.h) * iw;
+        u32 *out = pixels + (y + j) * sys.width + (x + left);
+        if (flat && row == last) {
+            copy_pixels(out, out - sys.width, right - left);
+            continue;
+        }
+        last = row;
+        if (flat) {
+            for (int i = 0; i < right - left; i++)
+                out[i] = rgb565(video_frame[row + columns[i]]);
+        } else {
+            for (int i = left; i < right; i++) {
+                u32 rgb = rgb565(video_frame[row + columns[i - left]]);
+                dot(x + i, y + j, rgb, coverage(i, j, w, h, corner(&n->s, i, j, w, h, inset)));
+            }
         }
     }
 }
+#endif
 static void player_caption(Text text, int x, int y, int width) {
     Node label = {.font = fonts, .x = x, .y = y + scroll, .w = width, .h = 26, .start = used};
     label.s.size = fonts->size;
@@ -271,13 +304,14 @@ static void draw_media(Node *n) {
     }
 #endif
     Bar bar = media_bar(p, x, y, w, h);
+#if USE_VIDEO
     if (p->video) {
         if (p->poster && !p->started) {
             Node poster = *n;
             poster.image = p->poster;
             draw_picture(&poster);
         } else
-            video_pixels(n, x, y, w, h, clamp(n->s.radius - min_i(px, py), 0, min_i(w, h) / 2));
+            video_pixels(n, x, y, w, h, min_i(px, py));
         if (p->cues && p->started && h >= 64) {
             for (const Cue *c = p->cues; c->text; c++)
                 if (p->ms >= c->start && p->ms < c->end) {
@@ -286,6 +320,7 @@ static void draw_media(Node *n) {
                 }
         }
     }
+#endif
     if (p->controls) draw_controls(p, bar);
 }
 static Node media_full(void) {

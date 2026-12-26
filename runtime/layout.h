@@ -1,7 +1,9 @@
 #pragma once
 // One bounded arena for the current frame. The descendants of node i occupy
 // [i + 1, nodes[i].end), so neither layout nor hit testing needs allocations.
+#ifndef MAX_NODES
 #define MAX_NODES 512
+#endif
 #define TRANSPARENT 0x1000000u
 enum { BOX, LABEL, TITLE, SUBTITLE, BUTTON, INPUT, PICTURE, MEDIA, GAUGE };
 enum {
@@ -171,8 +173,8 @@ static void append_int(int n) {
         append_char(digits[--i]);
 }
 static int loop_count(int n) {
-    check(n >= 0 && n <= MAX_NODES, L"Loop count outside 0..512");
-    return clamp(n, 0, MAX_NODES);
+    check(n >= 0 && n <= 512, L"Loop count outside 0..512");
+    return clamp(n, 0, 512);
 }
 // A template site is stable even if a conditional sibling disappears. Include
 // the whole loop path to distinguish multiple instances of the same site.

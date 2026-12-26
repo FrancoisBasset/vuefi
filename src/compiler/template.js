@@ -124,9 +124,15 @@ function loop(ctx, p) {
   else if (list.type === 'number') alias(parsed.value, num(`(${id}+1)`))
   else source.fail(p, 'Iterate over a number, a literal array variable or uefi.files.')
   if (parsed.key) alias(parsed.key, num(id))
+  // Only fold literal counts. Runtime expressions keep the normal maximum.
+  // The lexical loop ID follows nested components and projected slots.
+  const limit = list.type === 'array' ? list.length : list.code
+  const factor = /^\d+$/.test(String(limit)) ? Math.max(1, Number(limit)) : 512
+  const iteration = build.id('iteration')
+  build.loopBounds.set(iteration, Math.min(512, build.occurrences(ctx.loop) * factor))
   const count = list.type === 'array' ? list.length : `loop_count(${list.code})`
   build.view.push(`for (int ${id}=0, ${end}=${count}; ${id}<${end} && !fault; ++${id}) {`)
-  return { ...ctx, vars, loop: build.id('iteration'), index: id }
+  return { ...ctx, vars, loop: iteration, index: id }
 }
 
 function cased(chars) {
@@ -209,6 +215,7 @@ function element(ctx, el, parent, inherited, depth) {
   if (['LABEL', 'BUTTON', 'TITLE', 'SUBTITLE'].includes(kind) && nested) kind = 'BOX'
   const a = attributes(ctx, el)
   const node = build.id('node')
+  build.nodes += build.occurrences(ctx.loop)
   build.view.push(
     `{Node *${node}=begin_node(${kind},${parent || 0},${build.elements},${ctx.loop || 0});if(fault)return;`
   )

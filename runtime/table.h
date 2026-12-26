@@ -37,7 +37,7 @@ static void add_row(Table *t, int index) {
             return;
         }
         int cols = a->cell.cols, rows = a->cell.rows;
-        if (cols < 1 || cols > TABLE_COLUMNS || rows < 1 || rows > MAX_NODES) {
+        if (cols < 1 || cols > TABLE_COLUMNS || rows < 1 || rows > 512) {
             check(0, L"Invalid cell span");
             return;
         }

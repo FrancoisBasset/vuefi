@@ -1,5 +1,9 @@
 #pragma once
 #include "trig.h"
+#include "spans.h"
+#ifndef PREVIEW
+#include "damage.h"
+#endif
 static u32 blend(u32 a, u32 b, int alpha) {
     if (alpha >= 255) return b;
     if (alpha <= 0) return a;
@@ -49,8 +53,29 @@ static void rect(int x, int y, int w, int h, int r, u32 bg, int border, u32 stro
     r = min_i(r, min_i(w, h) / 2);
     int left = max_i(x, clip.left), right = min_i(clip.right, x + w);
     int top = max_i(y, clip.top), bottom = min_i(clip.bottom, y + h);
+    if (left >= right || top >= bottom) return;
+    u32 ink = bg;
+#if USE_COMPOSITE
+    if (layer_depth) ink |= 0xff000000u;
+#endif
+    // Opaque flat areas stay on a row-copy path. Only the curved corners
+    // and the border need coverage calculations. A transparent outline
+    // needs no work at all between the two strokes.
+    int flat = bg == TRANSPARENT || clip.alpha == 255;
     for (int j = top; j < bottom; ++j) {
+        int dy = min_i(j - y, y + h - 1 - j);
+        int inset = max_i(border, dy < r ? r : 0);
+        int from = max_i(left, x + inset), to = min_i(right, x + w - inset);
+        if (flat && dy >= border && from < to && from == left && to == right) {
+            if (bg != TRANSPARENT) fill_pixels(pixels + j * sys.width + left, right - left, ink);
+            continue;
+        }
         for (int i = left; i < right; ++i) {
+            if (flat && dy >= border && i == from && from < to) {
+                if (bg != TRANSPARENT) fill_pixels(pixels + j * sys.width + from, to - from, ink);
+                i = to - 1;
+                continue;
+            }
             u32 *p = pixels + j * sys.width + i;
             int a = coverage(i - x, j - y, w, h, r);
             if (!a) continue;
@@ -175,11 +200,43 @@ static void draw_picture(Node *n) {
     int x = n->x + px, y = n->y - scroll + py;
     int w = n->w - pad_x(&n->s) - 2 * n->s.border, h = n->h - pad_y(&n->s) - 2 * n->s.border;
     Fit fit = fit_image(n->s.fit, w, h, im->width, im->height);
-    for (int j = max_i(0, clip.top - y); j < min_i(h, clip.bottom - y); j++) {
-        for (int i = max_i(0, clip.left - x); i < min_i(w, clip.right - x); i++) {
-            int r = corner(&n->s, i, j, w, h, min_i(px, py));
-            u32 rgb = image_pixel(im, fit, i, j);
-            dot(x + i, y + j, rgb & 0xffffff, (rgb >> 24) * coverage(i, j, w, h, r) / 255);
+    int left = max_i(max_i(0, fit.x), clip.left - x), right = min_i(min_i(w, fit.x + fit.w), clip.right - x);
+    int top = max_i(max_i(0, fit.y), clip.top - y), bottom = min_i(min_i(h, fit.y + fit.h), clip.bottom - y);
+    if (left >= right || top >= bottom) return;
+    int inset = min_i(px, py);
+    int curved = rounded(&n->s, w, h, inset);
+    // Advance the nearest-neighbour coordinate by quotient and remainder.
+    // Avoid two integer divisions per pixel, including for Canvas and SVG.
+    long long first = (long long)(left - fit.x) * im->width;
+    int start = (int)(first / fit.w), fraction = (int)(first % fit.w);
+    int step = im->width / fit.w, remainder = im->width % fit.w;
+    u32 opaque = 0;
+#if USE_COMPOSITE
+    if (layer_depth) opaque = 0xff000000u;
+#endif
+    for (int j = top; j < bottom; j++) {
+        int row = (int)((long long)(j - fit.y) * im->height / fit.h);
+        const u8 *src = im->rgba + 4 * im->width * row;
+        u32 *out = pixels + (y + j) * sys.width + (x + left);
+        int u = start, rem = fraction;
+        for (int i = left; i < right; i++) {
+            const u8 *p = src + 4 * u;
+            int a = p[3];
+            if (a) {
+                u32 rgb = (p[0] << 16) | (p[1] << 8) | p[2];
+                if (curved) a = a * coverage(i, j, w, h, corner(&n->s, i, j, w, h, inset)) / 255;
+                if (a == 255 && clip.alpha == 255)
+                    *out = rgb | opaque;
+                else
+                    paint_pixel(out, rgb, a * clip.alpha / 255);
+            }
+            out++;
+            u += step;
+            rem += remainder;
+            if (rem >= fit.w) {
+                rem -= fit.w;
+                u++;
+            }
         }
     }
 }
@@ -222,9 +279,11 @@ static void draw_focus(Node *n, int y) {
     rect(n->x - pad, y - pad, n->w + 2 * pad, n->h + 2 * pad, radius, TRANSPARENT, width, ink);
 }
 static void paint(void) {
+#ifndef PREVIEW
+    begin_paint();
+#endif
     reset_clip();
-    for (int i = 0; i < sys.width * sys.height; ++i)
-        pixels[i] = 0xffffff;
+    fill_pixels(pixels, sys.width * sys.height, 0xffffff);
     if (fault) {
         Node message = {.font = fonts, .x = 24, .w = sys.width - 48, .y = 24, .h = 80};
         message.s.color = 0x991b1b;

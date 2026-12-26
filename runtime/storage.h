@@ -165,11 +165,15 @@ static void launch(Text path) {
 #if USE_AUDIO
     dac_close();
 #endif
+    // A child owns the screen until it returns. Drop the retained frame
+    // and force a full presentation even if the child used the same mode.
+    release_back_buffer();
     status = bs->start(child, 0, 0);
+    reserve_back_buffer();
 #if USE_AUDIO
     open_audio();
 #endif
-#if USE_MEDIA
+#if USE_MEDIA || USE_ANIMATION
     clock_begin();
 #endif
     sys.status = status ? L"Application returned an error" : L"Application finished";

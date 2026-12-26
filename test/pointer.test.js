@@ -6,11 +6,11 @@ import path from 'node:path'
 import { toolchain } from '../src/build.js'
 import { root, scratch, preview } from './support.js'
 
-test('native pointer scaling, button transitions and USB HID reports', async (t) => {
+async function runNative(t, name) {
   const dir = await scratch(t)
   const { cc, env } = toolchain()
   const run = promisify(execFile)
-  const exe = path.join(dir, process.platform === 'win32' ? 'pointer.exe' : 'pointer')
+  const exe = path.join(dir, process.platform === 'win32' ? name + '.exe' : name)
   await run(
     cc[0],
     [
@@ -23,7 +23,7 @@ test('native pointer scaling, button transitions and USB HID reports', async (t)
       '-UNDEBUG',
       '-I',
       path.join(root, 'runtime'),
-      path.join(root, 'test/pointer.c'),
+      path.join(root, 'test', name + '.c'),
       '-o',
       exe
     ],
@@ -37,7 +37,9 @@ test('native pointer scaling, button transitions and USB HID reports', async (t)
     }
   )
   await run(exe, [], { cwd: dir })
-})
+}
+test('native pointer scaling, button transitions and USB HID reports', (t) => runNative(t, 'pointer'))
+test('GOP damage matches every pixel, clips cursors and tolerates low memory', (t) => runNative(t, 'display'))
 
 test('hover follows view changes, scrolled targets, and pointer leave', async (t) => {
   const dir = await scratch(

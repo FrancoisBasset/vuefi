@@ -72,17 +72,15 @@ static void rasterize(Sprite *s, int scale) {
         }
     s->ready = 1;
 }
-typedef struct {
-    int x, y, w, h;
-} Region;
-static Status blit_region(Region r) {
-    return display->blit(display, pixels + r.y * sys.width + r.x, 2, 0, 0, r.x, r.y, r.w, r.h, sys.width * 4);
-}
+#include "scanout.h"
 static Status present(const Cursor *c, int full) {
     static Region old;
     static u32 saved[MAX_SIDE * MAX_SIDE];
-    Region screen = {0, 0, sys.width, sys.height};
-    if (!c->visible) return blit_region(screen);
+    Region previous = old;
+    if (!c->visible) {
+        old = (Region){0};
+        return present_frame(previous);
+    }
 
     int scale = sys.width >= 2560 || sys.height >= 1600 ? 2 : 1;
     int side = CURSOR_SIZE * scale;
@@ -92,9 +90,8 @@ static Status present(const Cursor *c, int full) {
     custom = cursor_style();
 #endif
     if (!custom && kind == NO_CURSOR) {
-        Region previous = old;
         old = (Region){0};
-        return full ? blit_region(screen) : previous.w ? blit_region(previous) : 0;
+        return full ? present_frame(previous) : previous.w ? blit_region(previous) : 0;
     }
     Sprite *s = &sprites[custom ? ARROW : kind];
     if (!custom && !s->ready) rasterize(s, scale);
@@ -104,7 +101,7 @@ static Status present(const Cursor *c, int full) {
     int x0 = max_i(left, 0), y0 = max_i(top, 0);
     int x1 = min_i(left + side, sys.width), y1 = min_i(top + side, sys.height);
     Region box = {x0, y0, x1 - x0, y1 - y0};
-    Region update = full ? screen : box;
+    Region update = box;
     if (!full && old.w) {
         int x = min_i(old.x, x0), y = min_i(old.y, y0);
         int w = max_i(old.x + old.w, x1) - x, h = max_i(old.y + old.h, y1) - y;
@@ -118,7 +115,8 @@ static Status present(const Cursor *c, int full) {
     old = box;
 
     // The backing buffer always holds clean application pixels between frames.
-    // Composite the small overlay for the duration of a single firmware Blt.
+    // Composite the small overlay only while the firmware copies the pixels.
+    // Always include the old hotspot because retained pixels have no cursor.
     u32 ink = c->down ? 0xc0c0c0 : 0xffffff;
     for (int y = y0; y < y1; ++y)
         for (int x = x0; x < x1; ++x) {
@@ -143,7 +141,7 @@ static Status present(const Cursor *c, int full) {
                 *pixel = blend(*pixel, color, 16 * p.outline);
             }
         }
-    Status result = blit_region(update);
+    Status result = full ? present_frame(previous) : blit_region(update);
     for (int y = y0; y < y1; ++y)
         memcpy(pixels + y * sys.width + x0, saved + (y - top) * side + x0 - left, box.w * sizeof(u32));
     return result;
