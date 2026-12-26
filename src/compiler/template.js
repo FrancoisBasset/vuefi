@@ -4,6 +4,7 @@ import { alphabet, bytes } from './font.js'
 import { expr, num, scalar, str, truth } from './expressions.js'
 import { handler, setup } from './script.js'
 import { defaultFont, styleFor } from './styles.js'
+import { compileMedia, mediaProp } from './media.js'
 
 const tags = new Map(
   Object.entries({
@@ -20,6 +21,8 @@ const tags = new Map(
     h2: 'SUBTITLE',
     button: 'BUTTON',
     input: 'INPUT',
+    video: 'MEDIA',
+    audio: 'MEDIA',
     img: 'PICTURE'
   })
 )
@@ -180,6 +183,7 @@ function element(ctx, el, parent, inherited, depth) {
     src
   for (const p of el.props) {
     if (structural(p) || p === key) continue
+    if (kind === 'MEDIA' && mediaProp(p)) continue
     if (p.type === 6) {
       if (p.name === 'class' && p.value) {
         classes = p.value.content
@@ -226,7 +230,10 @@ function element(ctx, el, parent, inherited, depth) {
     `{ Node *${node} = begin_node(${kind}, ${parent || '0'}, ${build.elements}, ${ctx.loop || 0}); if (fault) return;`
   )
   const fonts = [...styles(ctx, el, node, kind, inherited, classes, dynamic, !parent)]
-  if (click) build.view.push(`if (action == count-1) { ${handler(ctx, expression(ctx, click))} return; }`)
+  if (click)
+    build.view.push(
+      `if (action == count-1 && event_kind==EV_CLICK) { ${handler(ctx, expression(ctx, click))} return; }`
+    )
   if (model) {
     includeChars(build, fonts, alphabet)
     const v = expr(ctx, expression(ctx, model))
@@ -236,7 +243,8 @@ function element(ctx, el, parent, inherited, depth) {
     )
   }
   if (kind === 'PICTURE') build.view.push(`${node}->image = &${picture(ctx, src)};`)
-  if (kind === 'BOX')
+  if (kind === 'MEDIA') compileMedia(ctx, el, node, picture)
+  else if (kind === 'BOX')
     siblings(
       ctx,
       children.filter((c) => c.type === 1),

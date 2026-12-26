@@ -65,7 +65,10 @@ typedef struct {
     void *exit_services, *counter;
     Status (*stall)(u64);
     Status (*watchdog)(u64, u64, u64, u16 *);
-    void *drivers[2], *open_protocols[3], *per_handle;
+    void *drivers[2];
+    Status (*open_protocol)(Handle, const Guid *, void **, Handle, Handle, u32);
+    Status (*close_protocol)(Handle, const Guid *, Handle, Handle);
+    void *protocol_information, *per_handle;
     Status (*handles)(u32, const Guid *, void *, u64 *, Handle **);
     Status (*locate)(const Guid *, void *, void **);
 } Boot;

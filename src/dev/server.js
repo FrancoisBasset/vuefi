@@ -21,7 +21,10 @@ function fingerprint(root) {
       if (entry.name.startsWith('.') || ['node_modules', 'dist'].includes(entry.name)) continue
       const file = path.join(dir, entry.name)
       if (entry.isDirectory()) scan(file)
-      else if (entry.isFile() && /\.(vue|png)$/.test(file)) {
+      else if (
+        entry.isFile() &&
+        /\.(vue|png|mp4|mov|m4v|webm|mkv|avi|gif|wav|mp3|aac|m4a|ogg|ogv|oga|opus|flac|vtt)$/i.test(file)
+      ) {
         const { mtimeMs, size, ino } = fs.statSync(file)
         result.push([file, mtimeMs, size, ino])
       }

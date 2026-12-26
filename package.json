@@ -1,6 +1,6 @@
 {
   "name": "vuefi",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "description": "Build standalone UEFI applications from Vue-style components",
   "type": "module",
   "license": "MIT",
@@ -24,6 +24,9 @@
     "runtime",
     "examples/**/*.vue",
     "examples/**/*.png",
+    "examples/**/*.mp4",
+    "examples/**/*.wav",
+    "examples/**/*.vtt",
     "THIRD_PARTY.md",
     "docs",
     "CONTRIBUTING.md",

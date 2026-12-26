@@ -29,6 +29,9 @@ export function compile(project, { check = false } = {}) {
     tick: [],
     keys: [],
     assets: [],
+    clips: new Map(),
+    dependencies: new Set(),
+    players: 0,
     images: new Map(),
     fonts: new Map([
       [defaultFont, new Set(' ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789/.:+-')]
@@ -53,13 +56,15 @@ export function compile(project, { check = false } = {}) {
   instantiate(build, projectFile(root, filename))
   if (build.features.has('FILES')) build.features.add('STORAGE')
   if (build.fonts.size > 24) throw new Error('Use at most 24 combinations of font size and weight.')
-  const flags = ['TIME', 'FILES', 'STORAGE', 'MEMORY'].map(
+  const flags = ['TIME', 'FILES', 'STORAGE', 'MEMORY', 'MEDIA', 'AUDIO'].map(
     (f) => `#define USE_${f} ${Number(build.features.has(f))}`
   )
   const body =
     [
       ...flags,
+      '#define PLAYER_COUNT ' + build.players,
       '#include "base.h"',
+      '#include "media.h"',
       '#include "assets.h"',
       '#include "layout.h"',
       '#include "paint.h"',
@@ -90,7 +95,9 @@ export function compile(project, { check = false } = {}) {
   return {
     body,
     assets: check ? null : fonts(build.fonts) + build.assets.join('\n'),
-    files: [...sources.keys(), ...build.images.keys()],
+    clips: build.clips,
+    audio: build.features.has('AUDIO'),
+    files: [...sources.keys(), ...build.images.keys(), ...build.dependencies],
     // Never send source code to clients. The server compares this locally.
     stateLayout: build.features.has('FILES') ? null : JSON.stringify([build.instances, build.refs])
   }

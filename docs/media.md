@@ -1,0 +1,82 @@
+# Vidéo et son dans une application EFI
+
+Le modèle [cinema](../examples/cinema/App.vue) lit un court métrage original avec une piste sonore, des sous-titres WebVTT et un effet sonore WAV indépendant. L’animation, le poster et les sons sont reproductibles avec [le générateur](../tools/make-film.js).
+
+## Premier essai
+
+Installez FFmpeg et ffprobe **sur le poste de développement** si vous utilisez des médias. Sous Debian ou Ubuntu, les deux sont fournis par `sudo apt install ffmpeg`. Sous Arch Linux, utilisez `sudo pacman -S ffmpeg`. La CLI recherche les exécutables dans le PATH. On peut aussi définir `VUEFI_FFMPEG` et `VUEFI_FFPROBE` avec leurs chemins absolus.
+
+```sh
+npx vuefi doctor
+npx vuefi new projection -t cinema -y
+cd projection
+npx vuefi dev
+```
+
+Cliquez sur **Play film** dans l’aperçu. Le navigateur a besoin d’une interaction pour autoriser le son. Testez ensuite avec `npx vuefi run` ou créez l’ISO et l’EFI avec `npx vuefi build`. Les fichiers vidéo, audio et les sous-titres sont intégrés dans l’EFI. Il suffit de déplacer cet exécutable. Aucune installation de codec sur la machine cible.
+
+## Intégrer un lecteur
+
+Copiez les fichiers du modèle dans le dossier du composant. Le chemin doit être relatif au composant et rester dans le projet.
+
+```vue
+<script setup>
+const film = ref(null)
+const finished = ref(false)
+const level = ref(70)
+</script>
+<template>
+  <main>
+    <video ref="film" width="480" controls :volume="level" poster="./dawn.png"
+      @ended="finished = true" @play="finished = false">
+      <source src="./flight.mp4" type="video/mp4" />
+      <track src="./sky.vtt" kind="captions" srclang="en" default />
+    </video>
+    <button @click="film.value.play()">Lire</button>
+    <button @click="film.value.pause()">Pause</button>
+    <button @click="film.value.currentTimeMs = 1500">Aller à 1,5 s</button>
+    <p v-if="finished">Fin</p>
+    <p v-if="!uefi.audio">Pas de sortie audio compatible.</p>
+    <audio controls src="./switch.wav" />
+  </main>
+</template>
+```
+
+Un `src` direct remplace la liste des `<source>`. Si vous proposez plusieurs fichiers, le compilateur utilise la première source locale reconnue par ffprobe. `:src="intro ? './intro.mp4' : './loop.mp4'"` embarque les deux. Un lecteur est lié à un seul emplacement du template. Placez-le hors d’une boucle `v-for`. Un `v-if` qui le retire arrête la lecture et libère son état.
+
+| Attribut | Comportement |
+| --- | --- |
+| `controls` | Barre de lecture native. Sans cet attribut, pilotez le lecteur par sa référence. Un lecteur audio sans commandes ne dessine rien. |
+| `autoplay`, `loop`, `muted` | Présence de l’attribut ou liaison booléenne. Le démarrage automatique se décide au chargement du clip. |
+| `volume`, `playback-rate` | Entiers en pourcentage. Volume de 0 à 100 et vitesse de 25 à 400. La vitesse modifie aussi la hauteur du son. |
+| `width`, `height` | Pixels, les propriétés CSS ont priorité. La vidéo conserve ses proportions et utilise des bandes noires. |
+| `poster` | PNG local affiché avant le démarrage ou après `stop()`. |
+| `preload="auto"`, `playsinline` | Tous les lecteurs sont préchargés et démarrent dans la page. |
+| `<track>` | Une piste de sous-titres ou de légendes WebVTT en texte simple, toujours visible pendant ses intervalles. Maximum 64 Kio, 512 intervalles ordonnés sans chevauchement, 160 caractères par entrée. Les lignes sont réunies. Préférez des textes courts. |
+
+Les commandes au clavier s’appliquent lorsque le lecteur a le focus. **Espace** ou **Entrée** bascule entre lecture et pause, **S** arrête, **M** coupe le son, les flèches horizontales déplacent la tête de lecture et les flèches verticales ajustent le volume. **F** bascule en plein écran. **Échap** quitte d’abord le plein écran. **Tab** passe au contrôle suivant. Un clic sur la barre positionne la lecture. Les petits lecteurs masquent certains boutons.
+
+### Programmer les commandes
+
+Dans le script, utilisez `film.value.play()`. Dans le template, `film.play()` est également accepté.
+
+- `play()`, `pause()`, `toggle()`, `stop()`, `load()`, `requestFullscreen()`, `exitFullscreen()`.
+- `seek(s)` et `seekMs(ms)` déplacent la tête de lecture. `currentTime` est en secondes entières et `duration` est arrondie à la seconde supérieure. Utilisez `currentTimeMs` et `durationMs` pour la précision.
+- `volume`, `muted`, `loop`, `playbackRate`, `currentTime` et `currentTimeMs` sont modifiables. Les quatre premiers disposent aussi de `setVolume(n)`, `setMuted(bool)`, `setLoop(bool)` et `setPlaybackRate(n)`.
+- `playing`, `paused`, `ended`, `fullscreen`, `duration`, `durationMs`, `audioAvailable` et `error` sont en lecture seule.
+- Événements disponibles `@loadedmetadata`, `@play`, `@pause`, `@ended`, `@timeupdate`, `@seeking`, `@seeked`, `@volumechange`, `@ratechange` et `@error`. Par exemple, `@timeupdate="ms = $event.currentTimeMs"` met à jour une ref environ quatre fois par seconde. Les événements identiques sont regroupés par rendu. En boucle, la lecture repart sans événement de fin.
+
+## Compatibilité et limites
+
+- **QEMU**. `vuefi run` ajoute une carte AC97 quand l’application utilise le son. Une VM manuelle doit exposer le périphérique `AC97` et disposer d’un moteur de sortie QEMU. Le test automatisé enregistre les échantillons stéréo dans un WAV et mesure une tonalité étalon de 600 Hz.
+- **VirtualBox**. Dans les paramètres audio de la machine, activez la sortie et choisissez **ICH AC97**. La lecture visuelle, les changements d’image, la pause et le plein écran ont été testés sur VirtualBox 7.2 avec une sortie virtuelle muette. La restitution physique du son reste à vérifier.
+- **PC physique**. La sortie native actuelle requiert un contrôleur Intel AC’97 compatible `8086:2415`, libre et accessible via PCI I/O. Un contrôleur HD Audio moderne, une sortie HDMI ou un casque USB ne sont pas pris en charge par ce pilote. Aucune validation sur PC physique. Sans périphérique compatible, la vidéo avance, l’icône du son est barrée et `@error` permet d’afficher un message. `uefi.audio` indique la disponibilité et `uefi.audioDevice` fournit le nom.
+- **Aperçu**. Le même décodeur et le même mixeur sont compilés en WebAssembly. Web Audio transmet les échantillons au navigateur après interaction. Le matériel du poste de développement est indépendant du contrôleur disponible au démarrage.
+- Les conteneurs MP4, MOV, WebM, MKV, AVI, GIF, Ogg, WAV, FLAC, AAC, M4A, Opus et MP3 passent par les codecs installés sur le poste de développement. Première piste vidéo et première piste audio, sans flux réseau, listes de lecture, DRM ou capture micro. Chaque fichier source est limité à 256 Mio et 240 secondes, avec un maximum de 16 lecteurs. Le poids total des médias convertis est limité à 48 Mio. Une scène photographique très détaillée peut atteindre cette limite en quelques secondes. Réduisez sa taille ou sa durée. Les projets sans médias restent indépendants de FFmpeg.
+- Le compilateur produit au maximum 480 × 270 pixels à 24 images par seconde et du PCM stéréo 16 bits à 48 kHz. Une image RGB565 compressée par répétitions est accessible directement par son indice. La fluidité réelle dépend de la vitesse du GOP et du processeur. Les vidéos doivent être orientées correctement avant import. En cas de cadence insuffisante, réduisez les dimensions affichées.
+
+## Pourquoi cette architecture
+
+[La conversion](../src/media/convert.js) et l’indexation ont lieu pendant le build. Le compilateur C fourni lit les octets avec `#embed`. Pour une chaîne système, utilisez une version de Clang qui gère C23 et cette directive. [Le lecteur](../runtime/player.h) ne conserve qu’une image de travail. [Le mixeur](../runtime/media.h) additionne les pistes puis sature la sortie sur 16 bits.
+
+[Le pilote AC’97](../runtime/ac97.h) utilise [PCI I/O](https://uefi.org/specs/UEFI/2.10/14_Protocols_PCI_Bus_Support.html) pour réserver et mapper la mémoire DMA. La tête de lecture audio cadence le changement d’image quand le contrôleur est actif. Le pilote arrête la lecture et restitue les ressources à la sortie et avant de lancer une autre application. Les structures et registres ont été vérifiés avec [EDK II](https://github.com/tianocore/edk2/blob/master/MdePkg/Include/Protocol/PciIo.h) et [l’émulation AC’97 de QEMU](https://github.com/qemu/qemu/blob/master/hw/audio/ac97.c).

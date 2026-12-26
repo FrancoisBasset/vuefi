@@ -7,7 +7,8 @@ export const defaultFont = `${baseSize}/0`
 
 function defaults(kind, root) {
   const fields = root ? { size: baseSize } : {}
-  if (root && kind !== 'PICTURE' && kind !== 'BUTTON' && kind !== 'INPUT') {
+  if (kind === 'MEDIA') fields.outline_width = 2
+  if (root && kind !== 'MEDIA' && kind !== 'PICTURE' && kind !== 'BUTTON' && kind !== 'INPUT') {
     Object.assign(fields, { px: 8, py: 8, gap: 8 })
   }
   if (kind === 'TITLE' || kind === 'SUBTITLE') {

@@ -110,7 +110,16 @@ static void launch(Text path) {
         return;
     }
     u32 mode = display->mode->index;
+#if USE_AUDIO
+    dac_close();
+#endif
     status = bs->start(child, 0, 0);
+#if USE_AUDIO
+    open_audio();
+#endif
+#if USE_MEDIA
+    clock_begin();
+#endif
     sys.status = status ? L"Application returned an error" : L"Application finished";
     if (mode != display->mode->index && display->set(display, mode)) sys.exit_requested = 1;
     if (st->output) st->output->show(st->output, 0);

@@ -17,7 +17,7 @@
 
 *The [dashboard](examples/dashboard/App.vue) running under QEMU with OVMF. Its clock, memory snapshot and file count come from the firmware.*
 
-VueFI compiles a small, typed subset of Vue 3 single-file components to **standalone x86-64 UEFI applications**. It turns templates, state and handlers into native code, draws through the firmware's Graphics Output Protocol and handles keyboard and pointer input. Your EFI contains the UI, fonts and PNG assets. It needs no OS, browser, JavaScript engine or WebAssembly runtime.
+VueFI compiles a small, typed subset of Vue 3 single-file components to **standalone x86-64 UEFI applications**. It turns templates, state and handlers into native code, draws through the firmware's Graphics Output Protocol and handles keyboard and pointer input. Your EFI contains the UI, fonts, graphics and any embedded video and audio. It needs no OS, browser, JavaScript engine or WebAssembly runtime.
 
 ## First boot
 
@@ -35,7 +35,7 @@ cd my-first-app
 npx vuefi dev
 ```
 
-Without Git, use `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master` or `npm install ./vuefi-0.3.1.tgz` at the installation step. For an existing app, run `npm install -D FrancoisBasset/vuefi` inside the project and check `npx vuefi --version`.
+Without Git, use `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master` or `npm install ./vuefi-0.4.0.tgz` at the installation step. For an existing app, run `npm install -D FrancoisBasset/vuefi` inside the project and check `npx vuefi --version`.
 
 Open the URL printed in your terminal. Type your name and watch the heading change. The default [minimal starter](examples/minimal/App.vue) has no CSS. Try adding `<style>h1 { color: #234567; }</style>` and save. Compatible style edits keep the name you typed. Stop the server with Ctrl+C, or open a second terminal in the app directory.
 
@@ -78,7 +78,7 @@ const count = ref(0)
 | Command | What it does |
 | --- | --- |
 | `vuefi new [name] [-t template] [-y]` | Ask for a name and a starter, or use explicit choices. |
-| `vuefi dev [dir] [--port 5173]` | Watch components and PNGs. Preview the shared C renderer compiled to WebAssembly on localhost. |
+| `vuefi dev [dir] [--port 5173]` | Watch components and local media. Preview the shared C renderer compiled to WebAssembly on localhost. |
 | `vuefi check [dir]` | Check syntax, types, assets and companion apps without linking. |
 | `vuefi build [dir] [--no-iso]` | Compile the native EFI files and build a hybrid ISO. Use `--no-iso` to skip packaging. |
 | `vuefi run [dir] [--media usb]` | Test the image as `usb` (default) or `cdrom`. Use `folder` to boot the loose files in `dist`. |
@@ -101,7 +101,9 @@ Use `npx vuefi new my-app -t counter` for the styled counter. Every gallery star
 
 All eight images are firmware captures. Try `npx vuefi new arcade -t game` or `npx vuefi new launcher -t boot`. The launcher includes two separately compiled child applications.
 
-**Try them all in a single boot.** From a checkout, run `npm ci` and `npm run gallery -- --run` with QEMU and OVMF installed. The [gallery](tools/gallery/App.vue) is itself a VueFI application. Type 1–8 to launch an example, then press Esc to return. `npm run gallery` alone builds `tools/gallery/dist/vuefi.iso` and its EFI files.
+**Play a short film in firmware.** Install FFmpeg with ffprobe on the development machine. Run `npx vuefi new projection -t cinema`, then `cd projection` and `npx vuefi run`. The [cinema starter](examples/cinema/App.vue) includes MP4 video, captions and WAV audio. Native sound currently requires a compatible Intel AC97 device, including the one configured by `vuefi run`. Video also works without sound. See [media controls, formats and limits](docs/media.md).
+
+**Try the eight gallery examples in a single boot.** From a checkout, run `npm ci` and `npm run gallery -- --run` with QEMU and OVMF installed. The [gallery](tools/gallery/App.vue) is itself a VueFI application. Type 1–8 to launch an example, then press Esc to return. `npm run gallery` alone builds `tools/gallery/dist/vuefi.iso` and its EFI files.
 
 ## Scope of 0.3
 
@@ -121,7 +123,7 @@ npm run test:package
 npm run test:uefi
 ```
 
-The firmware tests compile all starters, boot them without a guest OS, send keyboard and mouse events, inspect screen pixels and exercise both child images. Read [how it works](docs/architecture.md) or [start contributing](CONTRIBUTING.md).
+The test suite requires FFmpeg and ffprobe. Firmware tests boot native applications without a guest OS, send keyboard and mouse events, inspect screen pixels, measure AC97 audio and exercise both child images. Read [how it works](docs/architecture.md) or [start contributing](CONTRIBUTING.md).
 
 [MIT](LICENSE) · [Third-party notices](THIRD_PARTY.md) · Independent project, unaffiliated with Vue.js or the UEFI Forum.
 

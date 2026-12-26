@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { compile } from './compiler/index.js'
 import { bytes } from './compiler/font.js'
 import { createISO } from './media/iso.js'
+import { embedMedia } from './media/convert.js'
 
 const exec = promisify(execFile)
 const runtime = fileURLToPath(new URL('../runtime', import.meta.url))
@@ -83,10 +84,11 @@ async function linkProject(project, preview, onStage) {
       ['LICENSE', 'THIRD_PARTY.md'].map((name) => fs.readFile(new URL('../' + name, import.meta.url), 'utf8'))
     )
     const metadata = `__attribute__((used,section(".vuefi"))) const u8 vuefi_notices[] = ${bytes(notices.join('\n'))};\n`
-    await fs.writeFile(path.join(cwd, 'assets.h'), program.assets + (preview ? '' : metadata))
+    const media = await embedMedia(program.clips, cwd, onStage)
+    await fs.writeFile(path.join(cwd, 'assets.h'), program.assets + media + (preview ? '' : metadata))
     onStage(preview ? 'Rendering preview' : 'Compiling x86-64 code')
     const flags = [
-      '-std=c11',
+      program.clips.size ? '-std=c23' : '-std=c11',
       '-ffreestanding',
       '-fshort-wchar',
       '-fno-builtin',
@@ -124,7 +126,7 @@ async function linkProject(project, preview, onStage) {
     if (preview) {
       if (!WebAssembly.validate(data)) throw new Error('Invalid WebAssembly preview.')
     } else inspectEFI(data)
-    return { data, files: program.files, stateLayout: program.stateLayout }
+    return { data, files: program.files, stateLayout: program.stateLayout, audio: program.audio }
   } finally {
     await fs.rm(cwd, { force: true, recursive: true })
   }
@@ -187,7 +189,8 @@ export async function build(
     // Validate and link all companions before replacing any working image.
     const children = []
     for (const { dir, name } of validateApps([...(await companions(project)), ...include])) {
-      const { data } = await linkProject(dir, false, onStage)
+      const { data, audio } = await linkProject(dir, false, onStage)
+      main.audio ||= audio
       children.push({ name: name + '.efi', data })
     }
     let image

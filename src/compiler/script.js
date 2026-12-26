@@ -1,4 +1,5 @@
 import { cType, expect, expr, named, property, scalar, truth } from './expressions.js'
+import { mediaAction, mediaAssignment, templateRef } from './media.js'
 
 function checkName(ctx, id) {
   if (id.type !== 'Identifier') ctx.source.fail(id, 'Use a single identifier here.')
@@ -85,6 +86,7 @@ function initial(ctx, init, id) {
   const mutable = named(callee, 'ref')
   if (ctx.loop && mutable)
     source.fail(init, 'A component in v-for must be stateless. Keep its refs in the parent.')
+  if (mutable && arg.type === 'NullLiteral') return templateRef(ctx, id)
   const value = expr(ctx, mutable ? arg : init)
   if (!scalar(value)) source.fail(init, 'Expected a scalar initial value or a literal array.')
   if (ctx.loop) {
@@ -229,6 +231,10 @@ function call(ctx, n, fn, args) {
 function effect(ctx, n) {
   const { source } = ctx
   if (n.type === 'UpdateExpression' || n.type === 'AssignmentExpression') {
+    if (n.left?.type === 'MemberExpression') {
+      const object = expr(ctx, n.left.object)
+      if (object.type === 'player' && property(n.left) !== 'value') return mediaAssignment(ctx, object, n)
+    }
     const left = expr(ctx, n.left ?? n.argument)
     if (!left.mutable) source.fail(n, 'Only refs and local let variables can change.')
     const op = n.operator
@@ -245,6 +251,10 @@ function effect(ctx, n) {
   }
   if (n.type === 'CallExpression') {
     if (n.callee.type === 'MemberExpression' && named(n.callee.object, 'uefi')) return firmwareCall(ctx, n)
+    if (n.callee.type === 'MemberExpression') {
+      const object = expr(ctx, n.callee.object)
+      if (object.type === 'player') return mediaAction(ctx, object, n.callee, n.arguments, n)
+    }
     if (ctx.emitter && named(n.callee, ctx.emitter)) {
       const [event] = n.arguments
       if (event?.type !== 'StringLiteral' || !ctx.events.has(event.value) || n.arguments.length !== 1)

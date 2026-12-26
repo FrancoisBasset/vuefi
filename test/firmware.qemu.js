@@ -13,10 +13,12 @@ import { machine, executable } from '../src/qemu.js'
 import { build, inspectEFI } from '../src/build.js'
 import { example, scratch, preview, simpleCounter } from './support.js'
 import { gallery, buildGallery } from '../tools/gallery.js'
+import { makeFilm } from './film.js'
 
 async function boot(t, name, background, media = 'folder', pointing = 'tablet') {
   const project = await scratch(t)
-  if (name === 'simple-counter') await fs.copyFile(simpleCounter, path.join(project, 'App.vue'))
+  if (name === 'film') await makeFilm(project)
+  else if (name === 'simple-counter') await fs.copyFile(simpleCounter, path.join(project, 'App.vue'))
   else if (name === 'scroll' || name === 'focus')
     await fs.copyFile(new URL(`./fixtures/${name}.vue`, import.meta.url), path.join(project, 'App.vue'))
   else
@@ -38,6 +40,14 @@ async function boot(t, name, background, media = 'folder', pointing = 'tablet') 
     await fs.truncate(source, 256 * 1024 * 1024)
   }
   const vm = machine(source, ['-display', 'none', '-qmp', 'stdio', '-monitor', 'none'], media)
+  const recording = path.join(vm.temp, 'output.wav')
+  if (pointing === 'audio')
+    vm.args.push(
+      '-device',
+      'AC97,audiodev=out',
+      '-audiodev',
+      'wav,id=out,path=' + recording.replaceAll(',', ',,') + ',out.frequency=48000'
+    )
   const index = vm.args.indexOf('usb-tablet')
   assert.notEqual(index, -1)
   if (pointing === 'mouse') vm.args[index] = 'usb-mouse'
@@ -149,7 +159,12 @@ async function boot(t, name, background, media = 'folder', pointing = 'tablet') 
     await command('input-send-event', { events: [axis('x', x, screen.w), axis('y', y, screen.h)] })
     await delay(165)
   }
-  return { ui, screen, shot, keys, input, move, until, capture, command }
+  async function sound() {
+    await command('quit')
+    await done
+    return fs.readFile(recording)
+  }
+  return { ui, screen, shot, keys, input, move, until, capture, command, sound }
 }
 
 // Everything outside the native cursor must match the independent preview,
@@ -173,6 +188,59 @@ function sameFrame(screen, ui, cursor) {
 function testBoot(name, background, check) {
   test('OVMF · ' + name, { timeout: 90000 }, async (t) => check(await boot(t, name, background)))
 }
+
+test(
+  'OVMF · synchronized video + 600 Hz PCM through AC97, replay and fullscreen',
+  { timeout: 90000 },
+  async (t) => {
+    const { screen, keys, until, shot, sound } = await boot(t, 'film', 0xffffff, 'cdrom', 'audio')
+    const color = (frame) => frame.rgb[frame.w * 110 + 120]
+    assert.ok(!screen.rgb.includes(0xff6611), 'AC97 not available')
+    assert.equal(color(screen), 0xff0000)
+    await keys('spc')
+    await until((f) => color(f) === 0x0000ff, 'second video frame')
+    await keys('spc')
+    const paused = await shot()
+    await delay(350)
+    assert.ok(
+      (await shot()).rgb.every((c, i) => c === paused.rgb[i]),
+      'paused frame changed'
+    )
+    await keys('s')
+    await until((f) => color(f) === 0xff0000, 'stopped at frame zero')
+    await keys('f')
+    await until(
+      (f) => f.rgb[0] !== 0xffffff && f.rgb[(f.h >> 1) * f.w + (f.w >> 1)] === 0xff0000,
+      'fullscreen'
+    )
+    await keys('esc')
+    await until((f) => f.rgb[0] === 0xffffff, 'inline player')
+    const wav = await sound()
+    assert.equal(wav.toString('ascii', 0, 4), 'RIFF')
+    assert.equal(wav.readUInt16LE(22), 2)
+    assert.equal(wav.readUInt32LE(24), 48000)
+    // Some QEMU versions leave RIFF lengths open. Inspect the captured
+    // PCM directly and exclude any silence at VM startup/shutdown.
+    const data = wav.indexOf('data') + 8
+    const crossings = []
+    let prev = 0
+    for (let i = data; i + 3 < wav.length; i += 4) {
+      const sample = wav.readInt16LE(i)
+      if (prev <= 0 && sample > 0) crossings.push((i - data) / 4)
+      prev = sample
+    }
+    assert.ok(crossings.length > 420, 'expected real stereo audio')
+    const hz = (48000 * 360) / (crossings[380] - crossings[20])
+    assert.ok(Math.abs(hz - 600) < 4, 'frequency was ' + hz)
+  }
+)
+
+test('OVMF · video continues when no compatible audio device exists', { timeout: 90000 }, async (t) => {
+  const { screen, keys, until } = await boot(t, 'film', 0xffffff, 'usb')
+  assert.ok(screen.rgb.includes(0xff6611), 'expected @error')
+  await keys('spc')
+  await until((f) => f.rgb[f.w * 110 + 120] === 0x0000ff, 'silent second frame')
+})
 
 testBoot('focus', 0xffffff, async ({ keys, shot, screen, ui }) => {
   sameFrame(screen, ui)

@@ -23,12 +23,23 @@ static void move_focus(int direction) {
 }
 static void frame(int action) {
     used = count = next_string = 0;
+#if USE_MEDIA
+    if (action < 0) media_begin();
+#endif
     app_view(action);
+}
+static void dispatch(int id, int kind) {
+    event_kind = kind;
+    frame(id);
+    event_kind = EV_CLICK;
 }
 // Keep the hit target in sync even when a click replaces the view under the mouse.
 static int pointer_x = -1, pointer_y = -1;
 static int hit_test(void) {
     if (fault || pointer_x < 0 || pointer_y < 0) return -1;
+#if USE_MEDIA
+    if (fullscreen) return fullscreen->node;
+#endif
     for (int i = count - 1; i >= 0; --i) {
         Node *n = &nodes[i];
         if (n->interactive && pointer_x >= n->x && pointer_x < n->x + n->w && pointer_y + scroll >= n->y &&
@@ -43,6 +54,17 @@ static int cursor_kind(void) {
 }
 static void redraw(void) {
     if (!fault) frame(-1);
+#if USE_MEDIA
+    int id, kind, limit = 0;
+    while (!fault && media_signal(&id, &kind)) {
+        if (++limit > 128) {
+            check(0, L"Repeated media event");
+            break;
+        }
+        dispatch(id, kind);
+        if (!fault) frame(-1);
+    }
+#endif
     arrange();
     if (!fault) {
         int next = -1;
@@ -62,10 +84,28 @@ static void redraw(void) {
 static void activate(int id) {
     if (!can_focus(id)) return;
     set_focus(id);
-    if (nodes[id].kind != INPUT) frame(id);
+#if USE_MEDIA
+    if (nodes[id].player)
+        media_click(&nodes[id], pointer_x, pointer_y);
+    else
+#endif
+        if (nodes[id].kind != INPUT)
+        dispatch(id, EV_CLICK);
     redraw();
 }
 static void keyboard(int key) {
+#if USE_MEDIA
+    if (!fault && fullscreen && key == KEY_ESCAPE) {
+        media_command(fullscreen, MEDIA_INLINE, 0);
+        redraw();
+        return;
+    }
+    Player *active = fullscreen ? fullscreen : can_focus(focus) ? nodes[focus].player : 0;
+    if (!fault && active && media_key(active, key)) {
+        redraw();
+        return;
+    }
+#endif
     if (key == KEY_ESCAPE) {
         sys.exit_requested = 1;
         return;

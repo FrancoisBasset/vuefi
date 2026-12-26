@@ -4,8 +4,10 @@
 
 ## Deux cibles pour une seule application
 
+Le [pipeline multimédia](media.md#pourquoi-cette-architecture) fournit aux deux cibles les mêmes images indexées et le même mixeur. FFmpeg intervient uniquement lors de la préparation des ressources.
+
 ```text
-App.vue + composants locaux + PNG
+App.vue + composants locaux + images et médias
           │
           ├── Analyse du SFC et du template      @vue/compiler-dom
           ├── Analyse des expressions             @babel/parser

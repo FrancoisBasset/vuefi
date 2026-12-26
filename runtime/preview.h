@@ -47,6 +47,8 @@ EXPORT(init) u32 *init(int width, int height) {
     sys.path[0] = '\\';
     sys.memory = 192;
     sys.pointer = 1;
+    sys.audio = 1;
+    sys.audio_device = L"Web Audio";
     copy(sys.version, L"2.10", COUNT(sys.version));
 #if USE_FILES
     read_dir();
@@ -58,6 +60,27 @@ EXPORT(init) u32 *init(int width, int height) {
 EXPORT(key) void key(int k) {
     keyboard(k);
 }
+#if USE_MEDIA
+EXPORT(advance) int advance(int ms) {
+    if (!pixels || fault || !media_step(clamp(ms, 0, 5000))) return 0;
+    redraw();
+    return 1;
+}
+#if USE_AUDIO
+EXPORT(audio_revision) int revision(void) {
+    return audio_revision;
+}
+EXPORT(sound_clock) u32 sound_clock(void) {
+    return audio_clock;
+}
+EXPORT(pcm) short *pcm(int frames, int offset) {
+    static short sound[8192];
+    if (fault || !audio_active() || frames < 1 || frames > 4096) return 0;
+    audio_mix(sound, frames, clamp(offset, 0, 48000));
+    return sound;
+}
+#endif
+#endif
 EXPORT(pointer) int pointer(int x, int y, int pressed, int wheel) {
     pointer_event(x, y, pressed, wheel);
     return cursor_kind();

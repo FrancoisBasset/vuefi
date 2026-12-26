@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0 · First light
+
+- Compile local `video`, `audio`, `source` and WebVTT `track` elements into the standalone EFI. Use native controls, reactive bindings, timed events and player refs. Try `vuefi new projection -t cinema`.
+- Use FFmpeg and ffprobe on the build host for projects with media. No codec installation on the target. See [formats and limits](docs/media.md).
+- Play mixed stereo PCM through Intel AC97 (8086:2415) via PCI I/O. Use Web Audio in the preview. Report unavailable audio to the application and continue displaying the video.
+- Test real firmware video frames and measure the output waveform with QEMU and OVMF.
+
 ## 0.3.1 · Layout and focus
 
 - Keep keyboard focus when conditional elements disappear or keyed lists change order. Start long pages at the top until the user navigates.

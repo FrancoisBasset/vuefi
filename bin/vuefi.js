@@ -80,6 +80,13 @@ async function doctor() {
   }
   log('  QEMU       ' + (qemuReady() ? 'available' : 'optional · install qemu-system-x86_64 for run'))
   log('  OVMF       ' + (firmware()?.code ?? 'optional · set VUEFI_OVMF for run'))
+  for (const [name, bin] of [
+    ['FFmpeg', process.env.VUEFI_FFMPEG || 'ffmpeg'],
+    ['ffprobe', process.env.VUEFI_FFPROBE || 'ffprobe']
+  ]) {
+    const available = spawnSync(bin, ['-version'], { stdio: 'ignore', timeout: 4000 }).status === 0
+    log('  ' + name.padEnd(11) + (available ? 'available' : 'optional · install FFmpeg for video and audio'))
+  }
 }
 async function main() {
   const { values, positionals } = parseArgs({
@@ -171,7 +178,7 @@ async function main() {
   if (command === 'run') {
     const { run } = await import('../src/qemu.js')
     log(`  Starting QEMU · ${media} · read-only · no network`)
-    await run(media === 'folder' ? path.join(root, 'dist') : result.iso, media)
+    await run(media === 'folder' ? path.join(root, 'dist') : result.iso, media, result.audio)
   }
 }
 

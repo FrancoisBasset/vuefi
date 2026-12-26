@@ -72,6 +72,13 @@ try {
   assert.ok(image.includes(efi))
   assert.equal(image.toString('ascii', 32769, 32774), 'CD001')
   assert.equal(image[450], 0xef)
+  await npm(cwd, 'exec', '--offline', '--', 'vuefi', 'new', 'cinema', '-t', 'cinema', '-y')
+  const cinema = path.join(cwd, 'cinema')
+  await npm(cinema, 'exec', '--offline', '--', 'vuefi', 'build')
+  const film = await fs.readFile(path.join(cinema, 'dist/EFI/BOOT/BOOTX64.EFI'))
+  assert.ok(inspectEFI(film).bytes > 800000)
+  assert.ok((await fs.readFile(path.join(cinema, 'dist/vuefi.iso'))).includes(film))
+  console.log('✓ Installed CLI built video, audio and captions into one EFI')
   console.log(`✓ ${tarball.filename} built a ${bytes}-byte dashboard and a ${image.length}-byte ISO`)
 } finally {
   await fs.rm(cwd, { force: true, recursive: true })

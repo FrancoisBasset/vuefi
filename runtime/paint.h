@@ -99,6 +99,7 @@ static void draw_picture(Node *n) {
         }
     }
 }
+#include "player.h"
 static void draw_focus(Node *n, int y) {
     Style *s = &n->s;
     int width = s->outline_width;
@@ -128,6 +129,13 @@ static void paint(void) {
         draw_text(&message, 0);
         return;
     }
+#if USE_MEDIA
+    if (fullscreen) {
+        Node full = media_full();
+        draw_media(&full);
+        return;
+    }
+#endif
     for (int i = 0; i < count; ++i) {
         Node *n = &nodes[i];
         Style *s = &n->s;
@@ -136,7 +144,13 @@ static void paint(void) {
         u32 bg = hover == i && s->hover_bg != TRANSPARENT ? s->hover_bg : s->bg;
         rect(n->x, y, n->w, n->h, s->radius, bg, s->border, s->stroke);
         if (n->font) draw_text(n, i == focus);
-        if (n->image) draw_picture(n);
+#if USE_MEDIA
+        if (n->player)
+            draw_media(n);
+        else
+#endif
+            if (n->image)
+            draw_picture(n);
         if (i == focus && n->interactive) draw_focus(n, y);
     }
     if (content_height > sys.height) {

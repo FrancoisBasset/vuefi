@@ -17,7 +17,8 @@ export const galleryTemplates = new Map([
 export const defaultTemplate = 'minimal'
 export const templates = new Map([
   [defaultTemplate, 'A name field and a button, no CSS'],
-  ...galleryTemplates
+  ...galleryTemplates,
+  ['cinema', 'First light · video and sound (requires FFmpeg)']
 ])
 const examples = fileURLToPath(new URL('../examples/', import.meta.url))
 const names = [...templates.keys()]

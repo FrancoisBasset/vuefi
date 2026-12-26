@@ -111,6 +111,7 @@ Chaque emplacement statique crée une instance distincte. Un composant masqué p
 | `h1 h2 p span label` | Texte et interpolations `{{ expression }}`. Chaque élément prend sa place dans le flux. |
 | `<button @click="add">+1</button>` | Activation au clavier ou au pointeur. Le gestionnaire peut être un nom, un appel, un incrément ou une affectation. |
 | `<input v-model="name" placeholder="Nom" />` | Champ texte monoligne lié à `ref('')`. Saisie en fin de chaîne et effacement par Retour arrière. |
+| `<audio>`, `<video>`, `<source>`, `<track>` | Lecteurs locaux, contrôles et sous-titres. Voir [vidéo et son](media.md) pour les attributs, références, événements et limites. |
 | `<img src="./logo.png" />` | PNG local, transparence incluse. Maximum 1024 × 1024 pixels et 4 Mio compressés. Redimensionnement au plus proche voisin. |
 | `v-if`, `v-else-if`, `v-else` | Branches adjacentes. Placez les boucles et les conditions sur des éléments distincts. |
 | `<p v-pre>{{ brut }}</p>` | Affiche les accolades et leur contenu comme du texte littéral. Les balises restent limitées aux éléments natifs pris en charge. |
@@ -166,6 +167,6 @@ Le moteur calcule la taille naturelle, les largeurs disponibles, les retours à 
 - Le pool de rendu contient 32 768 unités UTF-16, terminateurs inclus. Les concaténations temporaires partagent 16 384 unités par passe. Les valeurs persistantes sont copiées dans des tampons distincts.
 - Les polices couvrent les caractères imprimables Latin-1, `ŒœŸ€‘’“”–—…•→←↑↓−` et jusqu’à 24 couples taille/graisse, police de diagnostic comprise. Pas d’emoji, de composition complexe ni de texte multiligne explicite. Les caractères externes inconnus utilisent un glyphe de remplacement.
 - Une division par zéro, un indice invalide ou un dépassement de capacité à l’exécution affichent une erreur VueFI. Échap rend la main au firmware.
-- TypeScript, promesses, `async`, boucles JavaScript, objets arbitraires, paquets npm applicatifs, DOM, réseau, audio et exécution dynamique de code n’entrent pas dans cette version.
+- TypeScript, promesses, `async`, boucles JavaScript, objets arbitraires, paquets npm applicatifs, DOM, réseau et exécution dynamique de code n’entrent pas dans cette version.
 
 Pour isoler une erreur, exécutez `npx vuefi check`. Le premier diagnostic identifie le fichier, la ligne, la colonne et l’expression concernée. Les limites liées aux valeurs saisies ou aux services disponibles se vérifient à l’exécution.

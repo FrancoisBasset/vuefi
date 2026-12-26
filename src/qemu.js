@@ -96,10 +96,12 @@ export function machine(source, extra = [], media = 'folder') {
   }
 }
 
-export async function run(source, media = 'folder') {
+export async function run(source, media = 'folder', audio = false) {
   if (!qemuReady())
     throw new Error('Install qemu-system-x86_64 to run the EFI, or use vuefi dev for the preview.')
-  const vm = machine(source, ['-monitor', 'none', '-name', 'VueFI'], media)
+  const extra = ['-monitor', 'none', '-name', 'VueFI']
+  if (audio) extra.push('-device', 'AC97')
+  const vm = machine(source, extra, media)
   try {
     const child = spawn(executable, vm.args, { stdio: 'inherit' })
     const [code, signal] = await once(child, 'exit')

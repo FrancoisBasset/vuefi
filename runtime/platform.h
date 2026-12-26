@@ -20,8 +20,42 @@ static void set_clock(int year, int month, int day, int hour, int minute, int se
 #else
 #include "efi.h"
 #include "pointer.h"
-#include "storage.h"
+#if USE_AUDIO
+#include "ac97.h"
+static void open_audio(void) {
+    sys.audio = dac_open();
+    sys.audio_device = sys.audio ? L"AC97" : L"Unavailable";
+}
+#endif
 
+#if USE_MEDIA
+// x86-64 timestamp counter calibrated against firmware Stall. Periodic
+// events can coalesce while the GOP is transferring a large frame.
+static u64 ticks_per_ms, last_frame;
+static void clock_begin(void) {
+    ticks_per_ms = ~0ULL;
+    for (int i = 0; i < 5; ++i) {
+        u64 t = __builtin_ia32_rdtsc();
+        bs->stall(5000);
+        last_frame = __builtin_ia32_rdtsc();
+        u64 sample = (last_frame - t) / 5;
+        if (sample < ticks_per_ms) ticks_per_ms = sample;
+    }
+    if (ticks_per_ms < 10000 || ticks_per_ms > 20000000) ticks_per_ms = 0;
+}
+static int elapsed_ms(void) {
+    u64 now = __builtin_ia32_rdtsc();
+    if (!ticks_per_ms || now < last_frame) {
+        last_frame = now;
+        return 20;
+    }
+    u64 delta = (now - last_frame) / ticks_per_ms;
+    last_frame += delta * ticks_per_ms;
+    return delta > 5000 ? 20 : (int)delta;
+}
+#endif
+
+#include "storage.h"
 static void refresh_clock(void) {
     Time t;
     if (st->runtime && !st->runtime->time(&t, 0))
@@ -82,6 +116,13 @@ static Status run(void) {
     Handle connected = watch_pointers();
     redraw();
     Status result = present(&c, 1);
+#if USE_MEDIA
+    clock_begin();
+#if USE_AUDIO
+    int revision = audio_revision;
+    if (!fault && audio_active()) dac_pump();
+#endif
+#endif
     while (!result && !sys.exit_requested) {
         u64 which = 0;
         // Drain queued movement and short clicks promptly, then go back to
@@ -94,6 +135,16 @@ static Status run(void) {
         } else
             bs->stall(20000);
         int changed = 0;
+#if USE_MEDIA
+        int elapsed = which ? 0 : elapsed_ms();
+#if USE_AUDIO
+        if (!which) elapsed = dac_elapsed(elapsed);
+#endif
+        if (elapsed && !fault && media_step(elapsed)) {
+            redraw();
+            changed = 1;
+        }
+#endif
         if (which == 0 && ++ticks >= 50) {
             ticks = 0;
 #if USE_TIME
@@ -112,6 +163,20 @@ static Status run(void) {
         int moved = read_mouse(&c);
         burst = moved && burst < 4 ? burst + 1 : 0;
         if (moved) changed |= pointer_event(c.x, c.y, c.pressed, c.wheel);
+#if USE_AUDIO && USE_MEDIA
+        if (revision != audio_revision || fault || !audio_active()) {
+            dac_stop();
+            revision = audio_revision;
+        }
+        if (!fault && audio_active()) dac_pump();
+        if (dac.error) {
+            dac_close();
+            sys.audio = 0;
+            sys.audio_device = L"Unavailable";
+            redraw();
+            changed = 1;
+        }
+#endif
         if ((changed || moved) && !sys.exit_requested) result = present(&c, changed);
     }
     if (connected) bs->close(connected);
@@ -161,8 +226,14 @@ Status efi_main(Handle handle, System *system) {
 #if USE_TIME
     refresh_clock();
 #endif
+#if USE_AUDIO
+    open_audio();
+#endif
     app_init();
     result = run();
+#if USE_AUDIO
+    dac_close();
+#endif
     bs->free(buffer);
     if (st->output) {
         st->output->clear(st->output);

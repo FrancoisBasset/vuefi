@@ -3,7 +3,7 @@
 // [i + 1, nodes[i].end), so neither layout nor hit testing needs allocations.
 #define MAX_NODES 512
 #define TRANSPARENT 0x1000000u
-enum { BOX, LABEL, TITLE, SUBTITLE, BUTTON, INPUT, PICTURE };
+enum { BOX, LABEL, TITLE, SUBTITLE, BUTTON, INPUT, PICTURE, MEDIA };
 enum { START, CENTER, END, STRETCH, BETWEEN, AUTO_ALIGN };
 typedef struct {
     int width, height, max_width, px, py, gap, radius, border;
@@ -18,6 +18,9 @@ typedef struct {
     u16 *model;
     Text placeholder;
     const Image *image;
+#if USE_MEDIA
+    Player *player;
+#endif
     const Font *font;
 } Node;
 static Node nodes[MAX_NODES + 1];
@@ -87,7 +90,7 @@ static Node *begin_node(int kind, Node *parent, int site, u64 path) {
 static void end_node(Node *node) {
     node->end = count;
     if (node->kind == INPUT) append_str(*node->model ? node->model : node->placeholder);
-    if (node->kind != BOX && node->kind != PICTURE) {
+    if (node->kind != BOX && node->kind != PICTURE && node->kind != MEDIA) {
         append_char(0);
         for (int i = 0; i < COUNT(fonts); ++i) {
             if (fonts[i].size == node->s.size && fonts[i].bold == node->s.bold) {
@@ -230,7 +233,7 @@ static void size_children(int i, int fixed_height) {
         if (s->row && (s->align == STRETCH || s->align == AUTO_ALIGN)) {
             CHILDREN(i, c) {
                 Node *a = &nodes[c];
-                if (!a->s.height && a->kind != PICTURE) a->h = max_i(0, n->h - 2 * s->py);
+                if (!a->s.height && !a->image) a->h = max_i(0, n->h - 2 * s->py);
             }
         }
     }

@@ -12,6 +12,71 @@ let app,
   generation = 0,
   pending = 0,
   movement
+let audio,
+  audioEnd = 0,
+  audioRevision = -1,
+  lastFrame = 0,
+  nextSample = 0
+const playing = new Set()
+
+function stopAudio() {
+  for (const node of playing) node.stop()
+  playing.clear()
+  audioEnd = 0
+  audioRevision = -1
+}
+// Browsers require a user gesture before the first sound. The preview
+// schedules PCM mixed in WebAssembly, with no second decoder or media URL.
+async function enableSound() {
+  if (!app?.pcm || !window.AudioContext) return
+  try {
+    audio ??= new AudioContext()
+    if (audio.state === 'suspended') await audio.resume()
+  } catch {
+    status('Sound unavailable', 'error')
+  }
+}
+function sound() {
+  if (!audio || audio.state !== 'running' || !app?.pcm) return
+  const revision = app.audio_revision()
+  if (revision !== audioRevision) {
+    stopAudio()
+    audioRevision = revision
+  }
+  const now = audio.currentTime
+  if (audioEnd <= now) {
+    audioEnd = now
+    nextSample = app.sound_clock()
+  }
+  const frames = 2048
+  while (audioEnd < now + 0.08) {
+    const ptr = app.pcm(frames, (nextSample - app.sound_clock()) | 0)
+    if (!ptr) break
+    const pcm = new Int16Array(app.memory.buffer, ptr, 2 * frames)
+    const data = audio.createBuffer(2, frames, 48000)
+    for (let i = 0; i < 2; ++i) {
+      const channel = data.getChannelData(i)
+      for (let j = 0; j < frames; ++j) channel[j] = pcm[2 * j + i] / 32768
+    }
+    const node = audio.createBufferSource()
+    node.buffer = data
+    node.connect(audio.destination)
+    playing.add(node)
+    node.onended = () => playing.delete(node)
+    node.start(audioEnd)
+    audioEnd += data.duration
+    nextSample += frames
+  }
+}
+function animate(now) {
+  if (!app?.advance) return
+  const elapsed = Math.max(0, Math.floor(now - lastFrame))
+  lastFrame += elapsed
+  if (elapsed && app.advance(elapsed)) display()
+  sound()
+  animation = requestAnimationFrame(animate)
+}
+let animation = 0
 const keys = new Map(
   Object.entries({
     ArrowUp: 65536,
@@ -38,6 +103,7 @@ function message(text) {
 function display() {
   if (!app) return
   if (app.exited()) {
+    stopAudio()
     message('Application exited. Press Restart to run again.')
     app = null
     return
@@ -71,6 +137,8 @@ async function restart(keep = false) {
   if (generation !== id) return
   const saved = keep ? (app ? snapshot(app) : suspended) : []
   suspended = []
+  cancelAnimationFrame(animation)
+  stopAudio()
   app = instance.exports
   const [width, height] = get('size').value.split('x').map(Number)
   canvas.width = width
@@ -82,12 +150,17 @@ async function restart(keep = false) {
   frame = context.createImageData(width, height)
   message('')
   display()
+  if (app?.advance) {
+    lastFrame = performance.now()
+    animation = requestAnimationFrame(animate)
+  }
   canvas.focus({ preventScroll: true })
 }
 
 get('restart').onclick = () => restart()
 get('size').onchange = () => restart(true)
 canvas.onkeydown = (event) => {
+  enableSound()
   if (!app || event.ctrlKey || event.metaKey || event.altKey || (event.shiftKey && event.key === 'Tab'))
     return
   const code = keys.get(event.key) ?? (event.key.length === 1 ? event.key.charCodeAt(0) : 0)
@@ -114,6 +187,7 @@ function cancelMove() {
   movement = null
 }
 canvas.onpointerdown = (event) => {
+  enableSound()
   cancelMove()
   canvas.focus()
   if (!event.button) pointer(event, 1)
@@ -155,6 +229,7 @@ events.onmessage = async (event) => {
   const id = ++generation
   if (update.phase === 'building') return status('Compiling')
   if (update.phase === 'error') {
+    stopAudio()
     status('Check your code', 'error')
     if (app) suspended = snapshot(app)
     app = bytes = null

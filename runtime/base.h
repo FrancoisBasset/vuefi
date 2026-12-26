@@ -93,7 +93,8 @@ typedef struct {
     int directory, size;
 } FileEntry;
 static struct {
-    Text vendor, status;
+    Text vendor, status, audio_device;
+    int audio;
     u16 version[24], clock[12], date[16], path[512];
     int width, height, memory, pointer, file_count, exit_requested;
     FileEntry files[FILE_CAP];
@@ -107,6 +108,20 @@ static void app_init(void);
 static void app_view(int action);
 static int app_key(int key);
 static void app_tick(void);
+enum {
+    EV_CLICK,
+    EV_LOADEDMETADATA,
+    EV_ERROR,
+    EV_PLAY,
+    EV_PAUSE,
+    EV_SEEKING,
+    EV_SEEKED,
+    EV_TIMEUPDATE,
+    EV_ENDED,
+    EV_VOLUMECHANGE,
+    EV_RATECHANGE
+};
+static int event_kind;
 
 // Reserved keys are above the BMP. Printable characters use their UTF-16 value.
 enum { KEY_UP = 65536, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_ESCAPE };

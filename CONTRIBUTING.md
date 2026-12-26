@@ -12,7 +12,7 @@ node bin/vuefi.js doctor
 npm run dev
 ```
 
-Node ≥ 20.19 et npm suffisent pour le compilateur et l’aperçu. Le serveur utilise un port sur la boucle locale. Exécutez `node bin/vuefi.js build examples/counter` pour compiler un modèle. Les produits `dist`, les dépendances et les archives npm ne sont pas suivis dans Git.
+Utilisez Node ≥ 20.19 et npm. Pour les tests et les exemples multimédias, installez FFmpeg avec ffprobe et les codecs AAC, MPEG-4, VP8, MP3, Vorbis, Opus et FLAC. Le serveur utilise un port sur la boucle locale. Exécutez `node bin/vuefi.js build examples/counter` pour compiler un modèle. Les produits `dist`, les dépendances et les archives npm ne sont pas suivis dans Git.
 
 ## Petit tour du dépôt
 

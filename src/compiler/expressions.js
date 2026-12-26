@@ -1,3 +1,4 @@
+import { mediaValue } from './media.js'
 // Typed expression lowering. All identifiers in emitted C come from the compiler.
 // A value carries a native representation, never a JS value evaluated at build time.
 export const num = (code) => ({ type: 'number', code })
@@ -36,6 +37,13 @@ function firmware(ctx, n, field) {
       return num('sys.memory')
     case 'pointer':
       return bool('sys.pointer')
+    case 'audio':
+    case 'audioAvailable':
+      features.add('AUDIO')
+      return bool('sys.audio')
+    case 'audioDevice':
+      features.add('AUDIO')
+      return str('sys.audio_device')
     case 'path':
       features.add('FILES')
       return str('sys.path')
@@ -51,6 +59,10 @@ function member(ctx, n) {
   if (named(n.object, 'uefi')) return firmware(ctx, n, p)
   const object = expr(ctx, n.object)
   if (p === 'value' && (object.ref || object.computed)) return { ...object, computed: false, ref: false }
+  if (object.type === 'player') {
+    const value = mediaValue(object.code, p)
+    if (value) return value
+  }
   if (p === 'length') {
     if (object.type === 'array') return num(object.length)
     if (object.type === 'string') return num(`length(${object.code})`)
