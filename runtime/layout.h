@@ -109,6 +109,9 @@ typedef struct {
 #endif
 typedef struct {
     int width, height, min_width, max_width, min_height, max_height;
+#if USE_BOX_MODEL
+    int box_mode;
+#endif
     int px, py, pr, pb, mt, mr, mb, ml, gap, row_gap, col_gap, radius, border;
 #if USE_EDGES
     int pattern, detailed;
@@ -116,6 +119,12 @@ typedef struct {
 #endif
     int position, top, right, bottom, left, z, overflow, overflow_x, invisible, inert, cursor;
     int oriented, reverse, wrap, self, fit, bg_fit, casing;
+#if USE_RATIO
+    int ratio_x, ratio_y;
+#endif
+#if USE_FIT_POSITION
+    int object_x, object_y, wall_x, wall_y;
+#endif
     int order, shrink, basis, content_align, justify_self, justify_items, ellipsis, marker;
     int radius_tl, radius_tr, radius_br, radius_bl;
     int border_spacing_x, border_spacing_y, vertical;
@@ -267,6 +276,9 @@ static Node *begin_node(int kind, Node *parent, int site, u64 path) {
     s->size = 16;
     s->brightness = s->contrast = s->saturate = s->sx = s->sy = 1000;
     s->origin_x = s->origin_y = 500;
+#if USE_FIT_POSITION
+    s->object_x = s->object_y = s->wall_x = s->wall_y = 500;
+#endif
     if (parent) {
         node->hidden = parent->hidden;
         node->disabled = parent->disabled;
@@ -306,6 +318,18 @@ static Node *begin_node(int kind, Node *parent, int site, u64 path) {
 #include "controls.h"
 static void end_node(Node *node) {
     node->end = count;
+#if USE_BOX_MODEL
+    // Images, video, audio and their pointer regions already apply
+    // individual border widths. Other elements resolve their inner edge
+    // once, after all CSS states and transitions have been evaluated.
+    if (node->s.box_mode && !node->image) {
+        Style *s = &node->s;
+        s->px += border_at(s, 3);
+        s->py += border_at(s, 0);
+        s->pr += border_at(s, 1);
+        s->pb += border_at(s, 2);
+    }
+#endif
 #if USE_SIBLINGS
     if (node->parent >= 0 && node->css_type) {
         nodes[node->parent].last_child_bits = node->sibling_bits;
@@ -405,7 +429,8 @@ static int dimension(int value, int available, int natural) {
     if (value == DIM_ZERO) return 0;
     if (value <= -100000) {
         int encoded = -value - 100000;
-        return clamp((int)((long long)available * (encoded / 16385) / 100) + encoded % 16385 - 8192, 0,
+        long long amount = (long long)available * (encoded / 16385 - 50000);
+        return clamp((int)((amount + (amount < 0 ? -5000 : 5000)) / 10000) + encoded % 16385 - 8192, 0,
                      131072);
     }
     return value < 0 ? (int)((long long)available * -value / 100) : value ? value : natural;
@@ -489,11 +514,8 @@ static void measure(int i) {
         }
     }
     if (n->math) measure_formula(i, &w, &h);
-    w = s->width > 0 ? s->width : max_i(0, w + pad_x(s));
-    h = s->height > 0 ? s->height : max_i(0, h + pad_y(s));
-    n->natural_width = n->w = clamp(w, max_i(0, s->min_width), s->max_width > 0 ? s->max_width : 16777216);
-    n->natural_height = n->h =
-        clamp(h, max_i(0, s->min_height), s->max_height > 0 ? s->max_height : 16777216);
+    n->natural_width = n->w = measured_size(n, 1, max_i(0, w + pad_x(s)));
+    n->natural_height = n->h = measured_size(n, 0, max_i(0, h + pad_y(s)));
 }
 
 #include "document.h"

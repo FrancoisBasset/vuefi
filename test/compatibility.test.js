@@ -93,6 +93,8 @@ test('each supported CSS property has a working example value and a compatibilit
     for (const h of ['left', 'right']) check('4px', 'border-' + v + '-' + h + '-radius')
   check('block', 'display')
   check('border-box', 'box-sizing')
+  check('16 / 9', 'aspect-ratio')
+  check('right bottom', 'object-position background-position')
   check('row', 'flex-direction flex-flow grid-auto-flow')
   check('wrap', 'flex-wrap')
   check(

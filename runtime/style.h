@@ -58,6 +58,13 @@ static int style_percent(int n) {
 static int style_length(int n) {
     return n <= 0 ? DIM_ZERO : min_i(8192, n);
 }
+// Keep the signed parent percentage in hundredths and the rounded
+// difference in pixels. The encoded value fits in a signed 32-bit field.
+static int style_sum(int percent, long long lengths) {
+    long long relative = (lengths + (lengths < 0 ? -50000 : 50000)) / 100000;
+    int px = clamp((int)relative, -8192, 8192);
+    return percent ? -100000 - (percent + 50000) * 16385 - px - 8192 : style_length(px);
+}
 static void finish_style(Node *n) {
     Style *s = &n->s;
     if (s->layout == LAY_NONE) n->hidden = 1;

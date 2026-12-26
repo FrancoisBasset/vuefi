@@ -133,6 +133,14 @@ static int choice_matches(Field *f, Choice *c) {
                            : f->multiple ? contains_value(f->text, c->value)
                                          : equal(f->text, c->value));
 }
+static int field_length(Node *n, int horizontal, int size, int decoration) {
+#if USE_BOX_MODEL
+    Style *s = &n->s;
+    if (s->box_mode == 2) return size;
+    if (s->box_mode) decoration = horizontal ? pad_x(s) + border_x(s) : pad_y(s) + border_y(s);
+#endif
+    return size + decoration;
+}
 static int editable_field(int type) {
     return (type >= FIELD_TEXT && type <= FIELD_NUMBER) || type == FIELD_COLOR ||
            (type >= FIELD_DATE && type <= FIELD_WEEK) || type == FIELD_TEXTAREA;

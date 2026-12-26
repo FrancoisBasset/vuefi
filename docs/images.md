@@ -40,7 +40,7 @@ Un chemin relatif tel que `<img src="./logo.png" alt="Accueil" />` place les pix
 
 - `:src="dark ? './night.png' : './day.png'"` vérifie les deux fichiers à la compilation. Avec `srcset="./small.png 400w, ./large.png 900w"` le choix dépend de la largeur de l’écran.
 - Un `picture` contient des `source` avec `media`, `type` et `srcset` ou `src`, suivis du `img` de secours. La première condition vraie est prioritaire. Voir [le modèle de document](documents.md).
-- `object-fit` accepte les options décrites dans [les styles](styles.md). Le contenu respecte le padding, les coins et la bordure. `figure` et `figcaption` regroupent une image et une légende. Utilisez `usemap` et les [zones réactives](documents.md) pour plusieurs actions sur une même image.
+- `object-fit` accepte les options décrites dans [les styles](styles.md). Le contenu respecte le padding, les coins et la bordure. Avec `object-fit: cover`, déplacez le recadrage avec `object-position: right center`. Les zones cliquables suivent le contenu visible. Une hauteur seule préserve le rapport largeur sur hauteur si la place suffit. `figure` et `figcaption` regroupent une image et une légende. Utilisez `usemap` et les [zones réactives](documents.md) pour plusieurs actions sur une même image.
 - Pour une séquence animée, passez par [le lecteur vidéo](media.md). Le SVG utilise le [rendu vectoriel](graphics.md).
 
 ## Fournir les fichiers de départ

@@ -89,8 +89,9 @@ La référence des [styles](styles.md) donne les valeurs admises, les unités et
 | Propriétés | État | Périmètre |
 | --- | --- | --- |
 | `display` | 🟡 | `block`, `flex`, `inline-flex`, `grid`, `inline`, `inline-block`, `none`. Le contenu en `inline-block` reste groupé dans un paragraphe. |
-| `width`, `height`, `min-width`, `min-height`, `max-width`, `max-height` | 🟡 | Longueurs, pourcentages entiers de 0 à 100, `auto` et `calc` à deux termes. |
-| `box-sizing` | 🟡 | Toujours `border-box`. |
+| `width`, `height`, `min-width`, `min-height`, `max-width`, `max-height` | 🟡 | Longueurs, pourcentages décimaux jusqu’à 500 %, `auto` et [calculs de dimensions](styles.md#dimensions-et-calculs). |
+| `box-sizing` | ✅ | `content-box` et `border-box`. Les anciens styles gardent leurs dimensions par défaut. |
+| `aspect-ratio` | ✅ | Rapport positif pour la dimension automatique des conteneurs et médias. |
 | `margin`, `margin-top`, `margin-right`, `margin-bottom`, `margin-left` | 🟡 | Longueurs positives ou négatives, `auto`. Pas de fusion. |
 | `padding`, `padding-top`, `padding-right`, `padding-bottom`, `padding-left` | ✅ | Une à quatre longueurs positives ou nulles. |
 | `gap`, `row-gap`, `column-gap` | ✅ | Espacements entre éléments et entre lignes. |
@@ -111,7 +112,8 @@ La référence des [styles](styles.md) donne les valeurs admises, les unités et
 | `border-spacing`, `border-collapse`, `vertical-align` | 🟡 | Espacements des cellules et alignement haut, centre ou bas. `collapse` annule l’espacement. |
 | `color`, `background-color` | ✅ | Hexadécimal, noms usuels, RGB, HSL et canal alpha. |
 | `background`, `background-image` | 🟡 | Couleur ou une seule couche, image, dégradé linéaire ou radial centré. |
-| `background-size`, `object-fit` | 🟡 | Contenu centré avec `fill`, `contain`, `cover`, `scale-down` ou `none`. |
+| `background-size`, `object-fit` | ✅ | `fill`, `contain`, `cover`, `scale-down` ou `none`. |
+| `object-position`, `background-position` | 🟡 | Mots-clés et pourcentages, sans décalages en pixels. |
 | `opacity` | 🟡 | Transparence appliquée aux primitives du sous-arbre. |
 | `box-shadow`, `text-shadow` | 🟡 | Une ombre de boîte et une ombre de texte. |
 | `border`, `border-width`, `border-style`, `border-color` | ✅ | Aucun trait, continu, double, pointillé ou tirets. |

@@ -82,6 +82,9 @@ static int inline_part(Node *n) {
 #if USE_DIRECTION
     if (n->direction) return 0;
 #endif
+#if USE_RATIO
+    if (n->s.ratio_x) return 0;
+#endif
     return n->phrasing && (n->kind == LABEL || n->kind == BOX) &&
            (s->layout == LAY_DEFAULT || s->layout == LAY_INLINE) && !s->oriented && !s->width && !s->height &&
            !s->min_width && !s->max_width && !s->min_height && !s->max_height && !s->px && !s->pr && !s->py &&
@@ -107,8 +110,9 @@ static void paragraph_children(Paragraph *line, int parent) {
             }
             kind = RUN_TEXT;
         } else {
-            n->w = width_of(n, line->limit, min_i(line->limit, n->natural_width));
-            n->h = height_of(n, nodes[parent].h, n->image ? image_height(n) : n->natural_height);
+            n->w = width_of(n, line->limit,
+                            min_i(line->limit, preferred_width(n, nodes[parent].h, n->natural_width)));
+            n->h = height_of(n, nodes[parent].h, preferred_height(n, n->natural_height));
             size_children(i, 0);
         }
         parts[i] = (InlinePart){.kind = kind};

@@ -1,3 +1,4 @@
+import { lengthCode } from './lengths.js'
 import { edgeIndex, resetEdges } from './borders.js'
 import { fieldNode } from './dynamic.js'
 import { motionProgram } from './motion.js'
@@ -17,12 +18,7 @@ function asset(ctx, value, el, node) {
   if (value.type === 'em') {
     return `clamp((${node}->s.size*${value.scale}+${value.scale < 0 ? -500 : 500})/1000,${value.min},${value.max})`
   }
-  if (value.type === 'calc') {
-    const a = asset(ctx, value.a, el, node),
-      b = asset(ctx, value.b, el, node)
-    const delta = `clamp((${a})${value.op}(${b}),-8192,8192)`
-    return value.percent ? `(-100000-${value.percent}*16385-(${delta})-8192)` : `style_length(${delta})`
-  }
+  if (value.type === 'calc') return lengthCode(node, value)
   if (value.type === 'cursor') {
     const id = picture(ctx, { loc: el.loc, value: { content: value.path } })
     const [w, h] = ctx.build.imageShapes.get(id)
@@ -332,6 +328,9 @@ export function cascade(ctx, el, a, node, kind, inherited, root, type) {
         /^(?:grid(?:_|$)|areas$|auto_(?:rows|columns)$|g[cr]_)/.test(key)
       )
         build.features.add('GRID')
+      if (key === 'ratio_x') build.features.add('RATIO')
+      if (key === 'wall_x' || key === 'object_x') build.features.add('FIT_POSITION')
+      if (key === 'box_mode') build.features.add('BOX_MODEL')
       if (key === 'wrap' && value) build.features.add('WRAPPING')
       if (key === 'overflow' || key === 'overflow_x' || key === 'position') build.features.add('SCROLLING')
       if (

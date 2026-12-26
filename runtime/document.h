@@ -108,7 +108,7 @@ static void size_inline(int i, int w, int fixed) {
     CHILDREN(i, c) {
         Node *a = nodes + c;
         int br = a->role == ROLE_BREAK;
-        a->w = width_of(a, w, min_i(w, a->w));
+        a->w = width_of(a, w, min_i(w, preferred_width(a, n->h, a->w)));
         int extra = margin_x(&a->s);
         if (br || (x && x + n->s.gap + a->w + extra > w && n->s.preserve < 2)) {
             if (!h && br) h = line_height(n);
@@ -123,7 +123,7 @@ static void size_inline(int i, int w, int fixed) {
             continue;
         }
         if (x) x += n->s.gap;
-        a->h = height_of(a, n->h, a->image ? image_height(a) : a->h);
+        a->h = height_of(a, n->h, preferred_height(a, a->h));
         size_children(c, 0);
         a->fx = x + margin(a->s.ml);
         x += a->w + extra;

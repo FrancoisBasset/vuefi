@@ -26,8 +26,9 @@ static Node *item(Node *parent, int index) {
 }
 static void size_item(Node *n, int w, int h, int fill) {
     int outer = max_i(0, w - margin_x(&n->s));
-    n->w = width_of(n, w, fill ? outer : min_i(outer, n->natural_width));
-    n->h = height_of(n, h, n->image ? image_height(n) : n->natural_height);
+    int preferred = preferred_width(n, h, fill ? outer : n->natural_width);
+    n->w = width_of(n, w, min_i(outer, preferred));
+    n->h = height_of(n, h, preferred_height(n, n->natural_height));
 }
 static int main_size(Node *n, int row) {
     return row ? n->w : n->h;
@@ -36,8 +37,7 @@ static int main_margin(Node *n, int row) {
     return row ? margin_x(&n->s) : margin_y(&n->s);
 }
 static int main_bound(Node *n, int row, int value, int available) {
-    return row ? bounded(value, n->s.min_width, n->s.max_width, available)
-               : bounded(value, n->s.min_height, n->s.max_height, available);
+    return bound_size(n, row, value, available, 0);
 }
 static void set_main(Node *n, int row, int size) {
     if (row)
@@ -55,7 +55,8 @@ static int flex_factor(Node *n, Node *p, int shrinking) {
 }
 static int flex_weight(Node *n, Node *p, int shrinking) {
     int k = flex_factor(n, p, shrinking);
-    return shrinking ? k * min_i(n->basis, 65536) : k;
+    int inner = max_i(0, n->basis - edge_space(n, p->s.row));
+    return shrinking ? k * min_i(inner, 65536) : k;
 }
 // Freeze only the constraints which pushed the sum in the wrong direction.
 // A minimum and a maximum on different siblings may cancel each other.
@@ -133,11 +134,11 @@ static int size_line(Node *p, int first, int end, int w, int h, int bounded_main
     if (bounded_main) resize_line(p, first, end, available);
     for (int j = first; j < end; j++) {
         Node *n = item(p, j);
-        if (n->image && row) n->h = height_of(n, h, image_height(n));
+        if (ratio_box(n) && row) n->h = height_of(n, h, preferred_height(n, n->h));
         int fixed =
             !row && bounded_main && (n->s.grow || n->s.shrink > 0 || n->s.basis > 0 || n->h != n->basis);
         int align = align_of(p, n);
-        if (row && !s->wrap && s->height && !n->image && !n->s.height &&
+        if (row && !s->wrap && s->height && !ratio_box(n) && !n->s.height &&
             (align == STRETCH || align == AUTO_ALIGN) && n->s.mt != MARGIN_AUTO && n->s.mb != MARGIN_AUTO) {
             n->h = height_of(n, h, max_i(0, h - margin_y(&n->s)));
             fixed = 1;
@@ -180,14 +181,14 @@ static void place_line(Node *p, int first, int end, int available, int cross_sta
         int here = pos + (auto_margins ? 0 : distribute(s->justify, rest, j - first, end - first));
         if (s->reverse) here = available - here - main_size(a, row);
         if (row) {
-            if (!t->height && !a->image && t->mt != MARGIN_AUTO && t->mb != MARGIN_AUTO &&
+            if (!t->height && !ratio_box(a) && t->mt != MARGIN_AUTO && t->mb != MARGIN_AUTO &&
                 (align == STRETCH || align == AUTO_ALIGN))
                 a->h = height_of(a, cross, max_i(0, cross - margin_y(t)));
             a->fx = here;
             a->fy = cross_start + (align == BASELINE ? baseline - first_baseline(a)
                                                      : aligned(align, cross - a->h, t->mt, t->mb));
         } else {
-            if (s->wrap && !t->width && !a->image &&
+            if (s->wrap && !t->width && !ratio_box(a) &&
                 (align == STRETCH || (align == AUTO_ALIGN && !a->interactive)))
                 a->w = width_of(a, cross, max_i(0, cross - margin_x(t)));
             a->fx = cross_start + aligned(align, cross - a->w, t->ml, t->mr);
@@ -251,7 +252,7 @@ static void size_flex(int i, int w, int h, int fixed) {
         int basis = n->s.basis;
         if (basis == BASIS_AUTO) basis = 0;
         int available = row ? w : h;
-        n->basis = dimension(basis, available, main_size(n, row));
+        n->basis = declared_size(n, row, basis, available, main_size(n, row));
         set_main(n, row, main_bound(n, row, n->basis, available));
     }
 #if USE_WRAPPING

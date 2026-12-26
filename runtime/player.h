@@ -161,7 +161,7 @@ static void video_pixels(Node *n, int x, int y, int w, int h, int inset) {
     Player *p = n->player;
     if (!current_frame(p)) return;
     int iw = p->clip->width, ih = p->clip->height;
-    Fit fit = fit_image(n->s.fit, w, h, iw, ih);
+    Fit fit = fit_image(&n->s, 0, w, h, iw, ih);
     int left = max_i(max_i(0, fit.x), clip.left - x), right = min_i(min_i(w, fit.x + fit.w), clip.right - x);
     int top = max_i(max_i(0, fit.y), clip.top - y), bottom = min_i(min_i(h, fit.y + fit.h), clip.bottom - y);
     int curved = rounded(&n->s, w, h, inset);

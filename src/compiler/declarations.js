@@ -1,6 +1,7 @@
 import { borderDeclaration } from './borders.js'
 import { gridDeclaration } from './grid.js'
 import { motionDeclaration } from './motion.js'
+import { dimensionExpression } from './lengths.js'
 import { parseColor } from './colors.js'
 
 // A parsed declaration contains numeric fields and safe asset descriptions.
@@ -106,22 +107,9 @@ export function declaration(prop, raw, fail) {
   function dim(text, allowAuto) {
     if (allowAuto && text === 'auto') return 0
     if (text === '0%') return 'DIM_ZERO'
-    const calc =
-      /^calc\(\s*(\d{1,3}(?:\.\d+)?(?:%|px|rem|em|vh|vw))\s*([-+])\s*(\d{1,4}(?:\.\d+)?(?:px|rem|em|vh|vw))\s*\)$/.exec(
-        text
-      )
-    if (calc) {
-      const percent = calc[1].endsWith('%')
-      if (percent && !/^(?:\d{1,2}|100)%$/.test(calc[1])) invalid('a whole percentage up to 100%')
-      return {
-        type: 'calc',
-        percent: percent ? parseInt(calc[1]) : 0,
-        a: percent ? 0 : px(calc[1], 8192),
-        op: calc[2],
-        b: px(calc[3], 8192)
-      }
-    }
     if (/^(?:[1-9]\d?|100)%$/.test(text)) return -parseInt(text)
+    if (text.startsWith('calc(') || /^(?:\d+(?:\.\d+)?|\.\d+)%$/.test(text))
+      return dimensionExpression(text, fail)
     const viewport = /^(\d+(?:\.\d+)?)(vw|vh)$/.exec(text)
     if (viewport && Number(viewport[1]) <= 100)
       return `max_i(1,sys.${viewport[2] === 'vw' ? 'width' : 'height'}*${Math.round(Number(viewport[1]) * 100)}/10000)`
@@ -261,8 +249,21 @@ export function declaration(prop, raw, fail) {
       return motionDeclaration(prop, value, fail)
     case 'animation-play-state':
       return { paused: oneOf({ running: 0, paused: 1 }) }
+    case 'aspect-ratio': {
+      if (value === 'auto') return { ratio_x: 0, ratio_y: 0 }
+      const [w, h = '1', ...rest] = value.split(/\s*\/\s*/)
+      if (rest.length) invalid('a positive ratio such as 16 / 9')
+      return {
+        ratio_x: Math.round(1000 * number(w, 0.001, 8192)),
+        ratio_y: Math.round(1000 * number(h, 0.001, 8192))
+      }
+    }
+    case 'object-position':
+    case 'background-position':
     case 'transform-origin': {
-      const [x, y = 'center', ...extra] = value.split(/\s+/)
+      let [x, y = 'center', ...extra] = value.split(/\s+/)
+      if (x === 'top' || x === 'bottom' || (x === 'center' && (y === 'left' || y === 'right')))
+        [x, y] = [y, x]
       function origin(v, first) {
         if (v === 'center') return 500
         if (v === (first ? 'left' : 'top')) return 0
@@ -271,7 +272,8 @@ export function declaration(prop, raw, fail) {
         invalid('a pair of percentages or horizontal and vertical keywords')
       }
       if (extra.length) invalid('two coordinates')
-      return { origin_x: origin(x, true), origin_y: origin(y, false) }
+      const key = prop === 'transform-origin' ? 'origin' : prop === 'background-position' ? 'wall' : 'object'
+      return { [key + '_x']: origin(x, true), [key + '_y']: origin(y, false) }
     }
     case 'opacity':
       return {
@@ -407,8 +409,7 @@ export function declaration(prop, raw, fail) {
       }
     }
     case 'box-sizing':
-      oneOf({ 'border-box': 1 })
-      return {}
+      return { box_mode: oneOf({ 'border-box': 1, 'content-box': 2 }) }
     case 'flex-basis':
       return { basis: value === 'auto' ? 'BASIS_AUTO' : dim(value, false) }
     case 'order':

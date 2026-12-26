@@ -110,6 +110,8 @@ Utilisez un `src` direct ou une liste de `<source>`. Si vous proposez plusieurs 
 
 Les commandes au clavier s’appliquent lorsque le lecteur a le focus. **Espace** ou **Entrée** bascule entre lecture et pause, **S** arrête, **M** coupe le son, les flèches horizontales déplacent la tête de lecture et les flèches verticales ajustent le volume. **F** bascule en plein écran. **Échap** quitte d’abord le plein écran. **Tab** passe au contrôle suivant. Cliquez ou faites glisser la tête de lecture ou le volume. La barre affiche le temps et la durée à partir de 380 pixels de large. Les petits lecteurs masquent certains boutons.
 
+Pour remplir une vignette carrée de 180 pixels en gardant la partie gauche du film, utilisez `video { width: 180px; aspect-ratio: 1; object-fit: cover; object-position: left; }` et laissez la hauteur automatique. Avec `contain`, la vidéo reste entière et les marges libres suivent la position choisie. Le même placement s’applique à l’affiche. Le plein écran reprend le film entier centré. Voir les [dimensions CSS](styles.md#dimensions-et-calculs).
+
 ### Sous-titres
 
 Quand le lecteur a le focus, **C** passe à la langue suivante, désactive les sous-titres après la dernière piste puis revient à la première. Le bouton **CC** offre le même parcours à partir de 320 pixels de largeur. La vidéo et le son continuent sans interruption. En pause, le texte suit immédiatement un changement de langue ou de position.

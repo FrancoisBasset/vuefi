@@ -15,7 +15,7 @@ static void add_columns(Table *t, Node *col, int w, int inherited) {
     }
     col->cell.col = t->declared;
     for (int k = 0; k < span; k++)
-        t->width[t->declared++] = dimension(col->s.width, w, inherited);
+        t->width[t->declared++] = declared_size(col, 1, col->s.width, w, inherited);
     t->cols = max_i(t->cols, t->declared);
 }
 static void add_row(Table *t, int index) {
@@ -113,7 +113,7 @@ static void size_table(int i, int w, int fixed) {
                     check(0, L"Expected col inside colgroup");
                     return;
                 }
-                add_columns(&t, nodes + j, w, dimension(a->s.width, w, 0));
+                add_columns(&t, nodes + j, w, declared_size(a, 1, a->s.width, w, 0));
             }
             if (start == t.declared)
                 add_columns(&t, a, w, 0);
@@ -142,7 +142,7 @@ static void size_table(int i, int w, int fixed) {
             Node *a = nodes + c;
             int k = a->cell.col;
             if (k >= t.declared && a->cell.cols == 1)
-                t.width[k] = max_i(t.width[k], dimension(a->s.width, w, 0));
+                t.width[k] = max_i(t.width[k], declared_size(a, 1, a->s.width, w, 0));
         }
     }
     int gap = table->s.border_spacing_x, dy = table->s.border_spacing_y;

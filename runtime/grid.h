@@ -129,7 +129,7 @@ static int grid_size_axis(Node *p, int axis, int n, int available, int prelimina
         if (axis) {
             Style *child = &a->s;
             int align = align_of(p, a);
-            int stretch = !child->height && !a->image && (align == STRETCH || align == AUTO_ALIGN);
+            int stretch = !child->height && !ratio_box(a) && (align == STRETCH || align == AUTO_ALIGN);
             if (stretch || child->height)
                 a->h = height_of(a, size, stretch ? max_i(0, size - margin_y(child)) : a->h);
             a->fy = first->pos + aligned(align, size - a->h, child->mt, child->mb);

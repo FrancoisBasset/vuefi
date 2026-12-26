@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.28.0 · Box sizing, responsive dimensions and media framing
+
+- Implement explicit `box-sizing: content-box` and `border-box`. Count padding and independent edge widths once across flex, grid, input, image and positioned layout. Retain the previous defaults when no mode is specified.
+- Resolve [dimension expressions](docs/styles.md#dimensions-et-calculs) with parentheses, arithmetic, fractional percentages and relative lengths. Reject incompatible units and division by zero at the declaration.
+- Apply `aspect-ratio`, `object-position` and `background-position`. Preserve the intrinsic width of an image given just its height. Keep image maps aligned with visible pixels after cropping.
+- Compare a bootable ISO with the preview for fractional flex widths, pointer activation, text editing, reactive sizing and moving an image, wallpaper and decoded video inside their frames.
+
 ## 0.27.0 · Wrapped text and directional labels
 
 - Share lines between text, nested links, emphasis and highlights in [mixed paragraphs](docs/documents.md#composer-une-ligne). Keep punctuation with its word, support optional breaks and preserve nonbreaking spaces. Place inline blocks as units.

@@ -12,6 +12,7 @@ import { build, inspectEFI } from '../src/build.js'
 import { example, scratch, simpleCounter } from './support.js'
 import { gallery, buildGallery } from '../tools/gallery.js'
 import { makeFilm, makeHD, film, measuredTone } from './film.js'
+import { makeFraming } from './framing.js'
 import { makeTypeProject } from './typeface.js'
 import { makePhrases, pixels as phrasePixels } from './phrases.js'
 
@@ -23,6 +24,7 @@ async function boot(t, name, background, media = 'folder', pointing = 'tablet') 
       await fs.writeFile(path.join(project, 'App.vue'), film.replace('<video ', '<video storage="external" '))
   } else if (name === 'hd') await makeHD(project)
   else if (name === 'phrases') await makePhrases(project)
+  else if (name === 'fill') await makeFraming(project)
   else if (name === 'typeface') await makeTypeProject(project)
   else if (name === 'simple-counter') await fs.copyFile(simpleCounter, path.join(project, 'App.vue'))
   else if (
@@ -36,7 +38,8 @@ async function boot(t, name, background, media = 'folder', pointing = 'tablet') 
       'palette',
       'tickets',
       'routes',
-      'letter'
+      'letter',
+      'sizing'
     ].includes(name)
   )
     await fs.copyFile(new URL(`./fixtures/${name}.vue`, import.meta.url), path.join(project, 'App.vue'))
@@ -1140,5 +1143,70 @@ test(
     ui.app.key(13)
     assert.equal(ui.id('notes').h, 24)
     await capture('paragraph-wide', await waitForFrame(shot, ui, { x: n.x + n.w - 15, y: n.y + 12 }))
+  }
+)
+
+test(
+  'OVMF · content-box, border-box and flex basis control pointer regions after a style change',
+  { timeout: 90000 },
+  async (t) => {
+    const { ui, keys, shot, capture, move, input } = await boot(t, 'sizing', 0xffffff, 'cdrom')
+    await capture('sizing-small', await waitForFrame(shot, ui))
+    assert.equal(ui.id('outside').w, 168)
+    assert.equal(ui.id('inside').w, 200)
+    const b = ui.id('b')
+    assert.equal(b.w, 130)
+    assert.deepEqual(
+      ['1', '2', '3'].map((text) => ui.find(text).w),
+      [128, 128, 128]
+    )
+    const x = b.x + b.w - 5,
+      y = b.y + 15
+    await move(x, y)
+    ui.app.pointer(x, y, 0)
+    await input('mouse_button 1')
+    ui.app.pointer(x, y, 1)
+    await input('mouse_button 0')
+    ui.app.pointer(x, y, 0)
+    assert.ok(ui.find('Dock / 2'))
+    await waitForFrame(shot, ui, { x, y })
+    await keys('tab', 'tab', 'end', '1', '7', 'tab', 'ret')
+    for (const key of [9, 9, 65544, 49, 55, 9, 13]) ui.app.key(key)
+    assert.ok(ui.find('Dock17 / 2'))
+    assert.equal(ui.id('outside').w, 200)
+    assert.equal(ui.id('inside').w, 168)
+    await capture('sizing-large', await waitForFrame(shot, ui, { x, y }))
+  }
+)
+
+test(
+  'OVMF · image map, background and video positioning switch together on a booted ISO',
+  { timeout: 90000 },
+  async (t) => {
+    const { ui, shot, capture, move, input } = await boot(t, 'fill', 0xffffff, 'cdrom')
+    await capture('fit-top', await waitForFrame(shot, ui))
+    let cursor
+    const tap = async (id) => {
+      const a = ui.id(id),
+        x = a.x + (a.w >> 1),
+        y = a.y + (a.h >> 1)
+      cursor = { x, y }
+      await move(x, y)
+      ui.app.pointer(x, y, 0)
+      await input('mouse_button 1')
+      ui.app.pointer(x, y, 1)
+      await input('mouse_button 0')
+      ui.app.pointer(x, y, 0)
+      return waitForFrame(shot, ui, cursor)
+    }
+    await tap('photo')
+    assert.ok(ui.find('Map Sky'))
+    await tap('swap')
+    const result = await tap('photo')
+    assert.ok(ui.find('Map Sea'))
+    const video = ui.id('film')
+    assert.equal(result.rgb[(video.y + 9) * result.w + video.x + 20], 0)
+    assert.equal(result.rgb[(video.y + 105) * result.w + video.x + 20], 0xff0000)
+    await capture('fit-bottom', result)
   }
 )

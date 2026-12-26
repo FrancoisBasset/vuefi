@@ -236,7 +236,7 @@ static void draw_picture(Node *n) {
     int px = n->s.px + border_at(&n->s, 3), py = n->s.py + border_at(&n->s, 0);
     int x = n->x + px, y = n->y - scroll + py;
     int w = n->w - pad_x(&n->s) - border_x(&n->s), h = n->h - pad_y(&n->s) - border_y(&n->s);
-    Fit fit = fit_image(n->s.fit, w, h, im->width, im->height);
+    Fit fit = fit_image(&n->s, 0, w, h, im->width, im->height);
     int left = max_i(max_i(0, fit.x), clip.left - x), right = min_i(min_i(w, fit.x + fit.w), clip.right - x);
     int top = max_i(max_i(0, fit.y), clip.top - y), bottom = min_i(min_i(h, fit.y + fit.h), clip.bottom - y);
     if (left >= right || top >= bottom) return;

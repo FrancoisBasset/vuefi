@@ -54,10 +54,9 @@ static void position_outside(Node *n, int *x, int *y) {
     int pair_x = s->left != INSET_AUTO && s->right != INSET_AUTO;
     int pair_y = s->top != INSET_AUTO && s->bottom != INSET_AUTO;
     int width = pair_x ? w - inset(s->left, w) - inset(s->right, w) - margin_x(s) : min_i(n->w, w);
-    n->w = width_of(n, w, max_i(0, width));
-    int height = pair_y     ? h - inset(s->top, h) - inset(s->bottom, h) - margin_y(s)
-                 : n->image ? image_height(n)
-                            : n->h;
+    n->w = width_of(n, w, max_i(0, pair_x ? width : preferred_width(n, h, width)));
+    int height =
+        pair_y ? h - inset(s->top, h) - inset(s->bottom, h) - margin_y(s) : preferred_height(n, n->h);
     n->h = height_of(n, h, max_i(0, height));
     size_children((int)(n - nodes), pair_y);
     scroll_bounds((int)(n - nodes));
@@ -149,8 +148,8 @@ static void arrange(void) {
     Style *s = &root->s;
     int natural = root->interactive || root->image;
     int w = max_i(0, sys.width - margin_x(s)), h = max_i(0, sys.height - margin_y(s));
-    root->w = width_of(root, sys.width, natural ? min_i(root->w, w) : w);
-    root->h = height_of(root, sys.height, root->image ? image_height(root) : root->kind == BOX ? h : root->h);
+    root->w = width_of(root, sys.width, min_i(w, preferred_width(root, sys.height, natural ? root->w : w)));
+    root->h = height_of(root, sys.height, preferred_height(root, root->kind == BOX ? h : root->h));
     size_children(0, 0);
 #if USE_SCROLLING
     if (!s->height && s->overflow && root->kind == BOX) root->h = min_i(root->h, h);

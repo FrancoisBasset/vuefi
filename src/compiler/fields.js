@@ -198,12 +198,14 @@ export function compileField(ctx, el, a, node, fonts, api) {
     set('min_length', a.get('minlength', 'number', '0'))
     const size = a.get(type === 'textarea' ? 'cols' : 'size', 'number')
     if (size)
-      build.view.push(`if(!${node}->s.width)${node}->s.width=clamp(${size},1,512)*${node}->s.size/2+12;`)
+      build.view.push(
+        `if(!${node}->s.width)${node}->s.width=field_length(${node},1,clamp(${size},1,512)*${node}->s.size/2,12);`
+      )
   }
   if (type === 'textarea') {
     const rows = a.get('rows', 'number', '3')
     build.view.push(
-      `if(!${node}->s.height)${node}->s.height=clamp(${rows},1,100)*(${node}->s.size*5+3)/4+pad_y(&${node}->s);`
+      `if(!${node}->s.height)${node}->s.height=field_length(${node},0,clamp(${rows},1,100)*line_height(${node}),pad_y(&${node}->s));`
     )
   }
   if (['date', 'time', 'month', 'week', 'datetime-local'].includes(type)) {

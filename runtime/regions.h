@@ -5,7 +5,7 @@ static void size_regions(int i) {
     Node *img = nodes + i;
     int w = max_i(0, img->w - pad_x(&img->s) - border_x(&img->s)),
         h = max_i(0, img->h - pad_y(&img->s) - border_y(&img->s));
-    Fit fit = fit_image(img->s.fit, w, h, img->image->width, img->image->height);
+    Fit fit = fit_image(&img->s, 0, w, h, img->image->width, img->image->height);
     int iw = img->image->width, ih = img->image->height;
     CHILDREN(i, c) {
         Node *a = nodes + c;
@@ -40,7 +40,7 @@ static int inside_region(Node *a, int sx, int sy) {
     if (!p || *p == 0) return 1;
     Node *img = nodes + a->parent;
     int px = img->s.px + border_at(&img->s, 3), py = img->s.py + border_at(&img->s, 0);
-    Fit fit = fit_image(img->s.fit, img->w - pad_x(&img->s) - border_x(&img->s),
+    Fit fit = fit_image(&img->s, 0, img->w - pad_x(&img->s) - border_x(&img->s),
                         img->h - pad_y(&img->s) - border_y(&img->s), img->image->width, img->image->height);
     int x = (int)((long long)(sx - img->x - px - fit.x) * img->image->width / max_i(1, fit.w));
     int y = (int)((long long)(sy - img->y - py - fit.y) * img->image->height / max_i(1, fit.h));

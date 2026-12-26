@@ -45,7 +45,9 @@ Les feuilles restent locales au composant. Le moteur classe les sélecteurs par 
 | Propriétés | Valeurs et comportement |
 | --- | --- |
 | `display` | `block` empile les enfants. `flex` et `inline-flex` placent les enfants en ligne par défaut. Spécifiez `flex-direction: column` pour une colonne. `inline` partage les lignes de texte. `inline-block` conserve une boîte autonome dans un [paragraphe composé](documents.md#composer-une-ligne). `grid` utilise des pistes. `none` retire la boîte et ses enfants de la mise en page. |
-| `width`, `height` et leurs variantes `min-` et `max-` | `auto`, longueur ou pourcentage entier de 0 à 100. Fixez la hauteur du parent pour une hauteur relative. Dimensions en boîte englobante, avec le padding. Seul `box-sizing: border-box` est disponible. |
+| `width`, `height` et leurs variantes `min-` et `max-` | `auto`, longueur, pourcentage de 0 à 500 ou expression `calc()`. Fixez la hauteur du parent pour une hauteur relative. |
+| `box-sizing` | Avec `border-box`, les dimensions incluent padding et bordure. Avec `content-box`, ils s’ajoutent aux dimensions. |
+| `aspect-ratio` | `auto`, un rapport tel que `16 / 9` ou un nombre positif. Une dimension connue détermine l’autre quand elle reste automatique. |
 | `margin`, `padding` et variantes par côté | Une à quatre longueurs dans l’ordre haut, droite, bas, gauche. Marges négatives et `auto`, par exemple `margin: 0 auto`. |
 | `gap`, `row-gap`, `column-gap` | Une ou deux longueurs. Pour deux valeurs, espacement des lignes puis des colonnes. |
 | `flex-direction`, `flex-wrap`, `flex-flow` | `row`, `column` et variantes `-reverse`, puis `wrap`, `wrap-reverse` ou `nowrap`. Pour répartir plusieurs colonnes, donnez une hauteur au conteneur. |
@@ -63,7 +65,24 @@ Les feuilles restent locales au composant. Le moteur classe les sélecteurs par 
 | `list-style-type`, `list-style` | `disc`, `circle`, `square`, `decimal`, `lower-alpha`, `upper-alpha`, `lower-roman`, `upper-roman` ou `none`. |
 | `border-spacing`, `border-collapse`, `vertical-align` | Espacement horizontal et vertical des cellules. `collapse` annule l’espacement sans fusion des traits. `top`, `middle` ou `bottom` pour le contenu des cellules et éléments en ligne. |
 
-Les unités usuelles sont `px`, `em`, `rem` (base 16 px), `vw` et `vh`. Les valeurs sont arrondies au pixel. Le zéro peut être écrit sans unité. `calc(100% - 24px)` et `calc(50vw + 1rem)` illustrent les additions ou soustractions de deux termes acceptées pour une dimension. Seul le premier terme peut être un pourcentage.
+### Dimensions et calculs
+
+Les unités usuelles sont `px`, `em`, `rem` (base 16 px), `vw` et `vh`. Le zéro peut être écrit sans unité. Sur les dimensions, leurs limites et `flex-basis`, `calc()` accepte des parenthèses, des additions, des soustractions et des multiplications ou divisions par un nombre. Le compilateur vérifie les unités et réduit le calcul. La taille du parent, la police et la fenêtre restent prises en compte lors du rendu.
+
+```css
+section { display: flex; width: 400px; --space: 8px; gap: var(--space); }
+section > div {
+  box-sizing: border-box;
+  flex: 0 0 calc((100% - 2 * var(--space)) / 3);
+  padding: 8px;
+  border: 1px solid #8090a0;
+  aspect-ratio: 4 / 3;
+}
+```
+
+Trois enfants occupent chacun 128 × 96 pixels. Le contenu a 110 × 78 pixels après les deux bordures et les deux paddings par axe. Si vous donnez `width: 128px` et `box-sizing: content-box` à une boîte indépendante ayant les mêmes bords, sa largeur totale passe à 146 pixels. Les deux modes gardent assez de place pour les bords, même avec une dimension déclarée nulle. Sans propriété `box-sizing`, VueFI conserve le comportement historique, où les dimensions incluent le padding et la bordure des boîtes de texte est dessinée par-dessus.
+
+Les pourcentages CSS fractionnaires utilisent le centième de point. Les longueurs et la part proportionnelle sont arrondies séparément au pixel. Les dimensions liées à un entier réactif avec `+ '%'` restent dans l’intervalle de 0 à 100. Une expression accepte au plus 64 valeurs et groupes et 12 niveaux d’imbrication. Les contributions relatives sont limitées à 256 em et 500 % par axe. La part fixe résolue est bornée à ±8 192 pixels.
 
 ## Couleurs, images et texte
 
@@ -71,7 +90,8 @@ Les unités usuelles sont `px`, `em`, `rem` (base 16 px), `vw` et `vh`. Les vale
 | --- | --- |
 | `color`, `background-color`, `border-color` | Noms [connus du compilateur](../src/compiler/colors.js), hexadécimal court ou long avec alpha optionnel, `rgb()`, `rgba()`, `hsl()`, `hsla()` et `transparent`. |
 | `background`, `background-image` | Un aplat ou une couche `url("./local.png")`, `linear-gradient(90deg, red, blue)` ou `radial-gradient(white, black)`. Deux à huit couleurs avec arrêts croissants en pourcentage. Dégradé radial centré. |
-| `object-fit`, `background-size` | `contain`, `cover`, `fill`, `none`, `scale-down`. Contenu centré. Les images s’étirent par défaut, les vidéos conservent leurs proportions. |
+| `object-fit`, `background-size` | `contain`, `cover`, `fill`, `none`, `scale-down`. Les images s’étirent par défaut, les vidéos conservent leurs proportions. |
+| `object-position`, `background-position` | Centrage par défaut. Utilisez `left`, `right`, `top`, `bottom`, `center` ou des pourcentages entre 0 et 100, par exemple `object-position: 70% 20%`. |
 | `opacity`, `box-shadow`, `text-shadow` | Opacité de 0 à 1 ou pourcentage appliqué aux primitives du sous-arbre. Une ombre de boîte `x y [flou [extension]] couleur` avec atténuation par distance. Une ombre de texte `x y couleur`. |
 | `border`, `border-width`, `border-style`, `border-radius` | Traits `solid`, `dashed`, `dotted`, `double` ou `none` jusqu’à 32 px. Indiquez une épaisseur. Les raccourcis `border-width`, `border-style` et `border-color` acceptent une à quatre valeurs. Les quatre rayons peuvent être définis dans l’ordre horaire à partir du coin supérieur gauche, ou avec `border-top-left-radius` et ses trois variantes. `50%` arrondit au maximum. |
 | `border-top`, `border-right`, `border-bottom`, `border-left` | Un côté à la fois, par exemple `border-left: 4px solid #42b883`. Variantes `-width`, `-color` et `-style` par côté. Les épaisseurs `thin`, `medium` et `thick` valent 1, 3 et 5 px. `double` passe à un trait en dessous de 3 px. |

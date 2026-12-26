@@ -111,7 +111,7 @@ static void draw_surface(Node *n, int y, u32 bg) {
     if (!custom && bg == TRANSPARENT && !s->border) return;
 #if USE_SURFACES
     Fit fit = {0};
-    if (s->wallpaper) fit = fit_image(s->bg_fit, w, h, s->wallpaper->width, s->wallpaper->height);
+    if (s->wallpaper) fit = fit_image(s, 1, w, h, s->wallpaper->width, s->wallpaper->height);
 #endif
     for (int j = max_i(0, clip.top - y); j < min_i(h, clip.bottom - y); j++) {
         for (int i = max_i(0, clip.left - x); i < min_i(w, clip.right - x); i++) {

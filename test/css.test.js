@@ -3,6 +3,7 @@ import path from 'node:path'
 import { PNG } from 'pngjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { makeFraming } from './framing.js'
 import { compile } from '../src/compiler/index.js'
 import { preview, scratch } from './support.js'
 
@@ -327,4 +328,188 @@ test('dynamic column numbers and order move the matching interactive child', asy
   assert.equal(ui.find('Go').x, 240)
   assert.equal(ui.find('B').x, 0)
   assert.equal(ui.find('C').x, 240)
+})
+
+test('content-box and border-box account for padding, asymmetric borders, images and field size', async (t) => {
+  const dir = await scratch(t, await fs.readFile(new URL('./fixtures/sizing.vue', import.meta.url), 'utf8'))
+  const ui = await preview(dir, 500, 420)
+  const bounds = (id) => {
+    const { x, y, w, h } = ui.id(id)
+    return [x, y, w, h]
+  }
+  assert.deepEqual(bounds('outside'), [16, 68, 168, 34])
+  assert.deepEqual(bounds('one'), [28, 76, 136, 17])
+  assert.deepEqual(bounds('inside'), [194, 68, 200, 51])
+  assert.deepEqual(bounds('two'), [206, 76, 168, 34])
+  assert.deepEqual(
+    ['a', 'b', 'c'].map((n) => ui.id(n).w),
+    [130, 130, 140]
+  )
+  assert.deepEqual(bounds('icon'), [16, 187, 78, 46])
+  assert.deepEqual(bounds('draft'), [106, 187, 102, 62])
+  assert.equal(ui.rgb.filter((p) => p === 0x209067).length, 56 * 32)
+  ui.tap('swap')
+  assert.deepEqual(bounds('outside'), [16, 68, 200, 51])
+  assert.deepEqual(bounds('one'), [28, 76, 168, 34])
+  ui.tap('draft')
+  ui.app.key(65544)
+  ui.type('17')
+  assert.ok(ui.find('Dock17 / 0'))
+  ui.tap('b', 0.98, 0.5)
+  assert.ok(ui.find('Dock17 / 2'))
+})
+test('content dimensions include decoration once in shrink weights, bounds, grid tracks and absolute placement', async (t) => {
+  const ui = await sheet(
+    t,
+    `<section><div id="a"/><div id="b"/></section>
+    <article><span id="c">One</span><span id="d">Two</span></article>
+    <aside><div id="child"/></aside><p id="edge">I</p>`,
+    `
+    section {display:flex;width:220px}
+    div, span,p {box-sizing:content-box;border:2px solid black;padding:8px}
+    section div {flex:0 1 100px}
+    #b{padding:8px 18px}
+    article{display:grid;grid-template-columns:100px 100px}
+    #c{width:100%;max-width:60px}
+    #d{width:20%;min-width:50%}
+    aside{position:relative;width:240px;height:80px}
+    #child{position:absolute;right:10px;bottom:10px;width:50%;height:25%}
+    #edge{box-sizing:border-box;width:1px;height:0}
+    `
+  )
+  assert.deepEqual(
+    ['a', 'b', 'c', 'd', 'child', 'edge'].map((v) => ui.id(v).w),
+    [100, 120, 80, 70, 140, 20]
+  )
+  assert.equal(ui.id('child').x, 90)
+  assert.equal(ui.id('child').h, 40)
+  assert.equal(ui.id('edge').h, 20)
+})
+test('calc respects arithmetic precedence, variables, fractions and the containing block', async (t) => {
+  const layout = `<section><div id="a"/><div id="b"/><div id="c"/></section>
+    <p id="d">D</p><p id="e">E</p><p id="f">F</p><p id="g">G</p>`
+  const css = `:root{--space:8px}
+    section{width:400px;display:flex;gap:var(--space)}
+    section div{flex:0 0 calc((100% - var(--space) * 2) / 3);height:calc(10px * (4 - 1))}
+    #d{font-size:20px;width:calc(20vw + 1.5em - 0.5rem + calc(10vh / 2))}
+    #e{width:calc(250px - 12.5%)}
+    #f{width:12.5%;height:calc(1px - 2px)}
+    #g{width:125%;max-width:calc((50% + 50%) * .75)}
+  `
+  const ui = await sheet(t, layout, css)
+  assert.deepEqual(
+    ['a', 'b', 'c'].map((id) => ui.id(id).x),
+    [0, 136, 272]
+  )
+  assert.equal(ui.id('b').h, 30)
+  assert.deepEqual(
+    ['a', 'd', 'e', 'f', 'g'].map((id) => ui.id(id).w),
+    [128, 134, 190, 60, 360]
+  )
+  assert.equal(ui.id('f').h, 0)
+})
+test('unrepresentable, invalid and unbounded CSS arithmetic fails at the declaration', async (t) => {
+  const dir = await scratch(t)
+  for (const [expr, error] of [
+    ['12px / 0', /nonzero/],
+    ['100% / 2rem', /unitless/],
+    ['12px * 4vw', /Multiply/],
+    ['1em + 1', /lengths/],
+    ['8px * nope', /number/],
+    ['1200%', /500%/],
+    ['1px + 1000001px', /range/],
+    ['4 * 3', /length/],
+    [Array(68).fill('1px').join(' + '), /64/]
+  ]) {
+    await fs.writeFile(
+      path.join(dir, 'App.vue'),
+      `<template><p>Hello</p></template>
+    <style>p{width:calc(${expr})}</style>`
+    )
+    assert.throws(
+      () => compile(dir),
+      (e) => e.line === 2 && error.test(e.message)
+    )
+  }
+})
+
+test('object and background positions follow the image map and the decoded video across crops', async (t) => {
+  const dir = await scratch(t)
+  await makeFraming(dir)
+  const ui = await preview(dir, 500, 320)
+  const sample = (id, x, y) => {
+    const a = ui.id(id)
+    assert.equal(a.w, 126)
+    assert.equal(a.h, 126)
+    return ui.rgb[(a.y + y) * 500 + a.x + x]
+  }
+  assert.equal(sample('film', 48, 10), 0xff0000)
+  assert.equal(sample('film', 48, 108), 0)
+  assert.equal(sample('photo', 76, 26), 0x59d0f7)
+  assert.equal(sample('wall', 76, 26), 0x59d0f7)
+  ui.tap('photo')
+  assert.ok(ui.find('Map Sky'))
+  ui.tap('swap')
+  assert.equal(sample('film', 48, 10), 0)
+  assert.equal(sample('film', 48, 108), 0xff0000)
+  assert.equal(sample('photo', 76, 26), 0x296abf)
+  assert.equal(sample('wall', 76, 26), 0x296abf)
+  ui.tap('photo')
+  assert.ok(ui.find('Map Sea'))
+})
+test('ratio derives either axis from a declared dimension and follows flex allocation', async (t) => {
+  const dir = await scratch(
+    t,
+    `<template>
+    <main>
+      <section><div id="wide"/><div id="square"/></section>
+      <article id="portrait"><b id="inside">Y</b></article>
+      <img id="image" src="./strip.png" height="46"/>
+      <aside id="fixed"/>
+      <footer><span id="cell"/></footer>
+    </main></template><style>
+      main{padding:0;gap:0}
+      section{display:flex;width:420px;gap:20px}
+      div{flex:1}
+      #wide{aspect-ratio:16/9}
+      #square{aspect-ratio:1}
+      article{height:60px;aspect-ratio:2/3;padding:4px 8px;box-sizing:content-box}
+      article b{height:100%;width:100%}
+      img{padding:2px 6px;border:1px solid black}
+      aside{position:absolute;top:10px;right:10px;aspect-ratio:1.75;width:140px}
+      footer{display:grid;grid-template-columns:150px;grid-template-rows:110px}
+      span{aspect-ratio:3/2}
+    </style>`
+  )
+  await fs.writeFile(path.join(dir, 'strip.png'), PNG.sync.write(new PNG({ width: 8, height: 4 })))
+  const ui = await preview(dir, 480, 500)
+  const size = (id) => [ui.id(id).w, ui.id(id).h]
+  assert.deepEqual(size('wide'), [200, 112])
+  assert.deepEqual(size('square'), [200, 200])
+  assert.deepEqual(size('portrait'), [56, 68])
+  assert.deepEqual(size('inside'), [40, 60])
+  assert.deepEqual(size('image'), [94, 46])
+  assert.deepEqual(size('fixed'), [140, 80])
+  assert.deepEqual(size('cell'), [150, 100])
+})
+
+test('three bordered tiles in the published CSS example fit one flex row exactly', async (t) => {
+  const guide = await fs.readFile(new URL('../docs/styles.md', import.meta.url), 'utf8')
+  const css = guide.split('```css\n')[1].split('```')[0]
+  const ui = await sheet(
+    t,
+    `<section><div v-for="i in 3" :key="i"><span :id="'item'+i">{{i}}</span></div></section>`,
+    css + '\nsection span{height:100%;width:100%}'
+  )
+  assert.deepEqual(
+    ['item1', 'item2', 'item3'].map((n) => {
+      const { x, y, w, h } = ui.id(n)
+      return [x, y, w, h]
+    }),
+    [
+      [9, 9, 110, 78],
+      [145, 9, 110, 78],
+      [281, 9, 110, 78]
+    ]
+  )
 })
