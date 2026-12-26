@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.24.0 · Multilingual captions
+
+- Select up to eight local [WebVTT tracks](docs/media.md#sous-titres) with a native CC button, the C key, a reactive binding or a video ref. Keep captions in sync through seeks, pauses and loops.
+- Preserve line breaks, wrap to the available space and expose track metadata, cue text and change events. Report unsupported WebVTT formatting at build time.
+- Switch between English, French and hidden captions in the cinema starter. Compare the paused HD frame and its caption area in the preview and on bootable images.
+
 ## 0.23.0 · Video profiles and synchronization
 
 - Set a [video conversion size and frame rate](docs/media.md#choisir-la-qualité) in the template or in `vuefi media`. Keep the 480 × 270, 24 fps default and add profiles up to 1280 × 720, with a portrait orientation for vertical sources.

@@ -5,8 +5,8 @@
 static Player *cached_player;
 static u32 cached_offset;
 static void media_bind(Node *n, Player *p, const Clip *clip, Text file, int video, const Image *poster,
-                       const Cue *cues, int controls, int autoplay, int loop, int muted, int volume, int rate,
-                       int seconds, int mask) {
+                       const CaptionList *tracks, int controls, int autoplay, int loop, int muted, int volume,
+                       int rate, int seconds, int track, int mask) {
 #if USE_STREAM
     Text path = clip ? clip->path : file;
     if (path && length(path) >= TEXT_CAP) path = L"?";
@@ -28,7 +28,10 @@ static void media_bind(Node *n, Player *p, const Clip *clip, Text file, int vide
         p->duration = clip->duration;
         p->video = video;
         p->poster = poster;
-        p->cues = cues;
+#if USE_CAPTIONS
+        p->tracks = tracks;
+        p->track = caption_index(p, tracks && !(mask & 32) ? tracks->initial : track);
+#endif
         p->loop = !!loop;
         p->muted = !!muted;
         p->volume = clamp(volume, 0, 100);
@@ -40,11 +43,14 @@ static void media_bind(Node *n, Player *p, const Clip *clip, Text file, int vide
         ++audio_revision;
         if (p->duration) media_event(p, EV_LOADEDMETADATA);
         if (autoplay) media_command(p, MEDIA_PLAY, 0);
+#if USE_CAPTIONS
+        caption_update(p);
+#endif
     }
     clip = p->clip;
-    int values[] = {loop, muted, volume, rate, seconds};
-    int cmds[] = {MEDIA_LOOP, MEDIA_MUTE, MEDIA_VOLUME, MEDIA_RATE, MEDIA_SEEK};
-    for (int i = 0; i < 5; i++) {
+    int values[] = {loop, muted, volume, rate, seconds, track};
+    int cmds[] = {MEDIA_LOOP, MEDIA_MUTE, MEDIA_VOLUME, MEDIA_RATE, MEDIA_SEEK, MEDIA_TRACK};
+    for (int i = 0; i < COUNT(values); i++) {
         if (!fresh && (mask & (1 << i)) && values[i] != p->bound[i]) media_command(p, cmds[i], values[i]);
         p->bound[i] = values[i];
     }
@@ -194,16 +200,52 @@ static void player_caption(Text text, int x, int y, int width) {
     rect(x + (width - w) / 2, y, w, 26, 3, 0x151515, 0, 0);
     draw_text(&label, 0);
 }
+#if USE_CAPTIONS
+static void draw_cue(const Cue *cue, int x, int y, int bottom, int width) {
+    if (!cue || width < 32) return;
+    Node label = {.font = fonts};
+    label.s.size = fonts->size;
+    int rows = min_i(3, (bottom - y - 4) / 26);
+    Text text = cue->text, lines[3];
+    int lengths[3], used_rows = 0;
+    while (*text && used_rows < rows) {
+        int n = next_line(&label, text, width - 16);
+        lines[used_rows] = text;
+        lengths[used_rows++] = n;
+        text += n;
+        if (*text == '\n') text++;
+        while (*text == ' ')
+            text++;
+    }
+    for (int i = 0; i < used_rows; i++) {
+        u16 line[161];
+        int n = min_i(COUNT(line) - 1, lengths[i]);
+        for (int j = 0; j < n; j++)
+            line[j] = lines[i][j];
+        line[n] = 0;
+        player_caption(line, x, bottom - 4 - 26 * (used_rows - i), width);
+    }
+}
+#endif
 typedef struct {
-    int x, y, w, h, track, end, volume, full, clock;
+    int x, y, w, h, track, end, volume, full, clock, cc;
 } Bar;
 static Bar media_bar(Player *p, int x, int y, int w, int h) {
     int size = min_i(36, h);
     int full = p->video && w >= 128 ? 32 : 0;
-    int sound = p->clip->samples && w - full >= 160 ? (w - full >= 245 ? 92 : 32) : 0;
+    int cc = p->tracks && w >= 320 ? 32 : 0;
+    int sound = p->clip->samples && w - full - cc >= 160 ? (w - full - cc >= 245 ? 92 : 32) : 0;
     int clock = w >= 380 && h >= 28 ? 116 : 0;
-    return (Bar){x,     y + h - size, w,    size, x + (w >= 160 ? 66 : 34) + clock, x + w - full - sound - 8,
-                 sound, x + w - full, clock};
+    return (Bar){x,
+                 y + h - size,
+                 w,
+                 size,
+                 x + (w >= 160 ? 66 : 34) + clock,
+                 x + w - full - cc - sound - 8,
+                 sound,
+                 x + w - full,
+                 clock,
+                 x + w - full - cc};
 }
 static void format_seconds(u16 *to, int seconds) {
     to[0] = '0' + seconds / 60;
@@ -263,6 +305,18 @@ static void draw_controls(Player *p, Bar bar) {
             rect(vx + 28, cy - 2, p->volume * 48 / 100, 4, 2, white, 0, 0);
         }
     }
+#if USE_CAPTIONS
+    if (bar.cc < bar.full) {
+        int on = p->track >= 0;
+        u32 ink = on ? 0x242424 : white;
+        rect(bar.cc + 4, cy - 8, 24, 16, 3, on ? white : TRANSPARENT, on ? 0 : 1, white);
+        for (int i = bar.cc + 9; i <= bar.cc + 17; i += 8) {
+            rect(i, cy - 4, 6, 2, 0, ink, 0, 0);
+            rect(i, cy - 4, 2, 8, 0, ink, 0, 0);
+            rect(i, cy + 2, 6, 2, 0, ink, 0, 0);
+        }
+    }
+#endif
     if (bar.full < x + w) {
         rect(bar.full + 7, cy - 7, 17, 14, 1, TRANSPARENT, 2, white);
         if (p->fullscreen) rect(bar.full + 11, cy - 4, 9, 8, 0, white, 0, 0);
@@ -293,13 +347,9 @@ static void draw_media(Node *n) {
             draw_picture(&poster);
         } else
             video_pixels(n, x, y, w, h, min_i(px, py));
-        if (p->cues && p->started && h >= 64) {
-            for (const Cue *c = p->cues; c->text; c++)
-                if (p->ms >= c->start && p->ms < c->end) {
-                    player_caption(c->text, x, (p->controls ? bar.y : y + h) - 30, w);
-                    break;
-                }
-        }
+#if USE_CAPTIONS
+        draw_cue(p->cue, x, y, p->controls ? bar.y : y + h, w);
+#endif
     }
 #endif
     if (p->controls) draw_controls(p, bar);
@@ -323,6 +373,10 @@ static void media_pointer(Node *node, int x, int y, int held) {
         media_command(p, MEDIA_TOGGLE, 0);
     else if (x >= bar.full && bar.full < bar.x + bar.w)
         media_command(p, p->fullscreen ? MEDIA_INLINE : MEDIA_FULL, 0);
+#if USE_CAPTIONS
+    else if (x >= bar.cc && bar.cc < bar.full)
+        media_command(p, MEDIA_NEXT_TRACK, 0);
+#endif
     else if (x < bar.track - 6) {
         if (x < bar.x + 60) media_command(p, MEDIA_STOP, 0);
     } else if (x <= bar.end + 6 && bar.end > bar.track)
@@ -364,6 +418,13 @@ static int media_key(Player *p, int key) {
     case 'F':
         media_command(p, p->fullscreen ? MEDIA_INLINE : MEDIA_FULL, 0);
         break;
+#if USE_CAPTIONS
+    case 'c':
+    case 'C':
+        if (!p->tracks) return p->fullscreen;
+        media_command(p, MEDIA_NEXT_TRACK, 0);
+        break;
+#endif
     default:
         return p->fullscreen;
     }

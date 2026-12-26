@@ -68,11 +68,14 @@ const level = ref(70)
     <video ref="film" width="480" controls :volume="level" poster="./dawn.png"
       @ended="finished = true" @play="finished = false">
       <source src="./flight.mp4" type="video/mp4" />
-      <track src="./sky.vtt" kind="captions" srclang="en" default />
+      <track src="./sky.vtt" kind="captions" srclang="en" label="English" default />
+      <track src="./ciel.vtt" kind="captions" srclang="fr" label="Français" />
     </video>
     <button @click="film.value.play()">Lire</button>
     <button @click="film.value.pause()">Pause</button>
     <button @click="film.value.currentTimeMs = 1500">Aller à 1,5 s</button>
+    <button @click="film.value.nextCaptionTrack()">Sous-titres</button>
+    <p>Piste {{ film.captionTrack >= 0 ? film.captionLabel : 'désactivée' }}</p>
     <p v-if="finished">Fin</p>
     <p v-if="!uefi.audio">Pas de sortie audio compatible.</p>
     <audio controls src="./switch.wav" />
@@ -90,9 +93,29 @@ Utilisez un `src` direct ou une liste de `<source>`. Si vous proposez plusieurs 
 | `width`, `height` | Pixels, les propriétés CSS ont priorité. La vidéo conserve ses proportions et utilise des bandes noires. |
 | `poster` | PNG local affiché avant le démarrage ou après `stop()`. |
 | `preload="auto"`, `playsinline` | Les métadonnées sont lues à la création du lecteur. La lecture commence dans la page. |
-| `<track>` | Une piste de sous-titres ou de légendes WebVTT en texte simple, toujours visible pendant ses intervalles. Maximum 64 Kio, 512 intervalles ordonnés sans chevauchement, 160 caractères par entrée. Les lignes sont réunies. Préférez des textes courts. |
+| `<track>` | Piste WebVTT de type `subtitles` ou `captions`. La piste marquée `default` est active au départ, à défaut la première. |
+| `caption-track` | Indice à partir de zéro, ou `-1` pour masquer les sous-titres. Prioritaire sur `default`. Accepte une liaison numérique. |
 
 Les commandes au clavier s’appliquent lorsque le lecteur a le focus. **Espace** ou **Entrée** bascule entre lecture et pause, **S** arrête, **M** coupe le son, les flèches horizontales déplacent la tête de lecture et les flèches verticales ajustent le volume. **F** bascule en plein écran. **Échap** quitte d’abord le plein écran. **Tab** passe au contrôle suivant. Cliquez ou faites glisser la tête de lecture ou le volume. La barre affiche le temps et la durée à partir de 380 pixels de large. Les petits lecteurs masquent certains boutons.
+
+### Sous-titres
+
+Quand le lecteur a le focus, **C** passe à la langue suivante, désactive les sous-titres après la dernière piste puis revient à la première. Le bouton **CC** offre le même parcours à partir de 320 pixels de largeur. La vidéo et le son continuent sans interruption. En pause, le texte suit immédiatement un changement de langue ou de position.
+
+Chaque piste est un fichier local UTF-8. Voici un exemple avec deux lignes et un identifiant facultatif.
+
+```text
+WEBVTT
+
+vent
+00:00.500 --> 00:01.750
+[Le vent se lève]
+Au-dessus des collines
+```
+
+Le début de chaque intervalle est inclus, sa fin est exclue. VueFI accepte les horodatages `mm:ss.mmm` et `hh:mm:ss.mmm`, les blocs `NOTE` et les entités `&amp;`, `&lt;`, `&gt;` et `&nbsp;`. Une vidéo accepte 8 pistes de 64 Kio chacune et jusqu’à 512 intervalles ordonnés sans chevauchement par piste. Le texte simple est limité à 160 unités UTF-16 et trois lignes par entrée. Le lecteur tient compte des sauts de ligne et de la largeur. Préférez des textes courts, les lignes au-delà de la troisième ou de la place disponible sont coupées. Le balisage et le positionnement WebVTT ne sont pas pris en charge.
+
+Sur une référence vidéo, `captionCount` donne le nombre de pistes et `captionTrack` l’indice courant. Utilisez `film.value.captionTrack = 1`, `film.value.setCaptionTrack(1)` ou `film.value.nextCaptionTrack()`. Une valeur dynamique hors limites désactive les sous-titres. `captionLanguage` correspond à `srclang`, `captionLabel` à `label` ou à la langue si le libellé manque. `cueText` contient le texte courant, ou une chaîne vide entre deux interventions. Les événements `@trackchange` et `@cuechange` se déclarent sur `video` et exposent ces propriétés sur `$event`.
 
 ### Programmer les commandes
 

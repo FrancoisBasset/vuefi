@@ -100,6 +100,14 @@ const recipes = {
   canvas(ui) {
     ui.click('Inverser')
   },
+  media(ui) {
+    ui.click('Aller à 1,5 s')
+    assert.ok(ui.find('Piste English'))
+    ui.click('Sous-titres')
+    assert.ok(ui.find('Piste Français'))
+    ui.click('Sous-titres')
+    assert.ok(ui.find('Piste désactivée'))
+  },
   guide(ui) {
     ui.app.key(65)
     ui.app.key(9)

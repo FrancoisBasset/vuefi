@@ -349,16 +349,15 @@ testBoot('calculator', 0x171922, async ({ keys, shot, screen, ui }) => {
   await waitForFrame(shot, ui)
 })
 
-testBoot('orbits', 0x091428, async ({ keys, ui, screen, until }) => {
+testBoot('orbits', 0x091428, async ({ keys, ui, screen, until, shot }) => {
   sameFrame(screen, ui)
   await keys('right')
   ui.app.key(65539)
   assert.ok(ui.find('60°'))
-  const moved = await until(
-    ({ rgb }) => rgb.reduce((n, p, i) => n + (p !== screen.rgb[i]), 0) > 1200,
-    'an orbital step'
-  )
-  sameFrame(moved, ui)
+  // The planet and the angle are transferred to GOP in distinct regions.
+  // The first changed region does not establish that the scanout is done.
+  const moved = await waitForFrame(shot, ui)
+  assert.ok(moved.rgb.reduce((n, p, i) => n + (p !== screen.rgb[i]), 0) > 1200, 'an orbital step')
   await keys('spc')
   await until(
     ({ rgb }) => rgb.reduce((n, p, i) => n + (p !== moved.rgb[i]), 0) > 2400,
@@ -995,6 +994,18 @@ test(
     assert.ok(ui.texts().some((s) => s.startsWith('Frame 40/90 plays')))
     assert.equal(get(next, 190, 380), 0xff)
     assert.equal(get(next, 340, 380), 0xffffff)
+    assert.equal(get(next, 400, 442), 0x151515, 'English captions')
+    assert.equal(get(next, 400, 416), 0xff)
     await capture('cinema-hd', next)
+    await keys('c')
+    ui.app.key(99)
+    const french = await waitForFrame(shot, ui)
+    assert.equal(get(french, 400, 416), 0x151515, 'French captions wrap to two lines')
+    assert.equal(get(french, 400, 442), 0x151515)
+    await capture('cinema-fr', french)
+    await keys('c')
+    ui.app.key(99)
+    const off = await waitForFrame(shot, ui)
+    assert.equal(get(off, 400, 442), 0xff, 'disabled captions')
   }
 )

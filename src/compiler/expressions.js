@@ -122,7 +122,7 @@ function member(ctx, n) {
       return num(
         `(${object.code}.duration ? ${object.code}.bounds.${p === 'videoWidth' ? 'width' : 'height'} : 0)`
       )
-    const value = mediaValue(object.code, p)
+    const value = mediaValue(object.code, p, object.tag === 'video')
     if (value) return value
   }
   if (object.type === 'dataset') {

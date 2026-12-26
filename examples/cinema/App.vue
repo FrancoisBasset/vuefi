@@ -23,7 +23,8 @@ function replay() {
       <video ref="film" controls poster="./dawn.png" :loop="repeat"
         @play="playing = true" @pause="playing = false" @ended="playing = false">
         <source src="./flight.mp4" type="video/mp4" />
-        <track kind="captions" src="./sky.vtt" srclang="en" default />
+        <track kind="captions" src="./sky.vtt" srclang="en" label="English" default />
+        <track kind="captions" src="./ciel.vtt" srclang="fr" label="Français" />
       </video>
       <nav>
         <button class="primary" @click="film.value.toggle()">{{ playing ? 'Pause' : 'Play film' }}</button>
@@ -33,7 +34,7 @@ function replay() {
       </nav>
       <footer>
         <p class="note">{{ uefi.audio ? uefi.audioDevice : 'No audio device' }}   /   Stereo</p>
-        <p class="note">F  Full screen     M  Mute</p>
+        <p class="note">F  Full screen    M  Mute    C  {{ film.captionTrack >= 0 ? film.captionLabel : 'Off' }}</p>
       </footer>
       <audio ref="sound" src="./switch.wav" volume="65" />
     </section>

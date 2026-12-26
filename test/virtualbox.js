@@ -176,7 +176,18 @@ test('VirtualBox · HD video, seeking and stereo capture', { timeout: 180000 }, 
         // Seek forwards and back while paused. Check the moving square
         // inside the film as well as the background color of the frame.
         await key('25', 'a5')
-        await waitFor((f) => color(f) === 0xff && pixel(f, 340, 380) === 0xffffff, 'seek to 1350ms')
+        const english = await waitFor(
+          (f) => color(f) === 0xff && pixel(f, 340, 380) === 0xffffff,
+          'seek to 1350ms'
+        )
+        assert.equal(pixel(english, 400, 442), 0x151515)
+        assert.equal(pixel(english, 400, 416), 0xff)
+        await key('2e', 'ae')
+        await waitFor((f) => pixel(f, 400, 416) === 0x151515, 'second caption line in French')
+        await key('2e', 'ae')
+        await waitFor((f) => pixel(f, 400, 442) === 0xff, 'captions off')
+        await key('2e', 'ae')
+        await waitFor((f) => pixel(f, 400, 442) === 0x151515, 'English captions')
         await key('30', 'b0')
         await waitFor((f) => color(f) === 0xff0000 && pixel(f, 190, 380) === 0xffffff, 'seek to 650ms')
         await key('1f', '9f')

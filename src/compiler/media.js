@@ -1,10 +1,9 @@
-import fs from 'node:fs'
+import { captions } from './captions.js'
 import { canvasContext } from './canvas.js'
 import { identify } from '../media/convert.js'
 import { profile } from '../media/profile.js'
 import { expect, expr, property, bool, num, str } from './expressions.js'
 import { handler } from './script.js'
-import { defaultFont } from './styles.js'
 
 export const mediaEvents = new Set([
   'play',
@@ -16,7 +15,9 @@ export const mediaEvents = new Set([
   'volumechange',
   'loadedmetadata',
   'error',
-  'ratechange'
+  'ratechange',
+  'cuechange',
+  'trackchange'
 ])
 const flags = new Set(['autoplay', 'loop', 'muted', 'controls'])
 export const isPlayer = (el) => ['video', 'audio'].includes(el.tag)
@@ -32,6 +33,7 @@ const options = new Set([
   'height',
   'volume',
   'playback-rate',
+  'caption-track',
   'preload',
   'playsinline',
   'controlslist'
@@ -42,7 +44,7 @@ export function mediaProp(p) {
   if (p.name === 'bind')
     return (
       flags.has(p.arg.content) ||
-      ['volume', 'playback-rate', 'current-time', 'src', 'file'].includes(p.arg.content)
+      ['volume', 'playback-rate', 'current-time', 'caption-track', 'src', 'file'].includes(p.arg.content)
     )
   return p.name === 'on' && mediaEvents.has(p.arg.content)
 }
@@ -60,7 +62,8 @@ export function templateRef(ctx, id) {
   }
   visit(ctx.source.template)
   if (found.length !== 1) ctx.source.fail(id, `Use ref="${id.name}" on exactly one element.`)
-  if (isPlayer(found[0])) return { ...player(ctx), tag: found[0].tag }
+  if (isPlayer(found[0]))
+    return { ...player(ctx), tag: found[0].tag, hasTracks: found[0].children.some((c) => c.tag === 'track') }
   if (found[0].tag === 'img' && /\.gif$/i.test(attr(found[0], 'src')?.value?.content))
     return { ...player(ctx), tag: 'video', animated: true }
   const code = ctx.build.id('element')
@@ -68,7 +71,17 @@ export function templateRef(ctx, id) {
   const context = found[0].tag === 'canvas' ? canvasContext(ctx, found[0]) : undefined
   return { type: 'element', ref: true, code, tag: found[0].tag, context }
 }
-export function mediaValue(code, p) {
+const captionFields = ['captionTrack', 'captionCount', 'captionLanguage', 'captionLabel', 'cueText']
+export function mediaValue(code, p, video = false) {
+  if (video) {
+    if (p === 'captionTrack') return num(`(${code}.tracks ? ${code}.track : -1)`)
+    if (p === 'captionCount') return num(`(${code}.tracks ? ${code}.tracks->count : 0)`)
+    if (p === 'captionLanguage' || p === 'captionLabel')
+      return str(
+        `(${code}.tracks && ${code}.track>=0 ? ${code}.tracks->items[${code}.track].${p === 'captionLabel' ? 'label' : 'lang'} : L"")`
+      )
+    if (p === 'cueText') return str(`(${code}.cue ? ${code}.cue->text : L"")`)
+  }
   if (p === 'currentTime') return num(`(${code}.ms/1000)`)
   if (p === 'duration') return num(`((${code}.duration+999)/1000)`)
   if (p === 'paused') return bool(`(!${code}.playing)`)
@@ -92,6 +105,8 @@ const commands = new Map(
     setMuted: ['MUTE', 'boolean'],
     setLoop: ['LOOP', 'boolean'],
     setPlaybackRate: ['RATE', 'number'],
+    setCaptionTrack: ['TRACK', 'number'],
+    nextCaptionTrack: ['NEXT_TRACK'],
     requestFullscreen: ['FULL'],
     exitFullscreen: ['INLINE']
   })
@@ -99,6 +114,8 @@ const commands = new Map(
 export function mediaAction(ctx, object, member, args, at) {
   const name = property(member)
   const [cmd, type] = commands.get(name) ?? []
+  if ((cmd === 'TRACK' || cmd === 'NEXT_TRACK') && !object.hasTracks)
+    ctx.source.fail(at, 'Add a <track> inside the video to choose subtitles.')
   if (!cmd || args.length !== Number(!!type))
     ctx.source.fail(at, 'Unknown media operation or wrong argument count. See docs/media.md.')
   const arg = type ? expect(ctx, args[0], expr(ctx, args[0]), type) : '0'
@@ -107,6 +124,7 @@ export function mediaAction(ctx, object, member, args, at) {
 export function mediaAssignment(ctx, object, n) {
   const method = {
     currentTime: 'seek',
+    captionTrack: 'setCaptionTrack',
     currentTimeMs: 'seekMs',
     muted: 'setMuted',
     volume: 'setVolume',
@@ -114,7 +132,10 @@ export function mediaAssignment(ctx, object, n) {
     playbackRate: 'setPlaybackRate'
   }[property(n.left)]
   if (!method || n.operator !== '=')
-    ctx.source.fail(n, 'Assign currentTime, currentTimeMs, volume, muted, loop or playbackRate with =.')
+    ctx.source.fail(
+      n,
+      'Assign currentTime, currentTimeMs, volume, muted, loop, captionTrack or playbackRate with =.'
+    )
   return mediaAction(ctx, object, { property: { type: 'Identifier', name: method } }, [n.right], n)
 }
 
@@ -139,50 +160,6 @@ function clip(ctx, src, video, storage, options) {
     fail(e.message)
   }
 }
-function captions(ctx, el) {
-  const { build, source } = ctx
-  for (const p of el.props)
-    if (p.type !== 6 || !['src', 'kind', 'srclang', 'label', 'default'].includes(p.name))
-      source.fail(p, 'Use a local WebVTT track.')
-  const src = attr(el, 'src')
-  if (!src?.value || !['subtitles', 'captions'].includes(attr(el, 'kind')?.value?.content ?? 'subtitles'))
-    source.fail(el, 'Use a subtitles or captions track with a local .vtt src.')
-  const file = source.resolve(src.value.content, src, '.vtt')
-  if (fs.statSync(file).size > 65536) source.fail(src, 'Keep WebVTT tracks under 64 KiB.')
-  const [head, ...parts] = fs
-    .readFileSync(file, 'utf8')
-    .trim()
-    .replaceAll('\r', '')
-    .split(/\n{2,}/)
-  if (head !== 'WEBVTT' || !parts.length || parts.length > 512)
-    source.fail(src, 'Use WEBVTT followed by 1..512 subtitle cues.')
-  const cues = []
-  function clock(text) {
-    const m = /^(?:(\d{2}):)?([0-5]\d):([0-5]\d)\.(\d{3})$/.exec(text)
-    if (!m) source.fail(src, 'Use hh:mm:ss.mmm timestamps in ' + src.value.content)
-    return ((Number(m[1] || 0) * 60 + Number(m[2])) * 60 + Number(m[3])) * 1000 + Number(m[4])
-  }
-  let end = 0
-  for (const cue of parts) {
-    const lines = cue.split('\n')
-    if (!lines[0].includes('-->')) lines.shift()
-    const time = lines.shift()?.split(/\s+-->\s+/)
-    if (time?.length !== 2) source.fail(src, 'Expected a WebVTT timestamp range.')
-    const start = clock(time[0]),
-      stop = clock(time[1]),
-      text = lines.join(' ')
-    if (start < end || start >= stop || text.length > 160 || !text || /[<>]/.test(text))
-      source.fail(src, 'Use ordered, non-overlapping WebVTT cues with 1..160 plain characters.')
-    end = stop
-    for (const char of text) build.fonts.get(defaultFont).add(char)
-    cues.push(`{${start},${stop},${source.literal(text, src)}}`)
-  }
-  build.dependencies.add(file)
-  const id = build.id('captions')
-  build.assets.push(`static const Cue ${id}[] = {${cues.join(',')},{0,0,0}};`)
-  return id
-}
-
 export function compileMedia(ctx, el, node, picture) {
   const { build, source } = ctx,
     video = el.tag === 'video'
@@ -205,7 +182,7 @@ export function compileMedia(ctx, el, node, picture) {
     } else if (c.tag === 'track') tracks.push(c)
     else source.fail(c, 'Inside media use <source> and <track>.')
   }
-  if (tracks.length > 1 || (!video && tracks.length)) source.fail(el, 'Use one subtitle track on a video.')
+  if (!video && tracks.length) source.fail(el, 'Use subtitle tracks on a video.')
   const store = attr(el, 'storage')
   const storage = store ? store.value?.content : 'auto'
   if (!['auto', 'external', 'embedded'].includes(storage))
@@ -273,7 +250,8 @@ export function compileMedia(ctx, el, node, picture) {
     muted: '0',
     volume: '100',
     'playback-rate': '100',
-    'current-time': '0'
+    'current-time': '0',
+    'caption-track': '-1'
   }
   const listeners = []
   const bound = new Set(),
@@ -281,6 +259,8 @@ export function compileMedia(ctx, el, node, picture) {
   for (const p of el.props) {
     if (!mediaProp(p)) continue
     const name = p.type === 6 ? p.name : p.arg.content
+    if (['caption-track', 'cuechange', 'trackchange'].includes(name) && !tracks.length)
+      source.fail(p, 'Add a <track> inside the video to choose subtitles.')
     if (p.type === 7 && p.name === 'on') {
       listeners.push('(1u<<EV_' + name.toUpperCase() + ')')
       const fields = new Map(
@@ -293,8 +273,9 @@ export function compileMedia(ctx, el, node, picture) {
           'paused',
           'volume',
           'error',
-          'ended'
-        ].map((k) => [k, mediaValue(v, k)])
+          'ended',
+          ...(video ? captionFields : [])
+        ].map((k) => [k, mediaValue(v, k, video)])
       )
       const vars = new Map(ctx.vars).set('$event', { type: 'props', fields })
       events.push(
@@ -312,6 +293,12 @@ export function compileMedia(ctx, el, node, picture) {
       if (p.value && p.value.content !== '' && p.value.content !== name)
         source.fail(p, 'Use boolean attributes or a bound boolean.')
       values[name] = '1'
+    } else if (name === 'caption-track') {
+      const value = p.value?.content
+      if (!/^(?:-1|\d+)$/.test(value) || Number(value) >= tracks.length)
+        source.fail(p, 'Use -1 for no captions or a zero-based track number.')
+      values[name] = String(Number(value))
+      bound.add(name)
     } else if (['volume', 'playback-rate', 'width', 'height'].includes(name)) {
       const n = Number(p.value?.content)
       const [min, max] = name === 'volume' ? [0, 100] : name === 'playback-rate' ? [25, 400] : [1, 8192]
@@ -326,14 +313,14 @@ export function compileMedia(ctx, el, node, picture) {
   const poster = attr(el, 'poster')
   if (poster && !video) source.fail(poster, 'A poster is only available on a video.')
   const image = poster ? '&' + picture(ctx, poster) : '0'
-  const cues = tracks.length ? captions(ctx, tracks[0]) : '0'
-  const flagsCode = ['loop', 'muted', 'volume', 'playback-rate', 'current-time'].reduce(
+  const cues = captions(ctx, tracks)
+  const flagsCode = ['loop', 'muted', 'volume', 'playback-rate', 'current-time', 'caption-track'].reduce(
     (mask, k, i) => mask | (bound.has(k) ? 1 << i : 0),
     0
   )
   build.view.push(
     ...events,
-    `if (action<0) { media_bind(${node}, &${v}, ${clipCode}, ${fileCode}, ${video ? 1 : 0}, ${image}, ${cues}, ${values.controls}, ${values.autoplay}, ${values.loop}, ${values.muted}, ${values.volume}, ${values['playback-rate']}, ${values['current-time']}, ${flagsCode});`,
+    `if (action<0) { media_bind(${node}, &${v}, ${clipCode}, ${fileCode}, ${video ? 1 : 0}, ${image}, ${cues}, ${values.controls}, ${values.autoplay}, ${values.loop}, ${values.muted}, ${values.volume}, ${values['playback-rate']}, ${values['current-time']}, ${values['caption-track']}, ${flagsCode});`,
     `${v}.pending &= (${listeners.join('|') || 0}); }`
   )
 }

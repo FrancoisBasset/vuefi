@@ -55,7 +55,7 @@ test('cinema embeds both tracks, PNG poster and timed WebVTT cues without import
   const dir = example('cinema')
   const efi = await build(dir, { write: false })
   assert.ok(inspectEFI(efi.data))
-  assert.equal(efi.files.length, 5)
+  assert.equal(efi.files.length, 6)
   const wasm = await build(dir, { preview: true })
   const ui = await simulate(wasm.data, 800, 600)
   assert.deepEqual(WebAssembly.Module.imports(new WebAssembly.Module(wasm.data)), [])

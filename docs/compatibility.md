@@ -60,7 +60,7 @@ Les balises de structure créent des boîtes dans l’arbre de rendu. D’autres
 | `math` | 🟡 | [MathML de présentation](#mathml). |
 | `video` | 🟡 | [Lecture native](media.md) d’un média préparé pendant la compilation, incorporé ou lu par paquets. |
 | `audio` | ⚠️ | [Lecteurs et mixage](audio.md). La sortie dépend d’un contrôleur compatible. |
-| `track` | 🟡 | Une piste WebVTT sans chevauchement ni balisage. |
+| `track` | 🟡 | Jusqu’à 8 pistes WebVTT locales, sélection, langue et libellé. Texte simple sans chevauchement. |
 | `iframe` | 🟡 | [Vue locale compilée](documents.md#fichiers-et-métadonnées) avec événements isolés. Mémoire partagée avec l’application. |
 | `embed`, `object`, `param` | 🟡 | Texte, image, vue ou média local, repli sans `data` et paramètres de composant. Aucun greffon. |
 
@@ -190,6 +190,7 @@ Ajoutez le préfixe `@`. Les [gestes et raccourcis](input.md) dépendent du pilo
 | `draw` | ✅ | Fonction synchrone de dessin du Canvas. |
 | `load`, `error` | 🟡 | Chargement d’une image et erreurs de chargement ou de lecture. |
 | `loadedmetadata`, `play`, `pause`, `ended`, `timeupdate` | ✅ | Métadonnées, lecture, fin sans boucle et position périodique. |
+| `cuechange`, `trackchange` | ✅ | Texte en cours et sélection de la piste sur `video`. |
 | `seeking`, `seeked`, `volumechange`, `ratechange` | ✅ | Déplacement, volume, sourdine et vitesse. |
 | `online`, `offline`, `popstate` | 🔴 | Pas de réseau ni d’historique de navigateur. |
 
@@ -204,7 +205,7 @@ Ajoutez le préfixe `@`. Les [gestes et raccourcis](input.md) dépendent du pilo
 | `.mp3`, `.ogg`, `.oga`, `.aac`, `.m4a`, `.opus`, `.flac` | ✅ | [Conversion audio avec FFmpeg](audio.md) par `src`. |
 | `.wav` | ✅ | Conversion par `src` ou lecture native de PCM mono ou stéréo 8 ou 16 bits par `:file`. |
 | `.vfm` | ✅ | Lecture indexée par `:file` ou distribution externe sur l’ISO. |
-| `.vtt` | 🟡 | Une piste de texte ordonnée, convertie avec le lecteur. |
+| `.vtt` | 🟡 | Jusqu’à 512 intervalles et 3 lignes par entrée. [Détails et commandes](media.md#sous-titres). |
 | `.png` | ✅ | Image décodée sur le poste de développement avec transparence. |
 | `.jpg`, `.jpeg`, `.webp` | ✅ | Image fixe locale convertie avec FFmpeg. |
 | `.bmp` | ✅ | Conversion ou [ouverture native après le démarrage](images.md). |

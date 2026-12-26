@@ -130,6 +130,7 @@ export function compile(project, { check = false } = {}) {
     'MEMORY',
     'MEDIA',
     'VIDEO',
+    'CAPTIONS',
     'AUDIO',
     'ANIMATION',
     'ELAPSED',

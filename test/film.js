@@ -118,7 +118,13 @@ export async function makeHD(dir) {
     'pcm_s16le',
     'hd.mov'
   ])
+  await fs.writeFile(path.join(dir, 'en.vtt'), 'WEBVTT\n\n00:00.500 --> 00:02.000\nIn flight')
+  await fs.writeFile(path.join(dir, 'fr.vtt'), 'WEBVTT\n\n00:00.500 --> 00:02.000\nEn vol\nvers le nord')
   const source = film
+    .replace(
+      '/>',
+      '><track src="./en.vtt" srclang="en" default/><track src="./fr.vtt" srclang="fr"/></video>'
+    )
     .replace(
       'src="./clip.mp4" controls width="480"',
       'src="./hd.mov" controls width="800" storage="external" quality="hd" fps="30"'

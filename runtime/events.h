@@ -222,11 +222,17 @@ static void render_tree(void) {
         // source. Revisit those reads only when binding changed the player.
 #if USE_MEDIA
         int revision = audio_revision;
+#if USE_CAPTIONS
+        u32 language = caption_revision;
+#endif
 #endif
         frame(-1);
 #if USE_MEDIA
         if (!fault) media_detach();
         dirty |= revision != audio_revision;
+#if USE_CAPTIONS
+        dirty |= language != caption_revision;
+#endif
 #endif
 #if HAS_DYNAMIC
         if (!fault) dirty |= app_sync();

@@ -17,6 +17,15 @@ typedef struct {
     Text text;
 } Cue;
 typedef struct {
+    Text lang, label;
+    const Cue *cues;
+    int count;
+} CaptionTrack;
+typedef struct {
+    int count, initial;
+    CaptionTrack items[8];
+} CaptionList;
+typedef struct {
     const Clip *clip;
 #if USE_STREAM
     const Clip *source;
@@ -25,11 +34,13 @@ typedef struct {
     int reload;
 #endif
     const Image *poster;
-    const Cue *cues;
+    const CaptionList *tracks;
+    const Cue *cue;
+    int track;
     Image bounds;
     int visible, node, video, controls, autoplay, playing, ended, started;
     int loop, muted, volume, rate, ms, duration, fraction, fullscreen, error;
-    int bound[5];
+    int bound[6];
     u32 pending;
 } Player;
 static Player players[PLAYER_COUNT];
@@ -49,12 +60,17 @@ enum {
     MEDIA_MUTE,
     MEDIA_LOOP,
     MEDIA_RATE,
+    MEDIA_TRACK,
+    MEDIA_NEXT_TRACK,
     MEDIA_FULL,
     MEDIA_INLINE
 };
 static void media_event(Player *p, int kind) {
     p->pending |= 1u << kind;
 }
+#if USE_CAPTIONS
+#include "captions.h"
+#endif
 enum { NO_AUDIO = 1, FILE_MISSING, BAD_MEDIA, READ_FAILED, BAD_PATH, NO_SPACE, BAD_WAVE };
 static Text media_error(Player *p) {
     switch (p->error) {
@@ -122,10 +138,12 @@ static void media_command(Player *p, int command, int value) {
         media_event(p, EV_TIMEUPDATE);
         break;
     case MEDIA_VOLUME:
+        if (p->volume == clamp(value, 0, 100)) return;
         p->volume = clamp(value, 0, 100);
         media_event(p, EV_VOLUMECHANGE);
         break;
     case MEDIA_MUTE:
+        if (p->muted == !!value) return;
         p->muted = !!value;
         media_event(p, EV_VOLUMECHANGE);
         break;
@@ -133,9 +151,16 @@ static void media_command(Player *p, int command, int value) {
         p->loop = !!value;
         break;
     case MEDIA_RATE:
+        if (p->rate == clamp(value, 25, 400)) return;
         p->rate = clamp(value, 25, 400);
         media_event(p, EV_RATECHANGE);
         break;
+#if USE_CAPTIONS
+    case MEDIA_NEXT_TRACK:
+    case MEDIA_TRACK:
+        if (p->tracks) caption_select(p, command == MEDIA_TRACK ? value : p->track + 1);
+        return;
+#endif
     case MEDIA_FULL:
         if (p->video) {
             if (fullscreen) fullscreen->fullscreen = 0;
@@ -148,6 +173,9 @@ static void media_command(Player *p, int command, int value) {
         if (fullscreen == p) fullscreen = 0;
         return;
     }
+#if USE_CAPTIONS
+    caption_update(p);
+#endif
     ++audio_revision;
 }
 static void media_begin(void) {
@@ -184,6 +212,9 @@ static int media_step(int delta) {
             dirty = 1;
         }
         if (p->video && p->ms * p->clip->fps / 1000 != previous * p->clip->fps / 1000) dirty = 1;
+#if USE_CAPTIONS
+        dirty |= caption_update(p);
+#endif
         if (p->controls && p->ms / 50 != previous / 50) dirty = 1;
     }
     return dirty;
@@ -205,7 +236,7 @@ static int media_signal(int *id, int *kind) {
     for (int i = 0; i < PLAYER_COUNT; ++i) {
         Player *p = players + i;
         if (!p->pending) continue;
-        for (int e = EV_LOADEDMETADATA; e <= EV_RATECHANGE; e++)
+        for (int e = EV_LOADEDMETADATA; e <= EV_CUECHANGE; e++)
             if (p->pending & (1u << e)) {
                 p->pending &= ~(1u << e);
                 *id = p->node;
