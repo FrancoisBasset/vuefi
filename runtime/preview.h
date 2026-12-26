@@ -1,6 +1,28 @@
 #pragma once
 // Host simulator. It has no imports, and no access to the developer's filesystem.
 static u32 screen[1920 * 1200];
+#if USE_STREAM
+static Stream *file_open(Player *p, Text path, int *error) {
+    static Stream streams[PLAYER_COUNT];
+    for (const Packaged *f = packaged; f->path; f++)
+        if (equal(f->path, path)) {
+            Stream *s = &streams[p - players];
+            s->handle = (void *)f->data;
+            s->size = f->size;
+            s->pcm_bytes = s->pcm_offset = 0;
+            return s;
+        }
+    return 0;
+}
+static int file_read(Stream *s, u32 offset, u32 bytes, void *out) {
+    if (offset > s->size || bytes > s->size - offset) return 0;
+    memcpy(out, (const u8 *)s->handle + offset, bytes);
+    return 1;
+}
+static void file_close(Stream *s) {
+    s->handle = 0;
+}
+#endif
 static void read_dir(void) {
     sys.status = L"Preview volume";
     sys.file_count = 2;
@@ -14,6 +36,14 @@ static void read_dir(void) {
         copy(sys.files[0].name, L"DEMO.EFI", TEXT_CAP);
         sys.files[0].directory = 0;
         sys.files[0].size = 98304;
+#if USE_STREAM
+        for (const Packaged *f = packaged; f->path && sys.file_count < FILE_CAP; f++) {
+            FileEntry *e = sys.files + sys.file_count++;
+            copy(e->name, f->path + 5, TEXT_CAP);
+            e->size = f->size;
+            e->directory = 0;
+        }
+#endif
     }
 }
 static void open_entry(int i) {
@@ -72,6 +102,9 @@ EXPORT(release_keys) void preview_release(void) {
 }
 EXPORT(unmount) void unmount(void) {
     if (!fault) app_unmount();
+#if USE_STREAM
+    stream_close_all();
+#endif
 }
 #if USE_MEDIA || USE_ANIMATION
 EXPORT(advance) int advance(int ms) {

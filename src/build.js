@@ -64,7 +64,7 @@ export function inspectEFI(data) {
   return { bytes: data.length, entry: data.readUInt32LE(opt + 16) }
 }
 
-async function linkProject(project, preview, onStage) {
+async function linkProject(project, preview, onStage, storage) {
   const target = preview ? 'wasm' : 'efi'
   onStage('Compiling components')
   const program = compile(project)
@@ -84,11 +84,12 @@ async function linkProject(project, preview, onStage) {
       ['LICENSE', 'THIRD_PARTY.md'].map((name) => fs.readFile(new URL('../' + name, import.meta.url), 'utf8'))
     )
     const metadata = `__attribute__((used,section(".vuefi"))) const u8 vuefi_notices[] = ${bytes(notices.join('\n'))};\n`
-    const media = await embedMedia(program.clips, cwd, onStage)
-    await fs.writeFile(path.join(cwd, 'assets.h'), program.assets + media + (preview ? '' : metadata))
+    const { header: media, external } = await embedMedia(program.clips, cwd, onStage, storage, preview)
+    await fs.writeFile(path.join(cwd, 'assets.h'), program.assets + '\n' + media + (preview ? '' : metadata))
     onStage(preview ? 'Rendering preview' : 'Compiling x86-64 code')
     const flags = [
       program.clips.size ? '-std=c23' : '-std=c11',
+      '-DUSE_STREAM=' + Number(program.stream || external.size > 0),
       '-ffreestanding',
       '-fshort-wchar',
       '-fno-builtin',
@@ -128,7 +129,7 @@ async function linkProject(project, preview, onStage) {
     if (preview) {
       if (!WebAssembly.validate(data)) throw new Error('Invalid WebAssembly preview.')
     } else inspectEFI(data)
-    return { data, files: program.files, stateLayout: program.stateLayout, audio: program.audio }
+    return { data, files: program.files, stateLayout: program.stateLayout, audio: program.audio, external }
   } finally {
     await fs.rm(cwd, { force: true, recursive: true })
   }
@@ -183,23 +184,28 @@ async function save(project, file, data) {
 
 export async function build(
   project,
-  { preview = false, write = !preview, iso = true, onStage = () => {}, include = [] } = {}
+  { preview = false, write = !preview, iso = true, onStage = () => {}, include = [], mediaStorage } = {}
 ) {
-  const main = await linkProject(project, preview, onStage)
+  if (mediaStorage !== undefined && !['auto', 'embedded', 'external'].includes(mediaStorage))
+    throw new Error('Choose --media-storage auto, embedded or external.')
+  const { external, ...main } = await linkProject(project, preview, onStage, mediaStorage)
+  const assets = []
   const outputs = []
   if (write && !preview) {
     // Validate and link all companions before replacing any working image.
     const children = []
     for (const { dir, name } of validateApps([...(await companions(project)), ...include])) {
-      const { data, audio } = await linkProject(dir, false, onStage)
+      const { data, audio, external: files } = await linkProject(dir, false, onStage, mediaStorage)
+      for (const [name, file] of files) external.set(name, file)
       main.audio ||= audio
       children.push({ name: name + '.efi', data })
     }
     let image
     if (iso) {
       onStage('Building hybrid UEFI ISO')
-      image = createISO(main.data, children)
+      image = createISO(main.data, [...children, ...external.values()])
     }
+    for (const { name, data } of external.values()) assets.push(await save(project, 'EFI/' + name, data))
     for (const { name, data } of children) outputs.push(await save(project, 'EFI/' + name, data))
     main.output = await save(project, 'EFI/BOOT/BOOTX64.EFI', main.data)
     if (image) {
@@ -207,5 +213,5 @@ export async function build(
       main.isoBytes = image.length
     }
   }
-  return { ...main, outputs }
+  return { ...main, outputs, assets }
 }

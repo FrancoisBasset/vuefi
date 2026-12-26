@@ -7,13 +7,30 @@ typedef struct {
     u32 bytes;
     const u32 *offsets;
     int width, height, fps, frames, samples, duration;
+    Text path;
 } Clip;
+#if USE_STREAM
+typedef struct Stream Stream;
+#ifdef PREVIEW
+typedef struct {
+    Text path;
+    const u8 *data;
+    u32 size;
+} Packaged;
+#endif
+#endif
 typedef struct {
     int start, end;
     Text text;
 } Cue;
 typedef struct {
     const Clip *clip;
+#if USE_STREAM
+    const Clip *source;
+    Stream *stream;
+    u16 file[TEXT_CAP];
+    int reload;
+#endif
     const Image *poster;
     const Cue *cues;
     Image bounds;
@@ -45,7 +62,38 @@ enum {
 static void media_event(Player *p, int kind) {
     p->pending |= 1u << kind;
 }
+enum { NO_AUDIO = 1, FILE_MISSING, BAD_MEDIA, READ_FAILED, BAD_PATH, NO_SPACE };
+static Text media_error(Player *p) {
+    switch (p->error) {
+    case NO_AUDIO:
+        return L"Audio unavailable";
+#if USE_STREAM
+    case FILE_MISSING:
+        return L"Media file missing";
+    case BAD_MEDIA:
+        return L"Invalid VFM media";
+    case BAD_PATH:
+        return L"Use an absolute .vfm path";
+    case READ_FAILED:
+        return L"Media read failed";
+    case NO_SPACE:
+        return L"Media buffer unavailable";
+#endif
+    default:
+        return L"";
+    }
+}
+#if USE_STREAM
+#include "stream.h"
+#endif
 static void media_command(Player *p, int command, int value) {
+#if USE_STREAM
+    if (command == MEDIA_LOAD && p->file[0]) {
+        p->reload = 1;
+        return;
+    }
+    if (!p->duration || p->error > NO_AUDIO) return;
+#endif
     if (!p->clip) return;
     if (command == MEDIA_TOGGLE) command = p->playing ? MEDIA_PAUSE : MEDIA_PLAY;
     switch (command) {
@@ -114,6 +162,10 @@ static void media_begin(void) {
 static int media_step(int delta) {
     audio_clock += 48u * delta;
     int dirty = 0;
+#if USE_STREAM
+    dirty = stream_dirty;
+    stream_dirty = 0;
+#endif
     for (int i = 0; i < PLAYER_COUNT; ++i) {
         Player *p = players + i;
         if (!p->playing || !p->visible) continue;
@@ -146,6 +198,9 @@ static int media_signal(int *id, int *kind) {
         Player *p = players + i;
         if (!p->visible && p->clip) {
             if (fullscreen == p) fullscreen = 0;
+#if USE_STREAM
+            stream_close(p);
+#endif
             *p = (Player){0};
             ++audio_revision;
         }
@@ -186,7 +241,14 @@ static void audio_mix(short *out, int frames, int offset) {
                 if (sample < 0) sample += 48 * p->duration;
             }
             if ((u32)sample >= (u32)p->clip->samples) continue;
-            const u8 *pcm = p->clip->data + 4 * sample;
+            const u8 *pcm = p->clip->data;
+#if USE_STREAM
+            if (p->stream) {
+                pcm = stream_pcm(p, 4u * sample);
+                if (!pcm) continue;
+            } else
+#endif
+                pcm += 4 * sample;
             l += (short)(pcm[0] | (pcm[1] << 8)) * p->volume;
             r += (short)(pcm[2] | (pcm[3] << 8)) * p->volume;
         }

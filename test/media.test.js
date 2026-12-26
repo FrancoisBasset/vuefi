@@ -96,7 +96,7 @@ test('large volumes use the UEFI end-of-medium convention without truncating the
   const children = Array.from({ length: 128 }, (_, i) => ({ name: 'Child' + i + '.efi', data }))
   const image = createISO(data, children.slice(0, 31))
   assert.ok(partition(image).length > 65535 * 512)
-  assert.throws(() => createISO(data, children), /128 MiB.*--no-iso/)
+  assert.throws(() => createISO(data, Array(512).fill(children[0])), /512 MiB.*--no-iso/)
 })
 
 test('an ISO contains only this build, never stale EFI files or other contents of dist', async (t) => {

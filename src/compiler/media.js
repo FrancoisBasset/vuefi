@@ -23,6 +23,7 @@ const attr = (el, name) => el.props.find((p) => p.type === 6 && p.name === name)
 const options = new Set([
   'src',
   'poster',
+  'storage',
   'ref',
   'width',
   'height',
@@ -37,7 +38,8 @@ export function mediaProp(p) {
   if (!p.arg?.isStatic || p.modifiers.length) return false
   if (p.name === 'bind')
     return (
-      flags.has(p.arg.content) || ['volume', 'playback-rate', 'current-time', 'src'].includes(p.arg.content)
+      flags.has(p.arg.content) ||
+      ['volume', 'playback-rate', 'current-time', 'src', 'file'].includes(p.arg.content)
     )
   return p.name === 'on' && mediaEvents.has(p.arg.content)
 }
@@ -66,7 +68,7 @@ export function mediaValue(code, p) {
   if (p === 'duration') return num(`((${code}.duration+999)/1000)`)
   if (p === 'paused') return bool(`(!${code}.playing)`)
   if (p === 'audioAvailable') return bool('sys.audio')
-  if (p === 'error') return str(`(${code}.error?L"Audio unavailable":L"")`)
+  if (p === 'error') return str(`media_error(&${code})`)
   if (['ended', 'muted', 'loop', 'playing', 'fullscreen'].includes(p)) return bool(`${code}.${p}`)
   if (['volume', 'durationMs', 'currentTimeMs', 'playbackRate'].includes(p))
     return num(`${code}.${{ durationMs: 'duration', currentTimeMs: 'ms', playbackRate: 'rate' }[p] || p}`)
@@ -110,13 +112,13 @@ export function mediaAssignment(ctx, object, n) {
   return mediaAction(ctx, object, { property: { type: 'Identifier', name: method } }, [n.right], n)
 }
 
-function clip(ctx, src, video) {
+function clip(ctx, src, video, storage) {
   const { source, build } = ctx
   if (!src?.value) source.fail(src, 'Provide a local src="./media.mp4" or a <source> element.')
   if (!src.value.content.startsWith('.'))
     source.fail(src, 'Use a local relative media path inside the project.')
   const file = source.resolve(src.value.content, src, '')
-  const key = (video ? 'video:' : 'audio:') + file
+  const key = storage + ':' + (video ? 'video:' : 'audio:') + file
   if (build.clips.has(key)) return build.clips.get(key).id
   const fail = (message) => source.fail(src, message)
   try {
@@ -124,7 +126,7 @@ function clip(ctx, src, video) {
     const id = build.id('clip')
     if (!video && !info.audio) fail('This file has no audio stream.')
     if (info.audio) build.features.add('AUDIO')
-    build.clips.set(key, { file, id, fail, ...info })
+    build.clips.set(key, { file, id, fail, storage, ...info })
     build.dependencies.add(file)
     return id
   } catch (e) {
@@ -197,12 +199,24 @@ export function compileMedia(ctx, el, node, picture) {
     else source.fail(c, 'Inside media use <source> and <track>.')
   }
   if (tracks.length > 1 || (!video && tracks.length)) source.fail(el, 'Use one subtitle track on a video.')
+  const store = attr(el, 'storage')
+  const storage = store ? store.value?.content : 'auto'
+  if (!['auto', 'external', 'embedded'].includes(storage))
+    source.fail(store, 'Use storage="auto", "embedded" or "external".')
   const staticSrc = attr(el, 'src'),
-    dynamicSrc = el.props.find((p) => p.rawName === ':src')
-  if (!!staticSrc + !!dynamicSrc + !!sources.length !== 1)
-    source.fail(el, 'Provide one src or nested <source> alternatives.')
-  let clipCode
-  if (dynamicSrc) {
+    dynamicSrc = el.props.find((p) => p.name === 'bind' && p.arg?.content === 'src'),
+    file = el.props.find((p) => p.name === 'bind' && p.arg?.content === 'file')
+  if (!!staticSrc + !!dynamicSrc + !!sources.length + !!file !== 1)
+    source.fail(el, 'Provide one src or nested <source> alternatives. Use :file for a local .vfm path.')
+  let clipCode,
+    fileCode = '0'
+  if (file) {
+    if (store) source.fail(store, ':file reads a .vfm file directly. Omit storage.')
+    fileCode = expect(ctx, file, expr(ctx, source.expr(file.exp)), 'string')
+    clipCode = '0'
+    build.features.add('STREAM')
+    build.features.add('AUDIO')
+  } else if (dynamicSrc) {
     const value = source.expr(dynamicSrc.exp)
     if (
       value.type !== 'ConditionalExpression' ||
@@ -210,13 +224,13 @@ export function compileMedia(ctx, el, node, picture) {
       value.alternate.type !== 'StringLiteral'
     )
       source.fail(dynamicSrc, "Use :src=\"active ? './a.mp4' : './b.mp4'\".")
-    const get = (n) => clip(ctx, { value: { content: n.value }, loc: dynamicSrc.loc }, video)
+    const get = (n) => clip(ctx, { value: { content: n.value }, loc: dynamicSrc.loc }, video, storage)
     clipCode = `(${expect(ctx, value.test, expr(ctx, value.test), 'boolean')}?&${get(value.consequent)}:&${get(value.alternate)})`
   } else {
     let id, reason
     for (const src of staticSrc ? [staticSrc] : sources) {
       try {
-        id = clip(ctx, src, video)
+        id = clip(ctx, src, video, storage)
         break
       } catch (e) {
         reason = e
@@ -262,7 +276,7 @@ export function compileMedia(ctx, el, node, picture) {
       continue
     }
     if (p.type === 7) {
-      if (name === 'src') continue
+      if (name === 'src' || name === 'file') continue
       const value = expr(ctx, source.expr(p.exp))
       if (attr(el, name)) source.fail(p, 'Duplicate media attribute.')
       values[name] = expect(ctx, p, value, flags.has(name) ? 'boolean' : 'number')
@@ -279,7 +293,7 @@ export function compileMedia(ctx, el, node, picture) {
         build.view.push(`if(!${node}->s.${name}) ${node}->s.${name}=${n};`)
       else values[name] = String(n)
     } else if (name === 'preload' && p.value?.content !== 'auto')
-      source.fail(p, 'All local media are preloaded. Use preload="auto".')
+      source.fail(p, 'Use preload="auto" for local media.')
     else if (name === 'controlslist') source.fail(p, 'Use custom controls with a template ref.')
   }
   const poster = attr(el, 'poster')
@@ -292,7 +306,7 @@ export function compileMedia(ctx, el, node, picture) {
   )
   build.view.push(
     ...events,
-    `if (action<0) { media_bind(${node}, &${v}, ${clipCode}, ${video ? 1 : 0}, ${image}, ${cues}, ${values.controls}, ${values.autoplay}, ${values.loop}, ${values.muted}, ${values.volume}, ${values['playback-rate']}, ${values['current-time']}, ${flagsCode});`,
+    `if (action<0) { media_bind(${node}, &${v}, ${clipCode}, ${fileCode}, ${video ? 1 : 0}, ${image}, ${cues}, ${values.controls}, ${values.autoplay}, ${values.loop}, ${values.muted}, ${values.volume}, ${values['playback-rate']}, ${values['current-time']}, ${flagsCode});`,
     `${v}.pending &= (${listeners.join('|') || 0}); }`
   )
 }

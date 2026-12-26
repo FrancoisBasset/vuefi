@@ -22,12 +22,14 @@ ${badge}     From a Vue component to bare metal.
   ${mint('vuefi check')} [dir]                      Check syntax, types and assets
   ${mint('vuefi build')} [dir] [--no-iso]           Write dist/EFI/BOOT/BOOTX64.EFI and dist/vuefi.iso
   ${mint('vuefi run')} [dir] [--media usb]          Build and boot under QEMU + OVMF
+  ${mint('vuefi media')} <file>                     Create a .vfm for a runtime file picker
   ${mint('vuefi doctor')}                           Check installed tools
   ${mint('vuefi help')}                             Show this guide
 
   -t, --template   ${[...templates.keys()].join(', ')}
   -y, --yes        Skip questions (defaults to my-first-app and ${defaultTemplate})
-  --no-iso         Build only the EFI files, leaving an existing ISO untouched
+  --no-iso         Write EFI files and sidecars, leaving an existing ISO untouched
+  --media-storage  Override video and audio placement for build/run (auto, embedded or external)
   --media          Boot the ISO as usb (default) or cdrom, or use folder to expose dist
   -h, --help       Show help             -v, --version   Show version
 
@@ -98,6 +100,7 @@ async function main() {
       port: { type: 'string' },
       'no-iso': { type: 'boolean' },
       media: { type: 'string' },
+      'media-storage': { type: 'string' },
       help: { type: 'boolean', short: 'h' },
       version: { type: 'boolean', short: 'v' }
     }
@@ -111,10 +114,17 @@ async function main() {
     (command !== 'new' && (values.yes || values.template !== undefined)) ||
     (command !== 'dev' && values.port !== undefined) ||
     (command !== 'build' && values['no-iso']) ||
-    (command !== 'run' && values.media !== undefined)
+    (command !== 'run' && values.media !== undefined) ||
+    (!['run', 'build'].includes(command) && values['media-storage'] !== undefined)
   )
     throw new Error('Option unavailable for ' + command + '. See vuefi help.')
   if (command === 'doctor') return doctor()
+  if (command === 'media') {
+    if (!arg) throw new Error('Choose a local file, e.g. vuefi media sunrise.mp4.')
+    const { makeMedia } = await import('../src/media/convert.js')
+    const file = await makeMedia(arg)
+    return log(`  ${mint('✓')}  ${path.relative(process.cwd(), file)}`)
+  }
   if (command === 'new') {
     log('\n' + badge + '    Make UEFI development fun again.\n')
     const project = await scaffold(arg, values.template, values)
@@ -163,7 +173,7 @@ async function main() {
   let result
   try {
     const iso = command === 'build' ? !values['no-iso'] : media !== 'folder'
-    result = await build(root, { onStage: spinner.set, iso })
+    result = await build(root, { onStage: spinner.set, iso, mediaStorage: values['media-storage'] })
   } finally {
     spinner.stop()
   }
@@ -171,6 +181,9 @@ async function main() {
     `  ${mint('✓')}  ${path.relative(process.cwd(), result.output)}  ${dim('x86-64 · ' + (result.data.length / 1024).toFixed(1) + ' KiB · ' + Math.round(performance.now() - start) + ' ms')}`
   )
   for (const file of result.outputs) log(`  ${mint('✓')}  ${path.relative(process.cwd(), file)}`)
+  for (const file of result.assets) log(`  ${mint('✓')}  ${path.relative(process.cwd(), file)}`)
+  if (result.assets.length)
+    log('  Copy the entire dist/EFI directory to keep external media with the application.')
   if (result.iso) {
     const size = (result.isoBytes / 1024 ** 2).toFixed(1)
     log(

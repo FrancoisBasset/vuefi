@@ -192,6 +192,7 @@ export function compile(project, { check = false } = {}) {
     assets: check ? null : fonts(build.fonts, build) + build.assets.join('\n'),
     clips: build.clips,
     audio: build.features.has('AUDIO'),
+    stream: build.features.has('STREAM'),
     files: [...sources.keys(), ...build.images.keys(), ...build.dependencies],
     // Never send source code to clients. The server compares this locally.
     stateLayout: build.features.has('FILES')

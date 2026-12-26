@@ -434,7 +434,7 @@ static void activate(int id, int mouse) {
     n = nodes + id;
 #if USE_MEDIA
     if (n->player) {
-        media_click(n, pointer_x, pointer_y);
+        media_pointer(n, pointer_x, pointer_y, 0);
         return;
     }
 #endif

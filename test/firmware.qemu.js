@@ -13,13 +13,16 @@ import { machine, executable } from '../src/qemu.js'
 import { build, inspectEFI } from '../src/build.js'
 import { example, scratch, preview, simpleCounter } from './support.js'
 import { gallery, buildGallery } from '../tools/gallery.js'
-import { makeFilm } from './film.js'
+import { makeFilm, film } from './film.js'
 import { makeTypeProject } from './typeface.js'
 
 async function boot(t, name, background, media = 'folder', pointing = 'tablet') {
   const project = await scratch(t)
-  if (name === 'film') await makeFilm(project)
-  else if (name === 'typeface') await makeTypeProject(project)
+  if (['stream', 'missing', 'film'].includes(name)) {
+    await makeFilm(project)
+    if (name !== 'film')
+      await fs.writeFile(path.join(project, 'App.vue'), film.replace('<video ', '<video storage="external" '))
+  } else if (name === 'typeface') await makeTypeProject(project)
   else if (name === 'simple-counter') await fs.copyFile(simpleCounter, path.join(project, 'App.vue'))
   else if (['scroll', 'focus', 'drawing'].includes(name))
     await fs.copyFile(new URL(`./fixtures/${name}.vue`, import.meta.url), path.join(project, 'App.vue'))
@@ -28,10 +31,11 @@ async function boot(t, name, background, media = 'folder', pointing = 'tablet') 
       recursive: true,
       filter: (file) => path.basename(file) !== 'dist'
     })
-  const { data, outputs, iso } = await (name === 'gallery'
+  const { data, outputs, iso, assets } = await (name === 'gallery'
     ? buildGallery(project)
     : build(project, { iso: media !== 'folder' }))
   if (name === 'gallery') assert.equal(outputs.length, 10)
+  if (name === 'missing') await fs.unlink(assets[0])
   inspectEFI(data)
   for (const file of outputs) inspectEFI(await fs.readFile(file))
   let source = media === 'folder' ? path.join(project, 'dist') : iso
@@ -208,54 +212,67 @@ function testBoot(name, background, check) {
   test('OVMF · ' + name, { timeout: 90000 }, async (t) => check(await boot(t, name, background)))
 }
 
+for (const source of ['film', 'stream'])
+  test(
+    'OVMF · synchronized video + 600 Hz PCM through AC97, replay and fullscreen · ' + source,
+    { timeout: 90000 },
+    async (t) => {
+      const { screen, keys, until, shot, sound } = await boot(t, source, 0xffffff, 'cdrom', 'audio')
+      const color = (frame) => frame.rgb[frame.w * 110 + 120]
+      assert.ok(!screen.rgb.includes(0xff6611), 'AC97 not available')
+      assert.equal(color(screen), 0xff0000)
+      await keys('spc')
+      await until((f) => color(f) === 0x0000ff, 'second video frame')
+      await keys('spc')
+      // Wait for the pause event to reach the guest. Host scheduling under
+      // load can take longer than the QMP key acknowledgement.
+      const paused = await until(
+        (f) => f.rgb.includes(0xbbeedd) && color(f) === 0xff,
+        'paused player before end'
+      )
+      await delay(350)
+      assert.ok(
+        (await shot()).rgb.every((c, i) => c === paused.rgb[i]),
+        'paused frame changed'
+      )
+      await keys('s')
+      await until((f) => color(f) === 0xff0000, 'stopped at frame zero')
+      await keys('f')
+      await until(
+        (f) => f.rgb[0] !== 0xffffff && f.rgb[(f.h >> 1) * f.w + (f.w >> 1)] === 0xff0000,
+        'fullscreen'
+      )
+      await keys('esc')
+      await until((f) => f.rgb[0] === 0xffffff, 'inline player')
+      const wav = await sound()
+      assert.equal(wav.toString('ascii', 0, 4), 'RIFF')
+      assert.equal(wav.readUInt16LE(22), 2)
+      assert.equal(wav.readUInt32LE(24), 48000)
+      // Some QEMU versions leave RIFF lengths open. Inspect the captured
+      // PCM directly and exclude any silence at VM startup/shutdown.
+      const data = wav.indexOf('data') + 8
+      const crossings = []
+      let prev = 0
+      for (let i = data; i + 3 < wav.length; i += 4) {
+        const sample = wav.readInt16LE(i)
+        if (prev <= 0 && sample > 0) crossings.push((i - data) / 4)
+        prev = sample
+      }
+      assert.ok(crossings.length > 420, 'expected real stereo audio')
+      const hz = (48000 * 360) / (crossings[380] - crossings[20])
+      assert.ok(Math.abs(hz - 600) < 4, 'frequency was ' + hz)
+    }
+  )
+
 test(
-  'OVMF · synchronized video + 600 Hz PCM through AC97, replay and fullscreen',
+  'OVMF · missing external media reports an error without blocking the next button',
   { timeout: 90000 },
   async (t) => {
-    const { screen, keys, until, shot, sound } = await boot(t, 'film', 0xffffff, 'cdrom', 'audio')
-    const color = (frame) => frame.rgb[frame.w * 110 + 120]
-    assert.ok(!screen.rgb.includes(0xff6611), 'AC97 not available')
-    assert.equal(color(screen), 0xff0000)
-    await keys('spc')
-    await until((f) => color(f) === 0x0000ff, 'second video frame')
-    await keys('spc')
-    // Wait for the pause event to reach the guest. Host scheduling under
-    // load can take longer than the QMP key acknowledgement.
-    const paused = await until(
-      (f) => f.rgb.includes(0xbbeedd) && color(f) === 0xff,
-      'paused player before end'
-    )
-    await delay(350)
-    assert.ok(
-      (await shot()).rgb.every((c, i) => c === paused.rgb[i]),
-      'paused frame changed'
-    )
-    await keys('s')
-    await until((f) => color(f) === 0xff0000, 'stopped at frame zero')
-    await keys('f')
-    await until(
-      (f) => f.rgb[0] !== 0xffffff && f.rgb[(f.h >> 1) * f.w + (f.w >> 1)] === 0xff0000,
-      'fullscreen'
-    )
-    await keys('esc')
-    await until((f) => f.rgb[0] === 0xffffff, 'inline player')
-    const wav = await sound()
-    assert.equal(wav.toString('ascii', 0, 4), 'RIFF')
-    assert.equal(wav.readUInt16LE(22), 2)
-    assert.equal(wav.readUInt32LE(24), 48000)
-    // Some QEMU versions leave RIFF lengths open. Inspect the captured
-    // PCM directly and exclude any silence at VM startup/shutdown.
-    const data = wav.indexOf('data') + 8
-    const crossings = []
-    let prev = 0
-    for (let i = data; i + 3 < wav.length; i += 4) {
-      const sample = wav.readInt16LE(i)
-      if (prev <= 0 && sample > 0) crossings.push((i - data) / 4)
-      prev = sample
-    }
-    assert.ok(crossings.length > 420, 'expected real stereo audio')
-    const hz = (48000 * 360) / (crossings[380] - crossings[20])
-    assert.ok(Math.abs(hz - 600) < 4, 'frequency was ' + hz)
+    const { screen, keys, until } = await boot(t, 'missing', 0xffffff, 'folder', 'audio')
+    assert.ok(screen.rgb.includes(0xff6611))
+    assert.ok(screen.rgb.includes(0x151515))
+    await keys('tab')
+    await until((f) => !f.rgb.every((c, i) => c === screen.rgb[i]), 'keyboard navigation after a file error')
   }
 )
 

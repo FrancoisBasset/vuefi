@@ -248,7 +248,7 @@ Status efi_main(Handle handle, System *system) {
     sys.version[0] = (u16)('0' + (st->header.revision >> 16));
     two(sys.version + 2, st->header.revision & 0xffff);
     pointers();
-#if USE_STORAGE
+#if USE_STORAGE || USE_STREAM
     Loaded *loaded = protocol(handle, &loaded_id);
     if (loaded) device = loaded->device;
     sys.path[0] = '\\';
@@ -267,6 +267,9 @@ Status efi_main(Handle handle, System *system) {
 #endif
     result = run();
     if (!fault) app_unmount();
+#if USE_STREAM
+    stream_close_all();
+#endif
 #if USE_AUDIO
     dac_close();
 #endif

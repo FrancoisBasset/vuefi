@@ -160,6 +160,9 @@ struct File {
     Status (*close)(File *);
     void *remove;
     Status (*read)(File *, u64 *, void *);
+    void *write;
+    Status (*position)(File *, u64 *);
+    Status (*seek)(File *, u64);
 };
 typedef struct Volume Volume;
 struct Volume {
@@ -182,6 +185,7 @@ _Static_assert(__builtin_offsetof(PointerMode, left) == 24, "Simple pointer mode
 _Static_assert(__builtin_offsetof(Boot, locate) == 24 + 37 * 8, "Boot services ABI");
 _Static_assert(__builtin_offsetof(Boot, notify) == 24 + 18 * 8, "Protocol notification ABI");
 _Static_assert(__builtin_offsetof(Boot, load) == 24 + 22 * 8, "LoadImage ABI");
+_Static_assert(__builtin_offsetof(File, seek) == 56, "File set position ABI");
 _Static_assert(__builtin_offsetof(FileInfo, name) == 80, "File information ABI");
 
 static const Guid graphics_id = {

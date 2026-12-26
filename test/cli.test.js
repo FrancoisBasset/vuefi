@@ -68,3 +68,18 @@ test('new → build from a clean directory, with no terminal escape sequences', 
   await cli(project, 'build', '--no-iso')
   assert.ok((await fs.readFile(iso)).equals(image))
 })
+
+test('media creates a portable VFM with no project or overwrite', async (t) => {
+  const dir = await scratch(t)
+  await fs.copyFile(path.join(root, 'examples/cinema/switch.wav'), path.join(dir, 'one.wav'))
+  const result = await cli(dir, 'media', 'one.wav')
+  assert.match(result.stdout, /one\.vfm/)
+  const before = await fs.readFile(path.join(dir, 'one.vfm'))
+  assert.equal(before.toString('ascii', 0, 4), 'VFM1')
+  assert.equal(before.readUInt32LE(20), 0)
+  assert.ok(before.readUInt32LE(24) > 0)
+  await assert.rejects(cli(dir, 'media', 'one.wav'), /already exists/)
+  assert.ok((await fs.readFile(path.join(dir, 'one.vfm'))).equals(before))
+  await assert.rejects(cli(dir, 'media'), /Choose a local file/)
+  await assert.rejects(cli(dir, 'doctor', '--media-storage', 'auto'), /Option unavailable/)
+})

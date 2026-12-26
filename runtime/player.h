@@ -2,29 +2,42 @@
 #if USE_MEDIA
 // Video, audio controls and subtitles are painted through the same GOP
 // primitives as the application. No per-frame allocations.
-static void media_bind(Node *n, Player *p, const Clip *clip, int video, const Image *poster, const Cue *cues,
-                       int controls, int autoplay, int loop, int muted, int volume, int rate, int seconds,
-                       int mask) {
+static void media_bind(Node *n, Player *p, const Clip *clip, Text file, int video, const Image *poster,
+                       const Cue *cues, int controls, int autoplay, int loop, int muted, int volume, int rate,
+                       int seconds, int mask) {
+#if USE_STREAM
+    Text path = clip ? clip->path : file;
+    int fresh = !p->clip || p->reload || p->source != clip || (!clip && !equal(p->file, path ? path : L""));
+#else
     int fresh = p->clip != clip;
+#endif
     if (fresh) {
         if (fullscreen == p) fullscreen = 0;
-        *p = (Player){.clip = clip,
-                      .duration = clip->duration,
-                      .video = video,
-                      .poster = poster,
-                      .cues = cues,
-                      .loop = !!loop,
-                      .muted = !!muted,
-                      .volume = clamp(volume, 0, 100),
-                      .rate = clamp(rate, 25, 400),
-                      .ms = min_i(clip->duration, clamp(seconds, 0, 241) * 1000),
-                      .autoplay = autoplay};
+#if USE_STREAM
+        stream_close(p);
+        *p = (Player){.source = clip};
+        if (!clip || path) clip = stream_open(p, path, video);
+#else
+        *p = (Player){0};
+#endif
+        p->clip = clip;
+        p->duration = clip->duration;
+        p->video = video;
+        p->poster = poster;
+        p->cues = cues;
+        p->loop = !!loop;
+        p->muted = !!muted;
+        p->volume = clamp(volume, 0, 100);
+        p->rate = clamp(rate, 25, 400);
+        p->ms = min_i(clip->duration, clamp(seconds, 0, 241) * 1000);
+        p->autoplay = autoplay;
         if (p->ms) p->started = 1;
         p->bounds = (Image){video ? clip->width : 320, video ? clip->height : 36, 0};
         ++audio_revision;
-        media_event(p, EV_LOADEDMETADATA);
+        if (p->duration) media_event(p, EV_LOADEDMETADATA);
         if (autoplay) media_command(p, MEDIA_PLAY, 0);
     }
+    clip = p->clip;
     int values[] = {loop, muted, volume, rate, seconds};
     int cmds[] = {MEDIA_LOOP, MEDIA_MUTE, MEDIA_VOLUME, MEDIA_RATE, MEDIA_SEEK};
     for (int i = 0; i < 5; i++) {
@@ -38,7 +51,7 @@ static void media_bind(Node *n, Player *p, const Clip *clip, int video, const Im
         p->error = 1;
         media_event(p, EV_ERROR);
     }
-    if (sys.audio) p->error = 0;
+    if (sys.audio && p->error == NO_AUDIO) p->error = 0;
     n->player = p;
     n->interactive = controls || p->fullscreen;
     n->image = &p->bounds;
@@ -52,8 +65,22 @@ static void media_bind(Node *n, Player *p, const Clip *clip, int video, const Im
     }
 }
 static u16 video_frame[480 * 270];
-static int read_frame(const Clip *clip, int frame) {
-    const u8 *ptr = clip->data + clip->offsets[frame], *end = clip->data + clip->bytes;
+static int read_frame(Player *p, int frame) {
+    const Clip *clip = p->clip;
+    u32 start = clip->offsets[frame];
+    int next = frame + 1;
+    while (next < clip->frames && clip->offsets[next] == start)
+        next++;
+    u32 length = (next < clip->frames ? clip->offsets[next] : clip->bytes) - start;
+    const u8 *ptr;
+#if USE_STREAM
+    if (p->stream) {
+        ptr = stream_frame(p->stream, start, length);
+        if (!ptr) return 0;
+    } else
+#endif
+        ptr = clip->data + start;
+    const u8 *end = ptr + length;
     int total = clip->width * clip->height, i = 0;
     if (total > COUNT(video_frame)) return 0;
     while (i < total) {
@@ -74,13 +101,19 @@ static int read_frame(const Clip *clip, int frame) {
             i += n;
         }
     }
-    return 1;
+    return ptr == end;
 }
 static void video_pixels(Node *n, int x, int y, int w, int h, int radius) {
     Player *p = n->player;
     const Clip *clip = p->clip;
     int frame = min_i(clip->frames - 1, p->ms * clip->fps / 1000);
-    if (frame < 0 || !read_frame(clip, frame)) {
+    if (frame < 0 || !read_frame(p, frame)) {
+#if USE_STREAM
+        if (p->stream) {
+            stream_error(p, READ_FAILED);
+            return;
+        }
+#endif
         check(0, L"Invalid video frame");
         return;
     }
@@ -111,14 +144,20 @@ static void player_caption(Text text, int x, int y, int width) {
     draw_text(&label, 0);
 }
 typedef struct {
-    int x, y, w, h, track, end, volume, full;
+    int x, y, w, h, track, end, volume, full, clock;
 } Bar;
 static Bar media_bar(Player *p, int x, int y, int w, int h) {
     int size = min_i(36, h);
     int full = p->video && w >= 128 ? 32 : 0;
     int sound = p->clip->samples && w - full >= 160 ? (w - full >= 245 ? 92 : 32) : 0;
-    return (Bar){x,     y + h - size, w, size, x + (w >= 160 ? 66 : 34), x + w - full - sound - 8,
-                 sound, x + w - full};
+    int clock = w >= 380 && h >= 28 ? 116 : 0;
+    return (Bar){x,     y + h - size, w,    size, x + (w >= 160 ? 66 : 34) + clock, x + w - full - sound - 8,
+                 sound, x + w - full, clock};
+}
+static void format_seconds(u16 *to, int seconds) {
+    to[0] = '0' + seconds / 60;
+    to[2] = '0' + seconds % 60 / 10;
+    to[3] = '0' + seconds % 10;
 }
 static void draw_controls(Player *p, Bar bar) {
     int x = bar.x, y = bar.y, w = bar.w, h = bar.h, cy = y + h / 2;
@@ -133,6 +172,19 @@ static void draw_controls(Player *p, Bar bar) {
             rect(x + 11, cy + i, 13 - 2 * (i < 0 ? -i : i), 1, 0, white, 0, 0);
     }
     if (w >= 160) rect(x + 42, cy - 6, 12, 12, 1, white, 0, 0);
+    if (bar.clock) {
+        u16 stamp[] = L"0:00 / 0:00";
+        format_seconds(stamp, p->ms / 1000);
+        format_seconds(stamp + 7, (p->duration + 999) / 1000);
+        if (used + COUNT(stamp) < COUNT(pool)) {
+            Node label = {.font = fonts, .x = x + 56, .y = y + scroll, .w = bar.clock, .h = h, .start = used};
+            label.s.size = fonts->size;
+            label.s.color = white;
+            label.s.text_align = CENTER;
+            copy(pool + used, stamp, COUNT(stamp));
+            draw_text(&label, 0);
+        }
+    }
     int track = bar.end - bar.track;
     if (track > 4) {
         int played = (int)((u64)track * p->ms / p->duration);
@@ -171,6 +223,13 @@ static void draw_media(Node *n) {
     int x = n->x + px, y = n->y - scroll + py, w = n->w - pad_x(&n->s) - 2 * n->s.border,
         h = n->h - pad_y(&n->s) - 2 * n->s.border;
     if (w <= 0 || h <= 0) return;
+#if USE_STREAM
+    if (!p->duration || p->error > NO_AUDIO) {
+        rect(x, y, w, h, 0, 0x151515, 0, 0);
+        player_caption(p->error ? media_error(p) : L"Select a .vfm file", x, y + max_i(0, (h - 26) / 2), w);
+        return;
+    }
+#endif
     Bar bar = media_bar(p, x, y, w, h);
     if (p->video) {
         if (p->poster && !p->started) {
@@ -192,27 +251,36 @@ static void draw_media(Node *n) {
 static Node media_full(void) {
     return (Node){.player = fullscreen, .s.fit = 1, .y = scroll, .w = sys.width, .h = sys.height};
 }
-static void media_click(Node *node, int x, int y) {
+static int media_drag;
+static void media_pointer(Node *node, int x, int y, int held) {
     Node full = media_full();
     Node *n = fullscreen ? &full : node;
     Player *p = n->player;
     int px = n->s.px + n->s.border, py = n->s.py + n->s.border;
     Bar bar = media_bar(p, n->x + px, n->y - scroll + py, n->w - pad_x(&n->s) - 2 * n->s.border,
                         n->h - pad_y(&n->s) - 2 * n->s.border);
-    if (!p->controls || y < bar.y || x < bar.x + 32)
+    if (!held) media_drag = 0;
+    if (!p->duration || p->error > NO_AUDIO) return;
+    if (held) {
+        if (!media_drag) return;
+    } else if (!p->controls || y < bar.y || x < bar.x + 32)
         media_command(p, MEDIA_TOGGLE, 0);
     else if (x >= bar.full && bar.full < bar.x + bar.w)
         media_command(p, p->fullscreen ? MEDIA_INLINE : MEDIA_FULL, 0);
-    else if (x < bar.track)
-        media_command(p, MEDIA_STOP, 0);
-    else if (x <= bar.end + 6 && bar.end > bar.track)
+    else if (x < bar.track - 6) {
+        if (x < bar.x + 60) media_command(p, MEDIA_STOP, 0);
+    } else if (x <= bar.end + 6 && bar.end > bar.track)
+        media_drag = 1;
+    else if (bar.volume > 32 && x >= bar.end + 40)
+        media_drag = 2;
+    else if (bar.volume)
+        media_command(p, MEDIA_MUTE, !p->muted);
+    if (media_drag == 1 && bar.end > bar.track)
         media_command(
             p, MEDIA_SEEK_MS,
             (int)((u64)clamp(x - bar.track, 0, bar.end - bar.track) * p->duration / (bar.end - bar.track)));
-    else if (bar.volume > 32 && x >= bar.end + 40)
+    else if (media_drag == 2)
         media_command(p, MEDIA_VOLUME, (x - bar.end - 44) * 100 / 48);
-    else if (bar.volume)
-        media_command(p, MEDIA_MUTE, !p->muted);
 }
 static int media_key(Player *p, int key) {
     switch (key) {

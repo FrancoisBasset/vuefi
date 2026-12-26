@@ -1,4 +1,4 @@
-// One FAT16 cluster occupies one ISO logical block. Contiguous allocations let
+// Each FAT16 cluster spans one, two or four ISO blocks. Contiguous allocations let
 // both filesystems point at exactly the same bytes, including companion apps.
 export const blockSize = 2048
 export const sectorsPerBlock = 4
@@ -42,24 +42,31 @@ function longName(name, short) {
   return records
 }
 
-function geometry(needed) {
-  // Keep the number of data clusters safely inside the FAT16 range. Reserve
-  // one block for the BPB and round each copy of the FAT up to a full block.
-  for (let mib = 9; mib <= 128; mib++) {
-    const blocks = mib * 512
-    const fatBlocks = Math.ceil((blocks * 2) / blockSize)
-    const firstData = 1 + 2 * fatBlocks + rootBlocks
-    if (needed <= blocks - firstData) return { blocks, fatBlocks, firstData }
+function geometry(files, slots) {
+  // Raise cluster size only once the image would otherwise have too
+  // many FAT16 entries. Directories and file extents use the same unit.
+  for (const stride of [1, 2, 4]) {
+    const clusterBytes = blockSize * stride
+    const dirClusters = Math.ceil((slots * 32) / clusterBytes)
+    const needed = files.reduce((n, f) => n + Math.ceil(f.data.length / clusterBytes), dirClusters + 1)
+    for (let mib = 9 * stride; mib <= 128 * stride; mib++) {
+      const blocks = mib * 512
+      const fatBlocks = Math.ceil(((blocks / stride) * 2) / blockSize)
+      const firstData = 1 + 2 * fatBlocks + rootBlocks
+      if (needed * stride <= blocks - firstData) return { blocks, fatBlocks, firstData, stride, dirClusters }
+    }
   }
-  throw new Error('The EFI files exceed the 128 MiB FAT16 volume. Reduce assets or build with --no-iso.')
+  throw new Error(
+    'The EFI files and media exceed the 512 MiB FAT16 volume. Reduce assets or build with --no-iso.'
+  )
 }
 
-function writeBpb(volume, start, fatBlocks) {
+function writeBpb(volume, start, fatBlocks, stride) {
   const sectors = volume.length / sectorSize
   volume.set([0xeb, 0x3c, 0x90])
   volume.write('VUEFI   ', 3, 'ascii')
   volume.writeUInt16LE(sectorSize, 11)
-  volume[13] = sectorsPerBlock
+  volume[13] = sectorsPerBlock * stride
   volume.writeUInt16LE(sectorsPerBlock, 14) // reserved sectors
   volume[16] = 2 // FAT copies
   volume.writeUInt16LE(rootEntries, 17)
@@ -84,24 +91,22 @@ export function makeVolume(start, main, children) {
   // cluster chain before assigning locations to the files it describes.
   const slots = children.reduce((n, file) => n + 1 + Math.ceil(file.name.length / 13), 3)
   if (slots > 65536) throw new Error('Too many applications for the FAT directory. Build with --no-iso.')
-  const dirBlocks = Math.ceil((slots * 32) / blockSize)
-  const needed = files.reduce((n, file) => n + Math.ceil(file.data.length / blockSize), dirBlocks + 1)
-  const { blocks, fatBlocks, firstData } = geometry(needed)
+  const { blocks, fatBlocks, firstData, stride, dirClusters } = geometry(files, slots)
   const image = Buffer.alloc((start + blocks) * blockSize)
   const volume = image.subarray(start * blockSize)
-  writeBpb(volume, start, fatBlocks)
+  writeBpb(volume, start, fatBlocks, stride)
   const fat = volume.subarray(blockSize, (1 + fatBlocks) * blockSize)
   fat.set([0xf8, 0xff, 0xff, 0xff])
   let next = 2
   function allocate(count) {
     const cluster = next
-    const block = start + firstData + cluster - 2
+    const block = start + firstData + (cluster - 2) * stride
     next += count
     for (let c = cluster; c < next; c++) fat.writeUInt16LE(c + 1 === next ? 0xffff : c + 1, c * 2)
     return { cluster, block, offset: block * blockSize }
   }
 
-  const efi = allocate(dirBlocks)
+  const efi = allocate(dirClusters)
   const boot = allocate(1)
   entry(label, 0x08, 0).copy(volume, (firstData - rootBlocks) * blockSize)
   entry('EFI', directory, efi.cluster).copy(volume, (firstData - rootBlocks) * blockSize + 32)
@@ -111,7 +116,7 @@ export function makeVolume(start, main, children) {
     entry('BOOT', directory, boot.cluster)
   ]
   const extents = files.map(({ name, data }, i) => {
-    const { cluster, block, offset } = allocate(Math.ceil(data.length / blockSize))
+    const { cluster, block, offset } = allocate(Math.ceil(data.length / (stride * blockSize)))
     data.copy(image, offset)
     if (i === 0) {
       Buffer.concat([
@@ -124,7 +129,7 @@ export function makeVolume(start, main, children) {
       // collide with valid 8.3 names or with a different companion's alias.
       const base = name.slice(0, -4)
       const alias = base.length <= 8 ? base.toUpperCase() : 'VF~' + i
-      const short = entry(alias.padEnd(8) + 'EFI', archive, cluster, data.length)
+      const short = entry(alias.padEnd(8) + name.slice(-3).toUpperCase(), archive, cluster, data.length)
       entries.push(...longName(name, short), short)
     }
     return { name, block, size: data.length }

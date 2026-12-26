@@ -1,6 +1,7 @@
 // The only codec dependency runs on the build host. The EFI contains indexed
 // RGB565 frames and stereo PCM. Never invoke a shell or open a remote playlist.
 import { spawn, spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 
@@ -25,6 +26,8 @@ const formats = new Map(
   })
 )
 const limit = 48 * 1024 * 1024
+const totalLimit = 256 * 1024 * 1024
+const autoLimit = 16 * 1024 * 1024
 const timeLimit = 240
 const env = { ...process.env, AV_LOG_FORCE_NOCOLOR: '1' }
 const common = ['-v', 'error', '-protocol_whitelist', 'file', '-threads', '1']
@@ -61,6 +64,7 @@ export function identify(filename, video) {
   // last AAC block. FFmpeg versions differ on trimming its trailing padding.
   const audioSamples = format === 'mov' && seconds > 0 ? Math.round(seconds * 48000) : 0
   const film = video && info.streams.find((s) => s.codec_type === 'video')
+  if (video === 'auto') video = !!film
   if (video ? !film : !audio)
     throw new Error(video ? 'No video stream in this file.' : 'No audio stream in this file.')
   if (Number(info.format?.duration) > timeLimit)
@@ -74,7 +78,11 @@ export function identify(filename, video) {
     width = Math.max(1, Math.round(film.width * ratio))
     height = Math.max(1, Math.round(film.height * ratio))
   }
-  return { input, width, height, audio, audioSamples, fps: 24 }
+  // Some codecs (notably Theora) omit identical trailing frames. The
+  // stream's presentation duration still includes that final held image.
+  const videoFrames = film && Number(film.duration) > 0 ? Math.round(Number(film.duration) * 24) : 0
+  if (videoFrames > 24 * timeLimit) throw new Error('Video duration exceeds 240 seconds.')
+  return { input, width, height, audio, audioSamples, fps: 24, videoFrames }
 }
 
 // PackBits-style words. The high bit selects a run, the low 15 bits are
@@ -157,7 +165,7 @@ async function decode(input, args, accept) {
   }
 }
 
-export async function convert(media, remaining = limit) {
+export async function convert(media, remaining = limit, max = limit) {
   const { input, width, height, audio, fps } = media
   const chunks = [],
     offsets = []
@@ -165,9 +173,11 @@ export async function convert(media, remaining = limit) {
     samples = 0
   function add(data) {
     size += data.length
-    if (size > Math.min(limit, remaining))
+    if (size > Math.min(max, remaining))
       throw new Error(
-        'Embedded media exceeds 48 MiB per application. Shorten the clip or reduce its dimensions.'
+        max === limit
+          ? 'Embedded media exceeds 48 MiB per application. Use storage="external" or shorten the clip.'
+          : 'Converted media exceeds 256 MiB per application. Shorten the clip or reduce its dimensions.'
       )
     chunks.push(data)
   }
@@ -218,26 +228,74 @@ export async function convert(media, remaining = limit) {
       }
     )
     if (used || !offsets.length) throw new Error('The video contains no complete frames.')
+    while (offsets.length < media.videoFrames) offsets.push(offsets.at(-1))
   }
   const duration = Math.max(Math.ceil(samples / 48), Math.ceil((offsets.length * 1000) / fps))
   return { data: Buffer.concat(chunks, size), offsets, samples, duration }
 }
 
-export async function embedMedia(clips, dir, stage) {
+// VFM1 is deliberately seekable. Each distinct image is independently
+// compressed. The 32-byte header and frame directory precede the payload,
+// so even a long video needs only one small initial read in the firmware.
+export function packMedia(media, clip) {
+  const { width, height, fps } = media
+  const { offsets, data, samples, duration } = clip
+  const head = Buffer.alloc(32 + 4 * offsets.length)
+  head.write('VFM1')
+  const values = [data.length, width, height, fps, offsets.length, samples, duration, ...offsets]
+  values.forEach((value, i) => head.writeUInt32LE(value, 4 + 4 * i))
+  return Buffer.concat([head, data])
+}
+function assetName(file, data) {
+  const base =
+    path
+      .parse(file)
+      .name.replace(/[^A-Za-z0-9_]/g, '_')
+      .toUpperCase()
+      .slice(0, 8) || 'MEDIA'
+  const hash = createHash('sha256').update(data).digest('hex').slice(0, 16).toUpperCase()
+  return base + '_' + hash + '.VFM'
+}
+
+export async function embedMedia(clips, dir, stage, storage, preview) {
   let header = '',
-    remaining = limit
-  for (const media of clips.values()) {
-    const file = media.file
-    const { id, width, height, fps } = media
+    embedded = 0,
+    remaining = totalLimit
+  const external = new Map()
+  // Explicitly embedded resources take precedence over automatic placements.
+  const mode = (item) => storage || item.storage
+  const order = [...clips.values()].sort(
+    (a, b) => Number(mode(b) === 'embedded') - Number(mode(a) === 'embedded')
+  )
+  for (const media of order) {
+    const { id, file, width, height, fps } = media
     stage('Preparing ' + path.basename(file))
     let clip
+    const placement = mode(media)
+    const required = placement === 'embedded'
     try {
-      clip = await convert(media, remaining)
+      clip = await convert(
+        media,
+        required ? Math.min(remaining, limit - embedded) : remaining,
+        required ? limit : totalLimit
+      )
     } catch (e) {
       media.fail(e.message)
     }
     const { data, offsets, samples, duration } = clip
     remaining -= data.length
+    if (placement === 'external' || (placement === 'auto' && embedded + data.length > autoLimit)) {
+      const packed = packMedia(media, clip)
+      const name = assetName(file, packed)
+      const location = `L"\\\\EFI\\\\${name}"`
+      if (!external.has(name)) {
+        external.set(name, { name, data: packed, id, location })
+        if (preview) await fs.promises.writeFile(path.join(dir, id + '.bin'), packed)
+      }
+      header += `static const Clip ${id} = { .path=${location} };\n`
+      continue
+    }
+    embedded += data.length
     await fs.promises.writeFile(path.join(dir, id + '.bin'), data)
     header += `
 _Alignas(4) static const u8 ${id}_data[] = {
@@ -247,5 +305,36 @@ static const u32 ${id}_offsets[] = { ${offsets.join(',') || 0} };
 static const Clip ${id} = { ${id}_data, sizeof(${id}_data), ${id}_offsets, ${width}, ${height}, ${fps}, ${offsets.length}, ${samples}, ${duration} };
 `
   }
-  return header
+  if (preview) {
+    const items = [...external.values()]
+    header += '#if USE_STREAM\n'
+    for (const { id } of items) header += `static const u8 ${id}_vfm[] = {\n#embed "${id}.bin"\n};\n`
+    header += 'static const Packaged packaged[] = {\n'
+    for (const { id, location } of items) header += `{${location},${id}_vfm,sizeof(${id}_vfm)},\n`
+    header += '{0}};\n#endif\n'
+  }
+  return { header, external }
+}
+
+// For media selected from the firmware at run time, with no known source
+// at link time. Never overwrite an earlier conversion or follow a target link.
+export async function makeMedia(name) {
+  const file = path.resolve(name)
+  if (!(await fs.promises.stat(file)).isFile()) throw new Error('Choose a local video or audio file.')
+  const ext = path.extname(file).toLowerCase()
+  const media = identify(
+    file,
+    ['.wav', '.mp3', '.aac', '.m4a', '.ogg', '.oga', '.opus', '.flac'].includes(ext) ? false : 'auto'
+  )
+  const clip = await convert(media, totalLimit, totalLimit)
+  const target = path.join(path.dirname(file), path.parse(file).name + '.vfm')
+  const buffer = packMedia(media, clip)
+  try {
+    await fs.promises.writeFile(target, buffer, { flag: 'wx' })
+  } catch (e) {
+    if (e.code === 'EEXIST')
+      throw new Error('File already exists. Choose a different source name for ' + target)
+    throw e
+  }
+  return target
 }

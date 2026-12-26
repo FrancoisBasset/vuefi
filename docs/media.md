@@ -13,7 +13,21 @@ cd projection
 npx vuefi dev
 ```
 
-Cliquez sur **Play film** dans l’aperçu. Le navigateur a besoin d’une interaction pour autoriser le son. Testez ensuite avec `npx vuefi run` ou créez l’ISO et l’EFI avec `npx vuefi build`. Les fichiers vidéo, audio et les sous-titres sont intégrés dans l’EFI. Il suffit de déplacer cet exécutable. Aucune installation de codec sur la machine cible.
+Cliquez sur **Play film** dans l’aperçu. Le navigateur a besoin d’une interaction pour autoriser le son. Testez ensuite avec `npx vuefi run` ou créez l’ISO et l’EFI avec `npx vuefi build`. Dans ce modèle, les fichiers vidéo, audio et les sous-titres sont intégrés dans l’EFI. Il suffit de déplacer cet exécutable. Aucune installation de codec sur la machine cible.
+
+## Distribuer les médias
+
+| Choix dans le template | Effet du build |
+| --- | --- |
+| `storage="auto"` ou rien | VueFI intègre les petits clips dans la limite de 16 Mio cumulés. Ceux qui dépassent ce budget sont placés dans `dist/EFI`. |
+| `storage="embedded"` | L’exécutable doit contenir cette ressource. Le build traite les demandes explicites en premier et indique si elles dépassent 48 Mio. |
+| `storage="external"` | VueFI indexe ce clip en fichier `.VFM` dans `dist/EFI`. Le code natif le lit par blocs. |
+
+`npx vuefi build --media-storage external` force le stockage séparé pour le projet et ses applications secondaires. Les valeurs `auto` et `embedded` fonctionnent aussi. L’option peut être passée à `run`. **L’ISO inclut tous les fichiers générés pour ce build.** Si vous copiez les fichiers sur un volume FAT, copiez le dossier `dist/EFI` entier à la racine. Gardez les noms et les chemins. `--no-iso` conserve les fichiers nécessaires au démarrage.
+
+Pour choisir un média après le démarrage, utilisez `<video :file="path" controls />` ou `<audio :file="path" controls />`. Une chaîne vide met le lecteur en attente. La valeur de `path` doit être un chemin absolu de fichier VFM, par exemple la valeur de `<input type="file" accept=".vfm" v-model="path" />`. Le lecteur vidéo attend des images et le lecteur audio une piste audio. Avec `npx vuefi media mon-film.mp4`, créez un fichier `mon-film.vfm` près du fichier original pour un volume de test. Cette commande refuse d’écraser un fichier existant. Les sources `src` du template ne nécessitent aucune commande supplémentaire.
+
+Un fichier manquant, illisible ou mal formé déclenche `@error` et renseigne `$event.error`. Les autres contrôles restent utilisables. Remettez le fichier au bon endroit et appelez `player.value.load()` pour réessayer. L’aperçu inclut dans sa mémoire les fichiers externes déterminés au build et les présente dans son faux répertoire `\\EFI`. Il ne découvre aucun volume de la machine hôte.
 
 ## Intégrer un lecteur
 
@@ -42,7 +56,7 @@ const level = ref(70)
 </template>
 ```
 
-Un `src` direct remplace la liste des `<source>`. Si vous proposez plusieurs fichiers, le compilateur utilise la première source locale reconnue par ffprobe. `:src="intro ? './intro.mp4' : './loop.mp4'"` embarque les deux. Un lecteur est lié à un seul emplacement du template. Placez-le hors d’une boucle `v-for`. Un `v-if` qui le retire arrête la lecture et libère son état.
+Un `src` direct remplace la liste des `<source>`. Si vous proposez plusieurs fichiers, le compilateur utilise la première source locale reconnue par ffprobe. `:src="intro ? './intro.mp4' : './loop.mp4'"` prépare les deux. Un lecteur est lié à un seul emplacement du template. Placez-le hors d’une boucle `v-for`. Un `v-if` qui le retire arrête la lecture et libère son état.
 
 | Attribut | Comportement |
 | --- | --- |
@@ -51,10 +65,10 @@ Un `src` direct remplace la liste des `<source>`. Si vous proposez plusieurs fic
 | `volume`, `playback-rate` | Entiers en pourcentage. Volume de 0 à 100 et vitesse de 25 à 400. La vitesse modifie aussi la hauteur du son. |
 | `width`, `height` | Pixels, les propriétés CSS ont priorité. La vidéo conserve ses proportions et utilise des bandes noires. |
 | `poster` | PNG local affiché avant le démarrage ou après `stop()`. |
-| `preload="auto"`, `playsinline` | Tous les lecteurs sont préchargés et démarrent dans la page. |
+| `preload="auto"`, `playsinline` | Les métadonnées sont lues à la création du lecteur. La lecture commence dans la page. |
 | `<track>` | Une piste de sous-titres ou de légendes WebVTT en texte simple, toujours visible pendant ses intervalles. Maximum 64 Kio, 512 intervalles ordonnés sans chevauchement, 160 caractères par entrée. Les lignes sont réunies. Préférez des textes courts. |
 
-Les commandes au clavier s’appliquent lorsque le lecteur a le focus. **Espace** ou **Entrée** bascule entre lecture et pause, **S** arrête, **M** coupe le son, les flèches horizontales déplacent la tête de lecture et les flèches verticales ajustent le volume. **F** bascule en plein écran. **Échap** quitte d’abord le plein écran. **Tab** passe au contrôle suivant. Un clic sur la barre positionne la lecture. Les petits lecteurs masquent certains boutons.
+Les commandes au clavier s’appliquent lorsque le lecteur a le focus. **Espace** ou **Entrée** bascule entre lecture et pause, **S** arrête, **M** coupe le son, les flèches horizontales déplacent la tête de lecture et les flèches verticales ajustent le volume. **F** bascule en plein écran. **Échap** quitte d’abord le plein écran. **Tab** passe au contrôle suivant. Cliquez ou faites glisser la tête de lecture ou le volume. La barre affiche le temps et la durée à partir de 380 pixels de large. Les petits lecteurs masquent certains boutons.
 
 ### Programmer les commandes
 
@@ -72,11 +86,13 @@ Dans le script, utilisez `film.value.play()`. Dans le template, `film.play()` es
 - **VirtualBox**. Dans les paramètres audio de la machine, activez la sortie et choisissez **ICH AC97**. La lecture visuelle, les changements d’image, la pause et le plein écran ont été testés sur VirtualBox 7.2 avec une sortie virtuelle muette. La restitution physique du son reste à vérifier.
 - **PC physique**. La sortie native actuelle requiert un contrôleur Intel AC’97 compatible `8086:2415`, libre et accessible via PCI I/O. Un contrôleur HD Audio moderne, une sortie HDMI ou un casque USB ne sont pas pris en charge par ce pilote. Aucune validation sur PC physique. Sans périphérique compatible, la vidéo avance, l’icône du son est barrée et `@error` permet d’afficher un message. `uefi.audio` indique la disponibilité et `uefi.audioDevice` fournit le nom.
 - **Aperçu**. Le même décodeur et le même mixeur sont compilés en WebAssembly. Web Audio transmet les échantillons au navigateur après interaction. Le matériel du poste de développement est indépendant du contrôleur disponible au démarrage.
-- Les conteneurs MP4, MOV, WebM, MKV, AVI, GIF, Ogg, WAV, FLAC, AAC, M4A, Opus et MP3 passent par les codecs installés sur le poste de développement. Première piste vidéo et première piste audio, sans flux réseau, listes de lecture, DRM ou capture micro. Chaque fichier source est limité à 256 Mio et 240 secondes, avec un maximum de 16 lecteurs. Le poids total des médias convertis est limité à 48 Mio. Une scène photographique très détaillée peut atteindre cette limite en quelques secondes. Réduisez sa taille ou sa durée. Les projets sans médias restent indépendants de FFmpeg.
+- Les conteneurs MP4, MOV, WebM, MKV, AVI, GIF, Ogg, WAV, FLAC, AAC, M4A, Opus et MP3 passent par les codecs installés sur le poste de développement. Première piste vidéo et première piste audio, sans flux réseau, listes de lecture, DRM ou capture micro. Chaque fichier source est limité à 256 Mio et 240 secondes, avec un maximum de 16 lecteurs. Le poids total des médias convertis par application est limité à 256 Mio, dont 48 Mio maximum intégrés. Une scène photographique détaillée peut occuper environ 6 Mio par seconde. Réduisez sa taille ou sa durée. Les projets sans médias restent indépendants de FFmpeg.
 - Le compilateur produit au maximum 480 × 270 pixels à 24 images par seconde et du PCM stéréo 16 bits à 48 kHz. Une image RGB565 compressée par répétitions est accessible directement par son indice. La fluidité réelle dépend de la vitesse du GOP et du processeur. Les vidéos doivent être orientées correctement avant import. En cas de cadence insuffisante, réduisez les dimensions affichées.
 
 ## Pourquoi cette architecture
 
 [La conversion](../src/media/convert.js) et l’indexation ont lieu pendant le build. Le compilateur C fourni lit les octets avec `#embed`. Pour une chaîne système, utilisez une version de Clang qui gère C23 et cette directive. [Le lecteur](../runtime/player.h) ne conserve qu’une image de travail. [Le mixeur](../runtime/media.h) additionne les pistes puis sature la sortie sur 16 bits.
+
+Pour les médias séparés, [le lecteur VFM](../runtime/stream.h) vérifie la taille, les dimensions, les horodatages et les positions avant décodage. Il conserve un tampon partagé de 380 Kio environ pour les paquets vidéo et un tampon PCM de 64 Kio plus un index de 23 Kio au maximum par lecteur ouvert. Les accès utilisent [EFI_FILE_PROTOCOL](https://uefi.org/specs/UEFI/2.11/13_Protocols_Media_Access.html) en lecture seule. La mémoire du build et de l’aperçu inclut les octets compressés complets.
 
 [Le pilote AC’97](../runtime/ac97.h) utilise [PCI I/O](https://uefi.org/specs/UEFI/2.10/14_Protocols_PCI_Bus_Support.html) pour réserver et mapper la mémoire DMA. La tête de lecture audio cadence le changement d’image quand le contrôleur est actif. Le pilote arrête la lecture et restitue les ressources à la sortie et avant de lancer une autre application. Les structures et registres ont été vérifiés avec [EDK II](https://github.com/tianocore/edk2/blob/master/MdePkg/Include/Protocol/PciIo.h) et [l’émulation AC’97 de QEMU](https://github.com/qemu/qemu/blob/master/hw/audio/ac97.c).

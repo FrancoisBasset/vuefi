@@ -18,7 +18,7 @@ npm install FrancoisBasset/vuefi
 npx vuefi doctor
 ```
 
-La commande courte utilise Git. Sans Git, remplacez la ligne d’installation par `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master`. Si vous avez déjà l’archive, utilisez `npm install ./vuefi-0.11.0.tgz`, en adaptant son chemin. Avec un clone Git, utilisez `npm ci` à la racine du dépôt puis `npm run dev` pour ouvrir le serveur de l’exemple compteur, ou `node bin/vuefi.js help` pour voir toutes les commandes.
+La commande courte utilise Git. Sans Git, remplacez la ligne d’installation par `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master`. Si vous avez déjà l’archive, utilisez `npm install ./vuefi-0.12.0.tgz`, en adaptant son chemin. Avec un clone Git, utilisez `npm ci` à la racine du dépôt puis `npm run dev` pour ouvrir le serveur de l’exemple compteur, ou `node bin/vuefi.js help` pour voir toutes les commandes.
 
 **Projet existant.** Dans le dossier de votre `App.vue`, exécutez `npm install -D FrancoisBasset/vuefi` puis `npx vuefi --version`. La version 0.3.0 apporte la [sensibilité adaptative de la souris](uefi.md#souris-et-pavé-tactile) et modifie les [styles par défaut](syntax.md#styles). Vérifiez l’aperçu, en particulier le contraste des textes sur les fonds sombres, puis relancez `npx vuefi build`.
 
@@ -117,7 +117,7 @@ dist/
 └── vuefi.iso
 ```
 
-`BOOTX64.EFI` est le programme natif. `vuefi.iso` est une image amorçable pour CD et clé USB. Les programmes secondaires de `apps/` sont compilés dans `dist/EFI/` et inclus dans cette image. Elle est construite en mémoire à partir des exécutables de la compilation en cours. Les sources, les dépendances, les anciens fichiers EFI et les autres documents de `dist` en sont exclus.
+`BOOTX64.EFI` est le programme natif. `vuefi.iso` est une image amorçable pour CD et clé USB. Les programmes secondaires de `apps/` sont compilés dans `dist/EFI/` et inclus dans cette image. Avec une vidéo volumineuse, `dist/EFI` peut aussi contenir des médias `.VFM`. L’ISO est construite en mémoire à partir des exécutables et des médias de la compilation en cours. Les sources, les dépendances, les anciens fichiers EFI et les autres documents de `dist` en sont exclus.
 
 Installez les outils facultatifs [QEMU et OVMF](uefi.md), puis utilisez `npx vuefi run`. Cette commande recompile le projet et démarre l’ISO sur une clé USB virtuelle. Pour tester la voie optique, utilisez `npx vuefi run --media cdrom`. Pour un PC physique, lisez [Démarrer sur une clé USB](uefi.md#démarrer-sur-une-clé-usb) avant toute écriture.
 
@@ -128,11 +128,14 @@ Installez les outils facultatifs [QEMU et OVMF](uefi.md), puis utilisez `npx vue
 | `new [nom] [-t modèle] [-y]` | Assistant interactif. `--template` choisit le modèle. `--yes` ou une entrée non interactive utilise `my-first-app` et `minimal` par défaut. |
 | `dev [dossier] [--port 5173]` | Aperçu local. Sans option, le serveur essaie les ports 5173 à 5183. Une valeur explicite, entre 1 et 65535, impose le port. |
 | `check [dossier]` | Analyse les composants, styles et ressources des applications sans appeler le compilateur natif. |
-| `build [dossier] [--no-iso]` | Produit les EFI et l’ISO. `--no-iso` produit seulement les EFI et laisse toute ISO existante inchangée. |
+| `build [dossier] [--no-iso]` | Produit les EFI et l’ISO. `--no-iso` produit les EFI et leurs éventuels fichiers de médias et laisse toute ISO existante inchangée. |
+| `media fichier` | Prépare un média `.vfm` à ouvrir depuis le firmware. Les sources du template sont préparées automatiquement. |
 | `run [dossier] [--media usb]` | Compile et lance QEMU en lecture seule. Choisissez `usb` (par défaut), `cdrom` ou `folder` pour présenter tout le dossier `dist`. |
 | `doctor` | Affiche les versions des outils et détecte QEMU et OVMF. |
 | `help`, `-h`, `--help` | Liste les commandes, les options et les modèles. |
 | `-v`, `--version` | Affiche la version de VueFI. |
+
+Les commandes `build` et `run` acceptent aussi `--media-storage auto`, `embedded` ou `external`. Voir [la distribution des médias](media.md#distribuer-les-médias).
 
 Préfixez chaque commande par `npx vuefi`. Dans les projets générés, les équivalents sont `npm run dev`, `npm run check`, `npm run build` et `npm run qemu`. Une erreur de commande ou de compilation donne un code de sortie non nul. `CI=true` et `NO_COLOR=1` conviennent aux journaux automatisés.
 

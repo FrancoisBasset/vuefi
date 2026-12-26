@@ -35,7 +35,7 @@ cd my-first-app
 npx vuefi dev
 ```
 
-Without Git, use `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master` or `npm install ./vuefi-0.11.0.tgz` at the installation step. For an existing app, run `npm install -D FrancoisBasset/vuefi` inside the project and check `npx vuefi --version`.
+Without Git, use `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master` or `npm install ./vuefi-0.12.0.tgz` at the installation step. For an existing app, run `npm install -D FrancoisBasset/vuefi` inside the project and check `npx vuefi --version`.
 
 Open the URL printed in your terminal. Type your name and watch the heading change. The default [minimal starter](examples/minimal/App.vue) has no CSS. Try adding `<style>h1 { color: #234567; }</style>` and save. Compatible style edits keep the name you typed. Stop the server with Ctrl+C, or open a second terminal in the app directory.
 
@@ -49,7 +49,9 @@ Each build produces two ways to boot the same app.
 | Output | Use |
 | --- | --- |
 | `dist/EFI/BOOT/BOOTX64.EFI` | Native x86-64 UEFI executable. Companion apps live alongside the `BOOT` directory. |
-| `dist/vuefi.iso` | Hybrid UEFI image containing this build’s executables. Boot it as a virtual CD or write it as a disk image to a test USB drive. |
+| `dist/vuefi.iso` | Hybrid UEFI image containing this build’s executables and any external media. Boot it as a virtual CD or write it as a disk image to a test USB drive. |
+
+Large clips automatically go to `dist/EFI/*.VFM`. Copy the whole `dist/EFI` directory if the CLI lists media files. Use `vuefi build --media-storage embedded` to require a single binary per app or `--media-storage external` to stream every clip from disk. [How media works](docs/media.md).
 
 `run` rebuilds and boots the ISO as a read-only USB drive in a networkless QEMU VM. Try `npx vuefi run --media cdrom` for optical boot. Only emulation needs `qemu-system-x86_64` and x64 OVMF. On Ubuntu, install them with `sudo apt install qemu-system-x86 ovmf`.
 
@@ -82,6 +84,7 @@ const count = ref(0)
 | `vuefi check [dir]` | Check syntax, types, assets and companion apps without linking. |
 | `vuefi build [dir] [--no-iso]` | Compile the native EFI files and build a hybrid ISO. Use `--no-iso` to skip packaging. |
 | `vuefi run [dir] [--media usb]` | Test the image as `usb` (default) or `cdrom`. Use `folder` to boot the loose files in `dist`. |
+| `vuefi media <file>` | Convert an extra clip for a runtime file picker. Ordinary `src` files are converted automatically. |
 | `vuefi doctor` | Check Node, compiler and optional emulation tools. |
 | `vuefi help` | List commands, options and examples. |
 

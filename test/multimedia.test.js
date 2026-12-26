@@ -152,3 +152,25 @@ test('RLE handles long uniform runs, alternating pixels and exact word boundarie
   assert.equal(bytes.length, 2 * length + 2 * Math.ceil(length / 32767))
   assert.equal(bytes.readUInt16LE(), 32767)
 })
+
+test('AVI, MOV, Matroska, GIF, Ogg video, M4A and raw AAC convert and retain timing', async (t) => {
+  const dir = await scratch(t)
+  await makeFilm(dir)
+  for (const [name, codec] of [
+    ['short.avi', 'mpeg4'],
+    ['short.mov', 'mpeg4'],
+    ['short.mkv', 'mpeg4'],
+    ['short.gif', 'gif'],
+    ['short.ogv', 'libtheora']
+  ]) {
+    await ffmpeg(dir, ['-i', 'clip.mp4', '-an', '-t', '0.5', '-threads', '1', '-c:v', codec, name])
+    const media = await convert(identify(path.join(dir, name), true))
+    assert.ok(media.duration >= 400 && media.duration <= 600, name + ' ' + media.duration)
+    assert.equal(media.samples, 0)
+  }
+  for (const name of ['short.m4a', 'short.aac']) {
+    await ffmpeg(dir, ['-i', 'clip.mp4', '-vn', '-t', '0.5', '-c:a', 'aac', name])
+    const media = await convert(identify(path.join(dir, name), false))
+    assert.ok(media.samples >= 23000 && media.samples <= 28000, name)
+  }
+})

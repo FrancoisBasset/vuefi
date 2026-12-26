@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.0 · Streaming
+
+- Keep small clips in the executable and [stream larger ones from the boot volume](docs/media.md). Include generated resources in the FAT, ISO 9660 and Joliet trees, with FAT16 images up to 512 MiB.
+- Add a portable indexed format, the `vuefi media` command, runtime file selection, duration displays and draggable timeline and volume controls.
+- Test missing and corrupt files, mixed audio, additional media formats, and actual streaming with OVMF and VirtualBox. Preserve the final frame duration for compressed still scenes.
+
 ## 0.11.0 · Daybook
 
 - Add [session notes](examples/editor/App.vue), selection by mouse or keyboard, multiline scrolling, a private clipboard, optional long text buffers and keyboard shortcuts.

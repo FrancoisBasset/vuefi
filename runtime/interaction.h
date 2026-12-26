@@ -126,6 +126,9 @@ static int pointer_event(int x, int y, int pressed, int wheel) {
         }
     }
     if (pressed == 1) {
+#if USE_MEDIA
+        media_drag = 0;
+#endif
         down_button = 1;
         drag_key = key;
         if (key) {
@@ -168,7 +171,13 @@ static int pointer_event(int x, int y, int pressed, int wheel) {
         if (moved) changed |= drag_move(key);
 #endif
         int id = lookup(drag_key);
-        if (can_focus(id) && nodes[id].field.type == FIELD_RANGE) {
+#if USE_MEDIA
+        if (moved && media_drag && can_focus(id) && nodes[id].player) {
+            media_pointer(nodes + id, x, y, 1);
+            changed = 1;
+        } else
+#endif
+            if (can_focus(id) && nodes[id].field.type == FIELD_RANGE) {
             set_slider(nodes + id, x);
             changed = 1;
         } else if (can_focus(id) && nodes[id].model && moved) {
