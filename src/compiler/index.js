@@ -27,7 +27,6 @@ export function compile(project, { check = false } = {}) {
     init: [],
     view: [],
     tick: [],
-    keys: [],
     assets: [],
     clips: new Map(),
     dependencies: new Set(),
@@ -85,9 +84,6 @@ export function compile(project, { check = false } = {}) {
       'static void app_tick(void) { next_string = 0;',
       ...build.tick,
       '}',
-      'static int app_key(int key) {',
-      ...build.keys,
-      'return 0; }',
       'static void app_view(int action) {',
       ...build.view,
       '}'

@@ -1,5 +1,6 @@
 import { cType, expect, expr, named, property, scalar, truth } from './expressions.js'
 import { mediaAction, mediaAssignment, templateRef } from './media.js'
+import { elementAction } from './attributes.js'
 
 function checkName(ctx, id) {
   if (id.type !== 'Identifier') ctx.source.fail(id, 'Use a single identifier here.')
@@ -220,7 +221,11 @@ function call(ctx, n, fn, args) {
   if (method.node.params.length !== args.length)
     ctx.source.fail(n, `${fn} expects ${method.node.params.length} argument(s).`)
   const scope = { ...method.ctx, vars: new Map(method.ctx.vars) }
-  const params = method.node.params.map((p, i) => local(scope, p, args[i]))
+  const params = method.node.params.map((p, i) => {
+    if (args[i].type !== 'props') return local(scope, p, args[i])
+    bind(scope, p, args[i])
+    return ''
+  })
   method.used = true
   build.calls.push(method)
   const body = statement(scope, method.node.body)
@@ -253,6 +258,7 @@ function effect(ctx, n) {
     if (n.callee.type === 'MemberExpression' && named(n.callee.object, 'uefi')) return firmwareCall(ctx, n)
     if (n.callee.type === 'MemberExpression') {
       const object = expr(ctx, n.callee.object)
+      if (object.type === 'element') return elementAction(ctx, object, n.callee, n.arguments, n)
       if (object.type === 'player') return mediaAction(ctx, object, n.callee, n.arguments, n)
     }
     if (ctx.emitter && named(n.callee, ctx.emitter)) {
@@ -298,5 +304,20 @@ function statement(ctx, n) {
   ctx.source.fail(n, `Unsupported statement (${n.type}). Use if/else, local values and assignments.`)
 }
 export function handler(ctx, n) {
-  return n.type === 'Identifier' ? call(ctx, n, n.name, []) : effect(ctx, n)
+  const event = ctx.vars.get('$event')
+  if (n.type === 'Identifier')
+    return call(ctx, n, n.name, event && ctx.methods.get(n.name)?.node.params.length === 1 ? [event] : [])
+  if (n.type === 'ArrowFunctionExpression' && !n.async && n.params.length < 2) {
+    const scope = { ...ctx, vars: new Map(ctx.vars) }
+    if (n.params.length) {
+      if (!event) ctx.source.fail(n, 'No event argument is available here.')
+      bind(scope, n.params[0], event)
+    }
+    return n.body.type === 'BlockStatement'
+      ? 'do ' + statement(scope, n.body) + ' while(0);'
+      : effect(scope, n.body)
+  }
+  if (n.type === 'SequenceExpression') return n.expressions.map((e) => effect(ctx, e)).join(' ')
+  if (n.type === 'BlockStatement') return 'do ' + statement(ctx, n) + ' while(0);'
+  return effect(ctx, n)
 }

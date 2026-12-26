@@ -63,6 +63,10 @@ function member(ctx, n) {
     const value = mediaValue(object.code, p)
     if (value) return value
   }
+  if (object.type === 'element') {
+    if (p === 'open') return bool(`element_open(${object.code})`)
+    if (p === 'focused') return bool(`element_focused(${object.code})`)
+  }
   if (p === 'length') {
     if (object.type === 'array') return num(object.length)
     if (object.type === 'string') return num(`length(${object.code})`)

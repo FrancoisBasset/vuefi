@@ -7,9 +7,21 @@ import { root, scratch, preview } from './support.js'
 
 test('all documented Vue components compile, including the two-file example', async (t) => {
   let total = 0
-  for (const file of ['README.md', 'docs/guide.md', 'docs/syntax.md', 'docs/uefi.md']) {
+  for (const file of [
+    'README.md',
+    'docs/guide.md',
+    'docs/syntax.md',
+    'docs/uefi.md',
+    'docs/media.md',
+    'docs/forms.md'
+  ]) {
     const md = await fs.readFile(path.join(root, file), 'utf8')
     const dir = await scratch(t)
+    if (file === 'docs/media.md')
+      await fs.cp(path.join(root, 'examples/cinema'), dir, {
+        recursive: true,
+        filter: (f) => path.basename(f) !== 'dist'
+      })
     for (const [, source] of md.matchAll(/```vue\n([\s\S]*?)\n```/g)) {
       total++
       if (source.includes('defineProps(')) {
@@ -30,7 +42,7 @@ test('all documented Vue components compile, including the two-file example', as
       }
     }
   }
-  assert.equal(total, 6)
+  assert.equal(total, 9)
 })
 
 test('repository documentation has no missing relative links', async () => {

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0 · Flight plan
+
+- Add a [form starter](examples/forms/App.vue), 22 input types, select, option groups, datalist, multiline editing, meters, progress bars, details and dialogs. A file picker browses the application volume in read-only mode.
+- Add typed two-way bindings, validation, focus commands, template refs and native keyboard, pointer, input and form events. Support `v-show` and `v-text`. See [forms and event semantics](docs/forms.md).
+- Exercise the new interactions in WebAssembly and compare a keyboard-driven session against the native ISO under OVMF.
+
 ## 0.4.0 · First light
 
 - Compile local `video`, `audio`, `source` and WebVTT `track` elements into the standalone EFI. Use native controls, reactive bindings, timed events and player refs. Try `vuefi new projection -t cinema`.

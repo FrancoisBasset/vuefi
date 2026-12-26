@@ -110,7 +110,10 @@ Chaque emplacement statique crée une instance distincte. Un composant masqué p
 | `main div section header footer nav` | Conteneurs. Une boîte avec du texte seul devient un élément de texte. Évitez de mélanger texte et éléments enfants. |
 | `h1 h2 p span label` | Texte et interpolations `{{ expression }}`. Chaque élément prend sa place dans le flux. |
 | `<button @click="add">+1</button>` | Activation au clavier ou au pointeur. Le gestionnaire peut être un nom, un appel, un incrément ou une affectation. |
-| `<input v-model="name" placeholder="Nom" />` | Champ texte monoligne lié à `ref('')`. Saisie en fin de chaîne et effacement par Retour arrière. |
+| `input`, `textarea`, `select`, `option`, `optgroup`, `datalist` | Saisie, choix et 22 types de champs. [Types, validation et exemples](forms.md). |
+| `form`, `label`, `fieldset`, `legend`, `output`, `progress`, `meter` | Formulaires locaux, résultats et mesures. |
+| `details`, `summary`, `dialog` | Panneau dépliable, boîte de dialogue et focus modal. |
+| `v-show`, `v-text` | Masquer un sous-arbre en conservant son état ou remplacer le contenu d’un texte par une expression. |
 | `<audio>`, `<video>`, `<source>`, `<track>` | Lecteurs locaux, contrôles et sous-titres. Voir [vidéo et son](media.md) pour les attributs, références, événements et limites. |
 | `<img src="./logo.png" />` | PNG local, transparence incluse. Maximum 1024 × 1024 pixels et 4 Mio compressés. Redimensionnement au plus proche voisin. |
 | `v-if`, `v-else-if`, `v-else` | Branches adjacentes. Placez les boucles et les conditions sur des éléments distincts. |
@@ -119,7 +122,7 @@ Chaque emplacement statique crée une instance distincte. Un composant masqué p
 | `v-for="(item, i) in items"` | Tableau ou `uefi.files`. Une clé scalaire `:key` unique et stable conserve le focus quand les éléments changent de position. Sans clé, le focus suit l’indice. Le rendu reconstruit la liste dans l’ordre. |
 | `class="panel"` et `:class="ok ? 'on' : 'off'"` | Une ou plusieurs classes statiques, plus une condition à deux chaînes littérales. |
 
-Les directives d’événements utilisent les formes courtes `@click` et `@keydown`. Sur la racine de l’application, `@keydown.left`, `.right`, `.up`, `.down`, `.enter`, `.space` et `.backspace` interceptent la touche correspondante. Pour les caractères imprimables hors espace, utilisez `@keydown="typeKey($event.key)"`. Le paramètre reçu est une chaîne d’un caractère. Voir la [calculatrice](../examples/calculator/App.vue).
+Les [événements natifs](forms.md#événements) utilisent la forme courte `@nom`. Les raccourcis comme `@keydown.left` et `@keydown.enter` prennent la priorité sur la navigation intégrée. La [calculatrice](../examples/calculator/App.vue) utilise `@keydown="typeKey($event.key)"`.
 
 La saisie de texte et l’effacement d’un champ actif ont priorité. En l’absence de raccourcis, Tab, Bas et Droite passent au contrôle suivant, Haut et Gauche au précédent. Entrée et Espace activent la sélection. Page Up et Page Down font défiler une page trop haute. Échap quitte toujours l’application.
 

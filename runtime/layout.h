@@ -3,7 +3,56 @@
 // [i + 1, nodes[i].end), so neither layout nor hit testing needs allocations.
 #define MAX_NODES 512
 #define TRANSPARENT 0x1000000u
-enum { BOX, LABEL, TITLE, SUBTITLE, BUTTON, INPUT, PICTURE, MEDIA };
+enum { BOX, LABEL, TITLE, SUBTITLE, BUTTON, INPUT, PICTURE, MEDIA, GAUGE };
+enum {
+    ROLE_PLAIN,
+    ROLE_LABEL,
+    ROLE_SUBMIT,
+    ROLE_RESET,
+    ROLE_FORM,
+    ROLE_METER,
+    ROLE_PROGRESS,
+    ROLE_DETAILS,
+    ROLE_DIALOG,
+    ROLE_SUMMARY,
+    ROLE_LINK
+};
+enum {
+    FIELD_NONE,
+    FIELD_TEXT,
+    FIELD_SEARCH,
+    FIELD_PASSWORD,
+    FIELD_TEL,
+    FIELD_EMAIL,
+    FIELD_URL,
+    FIELD_NUMBER,
+    FIELD_RANGE,
+    FIELD_COLOR,
+    FIELD_RADIO,
+    FIELD_CHECKBOX,
+    FIELD_DATE,
+    FIELD_TIME,
+    FIELD_DATETIME_LOCAL,
+    FIELD_MONTH,
+    FIELD_WEEK,
+    FIELD_FILE,
+    FIELD_HIDDEN,
+    FIELD_TEXTAREA,
+    FIELD_SELECT
+};
+typedef struct {
+    u64 key, fired;
+    int number, initial_number, invalid, open, previous, ready, checked, selected, editing, caret, all,
+        changed;
+    u16 text[TEXT_CAP], initial[TEXT_CAP];
+} Control;
+typedef struct {
+    int type, amount, lo, hi, step, limit, min_length, required, readonly, multiple, numeric;
+    int trim, lazy, first, choices, selected, checked, indeterminate, low, high, optimum;
+    int *number;
+    u16 *text;
+    Text accept, earliest, latest;
+} Field;
 enum { START, CENTER, END, STRETCH, BETWEEN, AUTO_ALIGN };
 typedef struct {
     int width, height, max_width, px, py, gap, radius, border;
@@ -13,7 +62,11 @@ typedef struct {
 } Style;
 typedef struct {
     int kind, end, x, y, w, h, start, interactive;
-    u64 key;
+    u64 key, listeners;
+    int role, parent, hidden, disabled, tab_index, autofocus, skip_validation;
+    Text id, name, title, aria, aria_role, value, target;
+    Control *state;
+    Field field;
     Style s;
     u16 *model;
     Text placeholder;
@@ -73,9 +126,16 @@ static Node *begin_node(int kind, Node *parent, int site, u64 path) {
     Node *node = &nodes[min_i(count, MAX_NODES)];
     ++count;
     check(count <= MAX_NODES, L"More than 512 elements");
-    *node = (Node){.kind = kind, .start = used, .key = node_key(path, site)};
+    *node = (Node){.kind = kind,
+                   .start = used,
+                   .key = node_key(path, site),
+                   .parent = parent ? (int)(parent - nodes) : -1,
+                   .placeholder = L"",
+                   .field = {.selected = -1}};
     Style *s = &node->s;
     if (parent) {
+        node->hidden = parent->hidden;
+        node->disabled = parent->disabled;
         s->size = parent->s.size;
         s->bold = parent->s.bold;
         s->color = parent->s.color;
@@ -87,10 +147,14 @@ static Node *begin_node(int kind, Node *parent, int site, u64 path) {
     node->interactive = kind == BUTTON || kind == INPUT;
     return node;
 }
+#include "controls.h"
 static void end_node(Node *node) {
     node->end = count;
-    if (node->kind == INPUT) append_str(*node->model ? node->model : node->placeholder);
-    if (node->kind != BOX && node->kind != PICTURE && node->kind != MEDIA) {
+    if (node->role == ROLE_LABEL && node->target) node->interactive = 1;
+    if (node->listeners & LISTEN(EV_CLICK)) node->interactive = 1;
+    if (node->hidden || node->disabled) node->interactive = 0;
+    if (node->kind == INPUT) field_caption(node);
+    if (node->kind != BOX && node->kind != PICTURE && node->kind != MEDIA && node->kind != GAUGE) {
         append_char(0);
         for (int i = 0; i < COUNT(fonts); ++i) {
             if (fonts[i].size == node->s.size && fonts[i].bold == node->s.bold) {
@@ -125,11 +189,14 @@ static int next_line(Node *n, Text str, int limit) {
         if (!str[i]) return i;
         if (str[i] == ' ') space = i;
         w += glyph(n->font, str[i])->advance + (i ? n->s.spacing : 0);
-        if (i && w > limit && n->kind != INPUT) return space ? space : i;
+        if (str[i] == '\n') return i;
+        if (i && w > limit && (n->kind != INPUT || n->field.type == FIELD_TEXTAREA)) return space ? space : i;
     }
 }
 
-#define CHILDREN(i, child) for (int child = (i) + 1; child < nodes[i].end; child = nodes[child].end)
+#define CHILDREN(i, child)                                                                                   \
+    for (int child = (i) + 1; child < nodes[i].end; child = nodes[child].end)                                \
+        if (!nodes[child].hidden && child != root_modal)
 static int dimension(int value, int available, int natural) {
     return value < 0 ? (int)((long long)available * -value / 100) : value ? value : natural;
 }
@@ -144,14 +211,27 @@ static void measure(int i) {
         w = string_width(n, pool + n->start, COUNT(pool));
         if (n->kind == INPUT) w = 200;
         h = line_height(n);
+        if (n->field.type == FIELD_CHECKBOX || n->field.type == FIELD_RADIO) {
+            w = h = max_i(16, s->size);
+        }
+        if (n->field.type == FIELD_COLOR) w = 46;
+        if (n->field.type == FIELD_RANGE) {
+            w = 160;
+            h = 20;
+        }
+    } else if (n->kind == GAUGE) {
+        w = 160;
+        h = 12;
     } else if (n->image) {
         w = n->image->width + 2 * s->border;
         h = n->image->height + 2 * s->border;
     } else {
+        int first = 1;
         CHILDREN(i, c) {
             measure(c);
             Node *child = &nodes[c];
-            int gap = c == i + 1 ? 0 : s->gap;
+            int gap = first ? 0 : s->gap;
+            first = 0;
             w = s->row ? w + gap + child->w : max_i(w, child->w);
             h = s->row ? max_i(h, child->h) : h + gap + child->h;
         }
@@ -166,11 +246,14 @@ static void size_children(int i, int fixed_height) {
     Node *n = &nodes[i];
     Style *s = &n->s;
     int w = max_i(0, n->w - 2 * s->px), h = max_i(0, n->h - 2 * s->py);
+    if (n->field.type == FIELD_RADIO || n->field.type == FIELD_CHECKBOX || n->field.type == FIELD_RANGE)
+        return;
     if (n->font && !s->height && !fixed_height) {
         Text str = pool + n->start;
         int lines = 0;
         do {
             str += next_line(n, str, w);
+            if (*str == '\n') ++str;
             while (*str == ' ')
                 ++str;
             ++lines;
@@ -179,6 +262,7 @@ static void size_children(int i, int fixed_height) {
         n->h = i ? text_height : max_i(n->h, text_height);
         return;
     }
+    int first = 1;
     int grow = 0, rest = s->row ? w : h;
     CHILDREN(i, c) {
         Node *a = &nodes[c];
@@ -188,7 +272,8 @@ static void size_children(int i, int fixed_height) {
         a->w = dimension(a->s.width, w, fill ? w : min_i(w, a->w));
         if (a->s.max_width) a->w = min_i(a->w, a->s.max_width);
         a->h = dimension(a->s.height, h, a->h);
-        rest -= (c == i + 1 ? 0 : s->gap);
+        rest -= first ? 0 : s->gap;
+        first = 0;
         grow += a->s.grow;
         if (!a->s.grow) rest -= s->row ? a->w : a->h;
     }
@@ -210,6 +295,7 @@ static void size_children(int i, int fixed_height) {
         } while (again && grow);
     }
     int total = 0;
+    first = 1;
     CHILDREN(i, c) {
         Node *a = &nodes[c];
         if (a->s.grow && grow) {
@@ -225,7 +311,8 @@ static void size_children(int i, int fixed_height) {
             a->h = inner * a->image->height / a->image->width + 2 * (a->s.py + a->s.border);
         }
         size_children(c, grows_vertically);
-        total = s->row ? max_i(total, a->h) : total + a->h + (c == i + 1 ? 0 : s->gap);
+        total = s->row ? max_i(total, a->h) : total + a->h + (first ? 0 : s->gap);
+        first = 0;
     }
     if (n->kind == BOX) {
         if (!s->height && i != 0 && !fixed_height) n->h = total + 2 * s->py;

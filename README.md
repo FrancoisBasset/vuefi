@@ -35,7 +35,7 @@ cd my-first-app
 npx vuefi dev
 ```
 
-Without Git, use `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master` or `npm install ./vuefi-0.4.0.tgz` at the installation step. For an existing app, run `npm install -D FrancoisBasset/vuefi` inside the project and check `npx vuefi --version`.
+Without Git, use `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master` or `npm install ./vuefi-0.5.0.tgz` at the installation step. For an existing app, run `npm install -D FrancoisBasset/vuefi` inside the project and check `npx vuefi --version`.
 
 Open the URL printed in your terminal. Type your name and watch the heading change. The default [minimal starter](examples/minimal/App.vue) has no CSS. Try adding `<style>h1 { color: #234567; }</style>` and save. Compatible style edits keep the name you typed. Stop the server with Ctrl+C, or open a second terminal in the app directory.
 
@@ -90,6 +90,8 @@ Tab or the arrows move focus. Enter or Space activates a button. Esc returns to 
 For [VirtualBox](docs/uefi.md#virtualbox), choose **EFI 64-bit**, **USB Tablet** and **USB 3.0 (xHCI)** before booting the ISO. `vuefi run` configures an absolute USB tablet in QEMU automatically. On physical PCs, support depends on firmware pointer protocols or access to a compatible USB HID mouse. Rebuild with VueFI 0.3.0 or later for faster relative mouse movement on larger screens.
 
 ## Pick a starter
+
+**Build a native form.** Run `npx vuefi new airfield -t forms`. Try the [flight plan](examples/forms/App.vue) with local validation, a select, a range, a color picker and a modal dialog. See the [control and event reference](docs/forms.md).
 
 Use `npx vuefi new my-app -t counter` for the styled counter. Every gallery starter defines its own appearance in its `.vue` files.
 

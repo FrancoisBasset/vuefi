@@ -50,8 +50,11 @@ static int usb_layout(Usb *usb, const u8 *iface, HidReport *layout) {
         u8 mode;
         if (usb_get(usb, (UsbRequest){0xa1, 3, 0, iface[2], 1}, &mode) && !mode) {
             // The firmware selected the fixed, three-byte HID boot protocol.
-            *layout = (HidReport){
-                .x = {8, 8, -127, 127, 1}, .y = {16, 8, -127, 127, 1}, .left = {0, 1, 0, 1, 0}, .bytes = 3};
+            *layout = (HidReport){.x = {8, 8, -127, 127, 1},
+                                  .y = {16, 8, -127, 127, 1},
+                                  .left = {0, 1, 0, 1, 0},
+                                  .right = {1, 1, 0, 1, 0},
+                                  .bytes = 3};
             return 1;
         }
     }

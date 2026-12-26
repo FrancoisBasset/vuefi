@@ -1,6 +1,6 @@
 #pragma once
 typedef struct {
-    int x, y, wheel, left, absolute;
+    int x, y, wheel, left, absolute, right;
 } Sample;
 
 // Scale the full inclusive range into the visible pixels without overflowing
@@ -20,6 +20,7 @@ static int absolute_sample(const AbsoluteMode *mode, Position p, Sample *s) {
         .x = absolute_pixel(p.x < mode->min_x ? 0 : p.x - mode->min_x, mode->max_x - mode->min_x, sys.width),
         .y = absolute_pixel(p.y < mode->min_y ? 0 : p.y - mode->min_y, mode->max_y - mode->min_y, sys.height),
         .left = p.buttons & 1,
+        .right = (p.buttons & 2) != 0,
         .absolute = 1};
     return 1;
 }
@@ -82,7 +83,7 @@ typedef struct {
     const Guid *type;
     UsbMouse usb;
     RelativeMotion motion;
-    int down;
+    int down, right;
 } PointDevice;
 static PointDevice devices[12];
 static int device_count, next_device;
@@ -120,6 +121,7 @@ static void pointers(void) {
             for (int j = 0; j < device_count; ++j) {
                 if (devices[j].handle != h || devices[j].type != type) continue;
                 d.down = devices[j].down;
+                d.right = devices[j].right;
                 d.motion = devices[j].motion;
                 break;
             }
@@ -148,7 +150,7 @@ static int device_sample(PointDevice *d, Sample *s) {
     void *iface = protocol(d->handle, d->type);
     if (!iface) {
         d->handle = 0;
-        if (!d->down) return 0;
+        if (!d->down && !d->right) return 0;
         *s = (Sample){0}; // Release the button if unplugged while pressed.
         return 1;
     }
@@ -165,14 +167,15 @@ static int device_sample(PointDevice *d, Sample *s) {
         *s = (Sample){.x = relative_axis(&d->motion.x, m.dx, mode ? mode->resolution_x : 8),
                       .y = relative_axis(&d->motion.y, m.dy, mode ? mode->resolution_y : 8),
                       .wheel = relative_axis(&d->motion.wheel, m.dz, mode ? mode->resolution_z : 8),
-                      .left = !!m.left};
+                      .left = !!m.left,
+                      .right = !!m.right};
         return 1;
     }
     return usb_sample(iface, &d->usb, s);
 }
 
 typedef struct {
-    int x, y, visible, down, pressed, wheel;
+    int x, y, visible, down, pressed, wheel, context;
 } Cursor;
 static int update_cursor(Cursor *c, PointDevice *device, Sample s) {
     if (!s.absolute) relative_speed(&device->motion, &s);
@@ -180,11 +183,15 @@ static int update_cursor(Cursor *c, PointDevice *device, Sample s) {
     int y = s.absolute ? s.y : c->y + s.y;
     x = clamp(x, 0, sys.width - 1);
     y = clamp(y, 0, sys.height - 1);
-    if (c->x == x && c->y == y && s.left == device->down && !s.wheel && (c->visible || !s.absolute)) return 0;
+    if (c->x == x && c->y == y && s.left == device->down && s.right == device->right && !s.wheel &&
+        (c->visible || !s.absolute))
+        return 0;
     c->x = x;
     c->y = y;
     c->visible = 1;
     c->wheel = clamp(s.wheel, -16, 16);
+    c->context = s.right && !device->right;
+    device->right = s.right;
     c->pressed = s.left && !device->down;
     c->down = device->down = s.left;
     return 1;

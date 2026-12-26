@@ -85,6 +85,23 @@ EXPORT(pointer) int pointer(int x, int y, int pressed, int wheel) {
     pointer_event(x, y, pressed, wheel);
     return cursor_kind();
 }
+EXPORT(event_time) void event_time(int ms) {
+    event_timer(clamp(ms, 0, 1000));
+}
+EXPORT(node_state) int node_state(int i, int field) {
+    if (fault || i < 0 || i >= count) return -1;
+    Node *n = nodes + i;
+    return field == 0   ? focus == i
+           : field == 1 ? n->hidden
+           : field == 2 ? n->disabled
+           : field == 3 ? n->field.checked
+           : field == 4 ? n->state && n->state->invalid
+           : field == 5 ? n->interactive
+                        : n->field.type;
+}
+EXPORT(node_id) Text node_id(int i) {
+    return !fault && i >= 0 && i < count ? nodes[i].id : 0;
+}
 EXPORT(exited) int exited(void) {
     return sys.exit_requested;
 }

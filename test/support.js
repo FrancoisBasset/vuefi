@@ -49,5 +49,29 @@ export async function simulate(data, width = 1280, height = 800) {
     if (!n) throw new Error('No button ' + label + ' in ' + JSON.stringify(texts()))
     app.pointer(n.x + (n.w >> 1), n.y + (n.h >> 1), 1)
   }
-  return { app, rgb, nodes, texts, find, click, fault }
+  function id(name) {
+    const index = nodes().findIndex((n, i) => stringAt(app.memory, app.node_id(i)) === name)
+    if (index < 0) throw new Error('Missing id ' + name)
+    const n = nodes()[index]
+    return {
+      ...n,
+      index,
+      focused: !!app.node_state(index, 0),
+      hidden: !!app.node_state(index, 1),
+      disabled: !!app.node_state(index, 2),
+      checked: !!app.node_state(index, 3),
+      invalid: !!app.node_state(index, 4)
+    }
+  }
+  function tap(name, px = 0.5, py = 0.5) {
+    const n = id(name),
+      x = n.x + Math.floor(n.w * px),
+      y = n.y + Math.floor(n.h * py)
+    app.pointer(x, y, 1, 0)
+    app.pointer(x, y, 0, 0)
+  }
+  function type(text) {
+    for (const c of text) app.key(c.charCodeAt(0))
+  }
+  return { app, rgb, nodes, texts, find, click, fault, id, tap, type }
 }

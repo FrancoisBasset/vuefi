@@ -106,7 +106,6 @@ static void read_dir(void);
 static void launch(Text path);
 static void app_init(void);
 static void app_view(int action);
-static int app_key(int key);
 static void app_tick(void);
 enum {
     EV_CLICK,
@@ -119,12 +118,63 @@ enum {
     EV_TIMEUPDATE,
     EV_ENDED,
     EV_VOLUMECHANGE,
-    EV_RATECHANGE
+    EV_RATECHANGE,
+    EV_DBLCLICK,
+    EV_INPUT,
+    EV_CHANGE,
+    EV_FOCUS,
+    EV_BLUR,
+    EV_SUBMIT,
+    EV_RESET,
+    EV_INVALID,
+    EV_KEYDOWN,
+    EV_KEYUP,
+    EV_KEYPRESS,
+    EV_MOUSEENTER,
+    EV_MOUSELEAVE,
+    EV_MOUSEMOVE,
+    EV_MOUSEDOWN,
+    EV_MOUSEUP,
+    EV_WHEEL,
+    EV_SCROLL,
+    EV_CONTEXTMENU,
+    EV_TOGGLE,
+    EV_CLOSE,
+    EV_CANCEL,
+    EV_SELECT,
+    EV_POINTERENTER,
+    EV_POINTERLEAVE,
+    EV_POINTERMOVE,
+    EV_POINTERDOWN,
+    EV_POINTERUP,
+    EV_MOUSEOVER,
+    EV_MOUSEOUT
 };
+#define LISTEN(e) (1ULL << (e))
+enum {
+    ACT_FOCUS,
+    ACT_BLUR,
+    ACT_CLICK,
+    ACT_SHOW,
+    ACT_MODAL,
+    ACT_CLOSE,
+    ACT_RESET,
+    ACT_SUBMIT,
+    ACT_SELECT,
+    ACT_SCROLL
+};
+static struct {
+    u64 target;
+    int handled, prevent, stop, button, number, index, checked, keycode, x, y, local_x, local_y, delta;
+    u16 key[24], value[TEXT_CAP], id[TEXT_CAP], name[TEXT_CAP], receiver_id[TEXT_CAP],
+        receiver_name[TEXT_CAP];
+} ev;
 static int event_kind;
+static u64 event_receiver;
 
 // Reserved keys are above the BMP. Printable characters use their UTF-16 value.
 enum { KEY_UP = 65536, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_ESCAPE };
+enum { KEY_PAGE_UP = 65541, KEY_PAGE_DOWN, KEY_HOME, KEY_END, KEY_DELETE, KEY_INSERT, KEY_F1 };
 enum { KEY_TAB = 9, KEY_BACKSPACE = 8, KEY_ENTER = 13, KEY_SPACE = 32 };
 
 // Temporary results live until the next render pass. Persistent refs own their data.

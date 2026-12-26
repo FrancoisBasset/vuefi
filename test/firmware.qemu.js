@@ -242,6 +242,25 @@ test('OVMF · video continues when no compatible audio device exists', { timeout
   await until((f) => f.rgb[f.w * 110 + 120] === 0x0000ff, 'silent second frame')
 })
 
+testBoot('forms', 0xe9eff3, async ({ keys, shot, screen, ui, capture }) => {
+  sameFrame(screen, ui)
+  await keys('ret')
+  ui.app.key(13)
+  assert.ok(ui.id('pilot').invalid)
+  sameFrame(await shot(), ui)
+  await keys('a', 'd', 'a', 'tab', 'down', 'tab', 'right', 'tab', 'tab', 'spc', 'tab', 'tab', 'ret')
+  for (const k of [97, 100, 97, 9, 65537, 9, 65539, 9, 9, 32, 9, 9, 13]) ui.app.key(k)
+  assert.ok(ui.find('Ready, ada?').w > 0)
+  assert.ok(ui.find('gull / #2465b5 / Night'))
+  const modal = await shot()
+  sameFrame(modal, ui)
+  await capture('forms-modal', modal)
+  await keys('esc')
+  ui.app.key(65540)
+  assert.equal(ui.app.exited(), 0)
+  sameFrame(await shot(), ui)
+})
+
 testBoot('focus', 0xffffff, async ({ keys, shot, screen, ui }) => {
   sameFrame(screen, ui)
   await keys('a', 'n', 'a', 'tab', 'b')
@@ -464,12 +483,13 @@ testBoot('dashboard', 0x101520, async ({ keys, shot, screen, capture }) => {
   await capture('dashboard-devices', other)
 })
 
-testBoot('diagnostics', 0x101520, async ({ keys, shot, screen, capture }) => {
+testBoot('diagnostics', 0x101520, async ({ keys, until, screen, capture }) => {
   assert.ok(screen.rgb.includes(0x74efbd))
   await keys('ret')
-  const smaller = await shot()
-  assert.ok(
-    smaller.rgb.filter((c) => c === 0x1c2435).length < screen.rgb.filter((c) => c === 0x1c2435).length
+  const before = screen.rgb.filter((c) => c === 0x1c2435).length
+  const smaller = await until(
+    ({ rgb }) => rgb.filter((c) => c === 0x1c2435).length < before * 0.75 && rgb.includes(0x74efbd),
+    'shorter storage report after the directory scan'
   )
   await capture('diagnostics-storage', smaller)
 })

@@ -5,7 +5,7 @@ typedef struct {
     int bit, size, low, high, relative;
 } HidField;
 typedef struct {
-    HidField x, y, left, wheel;
+    HidField x, y, left, wheel, right;
     int id, bytes;
 } HidReport;
 typedef struct {
@@ -103,6 +103,7 @@ static int hid_layout(const u8 *data, int length, HidReport *out) {
                                                                           : 0;
                 HidField f = {(int)(start + j * g.size), (int)g.size, g.low, g.high, !!(value & 4)};
                 if (usage == 0x90001 && f.size == 1) r->left = f;
+                if (usage == 0x90002 && f.size == 1) r->right = f;
                 if (usage == 0x10030) r->x = f;
                 if (usage == 0x10031) r->y = f;
                 if (usage == 0x10038 && f.relative) r->wheel = f;
@@ -142,6 +143,7 @@ static int hid_sample(const HidReport *r, const u8 *data, int length, Sample *s)
         y = absolute_pixel(y < r->y.low ? 0 : (u32)y - (u32)r->y.low, (u32)r->y.high - (u32)r->y.low,
                            sys.height);
     }
-    *s = (Sample){x, y, hid_value(data, r->wheel), hid_value(data, r->left), !r->x.relative};
+    *s = (Sample){
+        x, y, hid_value(data, r->wheel), hid_value(data, r->left), !r->x.relative, hid_value(data, r->right)};
     return 1;
 }

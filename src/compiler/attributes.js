@@ -1,0 +1,230 @@
+// Typed attribute consumption. Every attribute must have a consumer, even
+// on an element hidden by a condition. Attribute values never become C names.
+import { bool, expr, expect, num, str, truth } from './expressions.js'
+import { handler } from './script.js'
+import { mediaProp } from './media.js'
+
+export const attrName = (p) =>
+  p.type === 6 ? p.name : p.name === 'bind' && p.arg?.isStatic && !p.modifiers.length ? p.arg.content : null
+export function attributes(ctx, el) {
+  const { source } = ctx
+  const rest = new Set(
+    el.props.filter(
+      (p) => !(p.type === 7 && ['if', 'else-if', 'else', 'for'].includes(p.name)) && p.rawName !== ':key'
+    )
+  )
+  const find = (name) => [...rest].find((p) => attrName(p) === name)
+  function take(name) {
+    const p = find(name)
+    if (p) rest.delete(p)
+    return p
+  }
+  function literal(name, fallback) {
+    const p = take(name)
+    if (!p) return fallback
+    if (p.type !== 6 || !p.value) source.fail(p, `Use a literal ${name} value.`)
+    return p.value.content
+  }
+  function value(p, type) {
+    if (p.type === 7) {
+      const v = expr(ctx, source.expr(p.exp))
+      return expect(ctx, p, v, type)
+    }
+    const text = p.value?.content
+    if (type === 'boolean') {
+      if (text && text !== p.name) source.fail(p, `Use ${p.name} or :${p.name}="false".`)
+      return '1'
+    }
+    if (type === 'number') {
+      if (!/^-?\d+$/.test(text) || Math.abs(Number(text)) > 2147483647)
+        source.fail(p, 'Use a signed integer here.')
+      if (['maxlength', 'minlength'].includes(p.name) && (Number(text) < 0 || Number(text) > 255))
+        source.fail(p, 'Use a field length from 0 to 255.')
+      if (['rows', 'cols', 'size', 'step', 'width', 'height'].includes(p.name) && Number(text) <= 0)
+        source.fail(p, 'Use a positive integer.')
+      return String(Number(text))
+    }
+    if (text === undefined) source.fail(p, `Provide a value for ${p.name}.`)
+    return source.literal(text, p)
+  }
+  function get(name, type = 'string', fallback) {
+    const p = take(name)
+    return p ? value(p, type) : fallback
+  }
+  function finish() {
+    for (const p of rest)
+      source.fail(
+        p,
+        `Unsupported "${p.rawName ?? p.name}" on <${el.tag}>. Check the native attributes in docs/syntax.md.`
+      )
+  }
+  return { rest, find, take, literal, value, get, finish }
+}
+
+const keyNames = new Map(
+  Object.entries({
+    left: 'KEY_LEFT',
+    right: 'KEY_RIGHT',
+    up: 'KEY_UP',
+    down: 'KEY_DOWN',
+    enter: 'KEY_ENTER',
+    space: 'KEY_SPACE',
+    backspace: 'KEY_BACKSPACE',
+    tab: 'KEY_TAB',
+    delete: 'KEY_DELETE',
+    esc: 'KEY_ESCAPE',
+    escape: 'KEY_ESCAPE',
+    home: 'KEY_HOME',
+    end: 'KEY_END',
+    'page-down': 'KEY_PAGE_DOWN',
+    'page-up': 'KEY_PAGE_UP'
+  })
+)
+const supportedEvents = new Set(
+  (
+    'click dblclick input change focus blur submit reset invalid keydown keyup keypress ' +
+    'mouseenter mouseleave mousemove mousedown mouseup wheel scroll contextmenu toggle close cancel select ' +
+    'pointerenter pointerleave pointermove pointerdown pointerup mouseover mouseout'
+  ).split(' ')
+)
+export function eventObject() {
+  const target = {
+    type: 'props',
+    fields: new Map([
+      ['value', str('ev.value')],
+      ['checked', bool('ev.checked')],
+      ['valueAsNumber', num('ev.number')],
+      ['id', str('ev.id')],
+      ['name', str('ev.name')],
+      ['selectedIndex', num('ev.index')]
+    ])
+  }
+  const receiver = {
+    type: 'props',
+    fields: new Map([
+      ['id', str('ev.receiver_id')],
+      ['name', str('ev.receiver_name')]
+    ])
+  }
+  return {
+    type: 'props',
+    fields: new Map([
+      ...target.fields,
+      ['target', target],
+      ['currentTarget', receiver],
+      ['key', str('ev.key')],
+      ['keyCode', num('ev.keycode')],
+      ['button', num('ev.button')],
+      ['clientX', num('ev.x')],
+      ['clientY', num('ev.y')],
+      ['x', num('ev.x')],
+      ['y', num('ev.y')],
+      ['offsetX', num('ev.local_x')],
+      ['offsetY', num('ev.local_y')],
+      ['deltaY', num('ev.delta')]
+    ])
+  }
+}
+
+function listen(ctx, el, p, node) {
+  const { build, source } = ctx,
+    name = p.arg?.content
+  if (!p.arg?.isStatic || !supportedEvents.has(name)) source.fail(p, 'Unsupported event. See docs/syntax.md.')
+  const code = 'EV_' + name.toUpperCase()
+  const conditions = [`action>=0&&${node}->key==event_receiver`, `event_kind==${code}`],
+    effects = ['ev.handled=1;']
+  for (const m of p.modifiers) {
+    const key = m.content
+    if (key === 'prevent') effects.push('ev.prevent=1;')
+    else if (key === 'stop') effects.push('ev.stop=1;')
+    else if (key === 'self') conditions.push('ev.target==' + node + '->key')
+    else if (key === 'once') conditions.push(`event_once(${node}->key,${code})`)
+    else if (
+      name.startsWith('key') &&
+      (keyNames.has(key) || /^[a-z0-9]$/.test(key) || /^f([1-9]|1[0-2])$/.test(key))
+    ) {
+      conditions.push(
+        `ev.keycode==${keyNames.get(key) ?? (key.length === 1 ? key.charCodeAt(0) : 'KEY_F1+' + (Number(key.slice(1)) - 1))}`
+      )
+      // VueFI shortcuts claim the matching key. An unfiltered keydown
+      // observer leaves ordinary navigation and text editing available.
+      effects.push('ev.prevent=1;')
+    } else if (['left', 'right'].includes(key) && !name.startsWith('key'))
+      conditions.push('ev.button==' + (key === 'right' ? 2 : 0))
+    else source.fail(m, 'Unknown event modifier .' + key)
+  }
+  const vars = new Map(ctx.vars).set('$event', eventObject())
+  if (p.exp?.content) {
+    const expression = p.exp.content.includes(';')
+      ? { ...source.js(p.exp.content, p.exp.loc.start).program, type: 'BlockStatement' }
+      : source.expr(p.exp)
+    effects.push(handler({ ...ctx, vars }, expression))
+  } else if (effects.length === 1) source.fail(p, 'Provide a handler for @' + name + '.')
+  build.view.push(
+    `${node}->listeners|=LISTEN(${code});`,
+    `if(${conditions.join(' && ')}){ ${effects.join(' ')} return; }`
+  )
+}
+export function common(ctx, el, node, kind, a) {
+  const { source, build } = ctx
+  const push = (field, code) => build.view.push(`${node}->${field}=${code};`)
+  for (const [name, type, field] of [
+    ['id', 'string', 'id'],
+    ['name', 'string', 'name'],
+    ['disabled', 'boolean', 'disabled'],
+    ['hidden', 'boolean', 'hidden'],
+    ['tabindex', 'number', 'tab_index'],
+    ['autofocus', 'boolean', 'autofocus'],
+    ['title', 'string', 'title'],
+    ['aria-label', 'string', 'aria'],
+    ['role', 'string', 'aria_role']
+  ]) {
+    const value = a.get(name, type)
+    if (value !== undefined) {
+      if (field === 'hidden' || field === 'disabled') build.view.push(`${node}->${field}|=!!(${value});`)
+      else push(field, value)
+      if (name === 'tabindex') push('interactive', '1')
+    }
+  }
+  if (kind !== 'MEDIA' && a.find('ref')) {
+    const name = a.literal('ref')
+    const ref = ctx.vars.get(name)
+    if (ref?.type !== 'element' || ctx.loop)
+      source.fail(el, 'Declare a matching const ' + name + ' = ref(null) outside any loop.')
+    build.view.push(`if(action<0) ${ref.code}=${node}->key;`)
+  }
+  for (const p of [...a.rest].sort((a, b) => (b.modifiers?.length || 0) - (a.modifiers?.length || 0))) {
+    if (kind === 'MEDIA' && mediaProp(p)) {
+      a.rest.delete(p)
+      continue
+    }
+    if (p.type === 7 && p.name === 'on') {
+      listen(ctx, el, p, node)
+      a.rest.delete(p)
+    }
+    if (p.rawName === 'v-show') {
+      build.view.push(`${node}->hidden|=!(${truth(ctx, source.expr(p.exp))});`)
+      a.rest.delete(p)
+    }
+  }
+}
+export function elementAction(ctx, object, member, args, at) {
+  const name = !member.computed && member.property.name
+  const actions = new Map(
+    Object.entries({
+      focus: 'FOCUS',
+      blur: 'BLUR',
+      click: 'CLICK',
+      show: 'SHOW',
+      showModal: 'MODAL',
+      close: 'CLOSE',
+      reset: 'RESET',
+      requestSubmit: 'SUBMIT',
+      select: 'SELECT',
+      scrollIntoView: 'SCROLL'
+    })
+  )
+  if (args.length || !actions.has(name))
+    ctx.source.fail(at, 'Unknown element method or unexpected arguments.')
+  return `request_action(${object.code},ACT_${actions.get(name)});`
+}

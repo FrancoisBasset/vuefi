@@ -55,7 +55,9 @@ export function templateRef(ctx, id) {
   visit(ctx.source.template)
   if (found.length !== 1) ctx.source.fail(id, `Use ref="${id.name}" on exactly one element.`)
   if (isPlayer(found[0])) return player(ctx)
-  ctx.source.fail(id, 'Use ref(null) with a native media element.')
+  const code = ctx.build.id('element')
+  ctx.build.globals.push(`static u64 ${code};`)
+  return { type: 'element', ref: true, code, tag: found[0].tag }
 }
 export function mediaValue(code, p) {
   if (p === 'currentTime') return num(`(${code}.ms/1000)`)

@@ -39,6 +39,7 @@ static void rect(int x, int y, int w, int h, int r, u32 bg, int border, u32 stro
         }
     }
 }
+#include "edit.h"
 static void draw_text(Node *n, int focused) {
     Style *s = &n->s;
     Text str = pool + n->start;
@@ -47,18 +48,22 @@ static void draw_text(Node *n, int focused) {
     if (n->model && w <= 0) return;
     u32 color = s->color;
     if (n->model && !*n->model) color = blend(color, s->bg == TRANSPARENT ? 0x808080 : s->bg, 92);
-    if (n->h > line + 2 * s->py && string_width(n, str, COUNT(pool)) <= w) y += (n->h - line - 2 * s->py) / 2;
+    int multiline = n->field.type == FIELD_TEXTAREA;
+    int caret = n->model && n->state ? n->state->caret : 0;
+    if (!multiline && n->h > line + 2 * s->py && string_width(n, str, COUNT(pool)) <= w)
+        y += (n->h - line - 2 * s->py) / 2;
     do {
         int len = next_line(n, str, w);
         int width = string_width(n, str, len);
         int x = left + offset(s->text_align, w - width);
         int baseline = y + (line + (s->size * 73 / 100)) / 2;
-        if (n->model) {
-            if (!*n->model) {
-                if (focused && x == left) x += 3;
-            } else if (width + 2 > w)
-                x = left + w - width - 2;
-        }
+        int position = caret - (int)(str - (pool + n->start));
+        int advance = position > 0 ? string_width(n, str, min_i(len, position)) : 0;
+        if (n->model && !multiline && *n->model && advance + 2 > w) x = left + w - advance - 2;
+        int caret_x = x + advance;
+        if (n->model && !*n->model && focused && x == left) x += 3;
+        if (focused && n->state && n->state->all && n->model && *n->model)
+            rect(left, y, min_i(width, w), line, 0, 0xa7c8f8, 0, 0);
         for (int k = 0; k < len; ++k) {
             const Glyph *g = glyph(n->font, str[k]);
             const u8 *mask = n->font->alpha + g->start;
@@ -74,16 +79,18 @@ static void draw_text(Node *n, int focused) {
             }
             x += g->advance + s->spacing;
         }
-        if (focused && n->model && w >= 2) {
+        if (focused && n->model && w >= 2 && position >= 0 && position <= len && !n->field.readonly) {
             int top = max_i(y, n->y - scroll + s->border);
             int bottom = min_i(y + line, n->y + n->h - scroll - s->border);
-            rect(*n->model ? min_i(x, left + w - 2) : left, top, 2, bottom - top, 0, s->color, 0, 0);
+            rect(*n->model ? clamp(caret_x, left, left + w - 2) : left, top, 2, bottom - top, 0, s->color, 0,
+                 0);
         }
         str += len;
-        while (*str == ' ')
+        if (*str == '\n') ++str;
+        while (!multiline && *str == ' ')
             ++str;
         y += line;
-    } while (*str && y < sys.height);
+    } while (*str && y < sys.height && y < n->y - scroll + n->h);
 }
 static void draw_picture(Node *n) {
     const Image *im = n->image;
@@ -100,6 +107,8 @@ static void draw_picture(Node *n) {
     }
 }
 #include "player.h"
+#include "popups.h"
+#include "widgets.h"
 static void draw_focus(Node *n, int y) {
     Style *s = &n->s;
     int width = s->outline_width;
@@ -136,23 +145,43 @@ static void paint(void) {
         return;
     }
 #endif
-    for (int i = 0; i < count; ++i) {
-        Node *n = &nodes[i];
-        Style *s = &n->s;
-        int y = n->y - scroll;
-        if (y + n->h <= 0 || y >= sys.height) continue;
-        u32 bg = hover == i && s->hover_bg != TRANSPARENT ? s->hover_bg : s->bg;
-        rect(n->x, y, n->w, n->h, s->radius, bg, s->border, s->stroke);
-        if (n->font) draw_text(n, i == focus);
+    for (int pass = 0; pass <= (root_modal >= 0); pass++) {
+        if (pass)
+            for (int i = 0; i < sys.width * sys.height; i++)
+                pixels[i] = blend(pixels[i], 0, 96);
+        for (int i = 0; i < count; ++i) {
+            Node *n = &nodes[i];
+            if (n->hidden || ((root_modal >= 0 && i >= root_modal && i < nodes[root_modal].end) != pass))
+                continue;
+            Style *s = &n->s;
+            int y = n->y - scroll;
+            if (y + n->h <= 0 || y >= sys.height) continue;
+            u32 bg = hover == i && s->hover_bg != TRANSPARENT ? s->hover_bg : s->bg;
+            rect(n->x, y, n->w, n->h, s->radius, bg, s->border, s->stroke);
+            if (n->kind == INPUT)
+                draw_control(n, y, i == focus);
+            else if (n->kind == GAUGE)
+                gauge(n, y);
+            else if (n->font)
+                draw_text(n, i == focus);
+            if (n->role == ROLE_SUMMARY) draw_summary(n, y);
 #if USE_MEDIA
-        if (n->player)
-            draw_media(n);
-        else
+            if (n->player)
+                draw_media(n);
+            else
 #endif
-            if (n->image)
-            draw_picture(n);
-        if (i == focus && n->interactive) draw_focus(n, y);
+                if (n->image)
+                draw_picture(n);
+            if (n->disabled)
+                for (int j = max_i(0, y); j < min_i(sys.height, y + n->h); j++)
+                    for (int k = max_i(0, n->x); k < min_i(sys.width, n->x + n->w); k++)
+                        dot(k, j, 0xffffff, 115);
+            if (i == focus && n->interactive) draw_focus(n, y);
+        }
     }
+    if (popup.type)
+        for (int i = 0; i < count; i++)
+            if (nodes[i].key == popup.key && !nodes[i].hidden) draw_popup(&nodes[i]);
     if (content_height > sys.height) {
         int bar = max_i(12, sys.height * sys.height / content_height);
         int top = (int)((long long)scroll * (sys.height - bar) / (content_height - sys.height));

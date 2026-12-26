@@ -5,7 +5,7 @@ import postcss from 'postcss'
 const baseSize = 16
 export const defaultFont = `${baseSize}/0`
 
-function defaults(kind, root) {
+function defaults(kind, root, tag, type) {
   const fields = root ? { size: baseSize } : {}
   if (kind === 'MEDIA') fields.outline_width = 2
   if (root && kind !== 'MEDIA' && kind !== 'PICTURE' && kind !== 'BUTTON' && kind !== 'INPUT') {
@@ -27,6 +27,23 @@ function defaults(kind, root) {
     })
     if (button) fields.text_align = 1
   }
+  if (kind === 'GAUGE')
+    Object.assign(fields, {
+      color: tag === 'progress' ? 0x2965bd : 0x238044,
+      bg: 0xe6e6e6,
+      border: 1,
+      stroke: 0xb8b8b8,
+      radius: 5
+    })
+  if (tag === 'fieldset' || tag === 'dialog')
+    Object.assign(fields, { px: 12, py: 12, gap: 8, border: 1, stroke: 0x767676, bg: 0xffffff, color: 0 })
+  if (tag === 'label' && kind === 'BOX') Object.assign(fields, { gap: 6, row: 1, align: 1 })
+  if (tag === 'dialog') Object.assign(fields, { max_width: 480 })
+  if (tag === 'summary')
+    Object.assign(fields, { bg: 0x1000000, px: 20, py: 4, border: 0, text_align: 0, outline_width: 1 })
+  if (type === 'radio' || type === 'checkbox')
+    Object.assign(fields, { px: 0, py: 0, radius: type === 'radio' ? 64 : 2 })
+  if (type === 'range') Object.assign(fields, { px: 0, py: 0, bg: 0x1000000, border: 0 })
   return fields
 }
 
@@ -159,7 +176,7 @@ export function parseStyles(source) {
   return rules.sort((a, b) => Number(a.selector.startsWith('.')) - Number(b.selector.startsWith('.')))
 }
 
-export function styleFor(rules, tag, classes, kind, root) {
+export function styleFor(rules, tag, classes, kind, root, type) {
   const names = new Set(
     classes
       .trim()
@@ -171,5 +188,5 @@ export function styleFor(rules, tag, classes, kind, root) {
   for (const { selector, fields: values } of rules)
     if (selector === tag || names.has(selector)) Object.assign(fields, values)
   if (kind === 'BUTTON' && fields.bg === undefined) fields.hover_bg = 0xe4e4e4
-  return { ...defaults(kind, root), ...fields }
+  return { ...defaults(kind, root, tag, type), ...fields }
 }

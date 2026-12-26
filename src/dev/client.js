@@ -86,11 +86,16 @@ const keys = new Map(
     Escape: 65540,
     PageUp: 65541,
     PageDown: 65542,
+    Home: 65543,
+    End: 65544,
+    Delete: 65545,
+    Insert: 65546,
     Tab: 9,
     Enter: 13,
     Backspace: 8
   })
 )
+for (let i = 1; i <= 12; ++i) keys.set('F' + i, 65546 + i)
 
 function status(label, phase = '') {
   get('status').className = phase
@@ -161,17 +166,26 @@ get('restart').onclick = () => restart()
 get('size').onchange = () => restart(true)
 canvas.onkeydown = (event) => {
   enableSound()
-  if (!app || event.ctrlKey || event.metaKey || event.altKey || (event.shiftKey && event.key === 'Tab'))
+  const selectAll = (event.ctrlKey || event.metaKey) && event.key === 'a'
+  if (
+    !app ||
+    (!selectAll && (event.ctrlKey || event.metaKey)) ||
+    event.altKey ||
+    (event.shiftKey && event.key === 'Tab')
+  )
     return
-  const code = keys.get(event.key) ?? (event.key.length === 1 ? event.key.charCodeAt(0) : 0)
+  const code = selectAll ? 1 : (keys.get(event.key) ?? (event.key.length === 1 ? event.key.charCodeAt(0) : 0))
   if (!code) return
   event.preventDefault()
   app.key(code)
   display()
 }
+let lastInput = 0
 function pointer(event, pressed, wheel = 0) {
   if (!app) return
   const r = canvas.getBoundingClientRect()
+  app.event_time(Math.floor(event.timeStamp - lastInput))
+  lastInput = event.timeStamp
   const kind = app.pointer(
     Math.floor(((event.clientX - r.left) * canvas.width) / r.width),
     Math.floor(((event.clientY - r.top) * canvas.height) / r.height),
@@ -190,14 +204,22 @@ canvas.onpointerdown = (event) => {
   enableSound()
   cancelMove()
   canvas.focus()
-  if (!event.button) pointer(event, 1)
+  if (!event.button) {
+    canvas.setPointerCapture(event.pointerId)
+    pointer(event, 1)
+  } else if (event.button === 2) pointer(event, 3)
 }
+canvas.onpointerup = (event) => {
+  cancelMove()
+  pointer(event, 0)
+}
+canvas.oncontextmenu = (event) => event.preventDefault()
 canvas.onpointermove = (event) => {
   movement = event
   if (pending) return
   pending = requestAnimationFrame(() => {
     pending = 0
-    pointer(movement, 0)
+    pointer(movement, movement.buttons & 1 ? 2 : 0)
   })
 }
 canvas.onpointerleave = () => {

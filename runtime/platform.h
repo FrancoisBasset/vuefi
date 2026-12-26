@@ -93,6 +93,14 @@ static int translate(Key key) {
         return KEY_RIGHT;
     case 4:
         return KEY_LEFT;
+    case 5:
+        return KEY_HOME;
+    case 6:
+        return KEY_END;
+    case 7:
+        return KEY_INSERT;
+    case 8:
+        return KEY_DELETE;
     case 9:
         return 65541;
     case 10:
@@ -100,6 +108,7 @@ static int translate(Key key) {
     case 23:
         return KEY_ESCAPE;
     default:
+        if (key.scan >= 11 && key.scan <= 22) return KEY_F1 + key.scan - 11;
         return key.character == 27 ? KEY_ESCAPE : key.character;
     }
 }
@@ -135,6 +144,7 @@ static Status run(void) {
         } else
             bs->stall(20000);
         int changed = 0;
+        if (which == 0) event_timer(20);
 #if USE_MEDIA
         int elapsed = which ? 0 : elapsed_ms();
 #if USE_AUDIO
@@ -162,7 +172,8 @@ static Status run(void) {
         if (connected && !bs->check(connected)) pointers();
         int moved = read_mouse(&c);
         burst = moved && burst < 4 ? burst + 1 : 0;
-        if (moved) changed |= pointer_event(c.x, c.y, c.pressed, c.wheel);
+        if (moved)
+            changed |= pointer_event(c.x, c.y, c.context ? 3 : c.pressed ? 1 : c.down ? 2 : 0, c.wheel);
 #if USE_AUDIO && USE_MEDIA
         if (revision != audio_revision || fault || !audio_active()) {
             dac_stop();

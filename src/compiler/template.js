@@ -2,13 +2,26 @@ import fs from 'node:fs'
 import { PNG } from 'pngjs'
 import { alphabet, bytes } from './font.js'
 import { expr, num, scalar, str, truth } from './expressions.js'
-import { handler, setup } from './script.js'
+import { setup } from './script.js'
 import { defaultFont, styleFor } from './styles.js'
-import { compileMedia, mediaProp } from './media.js'
+import { compileMedia } from './media.js'
+import { attributes, common } from './attributes.js'
+import { compileField, compileRole, inputKind, inputType } from './fields.js'
 
 const tags = new Map(
   Object.entries({
     div: 'BOX',
+    form: 'BOX',
+    fieldset: 'BOX',
+    legend: 'LABEL',
+    textarea: 'INPUT',
+    select: 'INPUT',
+    output: 'LABEL',
+    details: 'BOX',
+    summary: 'BUTTON',
+    dialog: 'BOX',
+    progress: 'GAUGE',
+    meter: 'GAUGE',
     main: 'BOX',
     section: 'BOX',
     header: 'BOX',
@@ -25,9 +38,6 @@ const tags = new Map(
     audio: 'MEDIA',
     img: 'PICTURE'
   })
-)
-const keys = new Map(
-  ['left', 'right', 'up', 'down', 'enter', 'space', 'backspace'].map((k) => [k, 'KEY_' + k.toUpperCase()])
 )
 const directive = (el, name) => el.props.find((p) => p.type === 7 && p.name === name)
 const branches = ['if', 'else-if', 'else']
@@ -111,7 +121,14 @@ function styles(ctx, el, node, kind, inherited, classes, dynamic, root) {
   const { source, build } = ctx
   const result = new Map()
   function apply(extra) {
-    const fields = styleFor(source.rules, el.tag, classes + ' ' + extra, kind, root)
+    const fields = styleFor(
+      source.rules,
+      el.tag,
+      classes + ' ' + extra,
+      kind,
+      root,
+      el.tag === 'input' ? inputType(ctx, el) : ''
+    )
     for (const [k, v] of Object.entries(fields)) build.view.push(`${node}->s.${k} = ${v};`)
     for (const pair of inherited) {
       const [size, bold] = pair.split('/')
@@ -170,91 +187,71 @@ function element(ctx, el, parent, inherited, depth) {
   const key = el.props.find((p) => p.rawName === ':key')
   if (key && !directive(el, 'for')) source.fail(key, 'Use a scalar :key on the element with v-for.')
   if (ctx.imports.has(el.tag)) return component(ctx, el, parent, inherited, depth)
+  if (el.tag === 'datalist') {
+    if (!el.props.some((p) => p.name === 'id' && p.value)) source.fail(el, 'Provide an id for this datalist.')
+    return
+  }
   let kind = tags.get(el.tag)
   if (!kind) source.fail(el, `Unsupported <${el.tag}>. Use a native tag or import a .vue component.`)
+  if (el.tag === 'input') kind = inputKind(ctx, el)
   const children = el.children.filter((c) => c.type !== 3)
-  if (kind === 'BOX' && children.some((c) => c.type === 5 || (c.type === 2 && c.content.trim())))
+  const nested = children.some((c) => c.type === 1)
+  if (kind === 'BOX' && !nested && children.some((c) => c.type === 5 || (c.type === 2 && c.content.trim())))
     kind = 'LABEL'
-  let classes = '',
-    dynamic,
-    click,
-    model,
-    placeholder,
-    src
-  for (const p of el.props) {
-    if (structural(p) || p === key) continue
-    if (kind === 'MEDIA' && mediaProp(p)) continue
-    if (p.type === 6) {
-      if (p.name === 'class' && p.value) {
-        classes = p.value.content
-        continue
-      }
-      if (kind === 'INPUT' && p.name === 'placeholder' && p.value) {
-        placeholder = p
-        continue
-      }
-      if (kind === 'PICTURE' && p.name === 'src') {
-        src = p
-        continue
-      }
-    } else if (p.rawName === ':class') {
-      dynamic = p
-      continue
-    } else if (p.rawName === 'v-model' && kind === 'INPUT') {
-      model = p
-      continue
-    } else if (p.rawName === '@click' && kind === 'BUTTON') {
-      click = p
-      continue
-    } else if (p.rawName === '@keydown' && !parent) {
-      const vars = new Map(ctx.vars)
-      vars.set('$event', { type: 'props', fields: new Map([['key', str('key_text')]]) })
-      const body = handler({ ...ctx, vars }, expression(ctx, p))
-      build.keys.push(`if (key > 32 && key <= 65535) { u16 key_text[] = {(u16)key, 0}; ${body} return 1; }`)
-      continue
-    } else if (p.rawName.startsWith('@keydown.') && !parent && p.modifiers.length === 1) {
-      const keyName = keys.get(p.modifiers[0].content)
-      if (!keyName) source.fail(p, 'Use left, right, up, down, enter, space or backspace.')
-      build.keys.push(`if (key == ${keyName}) { ${handler(ctx, expression(ctx, p))} return 1; }`)
-      continue
-    }
-    source.fail(
-      p,
-      `Unsupported "${p.rawName ?? p.name}" on <${el.tag}>. Use @click on a button or @keydown.left on the root.`
-    )
-  }
-  if (kind === 'BUTTON' && !click) source.fail(el, 'Add @click to this button.')
-  if (kind === 'INPUT' && !model) source.fail(el, 'Bind this input to a string ref with v-model.')
+  if ((kind === 'LABEL' || kind === 'BUTTON') && nested) kind = 'BOX'
+  const a = attributes(ctx, el)
+  const cls = el.props.find((p) => p.type === 6 && p.name === 'class')
+  const dynamic = el.props.find((p) => p.rawName === ':class')
+  if (cls) a.rest.delete(cls)
+  if (dynamic) a.rest.delete(dynamic)
   const node = build.id('node')
   build.view.push(
-    `{ Node *${node} = begin_node(${kind}, ${parent || '0'}, ${build.elements}, ${ctx.loop || 0}); if (fault) return;`
+    `{Node *${node}=begin_node(${kind},${parent || 0},${build.elements},${ctx.loop || 0});if(fault)return;`
   )
-  const fonts = [...styles(ctx, el, node, kind, inherited, classes, dynamic, !parent)]
-  if (click)
-    build.view.push(
-      `if (action == count-1 && event_kind==EV_CLICK) { ${handler(ctx, expression(ctx, click))} return; }`
+  if (parent && el.tag !== 'summary')
+    build.view.push(`if(${parent}->role==ROLE_DETAILS&&!${parent}->state->open)${node}->hidden=1;`)
+  const fonts = [...styles(ctx, el, node, kind, inherited, cls?.value?.content ?? '', dynamic, !parent)]
+  common(ctx, el, node, kind, a)
+  const api = { loop, text, picture }
+  compileRole(ctx, el, kind, a, node, api)
+  if ((el.tag === 'button' || el.tag === 'label') && kind === 'BOX')
+    build.view.push(`${node}->interactive=1;`)
+  if (kind === 'INPUT') compileField(ctx, el, a, node, fonts, api)
+  else if (kind === 'MEDIA') compileMedia(ctx, el, node, picture)
+  else if (kind === 'PICTURE') {
+    const src = a.take('src')
+    const alt = a.get('alt')
+    if (alt) build.view.push(`${node}->aria=${alt};`)
+    build.view.push(`${node}->image=&${picture(ctx, src)};`)
+    for (const field of ['width', 'height']) {
+      const value = a.get(field, 'number')
+      if (value) build.view.push(`if(!${node}->s.${field})${node}->s.${field}=clamp(${value},1,8192);`)
+    }
+    if (children.length) source.fail(el, 'This element cannot have children.')
+  } else if (kind === 'BOX') {
+    const list = children
+      .filter((c) => c.type !== 2 || c.content.trim())
+      .map((c) => (c.type === 1 ? c : { type: 1, tag: 'span', props: [], children: [c], loc: c.loc }))
+    siblings(ctx, list, node, fonts, depth + 1)
+  } else if (kind === 'BUTTON' && el.tag === 'input') {
+    const type = inputType(ctx, el)
+    const value = a.get(
+      'value',
+      'string',
+      source.literal(type === 'reset' ? 'Reset' : type === 'submit' ? 'Submit' : 'Button', el)
     )
-  if (model) {
     includeChars(build, fonts, alphabet)
-    const v = expr(ctx, expression(ctx, model))
-    if (v.type !== 'string' || !v.mutable) source.fail(model, 'v-model needs a writable string ref.')
-    build.view.push(
-      `${node}->model = ${v.code}; ${node}->placeholder = ${source.literal(placeholder?.value.content ?? '', el)};`
-    )
-  }
-  if (kind === 'PICTURE') build.view.push(`${node}->image = &${picture(ctx, src)};`)
-  if (kind === 'MEDIA') compileMedia(ctx, el, node, picture)
-  else if (kind === 'BOX')
-    siblings(
-      ctx,
-      children.filter((c) => c.type === 1),
-      node,
-      fonts,
-      depth + 1
-    )
-  else if (!['INPUT', 'PICTURE'].includes(kind)) text(ctx, children, fonts)
-  else if (children.length) source.fail(el, 'This element cannot have children.')
-  build.view.push(`end_node(${node}); }`)
+    build.view.push(`${node}->value=${value};append_str(${node}->value);`)
+  } else if (kind !== 'GAUGE') {
+    const content = el.props.find((p) => p.rawName === 'v-text')
+    if (content) {
+      a.rest.delete(content)
+      if (children.length) source.fail(content, 'Choose v-text or child content.')
+      text(ctx, [{ type: 5, content: content.exp }], fonts)
+    } else text(ctx, children, fonts)
+  } else if (children.some((c) => c.type === 1)) source.fail(el, 'Put a progress label outside the control.')
+  a.finish()
+  build.view.push(`end_node(${node});}`)
 }
 
 function siblings(ctx, children, parent, fonts, depth) {
