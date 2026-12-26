@@ -53,7 +53,7 @@ Les références sont initialisées une fois par instance. Utilisez `count.value
 | --- | --- |
 | Nombre | Entier signé sur 32 bits. Les littéraux positifs vont de 0 à 2 147 483 647. `+ - * / %` et `& \| ^`. Les débordements de `+ - *` rebouclent sur 32 bits. `7 / 2` vaut 3 et `-7 / 2` vaut -3. |
 | Booléen | `true`, `false`, `!`, `&&` et `\|\|`. Les deux opérandes de `&&` et `\|\|` doivent être booléens. |
-| Chaîne | Guillemets simples, doubles ou littéraux de gabarit. `+` convertit les nombres et booléens si un opérande est une chaîne. `.length` mesure les unités UTF-16. Les variables de texte gardent au plus 255 unités. |
+| Chaîne | Guillemets simples, doubles ou littéraux de gabarit. `+` convertit les nombres et booléens si un opérande est une chaîne. `.length` mesure les unités UTF-16. Les variables de texte gardent par défaut 255 unités. Une [zone multiligne](input.md) peut augmenter cette capacité. |
 | Tableau | `const labels = ['A', 'B']` ou tableau homogène de littéraux numériques ou booléens. De 1 à 512 éléments. Lecture par `labels[i]`, `labels.length`, `v-for`. Entourez le tableau de `reactive` ou `ref` pour ajouter, modifier ou supprimer des éléments. |
 
 Les comparaisons `=== !== == !=` exigent des types identiques et comparent les chaînes par contenu. Les comparaisons ordonnées `< <= > >=` portent sur des nombres. Les conditions acceptent des booléens, des nombres et des chaînes. Zéro et la chaîne vide sont faux. Les deux branches de `test ? a : b` ont le même type. `Math.min(a, b)` et `Math.max(a, b)` prennent deux entiers.

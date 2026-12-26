@@ -49,7 +49,7 @@ div { flex-direction: row; align-items: center; gap: 12px; }
 
 ## Choisir une représentation
 
-- `ref(0)`, `ref('')`, `ref(false)` gardent un entier, du texte ou un booléen. Un champ accepte une valeur du type correspondant. Les textes modifiables contiennent jusqu’à 255 unités UTF-16.
+- `ref(0)`, `ref('')`, `ref(false)` gardent un entier, du texte ou un booléen. Un champ accepte une valeur du type correspondant. Les textes modifiables contiennent par défaut 255 unités UTF-16. Un [textarea avec maxlength](input.md) permet d’augmenter cette capacité.
 - `reactive({user: {name: 'Ana'}})` permet `state.user.name = 'Eva'`. Les noms et les types des champs sont fixés à la compilation. Chaque objet accepte 1 à 64 champs, sur 8 niveaux au maximum. Avec `ref({ ... })`, utilisez aussi `.value` dans le script.
 - `reactive([1, 2])` et `ref([1, 2])` créent des listes modifiables. Utilisez `push`, `unshift`, `pop`, `shift`, `splice` ou `reverse` comme instructions. Le résultat de ces appels ne peut pas être récupéré. Une affectation de tableau littéral remplace le contenu. L’index commence à zéro.
 - Les éléments d’une liste partagent le même type. Une fiche contient des champs scalaires, identiques dans toute la liste. `ref([])` prend par défaut une liste de chaînes. Le compilateur peut en déduire le type à partir d’une insertion ou d’un remplacement littéral dans le script. Initialisez explicitement les cas ambigus.

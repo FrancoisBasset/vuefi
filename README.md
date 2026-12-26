@@ -35,7 +35,7 @@ cd my-first-app
 npx vuefi dev
 ```
 
-Without Git, use `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master` or `npm install ./vuefi-0.10.0.tgz` at the installation step. For an existing app, run `npm install -D FrancoisBasset/vuefi` inside the project and check `npx vuefi --version`.
+Without Git, use `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master` or `npm install ./vuefi-0.11.0.tgz` at the installation step. For an existing app, run `npm install -D FrancoisBasset/vuefi` inside the project and check `npx vuefi --version`.
 
 Open the URL printed in your terminal. Type your name and watch the heading change. The default [minimal starter](examples/minimal/App.vue) has no CSS. Try adding `<style>h1 { color: #234567; }</style>` and save. Compatible style edits keep the name you typed. Stop the server with Ctrl+C, or open a second terminal in the app directory.
 
@@ -90,6 +90,8 @@ Tab or the arrows move focus. Enter or Space activates a button. Esc returns to 
 For [VirtualBox](docs/uefi.md#virtualbox), choose **EFI 64-bit**, **USB Tablet** and **USB 3.0 (xHCI)** before booting the ISO. `vuefi run` configures an absolute USB tablet in QEMU automatically. On physical PCs, support depends on firmware pointer protocols or access to a compatible USB HID mouse. Rebuild with VueFI 0.3.0 or later for faster relative mouse movement on larger screens.
 
 ## Pick a starter
+
+**Edit text and drag a clip onto the page.** Try `npx vuefi new notes -t editor`. [Daybook](examples/editor/App.vue) keeps a scratchpad and undo history in RAM. See the [keyboard, clipboard, drag and pointer guide](docs/input.md).
 
 **Explore the control gallery.** With FFmpeg installed, run `npx vuefi new kit -t widgets`. [Field kit](examples/widgets/App.vue) has eight pages, 22 input types and a live table. Press F6 and try reordering rows with F10 while editing. See [reactive records, lists, effects and dynamic views](docs/reactivity.md).
 

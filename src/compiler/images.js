@@ -71,6 +71,7 @@ export function picture(ctx, p) {
   if (build.imageSize > 32 * 1024 * 1024) source.fail(p, 'Use up to 32 MiB of decoded image data in total.')
   const id = build.id('picture')
   build.images.set(resolved, id)
+  build.imageShapes.set(id, [png.width, png.height])
   build.assets.push(`static const Image ${id} = {${png.width},${png.height},(const u8*)${bytes(png.data)}};`)
   return id
 }

@@ -206,6 +206,7 @@ static void bind_field(Node *n, u16 *text, int *number, Text value, int numeric_
                 n->model = f->text;
             int len = length(n->model);
             s->caret = fresh ? len : clamp(s->caret, 0, len);
+            s->anchor = fresh ? len : clamp(s->anchor, 0, len);
         }
     }
     if (fresh) {

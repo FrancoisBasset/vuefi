@@ -64,6 +64,12 @@ EXPORT(init) u32 *init(int width, int height) {
 EXPORT(key) void key(int k) {
     keyboard(k);
 }
+EXPORT(key_event) void preview_key(int key, int modifiers, int phase) {
+    key_event(key, modifiers & 15, phase);
+}
+EXPORT(release_keys) void preview_release(void) {
+    release_keys(0);
+}
 EXPORT(unmount) void unmount(void) {
     if (!fault) app_unmount();
 }
@@ -92,8 +98,13 @@ EXPORT(pointer) int pointer(int x, int y, int pressed, int wheel) {
     pointer_event(x, y, pressed, wheel);
     return cursor_kind();
 }
+EXPORT(pointer_input) int preview_pointer(int x, int y, int pressed, int wheel, int touch, int modifiers) {
+    pointer_input(x, y, pressed, wheel, !!touch, modifiers);
+    return cursor_kind();
+}
 EXPORT(event_time) void event_time(int ms) {
     event_timer(clamp(ms, 0, 1000));
+    if (ms > 0) release_keys(clamp(ms, 1, 1000));
 }
 EXPORT(node_state) int node_state(int i, int field) {
     if (fault || i < 0 || i >= count) return -1;
@@ -138,3 +149,22 @@ EXPORT(bounds) int bounds(int i, int field) {
     Node *n = &nodes[i];
     return field == 0 ? n->x : field == 1 ? n->y - scroll : field == 2 ? n->w : n->h;
 }
+#if USE_CURSOR_IMAGES
+EXPORT(cursor_asset) int cursor_asset(int field) {
+    Style *s = cursor_style();
+    if (!s) return 0;
+    const Image *im = s->cursor_image;
+    switch (field) {
+    case 0:
+        return (int)(usize)im->rgba;
+    case 1:
+        return im->width;
+    case 2:
+        return im->height;
+    case 3:
+        return s->hot_x;
+    default:
+        return s->hot_y;
+    }
+}
+#endif

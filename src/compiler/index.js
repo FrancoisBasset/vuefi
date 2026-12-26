@@ -7,6 +7,36 @@ import { instantiate } from './template.js'
 import { motionKeys } from './motion.js'
 import { fonts } from './font.js'
 
+// Pick one text ABI before allocating refs, records or watcher snapshots.
+// Larger edit buffers cost nothing in applications without long textareas.
+function textCapacity(build, entry) {
+  const files = new Set([entry])
+  let limit = 255
+  for (const file of files) {
+    const source = build.load(file)
+    const add = (path, at, imported = false) => {
+      if (/\.(vue|html?)$/i.test(path || '')) files.add(source.resolve(path, at, '', imported))
+    }
+    if (files.size > 2048) source.fail(source.template, 'Too many local components.')
+    for (const n of source.program.body) if (n.type === 'ImportDeclaration') add(n.source.value, n, true)
+    function visit(el) {
+      for (const p of el.props) {
+        if (p.type !== 6) continue
+        const value = p.value?.content
+        if (el.tag === 'textarea' && p.name === 'maxlength' && /^\d+$/.test(value) && Number(value) <= 4095)
+          limit = Math.max(limit, Number(value))
+        if (
+          (['embed', 'iframe'].includes(el.tag) && p.name === 'src') ||
+          (el.tag === 'object' && p.name === 'data')
+        )
+          add(value, p)
+      }
+      for (const child of el.children) if (child.type === 1) visit(child)
+    }
+    visit(source.template)
+  }
+  return (limit + 4) & ~3
+}
 export function compile(project, { check = false } = {}) {
   let root
   try {
@@ -42,10 +72,11 @@ export function compile(project, { check = false } = {}) {
     dependencies: new Set(),
     players: 0,
     images: new Map(),
+    imageShapes: new Map(),
     imageSize: 0,
     vectorBytes: 0,
     fonts: new Map([
-      [defaultFont, new Set(' ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789/.:+-')]
+      [defaultFont, new Set(' ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789/.:+-#')]
     ]),
     features: new Set(),
     styleAssets: new Map(),
@@ -67,11 +98,17 @@ export function compile(project, { check = false } = {}) {
       return sources.get(file)
     }
   }
-  instantiate(build, projectFile(root, filename))
+  const entry = projectFile(root, filename)
+  build.textCap = textCapacity(build, entry)
+  instantiate(build, entry)
   if (build.features.has('FILES')) build.features.add('STORAGE')
   if (build.fonts.size > 24) throw new Error('Use at most 24 combinations of font size and weight.')
   const flags = [
     'LOOPS',
+    'HELD_KEYS',
+    'DRAG',
+    'GAUGES',
+    'CURSOR_IMAGES',
     'TIME',
     'FILES',
     'STORAGE',
@@ -92,6 +129,7 @@ export function compile(project, { check = false } = {}) {
   const body =
     [
       ...flags,
+      '#define TEXT_CAP ' + build.textCap,
       ...(build.features.has('MOTION')
         ? [
             '#define MOTION_FIELDS(X) ' + motionKeys.map((k) => 'X(' + k + ')').join(' '),
@@ -156,6 +194,8 @@ export function compile(project, { check = false } = {}) {
     audio: build.features.has('AUDIO'),
     files: [...sources.keys(), ...build.images.keys(), ...build.dependencies],
     // Never send source code to clients. The server compares this locally.
-    stateLayout: build.features.has('FILES') ? null : JSON.stringify([build.instances, build.refs])
+    stateLayout: build.features.has('FILES')
+      ? null
+      : JSON.stringify([build.textCap, build.instances, build.refs])
   }
 }

@@ -138,8 +138,8 @@ static void reset_field(Node *n) {
     if (f->number) *f->number = s->initial_number;
     s->number = s->initial_number;
     if (f->text) copy(f->text, s->initial, TEXT_CAP);
-    s->editing = s->all = s->invalid = s->changed = 0;
-    s->caret = length(s->initial);
+    s->editing = s->invalid = s->changed = 0;
+    s->anchor = s->caret = length(s->initial);
 }
 static void commit_edit(Node *n) {
     Field *f = &n->field;
@@ -160,7 +160,7 @@ static void commit_edit(Node *n) {
         if (parse_int(n->model, &value)) *f->number = value;
     } else if (f->lazy && s->editing)
         copy(f->text, s->text, TEXT_CAP);
-    s->editing = s->all = 0;
+    s->editing = 0;
 }
 static int set_amount(Node *n, int value) {
     Field *f = &n->field;
@@ -173,7 +173,7 @@ static int set_amount(Node *n, int value) {
     }
     *f->number = value;
     int_string(n->state->text, value);
-    n->state->caret = length(n->state->text);
+    n->state->anchor = n->state->caret = length(n->state->text);
     n->state->invalid = n->state->editing = 0;
     return old != value;
 }
@@ -191,60 +191,7 @@ static void start_edit(Node *n) {
     }
     s->editing = 1;
 }
-// Returns 0 for an unhandled key, 1 for cursor motion, 2 for an edit.
-static int edit_key(Node *n, int k) {
-    Control *s = n->state;
-    Field *f = &n->field;
-    if (!n->model || !s) return 0;
-    int len = length(n->model);
-    if (k == KEY_HOME || k == KEY_END || k == KEY_LEFT || k == KEY_RIGHT) {
-        s->caret = k == KEY_HOME  ? 0
-                   : k == KEY_END ? len
-                                  : clamp(s->caret + (k == KEY_LEFT ? -1 : 1), 0, len);
-        s->all = 0;
-        return 1;
-    }
-    if (k == 1) {
-        s->all = 1;
-        s->caret = len;
-        return 1;
-    }
-    if (f->readonly) return 0;
-    if (k == KEY_ENTER && f->type == FIELD_TEXTAREA) k = '\n';
-    if (k != KEY_DELETE && k != KEY_BACKSPACE && k != '\n' && (k < 32 || k > 65535)) return 0;
-    if (f->numeric && k != KEY_DELETE && k != KEY_BACKSPACE && !is_digit(k) && k != '-') return 1;
-    if (k == '-' && f->numeric && !s->all && (s->caret || n->model[0] == '-')) return 1;
-    start_edit(n);
-    u16 *v = n->model;
-    int selected = s->all;
-    if (s->all) {
-        len = s->caret = s->all = 0;
-        *v = 0;
-    }
-    if (k == KEY_BACKSPACE || k == KEY_DELETE) {
-        if (!selected) {
-            if ((k == KEY_BACKSPACE && !s->caret) || (k == KEY_DELETE && s->caret >= len)) return 1;
-            if (k == KEY_BACKSPACE) --s->caret;
-            for (int i = s->caret; i < len; ++i)
-                v[i] = v[i + 1];
-        }
-    } else {
-        if (len >= f->limit || len >= TEXT_CAP - 1) return 1;
-        for (int i = len; i >= s->caret; --i)
-            v[i + 1] = v[i];
-        v[s->caret++] = (u16)k;
-    }
-    if (f->numeric && !f->lazy) {
-        int value;
-        if (parse_int(v, &value)) {
-            s->previous = value;
-            *f->number = value;
-        }
-    }
-    s->invalid = 0;
-    s->changed = 1;
-    return 2;
-}
+#include "textinput.h"
 static int in_group(Node *a, Node *b) {
     return (a->name && equal(a->name, b->name)) || (a->field.text && a->field.text == b->field.text) ||
            (a->field.number && a->field.number == b->field.number);
@@ -279,7 +226,8 @@ static void select_option(Node *n, int index) {
     if (f->selection)
         selection_toggle(f->selection, c->value, c->number);
     else if (f->multiple) {
-        u16 joined[TEXT_CAP] = {0};
+        static u16 joined[TEXT_CAP];
+        joined[0] = 0;
         for (int i = 0; i < f->choices; i++) {
             Choice *item = choices + f->first + i;
             if (choice_matches(f, item) != (i == index)) {
@@ -297,6 +245,6 @@ static void select_option(Node *n, int index) {
         *f->number = c->number;
     else
         copy(f->text, c->value, TEXT_CAP);
-    n->state->caret = length(f->text);
+    n->state->anchor = n->state->caret = length(f->text);
     n->state->editing = n->state->invalid = 0;
 }

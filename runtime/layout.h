@@ -57,8 +57,8 @@ enum {
 };
 typedef struct {
     u64 key, fired;
-    int number, initial_number, invalid, open, previous, ready, checked, selected, editing, caret, all,
-        changed;
+    int number, initial_number, invalid, open, previous, ready, checked, selected, editing, caret, anchor,
+        first_line, pan_x, changed;
     u16 text[TEXT_CAP], initial[TEXT_CAP];
 } Control;
 typedef struct {
@@ -102,7 +102,8 @@ typedef struct {
     int brightness, contrast, invert, gray, saturate, sepia, filter_blur, paused;
     const Transition *transition;
     const Animation *animation;
-    const Image *wallpaper;
+    const Image *wallpaper, *cursor_image;
+    int hot_x, hot_y;
     const Gradient *gradient;
     const Grid *grid;
     int row, align, justify, text_align, grow, size, bold, spacing, family;
@@ -112,8 +113,8 @@ typedef struct {
 typedef struct {
     int kind, end, x, y, w, h, start, interactive;
     u64 key, listeners;
-    int role, parent, hidden, disabled, tab_index, autofocus, skip_validation;
-    Text id, name, title, aria, aria_role, value, target, lang;
+    int role, parent, hidden, disabled, tab_index, autofocus, skip_validation, draggable;
+    Text id, name, title, aria, aria_role, value, target, lang, drag_value;
     int fx, fy, extent, inner_scroll, alpha;
     int line_end, line_size;
     int flow_at, flow_count, limit_h, frozen, basis, natural_width, natural_height;
@@ -219,6 +220,9 @@ static Node *begin_node(int kind, Node *parent, int site, u64 path) {
         s->casing = parent->s.casing;
         s->invisible = parent->s.invisible;
         s->cursor = parent->s.cursor;
+        s->cursor_image = parent->s.cursor_image;
+        s->hot_x = parent->s.hot_x;
+        s->hot_y = parent->s.hot_y;
         s->marker = parent->s.marker;
         s->ellipsis = parent->s.ellipsis;
         s->inert = parent->s.inert;
@@ -245,7 +249,7 @@ static Node *begin_node(int kind, Node *parent, int site, u64 path) {
 static void end_node(Node *node) {
     node->end = count;
     if (node->role == ROLE_LABEL && node->target) node->interactive = 1;
-    if (node->listeners & LISTEN(EV_CLICK)) node->interactive = 1;
+    if (node->listeners & (LISTEN(EV_CLICK) | LISTEN(EV_DBLCLICK))) node->interactive = 1;
     if (node->hidden || node->disabled || node->s.invisible) node->interactive = 0;
     if (node->kind == INPUT) field_caption(node);
     if (node->kind != BOX && node->kind != PICTURE && node->kind != MEDIA && node->kind != GAUGE) {

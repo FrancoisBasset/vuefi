@@ -21,7 +21,13 @@ export function storeScalar(ctx, name, at, value, mutable, ref = false) {
   if (!scalar(value))
     source.fail(at, 'A record field needs text, a boolean, a number, a list or another record.')
   if (value.type === 'string') {
-    if (at.value?.length >= 256) source.fail(at, 'State strings hold up to 255 characters.')
+    if (at.value?.length >= build.textCap)
+      source.fail(
+        at,
+        'State strings hold up to ' +
+          (build.textCap - 1) +
+          ' characters. Increase a textarea maxlength for longer notes.'
+      )
     build.globals.push(`static u16 ${code}[TEXT_CAP];`)
     build.init.push(`copy(${code},${value.code},TEXT_CAP);`)
   } else {
@@ -119,7 +125,7 @@ function list(ctx, name, ast, mutable, ref) {
       const field = 'field' + shape.size
       shape.set(key, { type: v.type, field })
       def += v.type === 'string' ? `u16 ${field}[TEXT_CAP];` : `int ${field};`
-      size += v.type === 'string' ? 512 : 4
+      size += v.type === 'string' ? build.textCap * 2 : 4
     }
     build.globals.push(`typedef struct{${def}}${entry};`)
     item = 'props'
@@ -128,7 +134,7 @@ function list(ctx, name, ast, mutable, ref) {
     item = first ? expr(ctx, first).type : 'string'
     if (!['number', 'string', 'boolean'].includes(item))
       source.fail(ast, 'Use a homogeneous list of scalars or records.')
-    bytes = item === 'string' ? 512 : 4
+    bytes = item === 'string' ? build.textCap * 2 : 4
     build.globals.push(
       item === 'string' ? `typedef u16 ${entry}[TEXT_CAP];` : `typedef ${cType(item)} ${entry};`
     )

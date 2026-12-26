@@ -40,8 +40,9 @@ export function attributes(ctx, el) {
     if (type === 'number') {
       if (!/^-?\d+$/.test(text) || Math.abs(Number(text)) > 2147483647)
         source.fail(p, 'Use a signed integer here.')
-      if (['maxlength', 'minlength'].includes(p.name) && (Number(text) < 0 || Number(text) > 255))
-        source.fail(p, 'Use a field length from 0 to 255.')
+      const max = el.tag === 'textarea' ? 4095 : 255
+      if (['maxlength', 'minlength'].includes(p.name) && (Number(text) < 0 || Number(text) > max))
+        source.fail(p, 'Use a field length from 0 to ' + max + '.')
       if (['rows', 'cols', 'size', 'step', 'width', 'height'].includes(p.name) && Number(text) <= 0)
         source.fail(p, 'Use a positive integer.')
       return String(Number(text))
@@ -74,6 +75,7 @@ const keyNames = new Map(
     backspace: 'KEY_BACKSPACE',
     tab: 'KEY_TAB',
     delete: 'KEY_DELETE',
+    insert: 'KEY_INSERT',
     esc: 'KEY_ESCAPE',
     escape: 'KEY_ESCAPE',
     home: 'KEY_HOME',
@@ -86,7 +88,8 @@ const supportedEvents = new Set(
   (
     'click dblclick input change focus blur submit reset invalid keydown keyup keypress ' +
     'mouseenter mouseleave mousemove mousedown mouseup wheel scroll contextmenu toggle close cancel select ' +
-    'pointerenter pointerleave pointermove pointerdown pointerup mouseover mouseout animationstart animationend animationiteration transitionstart transitionend'
+    'pointerenter pointerleave pointermove pointerdown pointerup pointercancel mouseover mouseout animationstart animationend animationiteration transitionstart transitionend ' +
+    'copy cut paste dragstart drag dragenter dragover dragleave drop dragend touchstart touchmove touchend'
   ).split(' ')
 )
 export function eventObject() {
@@ -98,7 +101,9 @@ export function eventObject() {
       ['valueAsNumber', num('ev.number')],
       ['id', str('ev.id')],
       ['name', str('ev.name')],
-      ['selectedIndex', num('ev.index')]
+      ['selectedIndex', num('ev.index')],
+      ['selectionStart', num('ev.selection_start')],
+      ['selectionEnd', num('ev.selection_end')]
     ])
   }
   const receiver = {
@@ -117,6 +122,24 @@ export function eventObject() {
       ['key', str('ev.key')],
       ['keyCode', num('ev.keycode')],
       ['button', num('ev.button')],
+      ['buttons', num('ev.buttons')],
+      ['shiftKey', bool('((ev.modifiers&MOD_SHIFT)!=0)')],
+      ['ctrlKey', bool('((ev.modifiers&MOD_CTRL)!=0)')],
+      ['altKey', bool('((ev.modifiers&MOD_ALT)!=0)')],
+      ['metaKey', bool('((ev.modifiers&MOD_META)!=0)')],
+      ['repeat', bool('ev.repeat')],
+      ['pointerType', str('(ev.touch?L"touch":L"mouse")')],
+      ['dragId', str('ev.drag_id')],
+      [
+        'dataTransfer',
+        {
+          type: 'props',
+          fields: new Map([
+            ['data', str('ev.drag_value')],
+            ['id', str('ev.drag_id')]
+          ])
+        }
+      ],
       ['clientX', num('ev.x')],
       ['clientY', num('ev.y')],
       ['x', num('ev.x')],
@@ -135,18 +158,23 @@ function listen(ctx, el, p, node) {
   const code = 'EV_' + name.toUpperCase()
   const conditions = [`action>=0&&${node}->key==event_receiver`, `event_kind==${code}`],
     effects = ['ev.handled=1;']
+  const modifiers = ['shift', 'ctrl', 'alt', 'meta']
+  let mask = 0
   for (const m of p.modifiers) {
     const key = m.content
     if (key === 'prevent') effects.push('ev.prevent=1;')
     else if (key === 'stop') effects.push('ev.stop=1;')
+    else if (modifiers.includes(key)) mask |= 1 << modifiers.indexOf(key)
+    else if (key === 'exact') continue
+    else if (key === 'repeat' && name === 'keydown') conditions.push('ev.repeat')
     else if (key === 'self') conditions.push('ev.target==' + node + '->key')
-    else if (key === 'once') conditions.push(`event_once(${node}->key,${code})`)
+    else if (key === 'once') continue
     else if (
       name.startsWith('key') &&
       (keyNames.has(key) || /^[a-z0-9]$/.test(key) || /^f([1-9]|1[0-2])$/.test(key))
     ) {
       conditions.push(
-        `ev.keycode==${keyNames.get(key) ?? (key.length === 1 ? key.charCodeAt(0) : 'KEY_F1+' + (Number(key.slice(1)) - 1))}`
+        `same_key(ev.keycode,${keyNames.get(key) ?? (key.length === 1 ? key.charCodeAt(0) : 'KEY_F1+' + (Number(key.slice(1)) - 1))})`
       )
       // VueFI shortcuts claim the matching key. An unfiltered keydown
       // observer leaves ordinary navigation and text editing available.
@@ -155,6 +183,9 @@ function listen(ctx, el, p, node) {
       conditions.push('ev.button==' + (key === 'right' ? 2 : 0))
     else source.fail(m, 'Unknown event modifier .' + key)
   }
+  if (p.modifiers.some((m) => m.content === 'exact')) conditions.push(`ev.modifiers==${mask}`)
+  else if (mask) conditions.push(`(ev.modifiers&${mask})==${mask}`)
+  if (p.modifiers.some((m) => m.content === 'once')) conditions.push(`event_once(${node}->key,${code})`)
   const vars = new Map(ctx.vars).set('$event', eventObject())
   if (p.exp?.content) {
     const expression = p.exp.content.includes(';')
@@ -188,6 +219,17 @@ export function common(ctx, el, node, kind, a) {
       else push(field, value)
       if (name === 'tabindex') push('interactive', '1')
     }
+  }
+  const draggable = a.take('draggable')
+  if (draggable) {
+    const literal = draggable.value?.content
+    const flag =
+      draggable.type === 6 && ['true', 'false'].includes(literal)
+        ? Number(literal === 'true')
+        : a.value(draggable, 'boolean')
+    push('draggable', flag)
+    push('drag_value', a.get('data-drag', 'string', '0'))
+    build.features.add('DRAG')
   }
   if (kind !== 'MEDIA' && a.find('ref')) {
     const name = a.literal('ref')
@@ -224,9 +266,16 @@ export function elementAction(ctx, object, member, args, at) {
       reset: 'RESET',
       requestSubmit: 'SUBMIT',
       select: 'SELECT',
+      copy: 'COPY',
+      cut: 'CUT',
+      paste: 'PASTE',
       scrollIntoView: 'SCROLL'
     })
   )
+  if (name === 'setSelectionRange' && args.length === 2) {
+    const bounds = args.map((p) => expect(ctx, p, expr(ctx, p), 'number'))
+    return `request_range(${object.code},${bounds.join(',')});`
+  }
   if (args.length || !actions.has(name))
     ctx.source.fail(at, 'Unknown element method or unexpected arguments.')
   return `request_action(${object.code},ACT_${actions.get(name)});`

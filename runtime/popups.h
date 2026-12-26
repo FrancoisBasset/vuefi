@@ -1,8 +1,9 @@
 #pragma once
-enum { POP_NONE, POP_OPTIONS, POP_FILES, POP_COLORS, POP_DATE };
+enum { POP_NONE, POP_OPTIONS, POP_FILES, POP_COLORS, POP_DATE, POP_WEEK, POP_CLOCK, POP_RGB };
 static struct {
     u64 key;
     int type, x, y, w, h, top, at, rows, cols, total, year, month, offset;
+    int day, value[3];
     int file_index[FILE_CAP + 1];
 } popup;
 static const u32 palette[] = {0x000000, 0x444444, 0x808080, 0xbfbfbf, 0xe6e6e6, 0xffffff, 0x801122, 0xcc2138,
@@ -16,6 +17,7 @@ static void overlay_text(Text label, int x, int y, int w, int h, u32 ink) {
     text.s.color = ink;
     draw_text(&text, 0);
 }
+#include "picker.h"
 static int accepts_file(Text extensions, Text name) {
     if (!extensions || !*extensions) return 1;
     int dot = -1;
@@ -47,9 +49,9 @@ static int popup_disabled(Node *n, int i) {
     return popup.type == POP_OPTIONS && choices[n->field.first + i].disabled;
 }
 static void adjust_popup(Node *n) {
-    int header = popup.type == POP_DATE ? 28 : 0;
+    int header = popup.type == POP_DATE || popup.type == POP_WEEK ? 28 : 0;
     popup.offset = 0;
-    if (header && popup.cols == 7) {
+    if (popup.type == POP_DATE && popup.cols == 7) {
         int y = popup.year - 1, days = y + y / 4 - y / 100 + y / 400;
         for (int m = 1; m < popup.month; m++)
             days += month_days(popup.year, m);
@@ -62,12 +64,20 @@ static void adjust_popup(Node *n) {
     popup.top = clamp(popup.top, row - popup.rows + 1, row);
     popup.top = max_i(0, popup.top);
     popup.w = min_i(sys.width, max_i(n->w, popup.cols > 1 ? 210 : 180));
-    popup.h = popup.rows * 28 + 4 + header;
+    popup.h = popup.rows * 28 + 4 + header + (popup.type == POP_COLORS ? 32 : 0);
+    if (numeric_popup()) {
+        popup.w = min_i(sys.width, max_i(252, n->w));
+        popup.h = popup.total * 40 + 44;
+    }
     popup.x = clamp(n->x, 0, sys.width - popup.w);
     popup.y = n->y + n->h - scroll;
     if (popup.y + popup.h > sys.height) popup.y = max_i(0, n->y - scroll - popup.h);
 }
 static void popup_next(Node *n, int dir) {
+    if (numeric_popup()) {
+        spin_channel(-dir);
+        return;
+    }
     if (!popup.total) return;
     for (int i = 0; i < popup.total; ++i) {
         popup.at = (popup.at + dir + popup.total) % popup.total;
@@ -84,6 +94,15 @@ static void show_popup(Node *n) {
         popup.type = POP_FILES;
         read_dir();
         file_list(n);
+    } else if (f->type == FIELD_TIME)
+        open_clock(n);
+    else if (f->type == FIELD_WEEK) {
+        Text date = date_valid(f->text, FIELD_WEEK) ? f->text : sys.date;
+        popup.type = POP_WEEK;
+        popup.cols = 7;
+        popup.year = length(date) >= 4 ? clamp(decimal_at(date, 0, 4), 1, 9999) : 2000;
+        popup.total = weeks(popup.year);
+        popup.at = date_valid(date, FIELD_WEEK) ? decimal_at(date, 6, 2) - 1 : 0;
     } else if (f->type == FIELD_COLOR) {
         popup.type = POP_COLORS;
         popup.cols = 6;
@@ -115,7 +134,11 @@ static void show_popup(Node *n) {
     adjust_popup(n);
 }
 static void calendar_page(int forward) {
-    if (popup.cols == 3)
+    if (popup.type == POP_WEEK) {
+        popup.year = clamp(popup.year + forward, 1, 9999);
+        popup.total = weeks(popup.year);
+        popup.at = min_i(popup.total - 1, popup.at);
+    } else if (popup.cols == 3)
         popup.year = clamp(popup.year + forward, 1, 9999);
     else {
         int index = clamp((popup.year - 1) * 12 + popup.month - 1 + forward, 0, 9999 * 12 - 1);
@@ -130,11 +153,19 @@ static void draw_popup(Node *n) {
     adjust_popup(n);
     int x = popup.x, y = popup.y, w = popup.w, h = popup.h;
     rect(x, y, w, h, 3, 0xffffff, 1, 0x666666);
-    if (popup.type == POP_DATE) {
+    if (numeric_popup()) {
+        draw_channels(x, y, w);
+        return;
+    }
+    if (popup.type == POP_COLORS) {
+        rect(x + 4, y + h - 31, w - 8, 27, 3, 0xe5edfc, 0, 0);
+        overlay_text(L"Mix RGB   PgDn", x + 10, y + h - 28, w - 16, 24, 0x183f81);
+    }
+    if (popup.type == POP_DATE || popup.type == POP_WEEK) {
         u16 title[8] = {0};
         date_pair(title, popup.year / 100);
         date_pair(title + 2, popup.year);
-        if (popup.cols == 7) {
+        if (popup.cols == 7 && popup.type == POP_DATE) {
             title[4] = '-';
             date_pair(title + 5, popup.month);
         }
@@ -164,7 +195,7 @@ static void draw_popup(Node *n) {
         rect(left, top, cell, 28, 1, bg, 0, 0);
         Text label = 0;
         u16 digits[16];
-        if (popup.type == POP_DATE) {
+        if (popup.type == POP_DATE || popup.type == POP_WEEK) {
             int_string(digits, id + 1);
             label = digits;
         } else if (popup.type == POP_FILES) {
@@ -260,7 +291,31 @@ static int pick_popup(Node *n) {
         copy(value, sys.path, TEXT_CAP);
         if (len > 1) value[len++] = '\\';
         copy(value + len, name, TEXT_CAP - len);
+    } else if (popup.type == POP_RGB)
+        color_text(mixed_rgb(), n->field.text);
+    else if (popup.type == POP_CLOCK) {
+        u16 *v = n->field.text;
+        if (n->field.type == FIELD_DATETIME_LOCAL) {
+            choose_day(n, popup.day);
+            v[10] = 'T';
+            v += 11;
+        }
+        write_clock(v);
+    } else if (popup.type == POP_WEEK) {
+        u16 *v = n->field.text;
+        date_pair(v, popup.year / 100);
+        date_pair(v + 2, popup.year);
+        v[4] = '-';
+        v[5] = 'W';
+        date_pair(v + 6, i + 1);
+        v[8] = 0;
     } else if (popup.type == POP_DATE) {
+        if (n->field.type == FIELD_DATETIME_LOCAL) {
+            popup.day = i + 1;
+            open_clock(n);
+            adjust_popup(n);
+            return 0;
+        }
         if (popup.cols == 3) popup.month = i + 1;
         choose_day(n, i + 1);
     } else if (popup.type == POP_COLORS)
@@ -268,7 +323,7 @@ static int pick_popup(Node *n) {
     else
         select_option(n, i);
     if (!n->field.multiple) popup.type = POP_NONE;
-    n->state->caret = length(n->field.text);
+    n->state->anchor = n->state->caret = length(n->field.text);
     n->state->invalid = 0;
     return 1;
 }

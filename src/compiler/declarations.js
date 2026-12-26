@@ -394,8 +394,33 @@ export function declaration(prop, raw, fail) {
       }
     case 'pointer-events':
       return { inert: oneOf({ auto: 0, none: 1 }) }
-    case 'cursor':
-      return { cursor: oneOf({ auto: 0, default: 1, pointer: 2, text: 3 }) }
+    case 'cursor': {
+      const names = {
+        auto: 0,
+        default: 1,
+        pointer: 2,
+        text: 3,
+        crosshair: 4,
+        move: 5,
+        grab: 6,
+        grabbing: 7,
+        'ew-resize': 8,
+        'ns-resize': 9,
+        none: 10
+      }
+      const url = /^url\(\s*(['"]?)([^'"]+?)\1\s*\)(?:\s+(\d+)\s+(\d+))?\s*,\s*([\w-]+)$/i.exec(raw.trim())
+      if (!url) return { cursor: oneOf(names), cursor_image: 0 }
+      const fallback = url[5].toLowerCase()
+      if (!Object.hasOwn(names, fallback)) invalid('a local url(), hotspot and fallback cursor')
+      const x = Number(url[3] || 0),
+        y = Number(url[4] || 0)
+      return {
+        cursor: names[fallback],
+        cursor_image: { type: 'cursor', path: url[2], x, y },
+        hot_x: x,
+        hot_y: y
+      }
+    }
     case 'box-sizing':
       oneOf({ 'border-box': 1 })
       return {}

@@ -21,6 +21,22 @@ struct Input {
     Status (*read)(Input *, Key *);
     Handle ready;
 };
+// EFI_SIMPLE_TEXT_INPUT_EX_PROTOCOL. An invalid shift-state mask means
+// that the firmware supplied a character with no reliable modifier data.
+static const Guid input_ex_id = {
+    0xdd9e7534, 0x7762, 0x4698, {0x8c, 0x14, 0xf5, 0x85, 0x17, 0xa6, 0x25, 0xaa}};
+typedef struct {
+    Key key;
+    u32 shift;
+    u8 toggle;
+} ExtendedKey;
+_Static_assert(sizeof(ExtendedKey) == 12, "EFI_KEY_DATA x64 layout");
+typedef struct InputEx InputEx;
+struct InputEx {
+    void *reset;
+    Status (*read)(InputEx *, ExtendedKey *);
+    Handle ready;
+};
 typedef struct Console Console;
 struct Console {
     void *reset;

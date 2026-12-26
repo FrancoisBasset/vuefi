@@ -281,7 +281,11 @@ export function compileRole(ctx, el, kind, a, node, api) {
     set('field.lo', min)
     set('field.hi', max)
     set('field.amount', value ?? 0)
-    if (!value) set('field.indeterminate', 1)
+    if (!value) {
+      set('field.indeterminate', 1)
+      build.features.add('ANIMATION')
+      build.features.add('GAUGES')
+    }
     if (el.tag === 'meter')
       for (const name of ['low', 'high', 'optimum']) {
         const n = a.get(name, 'number')

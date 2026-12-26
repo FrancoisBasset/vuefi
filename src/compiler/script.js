@@ -226,6 +226,12 @@ function firmwareCall(ctx, n) {
   const field = property(n.callee),
     args = n.arguments
   const { features } = ctx.build
+  if (field === 'setPointerSpeed' && args.length === 2) {
+    const settings = args.map((p) => expect(ctx, p, expr(ctx, p), 'number'))
+    return `pointer_tune(${settings.join(',')});`
+  }
+  if (field === 'copy' && args.length === 1)
+    return `copy(clipboard,${expect(ctx, n, expr(ctx, args[0]), 'string')},TEXT_CAP);`
   if (field === 'exit' && !args.length) return 'if (!fault) sys.exit_requested = 1;'
   if (field === 'launch' && args.length === 1) {
     const path = args[0].value

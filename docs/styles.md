@@ -57,7 +57,7 @@ Les feuilles restent locales au composant. Le moteur classe les sélecteurs par 
 | `position`, `top`, `right`, `bottom`, `left` | `static`, `relative`, `absolute` dans le premier ancêtre positionné, `fixed` dans la fenêtre et `sticky` vertical, par exemple `thead { position: sticky; top: 0; }`. Décalages en longueurs ou pourcentages entiers. |
 | `z-index` | Entier signé. Chaque parent empile ses propres enfants en conservant l’ordre des égalités. Les dialogues modaux passent au-dessus. |
 | `overflow`, `overflow-y` | `visible`, `hidden`, `clip`, `scroll` ou `auto`. La molette fait défiler la boîte verticale sous le pointeur puis la page quand la boîte atteint sa limite. Le découpage est rectangulaire. |
-| `visibility`, `pointer-events`, `cursor` | `visible` ou `hidden`, `auto` ou `none`, puis `auto`, `default`, `pointer` ou `text`. |
+| `visibility`, `pointer-events`, `cursor` | `visible` ou `hidden`, `auto` ou `none`, puis [curseurs natifs et images avec point actif](input.md#souris-et-tactile). |
 | `list-style-type`, `list-style` | `disc`, `circle`, `square`, `decimal`, `lower-alpha`, `upper-alpha`, `lower-roman`, `upper-roman` ou `none`. |
 | `border-spacing`, `border-collapse`, `vertical-align` | Espacement horizontal et vertical des cellules. `collapse` annule l’espacement sans fusion des traits. `top`, `middle` ou `bottom` pour le contenu des cellules et éléments en ligne. |
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.0 · Daybook
+
+- Add [session notes](examples/editor/App.vue), selection by mouse or keyboard, multiline scrolling, a private clipboard, optional long text buffers and keyboard shortcuts.
+- Use extended UEFI keyboard input when available. Model repeat and release, with an explicit timeout on firmware. Add drag and drop, single-contact input, cursor images and session speed settings. See [input limitations](docs/input.md).
+- Add clock, ISO week and RGB pickers. Animate indeterminate progress. Test real key combinations, a tablet drag and time selection from an ISO in OVMF.
+
 ## 0.10.0 · Field kit
 
 - Add [eight interactive widget panels](examples/widgets/App.vue) with F1–F8 navigation and an editable table.

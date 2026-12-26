@@ -40,6 +40,14 @@ function asset(ctx, value, el, node) {
     const delta = `clamp((${a})${value.op}(${b}),-8192,8192)`
     return value.percent ? `(-100000-${value.percent}*16385-(${delta})-8192)` : `style_length(${delta})`
   }
+  if (value.type === 'cursor') {
+    const id = picture(ctx, { loc: el.loc, value: { content: value.path } })
+    const [w, h] = ctx.build.imageShapes.get(id)
+    if (w > 60 || h > 60 || value.x >= w || value.y >= h)
+      ctx.source.fail(el, 'Use a cursor up to 60 × 60 with the hotspot inside the image.')
+    ctx.build.features.add('CURSOR_IMAGES')
+    return '&' + id
+  }
   if (value.type === 'image') return '&' + picture(ctx, { loc: el.loc, value: { content: value.path } })
   const build = ctx.build,
     key = JSON.stringify(value)

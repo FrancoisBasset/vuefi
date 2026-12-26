@@ -25,6 +25,8 @@ export function truth(ctx, node, value = expr(ctx, node)) {
 function firmware(ctx, n, field) {
   const { features } = ctx.build
   switch (field) {
+    case 'clipboard':
+      return str('clipboard')
     case 'document':
       return ctx.source.document
     case 'elapsedMs':
@@ -45,6 +47,10 @@ function firmware(ctx, n, field) {
     case 'memory':
       features.add('MEMORY')
       return num('sys.memory')
+    case 'pointerSensitivity':
+      return num('pointer_sensitivity')
+    case 'pointerAcceleration':
+      return num('pointer_acceleration')
     case 'pointer':
       return bool('sys.pointer')
     case 'audio':
@@ -75,6 +81,8 @@ function member(ctx, n) {
   }
   if (object.type === 'element') {
     if (object.context && ['width', 'height'].includes(p)) return num(String(object.context[p]))
+    if (p === 'selectionStart' || p === 'selectionEnd')
+      return num(`element_selection(${object.code},${Number(p === 'selectionEnd')})`)
     if (p === 'open') return bool(`element_open(${object.code})`)
     if (p === 'focused') return bool(`element_focused(${object.code})`)
   }
@@ -182,6 +190,18 @@ function lower(ctx, n) {
       return { type: a.type, code: `(${condition} ? ${a.code} : ${b.code})` }
     }
     case 'CallExpression': {
+      if (
+        n.callee.type === 'MemberExpression' &&
+        named(n.callee.object, 'uefi') &&
+        property(n.callee) === 'isKeyDown'
+      ) {
+        if (n.arguments.length !== 1)
+          source.fail(n, 'Use uefi.isKeyDown("ArrowLeft") or an integer key code.')
+        const key = expr(ctx, n.arguments[0])
+        ctx.build.features.add('HELD_KEYS')
+        if (key.type === 'string') return bool(`held_named(${key.code})`)
+        return bool(`key_held(${expect(ctx, n, key, 'number')})`)
+      }
       const vector = vectorReturn(ctx, n)
       if (vector) return vector
       if (n.callee.type === 'Identifier' && ctx.methods.has(n.callee.name)) return pureCall(ctx, n)

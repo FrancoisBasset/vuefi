@@ -713,5 +713,64 @@ test(
     ui.app.key(65553)
     assert.ok(ui.find('Inline SVG'))
     await waitForFrame(shot, ui)
+    await keys('f3')
+    ui.app.key(65549)
+    for (let i = 0; !ui.id('clock').focused && i < 17; i++) {
+      await keys('tab')
+      ui.app.key(9)
+    }
+    assert.ok(ui.id('clock').focused)
+    await keys('ret', 'right')
+    ui.app.key(13)
+    ui.app.key(65539)
+    await capture('widgets-time', await waitForFrame(shot, ui))
+    await keys('ret')
+    ui.app.key(13)
+    assert.equal(ui.id('clock').text, '12:25')
+    await waitForFrame(shot, ui)
+  }
+)
+
+test(
+  'OVMF · extended keyboard, selection, clipboard, history and USB tablet drag on the editor ISO',
+  { timeout: 90000 },
+  async (t) => {
+    const { ui, screen, keys, shot, capture, move, input } = await boot(t, 'editor', 0xe6e5de, 'cdrom')
+    sameFrame(screen, ui)
+    function ctrl(key) {
+      const c = key.charCodeAt(0)
+      ui.app.key_event(c, 2, 1)
+      ui.app.key_event(c, 2, 0)
+    }
+    const original = ui.id('note').text
+    await keys('ctrl-a', 'ctrl-c', 'a')
+    ctrl('a')
+    ctrl('c')
+    ui.type('a')
+    assert.equal(ui.id('note').text, 'a')
+    await waitForFrame(shot, ui)
+    await keys('ctrl-z')
+    ctrl('z')
+    assert.equal(ui.id('note').text, original)
+    await waitForFrame(shot, ui)
+    await keys('ctrl-y', 'ctrl-v')
+    ctrl('y')
+    ctrl('v')
+    assert.equal(ui.id('note').text, 'a' + original)
+    await capture('editor-paste', await waitForFrame(shot, ui))
+    const clip = ui.id('clip2'),
+      note = ui.id('note')
+    const x = note.x + 40,
+      y = note.y + note.h - 40
+    await move(clip.x + 30, clip.y + 15)
+    ui.app.pointer(clip.x + 30, clip.y + 15, 0)
+    await input('mouse_button 1')
+    ui.app.pointer(clip.x + 30, clip.y + 15, 1)
+    await move(x, y)
+    ui.app.pointer(x, y, 2)
+    await input('mouse_button 0')
+    ui.app.pointer(x, y, 0)
+    assert.ok(ui.id('note').text.endsWith('Next stop · '))
+    await capture('editor-drop', await waitForFrame(shot, ui, { x, y, offset: -2 }))
   }
 )

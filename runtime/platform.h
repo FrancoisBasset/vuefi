@@ -114,7 +114,9 @@ static int translate(Key key) {
 }
 #include "cursor.h"
 static Status run(void) {
-    Handle events[2] = {0, st->input->ready};
+    InputEx *extended = st->input_handle ? protocol(st->input_handle, &input_ex_id) : 0;
+    if (extended && (!extended->read || !extended->ready)) extended = 0;
+    Handle events[2] = {0, extended ? extended->ready : st->input->ready};
     int timer = !bs->event(0x80000000u, 0, 0, 0, &events[0]);
     if (timer && bs->timer(events[0], 1, 200000)) {
         bs->close(events[0]);
@@ -144,7 +146,10 @@ static Status run(void) {
         } else
             bs->stall(20000);
         int changed = 0;
-        if (which == 0) event_timer(20);
+        if (which == 0) {
+            event_timer(20);
+            changed |= release_keys(20);
+        }
 #if USE_MEDIA || USE_ANIMATION
         int elapsed = which ? 0 : elapsed_ms();
 #if USE_AUDIO && USE_MEDIA
@@ -161,16 +166,29 @@ static Status run(void) {
             changed = 1;
 #endif
         }
-        Key k;
-        if (!st->input->read(st->input, &k) && translate(k)) {
-            keyboard(translate(k));
+        ExtendedKey k = {0};
+        Status read = extended ? extended->read(extended, &k) : st->input->read(st->input, &k.key);
+        if (!read && translate(k.key)) {
+            u32 mask = k.shift & 0x80000000u ? k.shift : 0;
+            int mods = (mask & 3 ? MOD_SHIFT : 0) | (mask & 12 ? MOD_CTRL : 0) | (mask & 48 ? MOD_ALT : 0) |
+                       (mask & 192 ? MOD_META : 0);
+            key_event(translate(k.key), mods, 3);
             changed = 1;
+        } else if (extended && read && read != 0x8000000000000006ULL) {
+            extended = 0;
+            events[1] = st->input->ready;
         }
         if (connected && !bs->check(connected)) pointers();
         int moved = read_mouse(&c);
         burst = moved && burst < 4 ? burst + 1 : 0;
         if (moved)
-            changed |= pointer_event(c.x, c.y, c.context ? 3 : c.pressed ? 1 : c.down ? 2 : 0, c.wheel);
+            changed |= pointer_input(c.x, c.y,
+                                     c.context   ? 3
+                                     : c.right   ? 4
+                                     : c.pressed ? 1
+                                     : c.down    ? 2
+                                                 : 0,
+                                     c.wheel, c.absolute, 0);
 #if USE_AUDIO && USE_MEDIA
         if (revision != audio_revision || fault || !audio_active()) {
             dac_stop();

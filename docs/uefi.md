@@ -73,6 +73,8 @@ Pour lire un clip avec sa bande-son, choisissez le contrôleur **ICH AC97** et a
 
 Avec ces réglages, nous avons testé la saisie, le survol et le clic dans le modèle `minimal` sous VirtualBox 7.2 à 1024 × 768. Sur la configuration testée, le firmware n’exposait pas la tablette avec les contrôleurs OHCI et EHCI. Le message *No bootable medium found* en mode BIOS invite à vérifier l’option EFI. Voir les [paramètres de la carte mère dans le manuel VirtualBox](https://docs.oracle.com/en/virtualization/virtualbox/7.2/user/working-with-vms.html).
 
+Les [réglages de sensibilité, le clavier étendu et le tactile](input.md) sont accessibles depuis les composants.
+
 ### PC physique
 
 Branchez de préférence une souris USB filaire directement sur le PC avant le démarrage. VueFI lit les protocoles UEFI **Simple Pointer** et **Absolute Pointer**. En leur absence sur une interface, il peut lire les rapports d’une souris USB HID compatible si le firmware donne accès à cette interface. Il détecte aussi les nouveaux périphériques signalés par le firmware pendant l’exécution.

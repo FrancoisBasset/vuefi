@@ -82,6 +82,11 @@ static void draw_text(Node *n, int focused) {
     if (n->model && !*n->model) color = blend(color, s->bg == TRANSPARENT ? 0x808080 : s->bg, 92);
     int multiline = n->field.type == FIELD_TEXTAREA;
     int caret = n->model && n->state ? n->state->caret : 0;
+    int trailing = 0;
+    if (n->model && n->state) {
+        edit_visible(n, w);
+        if (multiline && *n->model) str += edit_line(n, n->state->first_line, -1).first;
+    }
     if (!multiline && n->h > line + pad_y(s) && string_width(n, str, COUNT(pool)) <= w)
         y += offset(n->key ? s->vertical : CENTER, n->h - line - pad_y(s));
     do {
@@ -106,11 +111,21 @@ static void draw_text(Node *n, int focused) {
         int baseline = y + (line + (s->size * 73 / 100)) / 2;
         int position = caret - (int)(str - (pool + n->start));
         int advance = position > 0 ? string_width(n, str, min_i(len, position)) : 0;
-        if (n->model && !multiline && *n->model && advance + 2 > w) x = left + w - advance - 2;
+        if (n->model && n->state && !multiline && *n->model) x -= n->state->pan_x;
         int caret_x = x + advance;
         if (n->model && !*n->model && focused && x == left) x += 3;
-        if (focused && n->state && n->state->all && n->model && *n->model)
-            rect(left, y, min_i(width, w), line, 0, 0xa7c8f8, 0, 0);
+        if (focused && n->state && n->model && *n->model && n->state->anchor != caret) {
+            int first = (int)(str - (pool + n->start));
+            int a = clamp(selection_start(n->state) - first, 0, len),
+                b = clamp(selection_end(n->state) - first, 0, len);
+            int begin = max_i(left, x + string_width(n, str, a));
+            int end =
+                min_i(left + w, x + string_width(n, str, b) +
+                                    (str[len] == '\n' && selection_end(n->state) > first + len ? 4 : 0));
+            int top = max_i(y, n->y - scroll + s->border),
+                bottom = min_i(y + line, n->y + n->h - scroll - s->border);
+            if (end > begin && bottom > top) rect(begin, top, end - begin, bottom - top, 0, 0xa7c8f8, 0, 0);
+        }
         if (s->decoration) {
             int pos = s->decoration == 1 ? baseline + 2 : s->decoration == 2 ? baseline - s->size / 3 : y + 1;
             rect(x, pos, min_i(w, width), max_i(1, s->size / 16), 0, color, 0, 0);
@@ -138,7 +153,8 @@ static void draw_text(Node *n, int focused) {
             }
             x += adv + s->spacing;
         }
-        if (focused && n->model && w >= 2 && position >= 0 && position <= len && !n->field.readonly) {
+        if (focused && n->model && w >= 2 && position >= 0 && position <= len && !n->field.readonly &&
+            (position < len || !str[len] || str[len] == '\n' || !*n->model)) {
             int top = max_i(y, n->y - scroll + s->border);
             int bottom = min_i(y + line, n->y + n->h - scroll - s->border);
             rect(*n->model ? clamp(caret_x, left, left + w - 2) : left, top, 2, bottom - top, 0, s->color, 0,
@@ -146,11 +162,12 @@ static void draw_text(Node *n, int focused) {
         }
         if (ellipsis) break;
         str += len;
+        trailing = multiline && *str == '\n' && !str[1];
         if (*str == '\n') ++str;
         while (!multiline && !s->preserve && *str == ' ')
             ++str;
         y += line;
-    } while (*str && y < sys.height && y < n->y - scroll + n->h);
+    } while ((*str || trailing) && y < sys.height && y < n->y - scroll + n->h);
 }
 static void draw_picture(Node *n) {
     const Image *im = n->image;

@@ -125,6 +125,22 @@ static void sensitivity(void) {
     sys.height = 800;
 }
 
+static void tune(void) {
+    PointDevice device = {0};
+    Cursor c = {.x = 640, .y = 400};
+    pointer_tune(50, 0);
+    assert(!update_cursor(&c, &device, (Sample){1, -1}));
+    assert(update_cursor(&c, &device, (Sample){1, -1}) && c.x == 641 && c.y == 399);
+    pointer_tune(200, 0);
+    assert(update_cursor(&c, &device, (Sample){8, -4}) && c.x == 657 && c.y == 391);
+    pointer_tune(200, 200);
+    assert(update_cursor(&c, &device, (Sample){8, -4}) && c.x == 705 && c.y == 367);
+    assert(update_cursor(&c, &device, (Sample){.x = 640, .y = 400, .absolute = 1}) && c.x == 640 &&
+           c.y == 400);
+    pointer_tune(500, 300);
+    assert(update_cursor(&c, &device, (Sample){2147483647, -2147483647}) && c.x == 840 && c.y == 200);
+    pointer_tune(100, 100);
+}
 static void absolute_positions(void) {
     Sample s;
     AbsoluteMode mode = {.min_x = 50, .min_y = 100, .max_x = 1050, .max_y = 600};
@@ -209,6 +225,7 @@ int main(void) {
     relative_positions();
     relative_limits();
     sensitivity();
+    tune();
     absolute_positions();
     buttons();
     mouse_descriptor();

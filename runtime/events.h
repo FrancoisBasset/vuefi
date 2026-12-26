@@ -53,7 +53,7 @@ static void reveal(int i) {
 // replace its own subtree, so queue identities, never transient indices.
 typedef struct {
     u64 key;
-    int kind;
+    int kind, from, to;
 } Request;
 static Request requests[32];
 static int requested;
@@ -63,6 +63,19 @@ static void request_action(u64 key, int kind) {
         return;
     }
     requests[requested++] = (Request){key, kind};
+}
+static void request_range(u64 key, int from, int to) {
+    int i = requested;
+    request_action(key, ACT_RANGE);
+    if (requested > i) {
+        requests[i].from = from;
+        requests[i].to = to;
+    }
+}
+static int element_selection(u64 key, int end) {
+    if (!key) return 0;
+    Control *s = state_for(key);
+    return end ? selection_end(s) : selection_start(s);
 }
 static void frame(int action) {
     used = count = next_string = choice_count = 0;
@@ -120,7 +133,7 @@ static int hit_test(void) {
         int i = paint_order[k];
         Node *n = &nodes[i];
         if (!in_dialog(i) || n->hidden || n->disabled) continue;
-        if (!n->interactive && !n->listeners && !n->title) continue;
+        if (!n->interactive && !n->listeners && !n->title && !n->draggable) continue;
         if (under_pointer(n)) {
             if (n->region) {
                 // First matching area wins when shapes overlap.
@@ -136,7 +149,13 @@ static int hit_test(void) {
     }
     return -1;
 }
-enum { ARROW, HAND, I_BEAM };
+enum { ARROW, HAND, I_BEAM, CROSSHAIR, MOVE, GRAB, GRABBING, RESIZE_H, RESIZE_V, NO_CURSOR };
+#if USE_CURSOR_IMAGES
+static Style *cursor_style(void) {
+    int id = pointed();
+    return id >= 0 && nodes[id].s.cursor_image ? &nodes[id].s : 0;
+}
+#endif
 static int cursor_kind(void) {
     int id = pointed();
     if (id >= 0 && nodes[id].s.cursor) return nodes[id].s.cursor - 1;
@@ -221,6 +240,8 @@ static void describe_event(Node *target) {
     ev.checked = f->checked;
     ev.number = f->number ? *f->number : f->amount;
     ev.index = f->selected;
+    ev.selection_start = target->model ? selection_start(target->state) : 0;
+    ev.selection_end = target->model ? selection_end(target->state) : 0;
     int px, py;
     relative_pointer(target, &px, &py);
     ev.local_x = px - target->x;
@@ -347,7 +368,13 @@ static int popup_key(int k) {
     }
     if (k == KEY_ENTER || k == KEY_SPACE) {
         if (pick_popup(n)) changed_field(n->key, 1);
-    } else if (popup.type == POP_DATE && (k == KEY_PAGE_UP || k == KEY_PAGE_DOWN)) {
+    } else if (numeric_popup())
+        return channel_key(k);
+    else if (popup.type == POP_COLORS && k == KEY_PAGE_DOWN) {
+        open_mixer(n);
+        adjust_popup(n);
+    } else if ((popup.type == POP_DATE || popup.type == POP_WEEK) &&
+               (k == KEY_PAGE_UP || k == KEY_PAGE_DOWN)) {
         calendar_page(k == KEY_PAGE_UP ? -1 : 1);
     } else if (k == KEY_UP || k == KEY_DOWN)
         popup_next(n, k == KEY_UP ? -popup.cols : popup.cols);
@@ -366,28 +393,10 @@ static int popup_key(int k) {
     }
     return 1;
 }
-static void position_caret(Node *n) {
+static void position_caret(Node *n, int extend) {
     if (!n->model) return;
-    int dx = pointer_x - n->x - n->s.px;
-    int line = 0;
-    if (n->field.type == FIELD_TEXTAREA)
-        line = max_i(0, (pointer_y + scroll - n->y - n->s.py) / max_i(1, line_height(n)));
-    Text str = n->model;
-    int len = length(str), start = 0;
-    for (int k = 0; k < line; k++) {
-        start += next_line(n, str + start, n->w - pad_x(&n->s));
-        if (start >= len) break;
-        if (str[start] == '\n') start++;
-    }
-    int i = start;
-    while (i < len && str[i] != '\n') {
-        int width = glyph(n->font, str[i])->advance + n->s.spacing;
-        if (dx < width / 2) break;
-        dx -= width;
-        ++i;
-    }
-    n->state->caret = i;
-    n->state->all = 0;
+    int x, y;
+    if (relative_pointer(n, &x, &y)) position_text(n, x, y + scroll, extend);
 }
 static void set_slider(Node *n, int x) {
     Field *f = &n->field;
@@ -457,14 +466,18 @@ static void activate(int id, int mouse) {
         }
     }
     if (role == ROLE_SUBMIT || role == ROLE_RESET) form_action(id, role == ROLE_RESET);
-    if (!type || n->field.readonly) return;
+    if (!type) return;
+    if (n->field.readonly) {
+        if (mouse) position_caret(n, ev.modifiers & MOD_SHIFT);
+        return;
+    }
     int right = mouse && pointer_x >= n->x + n->w - 22;
     if (type == FIELD_CHECKBOX || type == FIELD_RADIO) {
         toggle_choice(n);
         changed_field(key, 1);
     } else if (type == FIELD_SELECT || type == FIELD_FILE || type == FIELD_COLOR ||
-               ((n->field.choices || type == FIELD_DATE || type == FIELD_MONTH ||
-                 type == FIELD_DATETIME_LOCAL) &&
+               ((n->field.choices || type == FIELD_WEEK || type == FIELD_TIME || type == FIELD_DATE ||
+                 type == FIELD_MONTH || type == FIELD_DATETIME_LOCAL) &&
                 right))
         show_popup(n);
     else if (type == FIELD_RANGE && mouse)
@@ -473,10 +486,10 @@ static void activate(int id, int mouse) {
         if (change_digit(n, pointer_y + scroll < n->y + n->h / 2 ? 1 : -1)) changed_field(key, 1);
     } else if (type == FIELD_SEARCH && right) {
         n->field.text[0] = 0;
-        n->state->caret = 0;
+        n->state->anchor = n->state->caret = 0;
         changed_field(key, 1);
     } else if (mouse)
-        position_caret(n);
+        position_caret(n, ev.modifiers & MOD_SHIFT);
 }
 static void apply_request(Request action) {
     int id = lookup(action.key);
@@ -503,10 +516,26 @@ static void apply_request(Request action) {
         form_action(id, action.kind == ACT_RESET);
         break;
     case ACT_SELECT:
-        if (n->model) {
+    case ACT_RANGE:
+    case ACT_COPY:
+    case ACT_CUT:
+    case ACT_PASTE:
+        if (n->model && can_focus(id)) {
             change_focus(id);
-            n->state->all = 1;
-            fire(id, EV_SELECT);
+            id = lookup(action.key);
+            if (!can_focus(id) || !nodes[id].model) break;
+            n = nodes + id;
+            if (action.kind == ACT_SELECT || action.kind == ACT_RANGE) {
+                select_text(n, action.kind == ACT_SELECT ? 0 : action.from,
+                            action.kind == ACT_SELECT ? length(n->model) : action.to);
+                fire(id, EV_SELECT);
+            } else {
+                int cmd = action.kind == ACT_COPY ? EV_COPY : action.kind == ACT_CUT ? EV_CUT : EV_PASTE;
+                fire(id, cmd);
+                id = lookup(action.key);
+                if (!ev.prevent && id >= 0 && nodes[id].model && clipboard_edit(nodes + id, cmd) == 2)
+                    changed_field(action.key, 0);
+            }
         }
         break;
     case ACT_SHOW:
@@ -558,6 +587,10 @@ static int animate(int ms) {
 #if USE_ANIMATION
     elapsed_time = (int)(((u32)elapsed_time + ms) & 0x7fffffffu);
     changed = app_frame(ms) || USE_ELAPSED;
+#if USE_GAUGES
+    for (int j = 0; !changed && j < count; j++)
+        changed = nodes[j].field.indeterminate && !nodes[j].hidden;
+#endif
 #if USE_MOTION
     changed |= motion_dirty;
 #endif
@@ -568,278 +601,5 @@ static int animate(int ms) {
     if (changed || fault) redraw();
     return changed || fault;
 }
-static Text key_name(int key) {
-    switch (key) {
-    case KEY_UP:
-        return L"ArrowUp";
-    case KEY_DOWN:
-        return L"ArrowDown";
-    case KEY_LEFT:
-        return L"ArrowLeft";
-    case KEY_RIGHT:
-        return L"ArrowRight";
-    case KEY_BACKSPACE:
-        return L"Backspace";
-    case KEY_TAB:
-        return L"Tab";
-    case KEY_ESCAPE:
-        return L"Escape";
-    case KEY_ENTER:
-        return L"Enter";
-    case KEY_HOME:
-        return L"Home";
-    case KEY_END:
-        return L"End";
-    case KEY_PAGE_UP:
-        return L"PageUp";
-    case KEY_PAGE_DOWN:
-        return L"PageDown";
-    case KEY_DELETE:
-        return L"Delete";
-    case KEY_INSERT:
-        return L"Insert";
-    }
-    return L"";
-}
-static int key_field(int key) {
-    if (!can_focus(focus)) return 0;
-    Node *n = nodes + focus;
-    Field *f = &n->field;
-    u64 key_id = n->key;
-    if (!f->readonly && (key == KEY_UP || key == KEY_DOWN) &&
-        (f->type == FIELD_TIME || f->type == FIELD_WEEK ||
-         (f->type == FIELD_DATETIME_LOCAL && n->state->caret > 10))) {
-        step_clock(n, key == KEY_UP ? 1 : -1);
-        changed_field(key_id, 1);
-        return 1;
-    }
-    if (f->type == FIELD_RANGE || f->type == FIELD_NUMBER) {
-        if (!f->readonly && (key == KEY_UP || key == KEY_DOWN ||
-                             (f->type == FIELD_RANGE && (key == KEY_LEFT || key == KEY_RIGHT)))) {
-            if (change_digit(n, key == KEY_UP || key == KEY_RIGHT ? 1 : -1)) changed_field(key_id, 1);
-            return 1;
-        }
-        if (f->type == FIELD_RANGE && (key == KEY_HOME || key == KEY_END)) {
-            if (set_amount(n, key == KEY_HOME ? f->lo : f->hi)) changed_field(key_id, 1);
-            return 1;
-        }
-    }
-    if (f->type == FIELD_SELECT && (key == KEY_UP || key == KEY_DOWN) && f->choices && !f->multiple) {
-        int next = f->selected;
-        for (int i = 0; i < f->choices; i++) {
-            next = (next + f->choices + (key == KEY_UP ? -1 : 1)) % f->choices;
-            if (!choices[f->first + next].disabled) {
-                select_option(n, next);
-                changed_field(key_id, 1);
-                break;
-            }
-        }
-        return 1;
-    }
-    if (!f->readonly && ((f->choices && key == KEY_DOWN) ||
-                         (key == KEY_ENTER && (f->type == FIELD_COLOR || f->type == FIELD_DATE ||
-                                               f->type == FIELD_MONTH || f->type == FIELD_DATETIME_LOCAL)))) {
-        show_popup(n);
-        return 1;
-    }
-    if (n->model) {
-        int edit = edit_key(n, key);
-        if (edit == 2) changed_field(key_id, 0);
-        if (edit) return 1;
-        if (key == KEY_ENTER) {
-            finish_edit(focus);
-            form_action(lookup(key_id), 0);
-            return 1;
-        }
-    }
-    return 0;
-}
-static void keyboard(int key) {
-    if (fault) {
-        if (key == KEY_ESCAPE) sys.exit_requested = 1;
-        return;
-    }
-    keyboard_mode = 1;
-    ev.keycode = key;
-    if (key >= 32 && key < 65536) {
-        ev.key[0] = (u16)key;
-        ev.key[1] = 0;
-    } else if (key >= KEY_F1 && key < KEY_F1 + 12) {
-        ev.key[0] = 'F';
-        int_string(ev.key + 1, key - KEY_F1 + 1);
-    } else
-        copy(ev.key, key_name(key), COUNT(ev.key));
-    if (popup.type && popup_key(key)) {
-        redraw();
-        return;
-    }
-    int id = can_focus(focus) ? focus : 0;
-    u64 receiver = count ? nodes[id].key : 0;
-    int handled = fire(id, EV_KEYDOWN) && ev.prevent;
-    if (!handled && key >= 32 && key <= 65535) handled = fire(lookup(receiver), EV_KEYPRESS) && ev.prevent;
-    if (!handled && key == KEY_ESCAPE && root_modal >= 0) {
-        u64 dialog = modal_key;
-        fire(root_modal, EV_CANCEL);
-        if (!ev.prevent) request_action(dialog, ACT_CLOSE);
-        handled = 1;
-    }
-#if USE_MEDIA
-    if (!handled && fullscreen && key == KEY_ESCAPE) {
-        media_command(fullscreen, MEDIA_INLINE, 0);
-        handled = 1;
-    }
-    Player *active = fullscreen ? fullscreen : can_focus(focus) ? nodes[focus].player : 0;
-    if (!handled && active) handled = media_key(active, key);
-#endif
-    if (!handled && !fault && !key_field(key)) {
-        if (key == KEY_ESCAPE)
-            sys.exit_requested = 1;
-        else if (key == KEY_TAB || key == KEY_DOWN || key == KEY_RIGHT)
-            move_focus(1);
-        else if (key == KEY_UP || key == KEY_LEFT)
-            move_focus(-1);
-        else if (key == KEY_ENTER || key == KEY_SPACE)
-            activate(focus, 0);
-        else if (key == KEY_PAGE_UP || key == KEY_PAGE_DOWN || key == KEY_HOME || key == KEY_END) {
-            int pos = key == KEY_HOME  ? 0
-                      : key == KEY_END ? content_height
-                                       : scroll + (key == KEY_PAGE_UP ? -1 : 1) * sys.height * 3 / 4;
-            scroll = clamp(pos, 0, content_height - sys.height);
-            fire(0, EV_SCROLL);
-        }
-    }
-    fire(lookup(receiver), EV_KEYUP);
-    redraw();
-}
-static int hover_feedback(int i) {
-    return i >= 0 && i < count && !fault && (nodes[i].title || nodes[i].s.hover_bg != TRANSPARENT);
-}
-static int popup_pointer(int x, int y, int pressed, int wheel) {
-    int i = lookup(popup.key);
-    if (i < 0) {
-        popup.type = POP_NONE;
-        return 0;
-    }
-    Node *n = nodes + i;
-    if (wheel) {
-        popup_next(n, wheel > 0 ? -1 : 1);
-        return 1;
-    }
-    if (x < popup.x || x >= popup.x + popup.w || y < popup.y || y >= popup.y + popup.h) {
-        if (pressed) popup.type = POP_NONE;
-        return 1;
-    }
-    if (popup.type == POP_DATE) {
-        y -= 28;
-        if (y < popup.y) {
-            if (pressed) calendar_page(x < popup.x + popup.w / 2 ? -1 : 1);
-            return 1;
-        }
-    }
-    int column = clamp((x - popup.x - 2) * popup.cols / max_i(1, popup.w - 4), 0, popup.cols - 1);
-    int index = (popup.top + (y - popup.y - 2) / 28) * popup.cols + column - popup.offset;
-    if (index >= 0 && index < popup.total && !popup_disabled(n, index)) {
-        popup.at = index;
-        if (pressed && pick_popup(n)) changed_field(popup.key, 1);
-    }
-    return 1;
-}
-
-static unsigned elapsed_click;
-static void event_timer(int delta) {
-    if (elapsed_click < 1000) elapsed_click += delta;
-}
-static int fire_pair(u64 key, int a, int b) {
-    int changed = fire(lookup(key), a);
-    changed |= fire(lookup(key), b);
-    return changed;
-}
-// The original preview ABI sends 1 for a click. A held report is 2. A
-// release after a real press generates pointerup/mouseup just once.
-static int pointer_event(int x, int y, int pressed, int wheel) {
-    if (fault) return 0;
-    keyboard_mode = 0;
-    int previous = hover, top = scroll, moved = pointer_x != x || pointer_y != y;
-    ev.x = pointer_x = x;
-    ev.y = pointer_y = y;
-    ev.delta = -wheel;
-    ev.button = pressed == 3 ? 2 : 0;
-    if (popup.type && popup_pointer(x, y, pressed == 1, wheel)) {
-        redraw();
-        return 1;
-    }
-    hover = hit_test();
-    u64 old = previous >= 0 && previous < count ? nodes[previous].key : 0;
-    u64 key = hover >= 0 ? nodes[hover].key : 0;
-    int changed = previous != hover && (hover_feedback(previous) || hover_feedback(hover));
-    if (old != key) {
-        if (old) {
-            changed |= fire_pair(old, EV_MOUSELEAVE, EV_POINTERLEAVE);
-            changed |= fire(lookup(old), EV_MOUSEOUT);
-        }
-        if (key) {
-            changed |= fire_pair(key, EV_MOUSEENTER, EV_POINTERENTER);
-            changed |= fire(lookup(key), EV_MOUSEOVER);
-        }
-    }
-    if (moved && key) changed |= fire_pair(key, EV_MOUSEMOVE, EV_POINTERMOVE);
-    if (wheel) {
-        changed |= fire(key ? lookup(key) : 0, EV_WHEEL);
-        if (!ev.prevent) {
-            int delta = -clamp(wheel, -16, 16) * 48;
-#if USE_SCROLLING
-            for (int k = pointed(); k >= 0; k = nodes[k].parent) {
-                if (scroll_by(nodes + k, delta)) {
-                    fire(k, EV_SCROLL);
-                    changed = 1;
-                    delta = 0;
-                    break;
-                }
-            }
-#endif
-            scroll = clamp(scroll + delta, 0, content_height - sys.height);
-        }
-        if (scroll != top) {
-            fire(0, EV_SCROLL);
-            changed = 1;
-        }
-    }
-    if (pressed == 1) {
-        down_button = 1;
-        drag_key = key;
-        if (key) {
-            changed |= fire_pair(key, EV_MOUSEDOWN, EV_POINTERDOWN);
-            int i = lookup(key);
-            if (can_focus(i)) {
-                activate(i, 1);
-                changed = 1;
-                if (last_click == key && elapsed_click <= 360) {
-                    fire(lookup(key), EV_DBLCLICK);
-                    last_click = 0;
-                } else
-                    last_click = key;
-                elapsed_click = 0;
-            }
-        }
-    } else if (pressed == 3) {
-        if (key) changed |= fire(lookup(key), EV_CONTEXTMENU);
-    } else if (pressed == 2) {
-        int id = lookup(drag_key);
-        if (can_focus(id) && nodes[id].field.type == FIELD_RANGE) {
-            set_slider(nodes + id, x);
-            changed = 1;
-        }
-    } else if (down_button) {
-        changed |= fire_pair(drag_key, EV_MOUSEUP, EV_POINTERUP);
-        down_button = 0;
-        drag_key = 0;
-    }
-#if USE_PSEUDO
-    changed |= css_pointer != pointed() || css_capture();
-#endif
-    if (changed || fault || requested) {
-        redraw();
-        return 1;
-    }
-    return 0;
-}
+#include "keyboard.h"
+#include "interaction.h"

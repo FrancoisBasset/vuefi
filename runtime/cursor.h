@@ -12,6 +12,21 @@ static const Point hand[] = {{16, 30}, {16, 10}, {17, 7},  {19, 6},  {21, 6},  {
                              {20, 48}, {17, 43}, {6, 30},  {6, 27},  {8, 25},  {11, 25}};
 static const Point beam[] = {{17, 8},  {39, 8},  {39, 11}, {30, 11}, {30, 45}, {39, 45},
                              {39, 48}, {17, 48}, {17, 45}, {26, 45}, {26, 11}, {17, 11}};
+static const Point crosshair[] = {{27, 4},  {29, 4},  {29, 27}, {52, 27}, {52, 29}, {29, 29},
+                                  {29, 52}, {27, 52}, {27, 29}, {4, 29},  {4, 27},  {27, 27}};
+static const Point move[] = {{28, 4},  {37, 14}, {30, 14}, {30, 26}, {42, 26}, {42, 19}, {52, 28}, {42, 37},
+                             {42, 30}, {30, 30}, {30, 42}, {37, 42}, {28, 52}, {19, 42}, {26, 42}, {26, 30},
+                             {14, 30}, {14, 37}, {4, 28},  {14, 19}, {14, 26}, {26, 26}, {26, 14}, {19, 14}};
+static const Point grab[] = {{14, 29}, {11, 12}, {15, 9},  {18, 11}, {21, 24}, {22, 7},  {26, 5},  {29, 7},
+                             {29, 23}, {33, 10}, {38, 10}, {40, 13}, {36, 26}, {43, 17}, {47, 18}, {48, 21},
+                             {41, 38}, {34, 49}, {19, 49}, {6, 28},  {8, 24},  {12, 26}};
+static const Point fist[] = {{14, 30}, {14, 21}, {18, 18}, {21, 20}, {22, 16}, {26, 14},
+                             {30, 16}, {31, 19}, {34, 17}, {38, 18}, {39, 22}, {42, 21},
+                             {46, 24}, {44, 37}, {35, 46}, {20, 46}, {7, 34},  {8, 28}};
+static const Point resize_h[] = {{5, 28},  {17, 16}, {17, 26}, {39, 26}, {39, 16},
+                                 {51, 28}, {39, 40}, {39, 30}, {17, 30}, {17, 40}};
+static const Point resize_v[] = {{28, 5},  {40, 17}, {30, 17}, {30, 39}, {40, 39},
+                                 {28, 51}, {16, 39}, {26, 39}, {26, 17}, {16, 17}};
 enum { CURSOR_SIZE = 30, MAX_SIDE = CURSOR_SIZE * 2 };
 typedef struct {
     u8 fill, outline;
@@ -21,10 +36,16 @@ typedef struct {
     int count, hot_x, hot_y, ready;
     Coverage *mask;
 } Sprite;
-static Coverage masks[3][MAX_SIDE * MAX_SIDE];
+static Coverage masks[NO_CURSOR][MAX_SIDE * MAX_SIDE];
 static Sprite sprites[] = {{arrow, COUNT(arrow), 3, 3, 0, masks[ARROW]},
                            {hand, COUNT(hand), 10, 3, 0, masks[HAND]},
-                           {beam, COUNT(beam), 14, 14, 0, masks[I_BEAM]}};
+                           {beam, COUNT(beam), 14, 14, 0, masks[I_BEAM]},
+                           {crosshair, COUNT(crosshair), 14, 14, 0, masks[CROSSHAIR]},
+                           {move, COUNT(move), 14, 14, 0, masks[MOVE]},
+                           {grab, COUNT(grab), 14, 14, 0, masks[GRAB]},
+                           {fist, COUNT(fist), 14, 14, 0, masks[GRABBING]},
+                           {resize_h, COUNT(resize_h), 14, 14, 0, masks[RESIZE_H]},
+                           {resize_v, COUNT(resize_v), 14, 14, 0, masks[RESIZE_V]}};
 
 // Rasterize once at the display scale. A 4x4 sample grid covers the interior
 // and a round join around each edge, without floating point or font assets.
@@ -65,9 +86,21 @@ static Status present(const Cursor *c, int full) {
 
     int scale = sys.width >= 2560 || sys.height >= 1600 ? 2 : 1;
     int side = CURSOR_SIZE * scale;
-    Sprite *s = &sprites[cursor_kind()];
-    if (!s->ready) rasterize(s, scale);
-    int left = c->x - s->hot_x * scale, top = c->y - s->hot_y * scale;
+    int kind = cursor_kind();
+    Style *custom = 0;
+#if USE_CURSOR_IMAGES
+    custom = cursor_style();
+#endif
+    if (!custom && kind == NO_CURSOR) {
+        Region previous = old;
+        old = (Region){0};
+        return full ? blit_region(screen) : previous.w ? blit_region(previous) : 0;
+    }
+    Sprite *s = &sprites[custom ? ARROW : kind];
+    if (!custom && !s->ready) rasterize(s, scale);
+    if (custom) side = max_i(custom->cursor_image->width, custom->cursor_image->height);
+    int left = c->x - (custom ? custom->hot_x : s->hot_x * scale),
+        top = c->y - (custom ? custom->hot_y : s->hot_y * scale);
     int x0 = max_i(left, 0), y0 = max_i(top, 0);
     int x1 = min_i(left + side, sys.width), y1 = min_i(top + side, sys.height);
     Region box = {x0, y0, x1 - x0, y1 - y0};
@@ -90,9 +123,21 @@ static Status present(const Cursor *c, int full) {
     for (int y = y0; y < y1; ++y)
         for (int x = x0; x < x1; ++x) {
             int i = (y - top) * side + x - left;
-            Coverage p = s->mask[i];
             u32 *pixel = &pixels[y * sys.width + x];
             saved[i] = *pixel;
+#if USE_CURSOR_IMAGES
+            if (custom) {
+                const Image *im = custom->cursor_image;
+                int u = x - left, v = y - top;
+                if (u < im->width && v < im->height) {
+                    const u8 *rgba = im->rgba + 4 * (v * im->width + u);
+                    *pixel =
+                        blend(*pixel, (rgba[0] << 16) | (rgba[1] << 8) | rgba[2], rgba[3] + (rgba[3] == 255));
+                }
+                continue;
+            }
+#endif
+            Coverage p = s->mask[i];
             if (p.outline) {
                 u32 color = blend(0x111111, ink, 256 * p.fill / p.outline);
                 *pixel = blend(*pixel, color, 16 * p.outline);

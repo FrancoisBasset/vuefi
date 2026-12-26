@@ -100,7 +100,7 @@ function effect(ctx, fn) {
   for (const [key, flag] of track) {
     const copy = build.id('snapshot')
     const binding = build.refs.find((r) => r.code === key)
-    const bytes = binding?.bytes ?? (binding?.type === 'string' ? 512 : 4)
+    const bytes = binding?.bytes ?? (binding?.type === 'string' ? build.textCap * 2 : 4)
     build.watchBytes = (build.watchBytes || 0) + bytes
     if (build.watchBytes > 4 * 1024 * 1024)
       source.fail(fn, 'Reactive effects need more than 4 MiB of snapshots. Watch a scalar instead.')

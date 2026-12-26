@@ -5,6 +5,9 @@ const contrast = ref(false)
 const scale = ref(1)
 const density = ref(12)
 const confirm = ref(true)
+const mouse = reactive({ speed: 100, acceleration: 100 })
+
+watchEffect(() => uefi.setPointerSpeed(mouse.speed, mouse.acceleration))
 const question = ref(null)
 const status = ref('Settings apply to this session')
 
@@ -13,6 +16,8 @@ function defaults() {
   scale.value = 1
   density.value = 12
   confirm.value = true
+  mouse.speed = 100
+  mouse.acceleration = 100
   page.value = 0
   status.value = 'Defaults restored'
 }
@@ -39,7 +44,8 @@ function leave() {
           <p class="label">SETTINGS</p>
           <button :class="{ selected: page === 0 }" @click="page = 0">Display</button>
           <button id="options" :class="{ selected: page === 1 }" @click="page = 1">Session</button>
-          <button :class="{ selected: page === 2 }" @click="page = 2">System</button>
+          <button id="mouse" :class="{ selected: page === 2 }" @click="page = 2">Pointer</button>
+          <button :class="{ selected: page === 3 }" @click="page = 3">System</button>
         </nav>
         <section :style="{ gap: density }" :class="{ large: scale === 2 }">
           <template v-if="page === 0">
@@ -69,6 +75,19 @@ function leave() {
               <input id="confirm" type="checkbox" v-model="confirm" />
             </div>
             <button class="restore" @click="defaults">Restore defaults</button>
+          </template>
+          <template v-else-if="page === 2">
+            <h1>Pointer</h1>
+            <p class="hint">Only relative mice in this app use these settings.</p>
+            <div class="setting">
+              <label for="speed">Speed · {{ uefi.pointerSensitivity }}%</label>
+              <input id="speed" type="range" min="25" max="300" step="5" v-model="mouse.speed" />
+            </div>
+            <div class="setting">
+              <label for="accel">Acceleration · {{ uefi.pointerAcceleration }}%</label>
+              <input id="accel" type="range" min="0" max="200" step="5" v-model="mouse.acceleration" />
+            </div>
+            <button @click="mouse.speed = 100; mouse.acceleration = 100">Reset pointer</button>
           </template>
           <template v-else>
             <h1>System</h1>

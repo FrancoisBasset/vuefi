@@ -60,7 +60,9 @@ void *memset(void *to, int byte, usize count) {
 }
 
 #define COUNT(xs) ((int)(sizeof(xs) / sizeof((xs)[0])))
+#ifndef TEXT_CAP
 #define TEXT_CAP 256
+#endif
 #define FILE_CAP 128
 static int min_i(int a, int b) {
     return a < b ? a : b;
@@ -184,7 +186,21 @@ enum {
     EV_ANIMATIONEND,
     EV_ANIMATIONITERATION,
     EV_TRANSITIONSTART,
-    EV_TRANSITIONEND
+    EV_TRANSITIONEND,
+    EV_COPY,
+    EV_CUT,
+    EV_PASTE,
+    EV_DRAGSTART,
+    EV_DRAG,
+    EV_DRAGENTER,
+    EV_DRAGOVER,
+    EV_DRAGLEAVE,
+    EV_DROP,
+    EV_DRAGEND,
+    EV_TOUCHSTART,
+    EV_TOUCHMOVE,
+    EV_TOUCHEND,
+    EV_POINTERCANCEL
 };
 #define LISTEN(e) (1ULL << (e))
 enum {
@@ -197,10 +213,28 @@ enum {
     ACT_RESET,
     ACT_SUBMIT,
     ACT_SELECT,
+    ACT_RANGE,
+    ACT_COPY,
+    ACT_CUT,
+    ACT_PASTE,
     ACT_SCROLL
 };
+_Static_assert(EV_POINTERCANCEL < 64, "listener mask capacity");
+enum { MOD_SHIFT = 1, MOD_CTRL = 2, MOD_ALT = 4, MOD_META = 8 };
+static u16 clipboard[TEXT_CAP];
+static int pointer_sensitivity = 100, pointer_acceleration = 100;
+static void pointer_tune(int sensitivity, int acceleration) {
+    check(sensitivity >= 10 && sensitivity <= 500 && acceleration >= 0 && acceleration <= 300,
+          L"Pointer settings outside 10..500 / 0..300");
+    if (!fault) {
+        pointer_sensitivity = sensitivity;
+        pointer_acceleration = acceleration;
+    }
+}
 static struct {
     u64 target;
+    int modifiers, repeat, buttons, touch, selection_start, selection_end;
+    u16 drag_id[TEXT_CAP], drag_value[TEXT_CAP];
     int handled, prevent, stop, button, number, index, checked, keycode, x, y, local_x, local_y, delta;
     u16 key[24], value[TEXT_CAP], id[TEXT_CAP], name[TEXT_CAP], receiver_id[TEXT_CAP],
         receiver_name[TEXT_CAP];

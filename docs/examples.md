@@ -4,6 +4,7 @@
 
 | Modèle | À essayer |
 | --- | --- |
+| [editor](../examples/editor/App.vue) | **F6** mémorise une version dans la session. Copiez, collez, annulez et déposez un extrait depuis la barre latérale. [Clavier et pointeur](input.md). |
 | [widgets](../examples/widgets/App.vue) | **F1 à F8** pour parcourir les contrôles, **F6** pour le tableau éditable, **F7** pour le dessin, **F8** pour les médias. FFmpeg requis. [État et vues dynamiques](reactivity.md). |
 | [motion](../examples/motion/App.vue) | **Entrée** pour lancer ou suspendre la course. [Transitions, transformations et accélération](motion.md). |
 | [setup](../examples/setup/App.vue) | **R** rétablit les préférences d’affichage de la session. [Grilles et thèmes](styles.md). |

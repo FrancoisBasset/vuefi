@@ -165,21 +165,53 @@ async function restart(keep = false) {
 
 get('restart').onclick = () => restart()
 get('size').onchange = () => restart(true)
-canvas.onkeydown = (event) => {
-  enableSound()
-  const selectAll = (event.ctrlKey || event.metaKey) && event.key === 'a'
-  if (
-    !app ||
-    (!selectAll && (event.ctrlKey || event.metaKey)) ||
-    event.altKey ||
-    (event.shiftKey && event.key === 'Tab')
+function modifiers(event) {
+  return (
+    Number(event.shiftKey) |
+    (Number(event.ctrlKey) << 1) |
+    (Number(event.altKey) << 2) |
+    (Number(event.metaKey) << 3)
   )
-    return
-  const code = selectAll ? 1 : (keys.get(event.key) ?? (event.key.length === 1 ? event.key.charCodeAt(0) : 0))
-  if (!code) return
+}
+function keyboard(event, down) {
+  if (!app) return
+  const code = keys.get(event.key) ?? (event.key.length === 1 ? event.key.charCodeAt(0) : 0)
+  if (!code || event.isComposing) return
+  // Leave navigation, address bar and developer tools to the host.
+  if ((event.ctrlKey || event.metaKey) && /^[lrtw+]$/i.test(event.key)) return
+  if (event.altKey && ['ArrowLeft', 'ArrowRight'].includes(event.key)) return
   event.preventDefault()
-  app.key(code)
+  if (down) enableSound()
+  app.key_event(code, modifiers(event), down ? (event.repeat ? 2 : 1) : 0)
   display()
+}
+canvas.onkeydown = (event) => keyboard(event, true)
+canvas.onkeyup = (event) => keyboard(event, false)
+canvas.onblur = () => {
+  if (app) {
+    app.release_keys()
+    display()
+  }
+}
+let cursorPixels, cursorUrl
+function cursorStyle(kind) {
+  const fallback =
+    ['default', 'pointer', 'text', 'crosshair', 'move', 'grab', 'grabbing', 'ew-resize', 'ns-resize', 'none'][
+      kind
+    ] || 'default'
+  const asset = app.cursor_asset,
+    ptr = asset?.(0)
+  if (!ptr) return fallback
+  const pixels = new Uint8ClampedArray(app.memory.buffer, ptr, asset(1) * asset(2) * 4)
+  if (!cursorPixels || cursorPixels.buffer !== pixels.buffer || cursorPixels.byteOffset !== ptr) {
+    const stamp = document.createElement('canvas')
+    stamp.width = asset(1)
+    stamp.height = asset(2)
+    stamp.getContext('2d').putImageData(new ImageData(pixels, stamp.width, stamp.height), 0, 0)
+    cursorUrl = stamp.toDataURL()
+    cursorPixels = pixels
+  }
+  return 'url("' + cursorUrl + '") ' + asset(3) + ' ' + asset(4) + ', ' + fallback
 }
 let lastInput = 0
 function pointer(event, pressed, wheel = 0) {
@@ -187,13 +219,15 @@ function pointer(event, pressed, wheel = 0) {
   const r = canvas.getBoundingClientRect()
   app.event_time(Math.floor(event.timeStamp - lastInput))
   lastInput = event.timeStamp
-  const kind = app.pointer(
+  const kind = app.pointer_input(
     Math.floor(((event.clientX - r.left) * canvas.width) / r.width),
     Math.floor(((event.clientY - r.top) * canvas.height) / r.height),
     pressed,
-    wheel
+    wheel,
+    event.pointerType === 'touch' || event.pointerType === 'pen' ? 1 : 0,
+    modifiers(event)
   )
-  canvas.style.cursor = ['default', 'pointer', 'text'][kind]
+  canvas.style.cursor = cursorStyle(kind)
   display()
 }
 function cancelMove() {
@@ -214,13 +248,17 @@ canvas.onpointerup = (event) => {
   cancelMove()
   pointer(event, 0)
 }
+canvas.onpointercancel = (event) => {
+  cancelMove()
+  pointer(event, 5)
+}
 canvas.oncontextmenu = (event) => event.preventDefault()
 canvas.onpointermove = (event) => {
   movement = event
   if (pending) return
   pending = requestAnimationFrame(() => {
     pending = 0
-    pointer(movement, movement.buttons & 1 ? 2 : 0)
+    pointer(movement, movement.buttons & 1 ? 2 : movement.buttons & 2 ? 4 : 0)
   })
 }
 canvas.onpointerleave = () => {

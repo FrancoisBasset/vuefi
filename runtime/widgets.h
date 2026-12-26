@@ -3,11 +3,6 @@ static int scaled_value(int value, int lo, int hi, int span) {
     if (hi <= lo || span < 1) return 0;
     return (int)(((long long)clamp(value, lo, hi) - lo) * span / ((long long)hi - lo));
 }
-static int control_icon(Node *n) {
-    int type = n->field.type;
-    return n->field.choices || type == FIELD_FILE || type == FIELD_SEARCH || type == FIELD_NUMBER ||
-           type == FIELD_MONTH || type == FIELD_DATE || type == FIELD_DATETIME_LOCAL || type == FIELD_SELECT;
-}
 static void field_arrow(int x, int y, int up, u32 ink) {
     for (int i = 0; i < 5; i++)
         rect(x - 4 + i, y + (up ? -i : i), 9 - 2 * i, 1, 0, ink, 0, 0);
@@ -25,8 +20,10 @@ static void gauge(Node *n, int y) {
     }
     int length = scaled_value(f->amount, f->lo, f->hi, w);
     if (f->indeterminate) {
-        for (int i = 2; i < w - 2; i += 10)
-            rect(x + i, y + 2, min_i(5, w - i - 2), h - 4, r, ink, 0, 0);
+        int span = max_i(1, w / 3), distance = max_i(0, w - span - 4);
+        int step = (elapsed_time / 5) % 400;
+        if (step > 200) step = 400 - step;
+        rect(x + 2 + (int)((long long)step * distance / 200), y + 2, span, h - 4, r, ink, 0, 0);
     } else if (w > 2 && length > 0)
         rect(x + 1, y + 1, max_i(1, length - 2), h - 2, r, ink, 0, 0);
 }

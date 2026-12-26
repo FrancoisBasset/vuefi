@@ -29,7 +29,7 @@ static int absolute_sample(const AbsoluteMode *mode, Position p, Sample *s) {
 typedef struct {
     u64 resolution;
     long long remainder;
-    int extra;
+    int extra, fraction;
 } RelativeAxis;
 
 // Simple Pointer reports counts per mm. EDK II's console can turn one USB
@@ -58,25 +58,32 @@ static int boosted_axis(RelativeAxis *axis, int delta, int boost) {
     axis->extra = extra % GAIN_SCALE;
     return delta + extra / GAIN_SCALE;
 }
+static int scaled_axis(RelativeAxis *axis, int delta, int boost) {
+    if (pointer_sensitivity == 100) return boosted_axis(axis, delta, boost);
+    long long amount = (long long)delta * (GAIN_SCALE + boost) * pointer_sensitivity + axis->fraction;
+    axis->fraction = amount % (GAIN_SCALE * 100);
+    return (int)(amount / (GAIN_SCALE * 100));
+}
 static void relative_speed(RelativeMotion *motion, Sample *s) {
     // Widen before negating so even INT32_MIN is safe.
     long long x = s->x, y = s->y;
     long long ax = x < 0 ? -x : x, ay = y < 0 ? -y : y;
     long long distance = ax > ay ? ax : ay;
-    if (distance <= 2) return;
+    if (!distance || (distance <= 2 && pointer_sensitivity == 100)) return;
     int span = clamp(max_i(sys.width, sys.height), TRAVEL * 3 / 2, TRAVEL * 4);
-    int boost = (span - TRAVEL) * (distance >= 8 ? RAMP : (int)distance - 2);
+    int boost =
+        (span - TRAVEL) * (distance >= 8 ? RAMP : max_i(0, (int)distance - 2)) * pointer_acceleration / 100;
     // Never let one bad report jump across the screen. The remaining deltas
     // are at most 2048 counts on the largest supported display.
     int limit = max_i(1, min_i(sys.width, sys.height) / 4);
-    if (distance * (GAIN_SCALE + boost) >= (long long)limit * GAIN_SCALE) {
+    if (distance * (GAIN_SCALE + boost) * pointer_sensitivity >= (long long)limit * GAIN_SCALE * 100) {
         s->x = (int)(x * limit / distance);
         s->y = (int)(y * limit / distance);
-        motion->x.extra = motion->y.extra = 0;
+        motion->x.extra = motion->y.extra = motion->x.fraction = motion->y.fraction = 0;
         return;
     }
-    s->x = boosted_axis(&motion->x, s->x, boost);
-    s->y = boosted_axis(&motion->y, s->y, boost);
+    s->x = scaled_axis(&motion->x, s->x, boost);
+    s->y = scaled_axis(&motion->y, s->y, boost);
 }
 typedef struct {
     Handle handle;
@@ -175,7 +182,7 @@ static int device_sample(PointDevice *d, Sample *s) {
 }
 
 typedef struct {
-    int x, y, visible, down, pressed, wheel, context;
+    int x, y, visible, down, pressed, wheel, context, absolute, right;
 } Cursor;
 static int update_cursor(Cursor *c, PointDevice *device, Sample s) {
     if (!s.absolute) relative_speed(&device->motion, &s);
@@ -191,6 +198,8 @@ static int update_cursor(Cursor *c, PointDevice *device, Sample s) {
     c->visible = 1;
     c->wheel = clamp(s.wheel, -16, 16);
     c->context = s.right && !device->right;
+    c->absolute = s.absolute;
+    c->right = s.right;
     device->right = s.right;
     c->pressed = s.left && !device->down;
     c->down = device->down = s.left;

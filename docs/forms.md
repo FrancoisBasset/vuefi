@@ -45,14 +45,14 @@ Dans un formulaire, `button` sans type déclenche la validation. Précisez `type
 | `range` | entier | Glissez le curseur, cliquez sur la piste ou utilisez les flèches. Début et Fin rejoignent les bornes. |
 | `checkbox` | booléen | Espace, clic ou libellé associé. `checked` initialise une case sans modèle. |
 | `radio` | chaîne ou entier | Une valeur par option avec une même ref. Pour un groupe sans modèle, utilisez un `name` commun. |
-| `color` | chaîne | Palette au clic ou avec Entrée. Les valeurs sont au format `#rrggbb`. |
+| `color` | chaîne | Palette au clic ou avec Entrée. Page suivante ouvre le mélangeur RVB. Les valeurs sont au format `#rrggbb`. |
 | `date`, `month`, `datetime-local` | chaîne | Saisie ISO et calendrier. Entrée ou la flèche du champ ouvre le sélecteur. Page précédente et Page suivante changent de mois ou d’année. Le format date-heure inclut un `T`. |
-| `week`, `time` | chaîne | Formats `2026-W08`, `17:30` ou `17:30:45`. Haut et Bas modifient la partie sous le curseur. |
+| `week`, `time` | chaîne | Formats `2026-W08`, `17:30` ou `17:30:45`. Haut et Bas modifient la partie sous le curseur. Entrée ouvre le panneau graphique. |
 | `file` | chaîne | Sélection d’un chemin sur le volume de l’application. Navigation par dossiers en lecture seule. `accept=".efi,.txt"` filtre par extension. L’aperçu utilise un volume simulé. |
 | `hidden` | chaîne | Valeur conservée sans dessin ni focus. |
 | `button`, `submit`, `reset`, `image` | action | Libellé via `value`, ou image locale via `src` pour `image`. Les deux types de soumission passent par le formulaire parent. |
 
-Le type doit être littéral. Les nombres sont des entiers signés de 32 bits. Les chaînes de saisie sont limitées à 255 caractères. Utilisez `min`, `max`, `step`, `minlength`, `maxlength`, `readonly`, `required`, `disabled`, `placeholder` et `autofocus` sur les contrôles correspondants. `novalidate` désactive le contrôle avant soumission. Les vérifications de forme d’adresse et d’URL restent simples.
+Le type doit être littéral. Les nombres sont des entiers signés de 32 bits. La limite par défaut de 255 caractères peut atteindre 4 095 avec un `maxlength` littéral sur `textarea`. Consultez les [raccourcis et capacités](input.md). Utilisez `min`, `max`, `step`, `minlength`, `maxlength`, `readonly`, `required`, `disabled`, `placeholder` et `autofocus` sur les contrôles correspondants. `novalidate` désactive le contrôle avant soumission. Les vérifications de forme d’adresse et d’URL restent simples.
 
 ## Choix et saisie
 
@@ -61,7 +61,7 @@ Le type doit être littéral. Les nombres sont des entiers signés de 32 bits. L
 - `datalist id="cities"` se relie par `list="cities"` à une saisie. Flèche Bas ouvre les propositions. La saisie libre reste possible.
 - Les cases à cocher avec un même `v-model` de type tableau ajoutent et retirent leur `value`. Utilisez `:value` pour un nombre. Un booléen reste le modèle le plus simple pour une case isolée.
 - `v-model` met à jour la ref pendant la frappe. `.lazy` attend la validation du champ, `.trim` retire les espaces aux extrémités à la validation et `.number` lie un entier. Sans modèle, le contrôle mémorise sa valeur locale. L’attribut `value` donne la valeur initiale. Un reset restaure les valeurs initiales des champs présents.
-- `output` affiche un calcul ou un message. `progress` représente une part de `max`, ou un état indéterminé sans valeur. `meter` affiche une mesure entre `min` et `max` avec seuils `low`, `high`, `optimum`.
+- `output` affiche un calcul ou un message. `progress` représente une part de `max`, ou une barre animée sans valeur. `meter` affiche une mesure entre `min` et `max` avec seuils `low`, `high`, `optimum`.
 - Jusqu’à 512 choix au total et 512 nœuds par vue. Des identifiants uniques et des clés de boucle stables permettent de conserver le focus même quand le formulaire évolue.
 
 ## Dialogues, panneaux et références
@@ -90,6 +90,10 @@ const name = ref(null)
 
 Un dialogue modal isole le focus, bloque l’arrière-plan et revient au contrôle d’origine à la fermeture. Échap déclenche `@cancel` puis la fermeture, sauf avec `.prevent`. `show()` ouvre le panneau dans la page. L’attribut `open` ou sa liaison booléenne règle la visibilité. Les panneaux signalent `@toggle`. Utilisez une référence par élément hors boucle. Les méthodes disponibles selon la cible comprennent `focus()`, `blur()`, `select()`, `click()`, `scrollIntoView()`, `show()`, `showModal()`, `close()`, `reset()` et `requestSubmit()`. Les actions sont traitées après la mise à jour de la vue.
 
+## Choix de la date, de l’heure et de la couleur
+
+Les flèches permettent de parcourir la grille de dates ou de semaines. Page précédente et Page suivante changent la période. Pour une date-heure, validez d’abord le jour puis réglez l’heure. Les panneaux horaires et RVB permettent de faire glisser un curseur. Au clavier, Haut et Bas choisissent le canal, Gauche et Droite modifient sa valeur. Entrée valide le brouillon et Échap l’abandonne. Essayez **F3** dans le [modèle widgets](../examples/widgets/Pickers.vue).
+
 ## Événements
 
 | Famille | Noms |
@@ -101,4 +105,4 @@ Un dialogue modal isole le focus, bloque l’arrière-plan et revient au contrô
 
 Le préfixe `@` introduit l’écouteur. Par exemple, `@input="last = $event.target.value"`, `@click.stop="save"`, `@keydown.enter="open"` ou `@click="visible = true; field.value.focus()"`. Un gestionnaire nommé peut recevoir un paramètre événement. Les données comprennent `target.value`, `target.checked`, `target.valueAsNumber`, `target.selectedIndex`, `target.id`, `target.name`, `currentTarget.id`, `currentTarget.name`, `key`, `keyCode`, `button`, `clientX`, `clientY`, `offsetX`, `offsetY` et `deltaY`.
 
-Les modificateurs incluent `.stop`, `.prevent`, `.once`, `.self` et les filtres de touches. Les interactions s’appuient sur les rapports disponibles dans le firmware. L’activation se produit à l’appui. Le clic droit dépend du périphérique. Le clavier UEFI simple fournit des frappes complètes. VueFI émet `keyup` à la fin du traitement d’une frappe, sans connaître la durée physique de maintien. Un raccourci de clavier traité par l’application prend la priorité sur la navigation intégrée.
+Les modificateurs incluent `.stop`, `.prevent`, `.once`, `.self` et les filtres de touches. Les interactions s’appuient sur les rapports disponibles dans le firmware. L’activation se produit à l’appui. Le clic droit dépend du périphérique. Les [touches maintenues, modificateurs, événements de presse-papiers, glisser-déposer et contact tactile](input.md) dépendent des capacités du firmware. Un raccourci de clavier traité par l’application prend la priorité sur la navigation intégrée.

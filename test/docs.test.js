@@ -18,7 +18,8 @@ test('all documented Vue components compile, including the two-file example', as
     'docs/graphics.md',
     'docs/styles.md',
     'docs/motion.md',
-    'docs/reactivity.md'
+    'docs/reactivity.md',
+    'docs/input.md'
   ]) {
     const md = await fs.readFile(path.join(root, file), 'utf8')
     const dir = await scratch(t)
@@ -47,7 +48,7 @@ test('all documented Vue components compile, including the two-file example', as
       }
     }
   }
-  assert.equal(total, 16)
+  assert.equal(total, 18)
 })
 
 test('repository documentation has no missing relative links', async () => {
