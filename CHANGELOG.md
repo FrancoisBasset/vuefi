@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.19.0 · Native layout
+
+- Place responsive, nested [CSS grids](docs/grid.md) with named areas, rows, columns, spans, implicit tracks, dense placement, fractional sizes and per-cell alignment. Include the placement engine only when a component uses grid features.
+- Improve Flexbox sizing when siblings hit opposing constraints, add fractional factors, `wrap-reverse` and align the first text baselines. Explicit `display: flex` now defaults to a row. Use `flex-direction: column` to retain the old direction. Unstyled containers still stack vertically.
+- Test keyboard focus across a reactive rearrangement of a nested grid. Compare three frames of the booted ISO with the preview.
+
 ## 0.18.0 · Intel HD Audio
 
 - Add a second native [audio driver](docs/audio.md) for available Intel HD Audio controllers and direct analog stereo outputs, with 48 kHz and 44.1 kHz playback. Keep AC97 support and silent playback without a compatible device.

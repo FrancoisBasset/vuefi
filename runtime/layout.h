@@ -78,8 +78,8 @@ typedef struct {
     u16 *text;
     Text accept, earliest, latest;
 } Field;
-enum { START, CENTER, END, STRETCH, BETWEEN, AUTO_ALIGN, AROUND, EVENLY };
-enum { LAY_DEFAULT, LAY_FLEX, LAY_INLINE, LAY_GRID, LAY_NONE };
+enum { START, CENTER, END, STRETCH, BETWEEN, AUTO_ALIGN, AROUND, EVENLY, BASELINE };
+enum { LAY_DEFAULT, LAY_FLEX, LAY_INLINE, LAY_GRID, LAY_NONE, LAY_BLOCK };
 enum { POS_STATIC, POS_RELATIVE, POS_ABSOLUTE, POS_FIXED, POS_STICKY };
 enum { MARGIN_AUTO = -32768, INSET_AUTO = -65536, DIM_ZERO = -10001, BASIS_AUTO = -10002 };
 typedef struct {
@@ -93,7 +93,7 @@ typedef struct {
     int width, height, min_width, max_width, min_height, max_height;
     int px, py, pr, pb, mt, mr, mb, ml, gap, row_gap, col_gap, radius, border;
     int position, top, right, bottom, left, z, overflow, invisible, inert, cursor;
-    int oriented, reverse, wrap, self, span, row_height, fit, bg_fit, casing;
+    int oriented, reverse, wrap, self, fit, bg_fit, casing;
     int order, shrink, basis, content_align, justify_self, justify_items, ellipsis, marker;
     int radius_tl, radius_tr, radius_br, radius_bl;
     int border_spacing_x, border_spacing_y, vertical;
@@ -107,7 +107,11 @@ typedef struct {
     const Image *wallpaper, *cursor_image;
     int hot_x, hot_y;
     const Gradient *gradient;
-    const Grid *grid;
+#if USE_GRID
+    const Grid *grid, *grid_rows, *auto_rows, *auto_columns;
+    const GridMap *areas;
+    int gc_start, gc_end, gr_start, gr_end, grid_name, grid_flow;
+#endif
     int row, align, justify, text_align, grow, size, bold, spacing, family;
     int outline_width, mono, italic, decoration, shift, line_height, rtl, preserve, layout;
     u32 color, bg, stroke, outline_color, hover_bg;
@@ -207,7 +211,6 @@ static Node *begin_node(int kind, Node *parent, int site, u64 path) {
     s->vertical = CENTER;
     s->marker = -1;
     s->radius_tl = s->radius_tr = s->radius_br = s->radius_bl = -1;
-    s->span = 1;
     s->size = 16;
     s->brightness = s->contrast = s->saturate = s->sx = s->sy = 1000;
     s->origin_x = s->origin_y = 500;

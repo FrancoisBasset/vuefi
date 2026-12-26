@@ -249,3 +249,82 @@ test('unhandled CSS gives a located diagnostic including hidden and unused selec
     )
   }
 })
+
+test('fractional grow and shrink factors use a natural basis and redistribute opposing constraints', async (t) => {
+  const ui = await sheet(
+    t,
+    `
+    <section><p>A</p><p>B</p><p>C</p></section>
+    <div><p>D</p><p>E</p></div>
+    <article><p>F</p><p>G</p></article>
+    <nav><p>H</p><p>I</p></nav>`,
+    `section,div,article,nav {display:flex;width:300px}
+    section p{flex:1}
+    section p:first-child{min-width:170px}
+    section p:last-child{max-width:90px}
+    div p{flex: .25 0 20px}
+    article p{width:80px;flex-grow:1.5}
+    article p:last-child{width:120px;flex-grow:.5}
+    nav p{width:200px;flex-shrink:.5}
+    nav p:first-child{flex-shrink:1.5}`
+  )
+  assert.deepEqual(
+    [...'ABCDEFGHI'].map((s) => ui.find(s).w),
+    [170, 65, 65, 85, 85, 155, 145, 125, 175]
+  )
+})
+
+test('wrap-reverse flips line positions in both axes while preserving tab order', async (t) => {
+  const ui = await sheet(
+    t,
+    `<section><button v-for="i in 3" :key="i" @click="picked=i">B{{i}}</button></section>
+  <article><p>A</p><p>C</p><p>D</p></article><p>Picked {{picked}}</p>`,
+    `section{display:flex;width:240px;height:104px;gap:4px;flex-flow:wrap-reverse row;align-content:stretch;align-items:flex-start}
+  button{height:30px;width:112px}
+  article{display:flex;flex-flow:column-reverse wrap-reverse;width:120px;height:84px;gap:4px;align-content:space-between}
+  article p{width:50px;height:40px}`,
+    'const picked=ref(0)'
+  )
+  assert.equal(ui.find('B1').y, 74)
+  assert.equal(ui.find('B3').y, 20)
+  assert.equal(ui.find('A').x, 70)
+  assert.equal(ui.find('A').y, 148)
+  assert.equal(ui.find('D').x, 0)
+  ui.app.key(9)
+  ui.app.key(13)
+  assert.ok(ui.find('Picked 2'))
+})
+
+test('first baselines and cross-axis auto margins respect independent font sizes and padding', async (t) => {
+  const ui = await sheet(
+    t,
+    `<section><p>Small</p><p>Large</p><p>Low</p></section>`,
+    `
+   section{display:flex;height:96px;align-items:baseline}
+   p:first-child{font-size:12px;padding-top:3px}
+   p:nth-child(2){font-size:32px}
+   p:last-child{align-self:stretch;margin-top:auto}`
+  )
+  const small = ui.find('Small'),
+    large = ui.find('Large')
+  assert.equal(small.y + 3 + 11, large.y + 31)
+  assert.equal(ui.find('Low').y, 76)
+  assert.equal(ui.find('Low').h, 20)
+})
+
+test('dynamic column numbers and order move the matching interactive child', async (t) => {
+  const ui = await sheet(
+    t,
+    `<section><button :style="{gridColumn:col,gridRow:1}" @click="col=3-col">Go</button><p>B</p></section>
+  <nav><p :style="{order:col-1}">C</p><p>D</p></nav>`,
+    `section{display:grid;grid-template-columns:repeat(2,1fr)}
+  nav{display:flex}nav p{flex:1}`,
+    'const col=ref(1)'
+  )
+  assert.equal(ui.find('Go').x, 0)
+  assert.equal(ui.find('C').x, 0)
+  ui.click('Go')
+  assert.equal(ui.find('Go').x, 240)
+  assert.equal(ui.find('B').x, 0)
+  assert.equal(ui.find('C').x, 240)
+})

@@ -1,65 +1,158 @@
 #pragma once
-// Grid tracks are local to the container. A spanning item consumes adjacent
-// columns, then starts the next row if it cannot fit in the remaining tracks.
-static int grid_tracks(Node *p, int w, int *x) {
-    const Grid *g = p->s.grid;
-    int gap = p->s.col_gap, n = g ? g->n : 1;
-    if (g && g->auto_fit) {
-        n = clamp((w + gap) / (g->minimum + gap), 1, 32);
-        if (g->auto_fit == 1) {
-            int used = 0;
-            for (int j = 0; j < p->flow_count; j++)
-                used += item(p, j)->s.span;
-            n = min_i(n, max_i(1, used));
+#include "grid_place.h"
+
+// This scratch buffer is consumed completely before recursing. Rows with an
+// intrinsic size are resolved after measuring wrapped and nested children.
+typedef struct {
+    int pos, size, limit, weight, intrinsic, stretch;
+} TrackSize;
+static TrackSize grid_sizes[GRID_ROWS];
+static int grid_length(int encoded, int available, int em) {
+    if (encoded >= 0) return encoded;
+    if (encoded <= -1000000) return min_i(8192, (-encoded - 1000000) * em / 1000);
+    if (encoded <= -40000) return sys.height * (-encoded - 40000) / 10000;
+    if (encoded <= -20000) return sys.width * (-encoded - 20000) / 10000;
+    if (encoded == -10001 || available < 0) return -1;
+    return (int)((long long)available * (-encoded) / 10000);
+}
+static GridTrack grid_track(Style *s, int axis, int k, int count) {
+    const Grid *g = axis ? s->grid_rows : s->grid;
+    const Grid *implicit = axis ? s->auto_rows : s->auto_columns;
+    int n = g ? g->n : 0;
+    if (g && g->auto_fit) n = count;
+    if (k < n) return g->tracks[k % g->n];
+    if (implicit) return implicit->tracks[(k - n) % implicit->n];
+    return axis ? (GridTrack){-10001, -10001, 0} : (GridTrack){0, -10001, 1};
+}
+// Single-track items contribute first. A spanning item's remaining demand
+// is then shared by its growable tracks, excluding the internal gaps.
+static void grid_intrinsic(Node *p, int axis, int gap) {
+    for (int pass = 0; pass < 2; pass++) {
+        for (int j = 0; j < p->flow_count; j++) {
+            Node *a = item(p, j);
+            GridRange r = grid_slot(a)->axis[axis];
+            if ((r.count > 1) != pass) continue;
+            int extra =
+                (axis ? a->h + margin_y(&a->s) : a->natural_width + margin_x(&a->s)) - (r.count - 1) * gap;
+            int n = 0;
+            for (int k = r.pos; k < r.pos + r.count; k++) {
+                TrackSize *t = grid_sizes + k;
+                extra -= t->size;
+                n += t->intrinsic;
+            }
+            for (int k = r.pos; k < r.pos + r.count && n && extra > 0; k++) {
+                TrackSize *t = grid_sizes + k;
+                if (!t->intrinsic) continue;
+                int add = min_i(t->limit - t->size, extra / n--);
+                t->size += add;
+                extra -= add;
+            }
         }
     }
-    int rest = w - gap * (n - 1), weights = 0;
-    for (int k = 0; k < n; k++) {
-        int track = g && g->n ? g->tracks[k] : -1;
-        if (track > 0)
-            rest -= track;
-        else
-            weights -= track;
-    }
-    x[0] = 0;
-    for (int k = 0; k < n; k++) {
-        int track = g && g->n ? g->tracks[k] : -1;
-        if (track < 0) {
-            int wgt = -track;
-            track = max_i(g ? g->minimum : 0, (int)((long long)max_i(0, rest) * wgt / weights));
-            rest -= track;
-            weights -= wgt;
+}
+// Freeze fractional tracks whose minima exceed their computed shares.
+// Recalculate with the remaining space and carry the rounding remainder.
+static void grid_fractions(int n, int available) {
+    for (;;) {
+        long long total = 0, free = available;
+        for (int k = 0; k < n; k++) {
+            TrackSize *t = grid_sizes + k;
+            if (t->weight)
+                total += t->weight;
+            else
+                free -= t->size;
         }
-        x[k + 1] = x[k] + track + gap;
+        if (!total || free <= 0) return;
+        int again = 0;
+        for (int k = 0; k < n; k++) {
+            TrackSize *t = grid_sizes + k;
+            if (t->weight && free * t->weight < total * t->size) {
+                t->weight = 0;
+                again = 1;
+            }
+        }
+        if (again) continue;
+        for (int k = 0; k < n; k++) {
+            TrackSize *t = grid_sizes + k;
+            if (t->weight) {
+                t->size = (int)(free * t->weight / total);
+                free -= t->size;
+                total -= t->weight;
+            }
+        }
+        return;
     }
-    return n;
+}
+// Return -1 on the preliminary pass if a row depends on measured content.
+static int grid_size_axis(Node *p, int axis, int n, int available, int preliminary) {
+    Style *s = &p->s;
+    int gap = axis ? s->row_gap : s->col_gap, align = axis ? s->content_align : s->justify;
+    int intrinsic = 0;
+    for (int k = 0; k < n; k++) {
+        GridTrack track = grid_track(s, axis, k, n);
+        int a = grid_length(track.from, available, s->size), b = grid_length(track.to, available, s->size);
+        int fr = available >= 0 ? track.weight : 0;
+        int content = a < 0 || (b < 0 && !fr);
+        if (preliminary && content) return -1;
+        intrinsic |= content;
+        grid_sizes[k] = (TrackSize){0,  max_i(0, a), b < 0 ? 16777216 : max_i(a, b),
+                                    fr, content,     !fr && (b < 0 ? align == STRETCH : a < b)};
+    }
+    if (intrinsic) grid_intrinsic(p, axis, gap);
+    int gutters = gap * max_i(0, n - 1);
+    grid_fractions(n, available - gutters);
+    int total = gutters, stretch = 0;
+    for (int k = 0; k < n; k++) {
+        total = min_i(16777216, total + grid_sizes[k].size);
+        stretch += grid_sizes[k].stretch;
+    }
+    int rest = max_i(0, available - total);
+    for (int k = 0; k < n && rest && stretch; k++) {
+        TrackSize *t = grid_sizes + k;
+        if (!t->stretch) continue;
+        int add = min_i(rest / stretch--, t->limit - t->size);
+        t->size += add;
+        rest -= add;
+        total += add;
+    }
+    int pos = 0;
+    for (int k = 0; k < n; k++) {
+        TrackSize *t = grid_sizes + k;
+        t->pos = pos + distribute(align, rest, k, n);
+        pos = min_i(16777216, pos + t->size + gap);
+    }
+    for (int j = 0; j < p->flow_count; j++) {
+        Node *a = item(p, j);
+        GridRange r = grid_slot(a)->axis[axis];
+        TrackSize *first = grid_sizes + r.pos, *last = first + r.count - 1;
+        int size = last->pos + last->size - first->pos;
+        if (axis) {
+            Style *child = &a->s;
+            int align = align_of(p, a);
+            int stretch = !child->height && !a->image && (align == STRETCH || align == AUTO_ALIGN);
+            if (stretch || child->height)
+                a->h = height_of(a, size, stretch ? max_i(0, size - margin_y(child)) : a->h);
+            a->fy = first->pos + aligned(align, size - a->h, child->mt, child->mb);
+        } else {
+            int justify = a->s.justify_self == AUTO_ALIGN ? s->justify_items : a->s.justify_self;
+            size_item(a, size, max_i(0, p->h - pad_y(s)), justify == STRETCH);
+            a->fx = first->pos + aligned(justify, size - a->w, a->s.ml, a->s.mr);
+        }
+    }
+    return total;
 }
 static void size_grid(int index, int w, int h, int fixed) {
     Node *p = nodes + index;
-    Style *s = &p->s;
-    int x[33], cols = grid_tracks(p, w, x), y = 0;
-    for (int j = 0; j < p->flow_count;) {
-        int first = j, row_h = s->row_height, k = 0;
-        for (; j < p->flow_count; j++) {
-            Node *a = item(p, j);
-            int span = clamp(a->s.span, 1, cols);
-            if (k + span > cols) break;
-            int width = x[k + span] - x[k] - s->col_gap;
-            int justify = a->s.justify_self == AUTO_ALIGN ? s->justify_items : a->s.justify_self;
-            size_item(a, width, s->row_height ? s->row_height : h, justify == STRETCH);
-            a->fx = x[k] + aligned(justify, width - a->w, a->s.ml, a->s.mr);
-            size_children((int)(a - nodes), 0);
-            if (!s->row_height) row_h = max_i(row_h, a->h + margin_y(&a->s));
-            k += span;
-        }
-        for (int l = first; l < j; l++) {
-            Node *a = item(p, l);
-            int align = align_of(p, a);
-            if (!a->s.height && !a->image && (align == STRETCH || align == AUTO_ALIGN))
-                a->h = height_of(a, row_h, max_i(0, row_h - margin_y(&a->s)));
-            a->fy = y + aligned(align, row_h - a->h, a->s.mt, a->s.mb);
-        }
-        y = min_i(16777216, y + row_h + (j < p->flow_count ? s->row_gap : 0));
+    int shape[2];
+    if (!grid_place(p, w, shape)) return;
+    grid_size_axis(p, 0, shape[0], w, 0);
+    int available = !index || p->s.height || fixed ? h : -1;
+    int height = grid_size_axis(p, 1, shape[1], available, 1);
+    for (int j = 0; j < p->flow_count; j++) {
+        Node *a = item(p, j);
+        int align = align_of(p, a);
+        size_children((int)(a - nodes), height >= 0 && (align == STRETCH || align == AUTO_ALIGN));
     }
-    natural_height(index, y, fixed);
+    if (height < 0) height = grid_size_axis(p, 1, shape[1], available, 0);
+    natural_height(index, height, fixed);
 }

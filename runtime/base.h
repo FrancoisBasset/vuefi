@@ -25,8 +25,19 @@ typedef struct {
     int move;
 } Vertex;
 typedef struct {
-    int auto_fit, minimum, n, tracks[32];
+    int from, to, weight;
+} GridTrack;
+typedef struct {
+    int auto_fit, n;
+    const GridTrack *tracks;
 } Grid;
+typedef struct {
+    int id, x, y, w, h;
+} GridArea;
+typedef struct {
+    int w, h, n;
+    const GridArea *areas;
+} GridMap;
 typedef struct {
     int dx, dy, radial, n, position[8];
     u32 colors[8];

@@ -40,6 +40,7 @@ static int style_length(int n) {
 static void finish_style(Node *n) {
     Style *s = &n->s;
     if (s->layout == LAY_NONE) n->hidden = 1;
+    if (s->layout == LAY_FLEX && !s->oriented) s->row = 1;
     s->gap = s->row ? s->col_gap : s->row_gap;
     n->alpha = s->opacity * (n->parent >= 0 ? nodes[n->parent].alpha : 255) / 255;
 }

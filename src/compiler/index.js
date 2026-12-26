@@ -83,6 +83,7 @@ export function compile(project, { check = false } = {}) {
     ]),
     features: new Set(),
     styleAssets: new Map(),
+    areaNames: new Map(),
     families: [],
     extraGlyphs: new Set(),
     stack: [],

@@ -22,7 +22,7 @@ async function boot(t, name, background, media = 'folder', pointing = 'tablet') 
       await fs.writeFile(path.join(project, 'App.vue'), film.replace('<video ', '<video storage="external" '))
   } else if (name === 'typeface') await makeTypeProject(project)
   else if (name === 'simple-counter') await fs.copyFile(simpleCounter, path.join(project, 'App.vue'))
-  else if (['scroll', 'focus', 'drawing', 'volumes'].includes(name))
+  else if (['scroll', 'focus', 'drawing', 'volumes', 'grid'].includes(name))
     await fs.copyFile(new URL(`./fixtures/${name}.vue`, import.meta.url), path.join(project, 'App.vue'))
   else
     await fs.cp(name === 'gallery' ? gallery : example(name), project, {
@@ -871,5 +871,31 @@ test(
     )
     await keys('f4')
     await until(board, 'skip film')
+  }
+)
+
+test(
+  'OVMF · named grid areas, nested row spans and reflow keep keyboard focus on ISO',
+  { timeout: 90000 },
+  async (t) => {
+    const { ui, screen, keys, until, capture } = await boot(t, 'grid', 0xe8eef4, 'cdrom')
+    sameFrame(screen, ui)
+    ui.app.key(13)
+    await keys('ret')
+    const flipped = await until(
+      (frame) => frame.rgb[frame.w * 78 + 26] === 0x47bc9c,
+      'move the sidebar and resize nested tracks'
+    )
+    sameFrame(flipped, ui)
+    await keys('tab', 'ret')
+    ui.app.key(9)
+    ui.app.key(13)
+    const { x, y } = ui.find('Stop 5')
+    const filled = await until(
+      (frame) => frame.rgb[frame.w * (y + 6) + x + 6] === 0xffd980,
+      'insert the fifth stop'
+    )
+    sameFrame(filled, ui)
+    await capture('grid-stops', filled)
   }
 )

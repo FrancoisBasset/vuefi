@@ -1,3 +1,4 @@
+import { gridDeclaration } from './grid.js'
 import { motionDeclaration } from './motion.js'
 import { parseColor } from './colors.js'
 
@@ -64,36 +65,9 @@ function gradient(value, fail) {
     stops
   }
 }
-function columns(value, fail) {
-  const repeat = /^repeat\(\s*(\d+|auto-fit|auto-fill)\s*,\s*(.*?)\s*\)$/.exec(value)
-  let min = 0,
-    tracks
-  if (repeat) {
-    const range = /^minmax\(\s*(\d+)(?:px)?\s*,\s*1fr\s*\)$/.exec(repeat[2])
-    if (range) min = Number(range[1])
-    if (repeat[1].startsWith('auto-')) {
-      if (!min || min > 8192) fail('Use auto-fit with minmax(100px, 1fr) or another positive minimum.')
-      return { type: 'grid', auto: repeat[1] === 'auto-fit' ? 1 : 2, min, tracks: [] }
-    }
-    const n = Number(repeat[1])
-    if (n < 1 || n > 32 || min > 8192) fail('Use one to 32 grid columns with minimum at most 8192px.')
-    tracks = Array(n).fill(range ? '1fr' : repeat[2])
-  } else tracks = value.split(/\s+/)
-  if (!tracks.length || tracks.length > 32) fail('Use one to 32 columns.')
-  return {
-    type: 'grid',
-    min,
-    auto: 0,
-    tracks: tracks.map((t) => {
-      if (t === 'auto') return -1
-      if (/^[1-9]\d?fr$/.test(t)) return -parseInt(t)
-      if (/^[1-9]\d{0,3}px$/.test(t) && parseInt(t) <= 8192) return parseInt(t)
-      fail('Use px or whole fr tracks, or repeat(3, 1fr).')
-    })
-  }
-}
 export function declaration(prop, raw, fail) {
   const value = raw.trim().toLowerCase()
+  if (prop.startsWith('grid-')) return gridDeclaration(prop, value, fail, parts)
   function invalid(expected) {
     fail(`Invalid ${prop} value "${raw}". Expected ${expected}.`)
   }
@@ -369,7 +343,9 @@ export function declaration(prop, raw, fail) {
     case 'max-height':
       return { [prop.replace('-', '_')]: value === 'none' || value === 'auto' ? 0 : dim(value, false) }
     case 'display':
-      return { layout: oneOf({ flex: 1, block: 1, inline: 2, 'inline-block': 2, grid: 3, none: 4 }) }
+      return {
+        layout: oneOf({ flex: 1, 'inline-flex': 1, block: 5, inline: 2, 'inline-block': 2, grid: 3, none: 4 })
+      }
     case 'position':
       return { position: oneOf({ static: 0, relative: 1, absolute: 2, fixed: 3, sticky: 4 }) }
     case 'z-index':
@@ -424,34 +400,36 @@ export function declaration(prop, raw, fail) {
     case 'box-sizing':
       oneOf({ 'border-box': 1 })
       return {}
-    case 'grid-template-columns':
-      return { grid: columns(value, fail) }
-    case 'grid-column':
-    case 'grid-column-end': {
-      const m = /^span\s+(\d+)$/.exec(value)
-      if (!m) invalid('span followed by a column count')
-      return { span: number(m[1], 1, 32) }
-    }
-    case 'grid-auto-rows':
-      return { row_height: value === 'auto' ? 0 : px(value, 8192, 1) }
     case 'flex-basis':
-      return { basis: dim(value, true) }
+      return { basis: value === 'auto' ? 'BASIS_AUTO' : dim(value, false) }
     case 'order':
       return { order: Math.trunc(number(value, -32768, 32767)) }
     case 'flex-shrink':
-      return { shrink: Math.trunc(number(value, 0, 99)) }
-    case 'flex-grow':
-      return { grow: Math.trunc(number(value, 0, 99)) }
+    case 'flex-grow': {
+      const field = prop === 'flex-grow' ? 'grow' : 'shrink'
+      const weight = number(value, 0, 99)
+      if (/\.\d{3,}/.test(value)) invalid('at most two decimal places')
+      return { [field]: Math.round(weight * 100) }
+    }
     case 'flex': {
-      if (value === 'none') return { grow: 0, shrink: 0, basis: 0 }
-      if (value === 'initial') return { grow: 0, shrink: 1, basis: 0 }
-      if (value === 'auto') return { grow: 1, shrink: 1, basis: 'BASIS_AUTO' }
-      const m = /^(\d{1,2})(?:\s+(\d{1,2}))?(?:\s+(.+))?$/.exec(value)
-      if (!m) invalid('a weight from 0 to 99, optionally shrink and basis')
+      if (value === 'none') return { grow: 0, shrink: 0, basis: 'BASIS_AUTO' }
+      if (value === 'initial') return { grow: 0, shrink: 100, basis: 'BASIS_AUTO' }
+      if (value === 'auto') return { grow: 100, shrink: 100, basis: 'BASIS_AUTO' }
+      const fields = parts(value, /\s/)
+      const sizes = fields.filter((t) => !/^(?:\d+(?:\.\d+)?|\.\d+)$/.test(t))
+      const factors = fields.filter((t) => !sizes.includes(t))
+      if (factors.length === 3 && factors[2] === '0') sizes.push(factors.pop())
+      if (
+        factors.length > 2 ||
+        sizes.length > 1 ||
+        fields.length === 0 ||
+        (fields.length === 3 && sizes[0] === fields[1] && sizes[0] !== '0')
+      )
+        invalid('grow, optional shrink and optional basis')
       return {
-        grow: Number(m[1]),
-        shrink: Number(m[2] ?? 1),
-        basis: m[3] === 'auto' ? 'BASIS_AUTO' : dim(m[3] || '0', false)
+        ...declaration('flex-grow', factors[0] ?? '1', fail),
+        ...declaration('flex-shrink', factors[1] ?? '1', fail),
+        ...declaration('flex-basis', sizes[0] ?? '0', fail)
       }
     }
     case 'flex-direction':
@@ -461,11 +439,16 @@ export function declaration(prop, raw, fail) {
         oriented: 1
       }
     case 'flex-wrap':
-      return { wrap: oneOf({ nowrap: 0, wrap: 1 }) }
+      return { wrap: oneOf({ nowrap: 0, wrap: 1, 'wrap-reverse': 2 }) }
     case 'flex-flow': {
-      const [direction, wrap = 'nowrap', ...extra] = value.split(/\s+/)
-      if (extra.length) invalid('a direction and optional wrap')
-      return { ...declaration('flex-direction', direction, fail), ...declaration('flex-wrap', wrap, fail) }
+      const options = value.split(/\s+/)
+      const direction = options.filter((s) => !s.includes('wrap'))
+      const wrap = options.filter((s) => s.includes('wrap'))
+      if (direction.length > 1 || wrap.length > 1) invalid('a direction and optional wrap')
+      return {
+        ...declaration('flex-direction', direction[0] || 'row', fail),
+        ...declaration('flex-wrap', wrap[0] || 'nowrap', fail)
+      }
     }
     case 'align-content':
       return {
@@ -477,21 +460,26 @@ export function declaration(prop, raw, fail) {
           'space-evenly': 7
         })
       }
-    case 'place-items': {
+    case 'place-items':
+    case 'place-self':
+    case 'place-content': {
       const [a, b = a, ...extra] = value.split(/\s+/)
       if (extra.length) invalid('one or two alignment values')
-      return { ...declaration('align-items', a, fail), ...declaration('justify-items', b, fail) }
+      const suffix = prop.slice(5)
+      return { ...declaration('align' + suffix, a, fail), ...declaration('justify' + suffix, b, fail) }
     }
     case 'justify-self':
       return { justify_self: oneOf({ ...align, stretch: 3, auto: 5 }) }
     case 'justify-items':
       return { justify_items: oneOf({ ...align, stretch: 3 }) }
     case 'align-items':
-      return { align: oneOf({ ...align, stretch: 3 }) }
+      return { align: oneOf({ ...align, stretch: 3, baseline: 8 }) }
     case 'align-self':
-      return { self: oneOf({ ...align, stretch: 3, auto: 5 }) }
+      return { self: oneOf({ ...align, stretch: 3, auto: 5, baseline: 8 }) }
     case 'justify-content':
-      return { justify: oneOf({ ...align, 'space-between': 4, 'space-around': 6, 'space-evenly': 7 }) }
+      return {
+        justify: oneOf({ ...align, stretch: 3, 'space-between': 4, 'space-around': 6, 'space-evenly': 7 })
+      }
     case 'text-align':
       return { text_align: oneOf({ left: 0, start: 0, center: 1, right: 2, end: 2 }) }
     default:

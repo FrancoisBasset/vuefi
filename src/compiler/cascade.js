@@ -51,12 +51,28 @@ function asset(ctx, value, el, node) {
   if (value.type === 'image') return '&' + picture(ctx, { loc: el.loc, value: { content: value.path } })
   const build = ctx.build,
     key = JSON.stringify(value)
+  function nameId(name) {
+    if (!build.areaNames.has(name)) build.areaNames.set(name, build.areaNames.size + 1)
+    return build.areaNames.get(name)
+  }
+  if (value.type === 'grid-name') return nameId(value.name)
   if (build.styleAssets.has(key)) return build.styleAssets.get(key)
   const id = build.id('css')
   if (value.type === 'grid') {
-    const { auto, min, tracks } = value
+    const { auto, tracks } = value
+    const entries = tracks.map((t) => '{' + t.join(',') + '}').join(',')
     build.assets.push(
-      `static const Grid ${id}={${auto},${min},${tracks.length},{${tracks.length ? tracks.join(',') : 0}}};`
+      `static const GridTrack ${id}_items[]={${entries}}; static const Grid ${id}={${auto},${tracks.length},${id}_items};`
+    )
+  } else if (value.type === 'grid-areas') {
+    const { w, h, areas } = value
+    const entries = areas
+      .map((a) => [nameId(a.name), a.x, a.y, a.w, a.h])
+      .map((a) => '{' + a.join(',') + '}')
+      .join(',')
+    if (entries) build.assets.push(`static const GridArea ${id}_items[]={${entries}};`)
+    build.assets.push(
+      `static const GridMap ${id}={${w},${h},${areas.length},${entries ? id + '_items' : 0}};`
     )
   } else if (value.type === 'gradient') {
     const { dx, dy, radial, stops } = value
@@ -97,7 +113,21 @@ function boundDeclaration(ctx, prop, value, when, entries) {
     entries.push({ prop, raw: value.value, when, fail })
     return
   }
-  const numbers = ['opacity', 'z-index', 'flex-grow', 'flex', 'font-weight']
+  const numbers = [
+    'opacity',
+    'z-index',
+    'flex-grow',
+    'flex-shrink',
+    'flex',
+    'font-weight',
+    'order',
+    'grid-row',
+    'grid-column',
+    'grid-row-start',
+    'grid-row-end',
+    'grid-column-start',
+    'grid-column-end'
+  ]
   if (value.type === 'NumericLiteral') {
     put(declaration(prop, String(value.value) + (numbers.includes(prop) ? '' : 'px'), fail))
     return
@@ -153,6 +183,24 @@ function boundDeclaration(ctx, prop, value, when, entries) {
     put(Object.fromEntries(keys.map((k) => [k, `clamp(${code},0,4096)`])))
     return
   }
+  if (['flex', 'flex-grow', 'flex-shrink'].includes(prop)) {
+    const weight = `(100*clamp(${code},0,99))`
+    put(
+      prop === 'flex'
+        ? { grow: weight, shrink: 100, basis: 'DIM_ZERO' }
+        : { [prop === 'flex-grow' ? 'grow' : 'shrink']: weight }
+    )
+    return
+  }
+  if (/^grid-(?:row|column)(?:-start|-end)?$/.test(prop)) {
+    const axis = prop.startsWith('grid-row') ? 'gr_' : 'gc_'
+    const side = prop.endsWith('-end') ? 'end' : 'start'
+    put({
+      [axis + side]: `grid_line(${code})`,
+      ...(prop.split('-').length === 2 ? { [axis + 'end']: 0 } : {})
+    })
+    return
+  }
   const map = new Map(
     Object.entries({
       top: 'top',
@@ -161,14 +209,12 @@ function boundDeclaration(ctx, prop, value, when, entries) {
       right: 'right',
       'border-radius': 'radius',
       'z-index': 'z',
-      'flex-grow': 'grow',
-      flex: 'grow'
+      order: 'order'
     })
   )
   if (map.has(prop)) {
     put({
-      [map.get(prop)]:
-        `clamp(${code},${prop === 'border-radius' || prop.startsWith('flex') ? 0 : -8192},${prop.startsWith('flex') ? 99 : 8192})`
+      [map.get(prop)]: `clamp(${code},${prop === 'border-radius' ? 0 : -8192},8192)`
     })
     return
   }
@@ -283,7 +329,11 @@ export function cascade(ctx, el, a, node, kind, inherited, root, type) {
     if (when !== '1') build.view.push(`if(${when}){`)
     for (const [key, value] of Object.entries(fields)) {
       if (key === 'size') continue
-      if ((key === 'layout' && value === 3) || key === 'grid') build.features.add('GRID')
+      if (
+        (key === 'layout' && value === 3) ||
+        /^(?:grid(?:_|$)|areas$|auto_(?:rows|columns)$|g[cr]_)/.test(key)
+      )
+        build.features.add('GRID')
       if (key === 'wrap' && value) build.features.add('WRAPPING')
       if (key === 'overflow' || key === 'position') build.features.add('SCROLLING')
       if (
