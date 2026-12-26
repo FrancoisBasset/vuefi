@@ -11,6 +11,11 @@ static void add_layer(int i) {
     if (n->hidden) return;
     paint_order[paint_count++] = i;
     first_layer[i] = -1;
+#if USE_RICH_CHOICES
+    // The control paints its own non-interactive faces inside a clipped
+    // region. Choice fragments never become independent pointer targets.
+    if (n->field.type == FIELD_SELECT) return;
+#endif
     for (int c = i + 1; c < n->end; c = nodes[c].end) {
         Node *a = nodes + c;
         if (a->hidden) continue;
@@ -112,6 +117,9 @@ static void place(int i, int x, int y) {
     y += s->ty + (int)((long long)n->h * s->ty_percent / 1000);
     n->x = x;
     n->y = y;
+#if USE_RICH_CHOICES
+    if (n->field.type == FIELD_SELECT) return;
+#endif
     int shift = n->math ? offset(s->text_align, n->w - pad_x(s) - n->math_span) : 0;
 #if USE_SCROLLING
     shift -= n->inner_x;

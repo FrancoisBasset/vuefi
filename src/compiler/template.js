@@ -135,6 +135,14 @@ function loop(ctx, p) {
   return { ...ctx, vars, loop: iteration, index: id }
 }
 
+function keyedLoop(ctx, el, scope) {
+  const key = el.props.find((p) => p.rawName === ':key')
+  const value = key ? expr(scope, expression(scope, key)) : num(scope.index)
+  if (!scalar(value)) ctx.source.fail(key, 'Use a scalar :key on the element with v-for.')
+  const code = value.type === 'string' ? `text_key(${value.code})` : `(u32)(${value.code})`
+  ctx.build.view.push(`u64 ${scope.loop} = node_key(${ctx.loop || 0}, ${code});`)
+}
+
 function cased(chars) {
   return typeof chars === 'string' && chars !== alphabet ? chars.toLowerCase() + chars.toUpperCase() : ''
 }
@@ -200,7 +208,7 @@ function element(ctx, el, parent, inherited, depth) {
   if (el.tag === 'math' && !el.formula) el = mathTree(ctx, el)
   el = importSVG(ctx, animatedImage(el))
   const external = ['object', 'iframe', 'embed'].includes(el.tag)
-  let kind = el.formula ? (el.formula.token ? 'LABEL' : 'BOX') : tags.get(el.tag)
+  let kind = el.choice ? 'LABEL' : el.formula ? (el.formula.token ? 'LABEL' : 'BOX') : tags.get(el.tag)
   if (!kind) source.fail(el, `Unsupported <${el.tag}>. Use a native tag or import a .vue component.`)
   if (el.tag === 'input') kind = inputKind(ctx, el)
   const children = el.tag === 'picture' ? pictureChildren(ctx, el) : el.children.filter((c) => c.type !== 3)
@@ -221,11 +229,12 @@ function element(ctx, el, parent, inherited, depth) {
   )
   if (parent && el.tag !== 'summary')
     build.view.push(`if(${parent}->role==ROLE_DETAILS&&!${parent}->state->open)${node}->hidden=1;`)
-  const flow = !external && kind === 'BOX' && inlineFlow(el, children)
+  const flow = !external && kind === 'BOX' && (el.choice || inlineFlow(el, children))
   const preserve = ctx.preserve || el.tag === 'pre'
   const draw = el.tag === 'canvas' && el.props.find((p) => p.name === 'on' && p.arg?.content === 'draw')
   if (draw) a.rest.delete(draw)
   common(ctx, el, node, kind, a)
+  if (el.choice) build.view.push(`${node}->disabled|=choices[choice_count-1].disabled;${node}->s.inert=1;`)
   const { fonts, cssParent } = cascade(
     ctx,
     el,
@@ -240,7 +249,7 @@ function element(ctx, el, parent, inherited, depth) {
   ctx = { ...ctx, cssParent }
   semantics(ctx, el, a, node, kind, flow)
   if (el.formula) formula(ctx, el, a, node)
-  const api = { loop, text, picture }
+  const api = { loop, text, picture, keyedLoop, element, depth }
   compileRole(ctx, el, kind, a, node, api)
   if ((el.tag === 'button' || el.tag === 'label') && kind === 'BOX')
     build.view.push(`${node}->interactive=1;`)
@@ -317,13 +326,7 @@ function siblings(ctx, children, parent, fonts, depth) {
     }
     previous = b?.name
     const scope = forProp ? loop(ctx, forProp) : ctx
-    if (forProp) {
-      const key = el.props.find((p) => p.rawName === ':key')
-      const value = key ? expr(scope, expression(scope, key)) : num(scope.index)
-      if (!scalar(value)) ctx.source.fail(key, 'Use a scalar :key on the element with v-for.')
-      const code = value.type === 'string' ? `text_key(${value.code})` : `(u32)(${value.code})`
-      ctx.build.view.push(`u64 ${scope.loop} = node_key(${ctx.loop || 0}, ${code});`)
-    }
+    if (forProp) keyedLoop(ctx, el, scope)
     element(scope, el, parent, fonts, depth)
     if (forProp || b) ctx.build.view.push('}')
   }

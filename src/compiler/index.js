@@ -131,6 +131,8 @@ export function compile(project, { check = false } = {}) {
     'MEDIA',
     'VIDEO',
     'CAPTIONS',
+    'RICH_CHOICES',
+    'LISTBOX',
     'AUDIO',
     'ANIMATION',
     'ELAPSED',

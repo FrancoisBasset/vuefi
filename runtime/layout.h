@@ -57,8 +57,17 @@ enum {
     FIELD_TEXTAREA,
     FIELD_SELECT
 };
+#if USE_LISTBOX
+typedef struct {
+    u64 key;
+    int active, top, anchor, ready;
+} ListCursor;
+#endif
 typedef struct {
     u64 key, fired;
+#if USE_LISTBOX
+    ListCursor list;
+#endif
     int number, initial_number, invalid, open, previous, ready, checked, selected, editing, caret, anchor,
         first_line, pan_x, changed;
     u16 text[TEXT_CAP], initial[TEXT_CAP];
@@ -74,6 +83,10 @@ typedef struct {
     Selection *selection;
     int type, amount, lo, hi, step, limit, min_length, required, readonly, multiple, numeric;
     int trim, lazy, first, choices, selected, checked, indeterminate, low, high, optimum;
+    int explicit_value;
+#if USE_LISTBOX
+    int rows, row_height;
+#endif
     int *number;
     u16 *text;
     Text accept, earliest, latest;
@@ -379,6 +392,34 @@ static int offset(int align, int free) {
 }
 #include "formula.h"
 #include "constraints.h"
+static void measure(int i);
+#if USE_RICH_CHOICES
+static int selected_face(Node *n) {
+    Field *f = &n->field;
+    return f->type == FIELD_SELECT && !f->multiple && f->selected >= 0
+               ? choices[f->first + f->selected].trigger
+               : 0;
+}
+static int trigger_height(Node *n) {
+    int face = selected_face(n);
+    if (!face) return line_height(n);
+    measure(face);
+    return max_i(line_height(n), nodes[face].h + margin_y(&nodes[face].s));
+}
+#endif
+static int option_height(Node *n) {
+    int height = 28;
+#if USE_RICH_CHOICES
+    for (int i = 0; i < n->field.choices; i++) {
+        int face = choices[n->field.first + i].face;
+        if (face) {
+            measure(face);
+            height = max_i(height, min_i(72, nodes[face].h + 6));
+        }
+    }
+#endif
+    return height;
+}
 static void measure(int i) {
     Node *n = &nodes[i];
     Style *s = &n->s;
@@ -389,6 +430,15 @@ static void measure(int i) {
         w = natural_text_width(n, pool + n->start, &lines);
         if (n->kind == INPUT) w = 200;
         h = line_height(n) * (n->kind == INPUT ? 1 : lines);
+#if USE_RICH_CHOICES
+        if (n->field.type == FIELD_SELECT) h = trigger_height(n);
+#endif
+#if USE_LISTBOX
+        if (n->field.rows > 1) {
+            n->field.row_height = option_height(n);
+            h = n->field.row_height * min_i(64, n->field.rows);
+        }
+#endif
         if (n->field.type == FIELD_CHECKBOX || n->field.type == FIELD_RADIO) {
             w = h = max_i(16, s->size);
         }

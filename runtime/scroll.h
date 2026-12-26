@@ -63,6 +63,9 @@ static void scroll_bounds(int first) {
             w = max_i(w, natural_text_width(n, pool + n->start, &lines) + pad_x(s));
         }
         CHILDREN(i, c) {
+#if USE_RICH_CHOICES
+            if (n->field.type == FIELD_SELECT) break;
+#endif
             Node *a = nodes + c;
             int cw = a->s.overflow_x ? a->w : a->extent_x;
             int ch = a->s.overflow ? a->h : a->extent;

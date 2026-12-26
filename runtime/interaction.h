@@ -36,9 +36,10 @@ static int popup_pointer(int x, int y, int pressed, int wheel) {
         }
     }
     int column = clamp((x - popup.x - 2) * popup.cols / max_i(1, popup.w - 4), 0, popup.cols - 1);
-    int index = (popup.top + (y - popup.y - 2) / 28) * popup.cols + column - popup.offset;
+    int index = (popup.top + (y - popup.y - 2) / popup.row_height) * popup.cols + column - popup.offset;
     if (index >= 0 && index < popup.total && !popup_disabled(n, index)) {
         popup.at = index;
+        if (popup.type == POP_OPTIONS) popup.choice = choice_key(n, popup.at);
         if (pressed == 1 && pick_popup(n)) changed_field(popup.key, 1);
     }
     return 1;
@@ -125,14 +126,22 @@ static int pointer_event(int x, int y, int pressed, int wheel) {
         changed |= fire(key ? lookup(key) : 0, EV_WHEEL);
         if (!ev.prevent) {
             int delta = -clamp(wheel, -16, 16) * 48;
-#if USE_SCROLLING
-            if (wheel_port(delta, horizontal))
+#if USE_LISTBOX
+            int target = key ? lookup(key) : -1;
+            if (!horizontal && target >= 0 && list_scroll(nodes + target, delta / 48))
                 changed = 1;
-            else if (!horizontal)
-                scroll_axis(nodes, 1, delta, 1, 1);
-#else
-            if (!horizontal) scroll = clamp(scroll + delta, 0, content_height - sys.height);
+            else
 #endif
+            {
+#if USE_SCROLLING
+                if (wheel_port(delta, horizontal))
+                    changed = 1;
+                else if (!horizontal)
+                    scroll_axis(nodes, 1, delta, 1, 1);
+#else
+                if (!horizontal) scroll = clamp(scroll + delta, 0, content_height - sys.height);
+#endif
+            }
         }
         if (scroll != top) {
 #if !USE_SCROLLING

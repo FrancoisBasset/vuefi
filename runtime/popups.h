@@ -2,7 +2,8 @@
 enum { POP_NONE, POP_OPTIONS, POP_FILES, POP_VOLUMES, POP_COLORS, POP_DATE, POP_WEEK, POP_CLOCK, POP_RGB };
 static struct {
     u64 key;
-    int type, x, y, w, h, top, at, rows, cols, total, year, month, offset;
+    u64 choice;
+    int type, x, y, w, h, top, at, rows, cols, total, year, month, offset, row_height;
     int day, value[3];
     int file_index[FILE_CAP + 4];
 } popup;
@@ -51,10 +52,20 @@ static void file_list(Node *n) {
     if (sys.volume_count > 1 && popup.total > 1) popup.at = 1;
 }
 static int popup_disabled(Node *n, int i) {
-    return popup.type == POP_OPTIONS && choices[n->field.first + i].disabled;
+    return popup.type == POP_OPTIONS &&
+           (i < 0 || i >= n->field.choices || choices[n->field.first + i].disabled);
+}
+static u64 choice_key(Node *n, int i) {
+    Field *f = &n->field;
+    if (i < 0 || i >= f->choices) return 0;
+    Choice *c = choices + f->first + i;
+    return f->numeric || (f->selection && f->selection->numeric) ? node_key(1, (u32)c->number)
+                                                                 : text_key(c->value);
 }
 static void adjust_popup(Node *n) {
     int header = popup.type == POP_DATE || popup.type == POP_WEEK ? 28 : 0;
+    popup.row_height = popup.type == POP_OPTIONS ? option_height(n) : 28;
+    if (popup.type == POP_OPTIONS) popup.choice = choice_key(n, popup.at);
     popup.offset = 0;
     if (popup.type == POP_DATE && popup.cols == 7) {
         int y = popup.year - 1, days = y + y / 4 - y / 100 + y / 400;
@@ -64,12 +75,12 @@ static void adjust_popup(Node *n) {
     }
     popup.rows = min_i(popup.type == POP_COLORS ? 4 : 8,
                        max_i(1, (popup.total + popup.offset + popup.cols - 1) / popup.cols));
-    popup.rows = min_i(popup.rows, max_i(1, (sys.height - 6) / 28));
+    popup.rows = min_i(popup.rows, max_i(1, (sys.height - 6) / popup.row_height));
     int row = (popup.at + popup.offset) / popup.cols;
     popup.top = clamp(popup.top, row - popup.rows + 1, row);
     popup.top = max_i(0, popup.top);
     popup.w = min_i(sys.width, max_i(n->w, popup.cols > 1 ? 210 : 180));
-    popup.h = popup.rows * 28 + 4 + header + (popup.type == POP_COLORS ? 32 : 0);
+    popup.h = popup.rows * popup.row_height + 4 + header + (popup.type == POP_COLORS ? 32 : 0);
     if (numeric_popup()) {
         popup.w = min_i(sys.width, max_i(252, n->w));
         popup.h = popup.total * 40 + 44;
@@ -138,6 +149,32 @@ static void show_popup(Node *n) {
     }
     adjust_popup(n);
 }
+// An open list may change on a timer or in a change handler. Keep the
+// highlighted value when its row moves, and never read a removed row.
+static void sync_choices(Node *n) {
+    popup.total = n->field.choices;
+#if USE_LISTBOX
+    if (n->field.rows > 1) {
+        popup.type = POP_NONE;
+        return;
+    }
+#endif
+    if (!popup.total) {
+        popup.type = POP_NONE;
+        return;
+    }
+    if (choice_key(n, popup.at) != popup.choice) {
+        popup.at = clamp(popup.at, 0, popup.total - 1);
+        for (int i = 0; i < popup.total; i++) {
+            if (choice_key(n, i) == popup.choice && !popup_disabled(n, i)) {
+                popup.at = i;
+                break;
+            }
+        }
+    }
+    if (popup_disabled(n, popup.at)) popup_next(n, 1);
+    adjust_popup(n);
+}
 static void calendar_page(int forward) {
     if (popup.type == POP_WEEK) {
         popup.year = clamp(popup.year + forward, 1, 9999);
@@ -154,6 +191,35 @@ static void calendar_page(int forward) {
     }
 }
 static void date_pair(u16 *to, int value);
+static void draw_option_row(Node *n, int id, int x, int y, int w, int h, int active, int list) {
+    if (w <= 0 || h <= 0) return;
+    Choice *item = choices + n->field.first + id;
+    int rich = 0;
+#if USE_RICH_CHOICES
+    rich = item->face;
+#endif
+    int selected = !item->heading && choice_matches(&n->field, item);
+    int tinted = rich || list;
+    u32 ink = item->disabled ? 0x808080 : active && !tinted ? 0xffffff : list ? n->s.color : 0x111111;
+    u32 background = active ? (tinted ? 0xe2edff : 0x185abc)
+                     : list ? (selected ? 0xecf3fe : TRANSPARENT)
+                            : 0xffffff;
+    rect(x, y, w, h, 1, background, 0, 0);
+    if (active && tinted) rect(x, y, 3, h, 1, 0x185abc, 0, 0);
+    if (selected && w >= 24) rect(x + w - 15, y + (h - 7) / 2, 7, 7, 4, tinted ? 0x185abc : ink, 0, 0);
+#if USE_RICH_CHOICES
+    if (rich) {
+        draw_choice(n, rich, x + 5, y + 3, w - 23, h - 6, ink);
+        if (item->disabled && nodes[rich].s.bg == TRANSPARENT && nodes[rich].s.color == n->s.color) {
+            for (int j = max_i(clip.top, y); j < min_i(clip.bottom, y + h); j++)
+                for (int k = max_i(clip.left, x); k < min_i(clip.right, x + w); k++)
+                    dot(k, j, 0xffffff, 106);
+        }
+        return;
+    }
+#endif
+    overlay_text(item->label, x + 5, y + (h - 22) / 2, w - 23, 22, ink);
+}
 static void draw_popup(Node *n) {
     adjust_popup(n);
     int x = popup.x, y = popup.y, w = popup.w, h = popup.h;
@@ -187,17 +253,21 @@ static void draw_popup(Node *n) {
         int id = popup.top * popup.cols + i - popup.offset;
         if (id < 0) continue;
         if (id >= popup.total) break;
-        int left = x + 2 + i % popup.cols * (w - 4) / popup.cols, top = y + 2 + i / popup.cols * 28,
-            cell = (w - 4) / popup.cols;
+        int left = x + 2 + i % popup.cols * (w - 4) / popup.cols,
+            top = y + 2 + i / popup.cols * popup.row_height, cell = (w - 4) / popup.cols;
         int active = id == popup.at;
         if (popup.type == POP_COLORS) {
             rect(left + 1, top + 1, cell - 2, 26, 2, 0xffffff, active ? 2 : 1, active ? 0x000000 : 0xaaaaaa);
             rect(left + 4, top + 4, cell - 8, 20, 1, palette[id], 0, 0);
             continue;
         }
+        if (popup.type == POP_OPTIONS) {
+            draw_option_row(n, id, left, top, cell, popup.row_height, active, 0);
+            continue;
+        }
         u32 bg = active ? 0x185abc : 0xffffff;
         u32 fg = popup_disabled(n, id) ? 0x888888 : active ? 0xffffff : 0x111111;
-        rect(left, top, cell, 28, 1, bg, 0, 0);
+        rect(left, top, cell, popup.row_height, 1, bg, 0, 0);
         Text label = 0;
         u16 digits[16];
         if (popup.type == POP_DATE || popup.type == POP_WEEK) {
@@ -214,13 +284,9 @@ static void draw_popup(Node *n) {
                                   : sys.files[index].name;
             if (index >= 0 && sys.files[index].directory)
                 rect(left + cell - 15, top + 10, 9, 7, 1, 0xe0a12a, 0, 0);
-        } else {
-            Choice *item = choices + n->field.first + id;
-            label = item->label;
-            if (!item->heading && choice_matches(&n->field, item))
-                rect(left + cell - 15, top + 10, 7, 7, 4, fg, 0, 0);
         }
-        overlay_text(label, left + 5, top + 3, cell - (popup.cols > 1 ? 6 : 23), 22, fg);
+        overlay_text(label, left + 5, top + (popup.row_height - 22) / 2, cell - (popup.cols > 1 ? 6 : 23), 22,
+                     fg);
     }
     if (popup.total > popup.rows && popup.cols == 1)
         rect(x + w - 4, y + 2 + popup.top * (h - 4) / popup.total, 2,

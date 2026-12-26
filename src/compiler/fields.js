@@ -1,5 +1,6 @@
 import { attributes, attrName } from './attributes.js'
 import { expr, expect, truth } from './expressions.js'
+import { choiceContent, choiceFaces, selectionButton } from './choice.js'
 import { alphabet } from './font.js'
 
 export const inputTypes =
@@ -28,17 +29,7 @@ function optionList(ctx, children, node, fonts, type, api, group = '0', nested =
   for (const el of children) {
     if (el.type === 3 || (el.type === 2 && !el.content.trim())) continue
     if (!nested && el.tag === 'button' && api.customSelect) {
-      const items = el.children.filter((c) => c.type !== 3 && (c.type !== 2 || c.content.trim()))
-      if (
-        el !== children.find((c) => c.type === 1) ||
-        el.props.length ||
-        items.length !== 1 ||
-        items[0].tag !== 'selectedcontent' ||
-        items[0].props.length ||
-        items[0].children.length
-      )
-        source.fail(el, 'Use <button><selectedcontent /></button> first to display the active option.')
-      // The native select already mirrors its selected option in the button face.
+      api.button = selectionButton(ctx, el, children)
       continue
     }
     if (!['option', 'optgroup'].includes(el.tag) || (nested && el.tag === 'optgroup'))
@@ -46,10 +37,7 @@ function optionList(ctx, children, node, fonts, type, api, group = '0', nested =
     const a = attributes(ctx, el)
     const forProp = el.props.find((p) => p.type === 7 && p.name === 'for')
     const scope = forProp ? api.loop(ctx, forProp) : ctx
-    if (forProp) {
-      const key = el.props.find((p) => p.rawName === ':key')
-      if (key) expr(scope, source.expr(key.exp))
-    }
+    if (forProp) api.keyedLoop(ctx, el, scope)
     const condition = el.props.find((p) => p.type === 7 && p.name === 'if')
     if (el.props.some((p) => p.type === 7 && (p.name === 'else-if' || p.name === 'else')))
       source.fail(el, 'Use v-if or a filtered option list.')
@@ -64,16 +52,24 @@ function optionList(ctx, children, node, fonts, type, api, group = '0', nested =
     } else {
       const selected = items.get('selected', 'boolean', '0')
       const raw = items.take('value')
-      const value = raw ? items.value(raw, type) : '0'
+      let value = raw ? items.value(raw, type) : '0'
       if (!raw && type === 'number') source.fail(el, 'Use an explicit integer value with a numeric select.')
       build.view.push('{int choice_start=used;')
-      if (el.children.length) api.text(scope, el.children, fonts)
-      else if (label) build.view.push(`append_str(${label});`)
+      const { rich, labels, props } = choiceContent(scope, el, items, api)
+      if (label && !raw && labels.length) {
+        // A label changes the caption. The value still comes from the contents.
+        api.text(scope, labels, fonts)
+        build.view.push('append_char(0);Text choice_value=pool+choice_start;choice_start=used;')
+        value = 'choice_value'
+      }
+      if (label) build.view.push(`append_str(${label});`)
+      else if (labels.length) api.text(scope, labels, fonts)
       else if (raw) build.view.push(type === 'number' ? `append_int(${value});` : `append_str(${value});`)
       else source.fail(el, 'Give the option a value or a label.')
       build.view.push(
         `append_char(0);add_choice(${node},pool+choice_start,${type === 'string' ? value : 0},${type === 'number' ? value : 0},${disabled},${selected},0);}`
       )
+      if (rich) choiceFaces(scope, el, node, fonts, api, props)
     }
     items.finish()
     if (condition) build.view.push('}')
@@ -157,6 +153,17 @@ export function compileField(ctx, el, a, node, fonts, api) {
   if (type !== 'hidden') flag('required')
   if (!['checkbox', 'radio', 'select', 'range', 'hidden', 'file'].includes(type)) flag('readonly')
   if (type === 'select' || type === 'email') flag('multiple')
+  if (type === 'select') {
+    if (raw) set('explicit_value', 1)
+    const size = a.take('size')
+    if (size) {
+      build.features.add('LISTBOX')
+      const rows = a.value(size, 'number')
+      if (size.type === 6 && Number(rows) > 64) source.fail(size, 'Use a visible list size between 1 and 64.')
+      set('rows', rows)
+      build.view.push(`check(${node}->field.rows>0&&${node}->field.rows<=64,L"List size must be 1..64");`)
+    }
+  }
   if (type === 'select' && !group && numberModel && el.props.some((p) => attrName(p) === 'multiple'))
     source.fail(el, 'Use a string model for a multiple select.')
   if (type === 'file') {

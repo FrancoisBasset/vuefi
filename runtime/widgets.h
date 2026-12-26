@@ -31,6 +31,13 @@ static void draw_control(Node *n, int y, int focused) {
     Field *f = &n->field;
     int x = n->x, w = n->w, h = n->h, cy = y + h / 2;
     u32 ink = n->s.color;
+#if USE_LISTBOX
+    if (f->rows > 1) {
+        draw_listbox(n, y, focused);
+        if (n->state->invalid) rect(x, y, w, h, n->s.radius, TRANSPARENT, 2, 0xbe1e2d);
+        return;
+    }
+#endif
     if (f->type == FIELD_CHECKBOX || f->type == FIELD_RADIO) {
         int size = min_i(w, h);
         if (f->checked) {
@@ -63,7 +70,13 @@ static void draw_control(Node *n, int y, int focused) {
     int icon = w >= 34 && control_icon(n);
     Node text = *n;
     if (icon) text.w = max_i(0, w - 17);
-    draw_text(&text, focused);
+#if USE_RICH_CHOICES
+    int face = selected_face(n);
+    if (face)
+        draw_choice(n, face, x + n->s.px, y + n->s.py, text.w - pad_x(&n->s), h - pad_y(&n->s), ink);
+    else
+#endif
+        draw_text(&text, focused);
     if (icon) {
         if (f->type == FIELD_SEARCH) {
             if (*f->text)

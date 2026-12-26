@@ -45,8 +45,8 @@ Les balises de structure créent des boîtes dans l’arbre de rendu. D’autres
 | `button`, `label` | ✅ | [Action, soumission, remise à zéro, association par imbrication ou identifiant](button.md). |
 | `input` | ✅ | [22 types statiques](#champs), contraintes et modèle Vue. |
 | `textarea` | ✅ | [Édition multiligne](textarea.md), sélection, défilement et presse-papiers interne. |
-| `select`, `optgroup`, `option` | ✅ | [Choix simple ou multiple](choices.md), groupes et valeurs dynamiques. |
-| `selectedcontent` | 🟡 | Premier enfant de la forme `<button><selectedcontent /></button>` dans `select`. Le bouton natif reflète le texte du choix, sans clonage de sous-arbre. |
+| `select`, `optgroup`, `option` | ✅ | [Choix simple ou multiple](choices.md), groupes, listes visibles avec `size`, valeurs et styles dynamiques. |
+| `selectedcontent` | 🟡 | [Menu à choix unique](choices.md#personnaliser-le-choix-affiché). Reprise du texte, du style, des images et du SVG dans le bouton du `select`. Contenu non interactif. |
 | `datalist` | ✅ | Propositions accessibles par `list`, avec saisie libre. |
 | `output`, `progress`, `meter` | ✅ | [Résultat, progression déterminée ou animée et jauge à seuils](indicators.md). |
 | `details`, `summary` | ✅ | [Panneau repliable](details.md), état ouvert et événement `toggle`. |

@@ -250,7 +250,13 @@ static void draw_picture(Node *n) {
     }
 }
 #include "player.h"
+#if USE_RICH_CHOICES
+#include "choice.h"
+#endif
 #include "popups.h"
+#if USE_LISTBOX
+#include "listbox.h"
+#endif
 #include "widgets.h"
 static void draw_formula(Node *n, int y) {
     int width = n->math_span, x = n->x + n->s.px + offset(n->s.text_align, n->w - pad_x(&n->s) - width);

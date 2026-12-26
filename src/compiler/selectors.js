@@ -223,7 +223,7 @@ export function descriptor(ctx, el, node, classes) {
 function attributeMatch(item, desc) {
   const { name, op, value, fold } = item,
     { ctx, el, node } = desc
-  const attr = el.props.find((p) =>
+  const attr = (el.optionAttrs || el.props).find((p) =>
     p.type === 6 ? p.name === name : p.name === 'bind' && p.arg?.content === name
   )
   if (!op && ['disabled', 'checked', 'required', 'open', 'readonly'].includes(name))

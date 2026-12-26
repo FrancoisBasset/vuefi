@@ -139,6 +139,9 @@ static void reset_field(Node *n) {
     s->number = s->initial_number;
     if (f->text) copy(f->text, s->initial, TEXT_CAP);
     s->editing = s->invalid = s->changed = 0;
+#if USE_LISTBOX
+    s->list = (ListCursor){0};
+#endif
     s->anchor = s->caret = length(s->initial);
 }
 static void commit_edit(Node *n) {
@@ -230,15 +233,7 @@ static void select_option(Node *n, int index) {
         joined[0] = 0;
         for (int i = 0; i < f->choices; i++) {
             Choice *item = choices + f->first + i;
-            if (choice_matches(f, item) != (i == index)) {
-                int len = length(joined);
-                if (len) joined[len++] = ',';
-                if (len >= TEXT_CAP) {
-                    check(0, L"Selection too long");
-                    return;
-                }
-                copy(joined + len, item->value, TEXT_CAP - len);
-            }
+            if (choice_matches(f, item) != (i == index)) join_value(joined, item->value);
         }
         copy(f->text, joined, TEXT_CAP);
     } else if (f->numeric)

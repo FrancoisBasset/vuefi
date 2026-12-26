@@ -286,6 +286,18 @@ static void size_children(int i, int fixed) {
     }
     if (n->field.type == FIELD_RADIO || n->field.type == FIELD_CHECKBOX || n->field.type == FIELD_RANGE)
         return;
+#if USE_LISTBOX
+    if (n->field.rows > 1) {
+        natural_height(i, min_i(n->field.rows, 64) * n->field.row_height, fixed);
+        return;
+    }
+#endif
+#if USE_RICH_CHOICES
+    if (n->field.type == FIELD_SELECT) {
+        natural_height(i, trigger_height(n), fixed);
+        return;
+    }
+#endif
     if (n->font) {
         Text str = pool + n->start;
         int lines = 0;

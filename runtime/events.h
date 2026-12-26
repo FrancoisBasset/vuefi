@@ -317,7 +317,13 @@ static void refresh_tree(void) {
             }
     }
     set_focus(next);
-    if (popup.type && !can_focus(lookup(popup.key))) popup.type = POP_NONE;
+    if (popup.type) {
+        int owner = lookup(popup.key);
+        if (!can_focus(owner))
+            popup.type = POP_NONE;
+        else if (popup.type == POP_OPTIONS)
+            sync_choices(nodes + owner);
+    }
     hover = hit_test();
 }
 static void describe_event(Node *target) {
@@ -466,9 +472,10 @@ static int popup_key(int k) {
         popup_next(n, k == KEY_UP ? -popup.cols : popup.cols);
     else if (k == KEY_LEFT || k == KEY_RIGHT)
         popup_next(n, k == KEY_LEFT ? -1 : 1);
-    else if (k == KEY_HOME || k == KEY_END)
+    else if (k == KEY_HOME || k == KEY_END) {
         popup.at = k == KEY_HOME ? 0 : popup.total - 1;
-    else if (popup.type == POP_FILES && (k == 8 || k == KEY_PAGE_UP || k == KEY_PAGE_DOWN)) {
+        if (popup.total && popup_disabled(n, popup.at)) popup_next(n, k == KEY_HOME ? 1 : -1);
+    } else if (popup.type == POP_FILES && (k == 8 || k == KEY_PAGE_UP || k == KEY_PAGE_DOWN)) {
         if (k == 8)
             parent_dir();
         else
@@ -492,6 +499,7 @@ static int popup_key(int k) {
             }
         }
     }
+    if (popup.type == POP_OPTIONS) popup.choice = choice_key(n, popup.at);
     return 1;
 }
 static void position_caret(Node *n, int extend) {
@@ -588,6 +596,14 @@ static void activate(int id, int mouse) {
         return;
     }
     int right = mouse && pointer_x >= n->x + n->w - 22;
+#if USE_LISTBOX
+    if (n->field.rows > 1) {
+        int x, y;
+        if (mouse && relative_pointer(n, &x, &y) && list_pointer(n, x, y, ev.modifiers & MOD_SHIFT))
+            changed_field(key, 1);
+        return;
+    }
+#endif
     if (type == FIELD_CHECKBOX || type == FIELD_RADIO) {
         toggle_choice(n);
         changed_field(key, 1);

@@ -25,7 +25,9 @@ async function boot(t, name, background, media = 'folder', pointing = 'tablet') 
   else if (name === 'phrases') await makePhrases(project)
   else if (name === 'typeface') await makeTypeProject(project)
   else if (name === 'simple-counter') await fs.copyFile(simpleCounter, path.join(project, 'App.vue'))
-  else if (['scroll', 'focus', 'drawing', 'volumes', 'grid', 'ports', 'palette'].includes(name))
+  else if (
+    ['scroll', 'focus', 'drawing', 'volumes', 'grid', 'ports', 'palette', 'tickets', 'routes'].includes(name)
+  )
     await fs.copyFile(new URL(`./fixtures/${name}.vue`, import.meta.url), path.join(project, 'App.vue'))
   else
     await fs.cp(name === 'gallery' ? gallery : example(name), project, {
@@ -1034,3 +1036,69 @@ test(
     }
   }
 )
+
+test(
+  'OVMF · styled option rows, SVG icons and selected content agree on an ISO',
+  { timeout: 90000 },
+  async (t) => {
+    const { ui, keys, shot, capture, move, input } = await boot(t, 'tickets', 0xffffff, 'cdrom')
+    const first = await waitForFrame(shot, ui)
+    assert.ok(first.rgb.includes(0x148362) && !first.rgb.includes(0xdb5926))
+    await keys('ret')
+    ui.app.key(13)
+    const open = await waitForFrame(shot, ui)
+    assert.ok(open.rgb.includes(0x148362) && open.rgb.includes(0xdb5926))
+    await capture('tickets-open', open)
+    await keys('end', 'ret')
+    ui.app.key(65544)
+    ui.app.key(13)
+    const picked = await waitForFrame(shot, ui)
+    assert.ok(picked.rgb.includes(0xdb5926) && !picked.rgb.includes(0x148362))
+    assert.ok(ui.find('Ticket S to 2'))
+    await keys('ret')
+    ui.app.key(13)
+    const menu = await waitForFrame(shot, ui)
+    const mark = menu.rgb.indexOf(0x148362),
+      x = (mark % menu.w) + 2,
+      y = Math.floor(mark / menu.w) + 3
+    await move(x, y)
+    ui.app.pointer(x, y, 0)
+    await input('mouse_button 1')
+    ui.app.pointer(x, y, 1)
+    await input('mouse_button 0')
+    ui.app.pointer(x, y, 0)
+    await capture('tickets-north', await waitForFrame(shot, ui, { x, y }))
+    assert.equal(ui.id('zone').text, 'North 1 min')
+    assert.ok(ui.find('Ticket N to 2'))
+  }
+)
+
+test('OVMF · multiple listbox keyboard, row hit testing, reset and scroll', { timeout: 90000 }, async (t) => {
+  const { ui, keys, shot, capture, move, input, command } = await boot(t, 'routes', 0xffffff, 'cdrom')
+  await waitForFrame(shot, ui)
+  await keys('down', 'spc', 'end', 'spc')
+  for (const key of [65537, 32, 65544, 32]) ui.app.key(key)
+  assert.ok(ui.find('3 selected / 2 edits'), ui.texts())
+  await capture('waypoints-last', await waitForFrame(shot, ui))
+  const a = ui.id('routes'),
+    x = a.x + 32,
+    y = a.y + 13
+  await move(x, y)
+  ui.app.pointer(x, y, 0)
+  await input('mouse_button 1')
+  ui.app.pointer(x, y, 1)
+  await input('mouse_button 0')
+  ui.app.pointer(x, y, 0)
+  assert.equal(ui.id('routes').text, 'Atlas Base camp, Birch, Dawn, Glade')
+  await waitForFrame(shot, ui, { x, y })
+  for (const down of [true, false])
+    await command('input-send-event', { events: [{ type: 'btn', data: { button: 'wheel-up', down } }] })
+  await delay(165)
+  ui.app.pointer(x, y, 0, 1)
+  await waitForFrame(shot, ui, { x, y })
+  await keys('tab', 'ret')
+  ui.app.key(9)
+  ui.app.key(13)
+  assert.ok(ui.find('1 selected / 3 edits'), ui.texts())
+  await waitForFrame(shot, ui, { x, y })
+})

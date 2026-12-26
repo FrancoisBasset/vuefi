@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.26.0 · Menus and visible lists
+
+- Render [styled options](docs/choices.md) with local images, native SVG, inline formatting and checked or disabled styles. Use `selectedcontent` in the first button to display the active option. Try the aircraft menu in the forms starter.
+- Set `size` on a select to keep several rows visible. Navigate with the keyboard, mouse and wheel. Extend multiple selections with Shift. Restore default selections on reset.
+- Preserve the highlighted value after a reactive reorder. Dismiss an empty menu. Test the menu, visible list and form on bootable images and compare them with the preview.
+
 ## 0.25.0 · Lossless frame compression
 
 - Choose an encoding per frame using literal pixels, solid runs, repeated spatial patterns and at most eight consecutive temporal updates. Preserve RGB565 pixels and reuse the same decode buffer after random seeks.

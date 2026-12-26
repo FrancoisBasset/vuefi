@@ -4,8 +4,11 @@
 typedef struct {
     Text label, value;
     int number, disabled, selected, heading;
+#if USE_RICH_CHOICES
+    int face, trigger;
+#endif
 } Choice;
-// Options do not consume render nodes. A small static form may have a long list.
+// Plain options do not consume render nodes. A small form may have a long list.
 static Choice choices[512];
 static int choice_count;
 static Control controls[MAX_NODES];
@@ -134,6 +137,17 @@ static int editable_field(int type) {
     return (type >= FIELD_TEXT && type <= FIELD_NUMBER) || type == FIELD_COLOR ||
            (type >= FIELD_DATE && type <= FIELD_WEEK) || type == FIELD_TEXTAREA;
 }
+static void join_value(u16 *to, Text value) {
+    int len = length(to);
+    if (len) {
+        if (len + 1 >= TEXT_CAP) {
+            check(0, L"Selection too long");
+            return;
+        }
+        to[len++] = ',';
+    }
+    copy(to + len, value, TEXT_CAP - len);
+}
 static void bind_field(Node *n, u16 *text, int *number, Text value, int numeric_value, int checked,
                        int bound) {
     Field *f = &n->field;
@@ -142,13 +156,20 @@ static void bind_field(Node *n, u16 *text, int *number, Text value, int numeric_
     int t = f->type;
     check(!f->numeric || t == FIELD_SELECT || t == FIELD_RADIO || (f->hi >= f->lo && f->step > 0),
           L"Invalid min, max or step");
-    if (t == FIELD_SELECT && !text && !number && !f->selection && fresh) {
+    if (t == FIELD_SELECT && !text && !number && !f->selection && fresh && !f->explicit_value) {
+        if (f->multiple) {
+            s->text[0] = 0;
+            value = s->text;
+        }
         for (int i = 0; i < f->choices; i++) {
             Choice *c = &choices[f->first + i];
             if (c->disabled) continue;
             if ((f->selected < 0 && !f->multiple) || c->selected) {
                 f->selected = i;
-                value = c->value;
+                if (f->multiple)
+                    join_value(s->text, c->value);
+                else
+                    value = c->value;
                 numeric_value = c->number;
             }
         }
@@ -179,6 +200,12 @@ static void bind_field(Node *n, u16 *text, int *number, Text value, int numeric_
         if (t == FIELD_SELECT) {
             f->selected = -1;
             if (f->selection) f->text[0] = 0;
+#if USE_RICH_CHOICES && USE_PSEUDO
+            for (int i = 0; i < f->choices; i++) {
+                Choice *c = choices + f->first + i;
+                if (c->face) nodes[c->face].field.checked = choice_matches(f, c);
+            }
+#endif
             for (int i = 0; i < f->choices; i++)
                 if (choice_matches(f, &choices[f->first + i])) {
                     f->selected = i;

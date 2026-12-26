@@ -37,6 +37,13 @@ static int key_field(int key) {
     Node *n = nodes + focus;
     Field *f = &n->field;
     u64 key_id = n->key;
+#if USE_LISTBOX
+    if (f->rows > 1) {
+        int result = list_key(n, key, ev.modifiers & MOD_SHIFT);
+        if (result > 0) changed_field(key_id, 1);
+        return result >= 0;
+    }
+#endif
     if (!f->readonly && (key == KEY_UP || key == KEY_DOWN) &&
         (f->type == FIELD_TIME || f->type == FIELD_WEEK ||
          (f->type == FIELD_DATETIME_LOCAL && n->state->caret > 10))) {
