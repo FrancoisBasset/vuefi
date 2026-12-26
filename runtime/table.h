@@ -145,7 +145,10 @@ static void size_table(int i, int w, int fixed) {
                 t.width[k] = max_i(t.width[k], dimension(a->s.width, w, 0));
         }
     }
-    tracks(&t, w);
+    int gap = table->s.border_spacing_x, dy = table->s.border_spacing_y;
+    tracks(&t, max_i(0, w - gap * max_i(0, t.cols - 1)));
+    for (int k = 0; k <= t.cols; k++)
+        t.x[k] += k * gap;
     for (int r = t.first; r; r = nodes[r].cell.row) {
         Node *row = nodes + r;
         row->w = w;
@@ -153,6 +156,7 @@ static void size_table(int i, int w, int fixed) {
         CHILDREN(r, c) {
             Node *a = nodes + c;
             fit_columns(&t, a, 0, a->h);
+            a->w = max_i(0, a->w - gap);
             if (!a->s.border) a->s.border = table->cell.border;
             size_children(c, 0);
             if (a->cell.rows == 1) row->h = max_i(row->h, a->h);
@@ -166,7 +170,7 @@ static void size_table(int i, int w, int fixed) {
             for (int j = 1; j < a->cell.rows; j++) {
                 int next = nodes[last].cell.row;
                 if (!next || nodes[next].parent != nodes[r].parent) break;
-                h += nodes[next].h;
+                h += nodes[next].h + dy;
                 last = next;
             }
             nodes[last].h += max_i(0, a->h - h);
@@ -186,23 +190,33 @@ static void size_table(int i, int w, int fixed) {
                 group->cell.row = r;
             }
             row->fy -= group->fy;
-            group->h += row->h;
+            group->h += row->h + (group->cell.row == r ? 0 : dy);
         }
-        y += row->h;
+        y += row->h + (row->cell.row ? dy : 0);
     }
     for (int r = t.first; r; r = nodes[r].cell.row) {
         CHILDREN(r, c) {
             Node *last = nodes + nodes[c].cell.row;
-            nodes[c].h = last->fy + last->h - nodes[r].fy;
+            Node *cell = nodes + c;
+            int extra = last->fy + last->h - nodes[r].fy - cell->h;
+            cell->h += extra;
+            int move = offset(cell->s.vertical, extra);
+            if (!cell->font && move) {
+                CHILDREN(c, j) {
+                    nodes[j].fy += move;
+                }
+            }
         }
     }
     CHILDREN(i, c) {
         Node *a = nodes + c;
         if (a->role == ROLE_COL || a->role == ROLE_COLUMNS) {
             fit_columns(&t, a, caption, y - caption);
+            a->w = max_i(0, a->w - gap);
             CHILDREN(c, j) {
                 fit_columns(&t, nodes + j, 0, y - caption);
                 nodes[j].fx -= a->fx;
+                nodes[j].w = max_i(0, nodes[j].w - gap);
             }
         }
     }

@@ -210,10 +210,10 @@ test('unsupported syntax and invalid types fail with source locations', async (t
     [sfc('', '<p>🔥</p>'), /Unsupported character/],
     [sfc('', '<main><p v-else/></main>'), /after v-if/],
     [sfc('', '<img src="https://example.com/image.png"/>'), /local/],
-    [sfc('', '<p/>', 'p { padding: 20em }'), /pixels/],
-    [sfc('', '<p/>', 'p { opacity: 0.1 }'), /opacity/],
-    [sfc('', '<p/>', 'p:hover {color:#333}'), /selector/],
-    [sfc('', '<p/>', 'p {color: rgb(1,2,3)}'), /color/],
+    [sfc('', '<p/>', 'p { padding: 20parsec }'), /pixels/],
+    [sfc('', '<p/>', 'p { opacity: 1.1 }'), /opacity/],
+    [sfc('', '<p/>', 'p:no-such-state {color:#333}'), /selector/],
+    [sfc('', '<p/>', 'p {color: rgb(266,2,3)}'), /color/],
     [sfc('', '<button @click="uefi.launch(path)"/>'), /literal/],
     [sfc('', '<p>{{ uefi.secret }}</p>'), /firmware property/]
   ]

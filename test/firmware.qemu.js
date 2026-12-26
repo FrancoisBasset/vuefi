@@ -185,6 +185,21 @@ function sameFrame(screen, ui, cursor) {
     assert.notEqual(screen.rgb[index], ui.rgb[index], 'expected cursor at the hotspot')
   }
 }
+// QMP acknowledges input before the guest polls it. Compare the entire
+// expected frame, allowing a bounded time for a scanout to complete.
+async function waitForFrame(shot, ui, cursor) {
+  const end = Date.now() + 4000
+  for (;;) {
+    const frame = await shot()
+    try {
+      sameFrame(frame, ui, cursor)
+      return frame
+    } catch (error) {
+      if (!(error instanceof assert.AssertionError) || Date.now() >= end) throw error
+    }
+    await delay(65)
+  }
+}
 function testBoot(name, background, check) {
   test('OVMF · ' + name, { timeout: 90000 }, async (t) => check(await boot(t, name, background)))
 }
@@ -200,7 +215,12 @@ test(
     await keys('spc')
     await until((f) => color(f) === 0x0000ff, 'second video frame')
     await keys('spc')
-    const paused = await shot()
+    // Wait for the pause event to reach the guest. Host scheduling under
+    // load can take longer than the QMP key acknowledgement.
+    const paused = await until(
+      (f) => f.rgb.includes(0xbbeedd) && color(f) === 0xff,
+      'paused player before end'
+    )
     await delay(350)
     assert.ok(
       (await shot()).rgb.every((c, i) => c === paused.rgb[i]),
@@ -247,18 +267,17 @@ testBoot('forms', 0xe9eff3, async ({ keys, shot, screen, ui, capture }) => {
   await keys('ret')
   ui.app.key(13)
   assert.ok(ui.id('pilot').invalid)
-  sameFrame(await shot(), ui)
+  await waitForFrame(shot, ui)
   await keys('a', 'd', 'a', 'tab', 'down', 'tab', 'right', 'tab', 'tab', 'spc', 'tab', 'tab', 'ret')
   for (const k of [97, 100, 97, 9, 65537, 9, 65539, 9, 9, 32, 9, 9, 13]) ui.app.key(k)
   assert.ok(ui.find('Ready, ada?').w > 0)
   assert.ok(ui.find('gull / #2465b5 / Night'))
-  const modal = await shot()
-  sameFrame(modal, ui)
+  const modal = await waitForFrame(shot, ui)
   await capture('forms-modal', modal)
   await keys('esc')
   ui.app.key(65540)
   assert.equal(ui.app.exited(), 0)
-  sameFrame(await shot(), ui)
+  await waitForFrame(shot, ui)
 })
 
 testBoot('focus', 0xffffff, async ({ keys, shot, screen, ui }) => {
@@ -266,7 +285,7 @@ testBoot('focus', 0xffffff, async ({ keys, shot, screen, ui }) => {
   await keys('a', 'n', 'a', 'tab', 'b')
   for (const key of [97, 110, 97, 9, 98]) ui.app.key(key)
   assert.ok(ui.find('First: ana / Last: b'))
-  sameFrame(await shot(), ui)
+  await waitForFrame(shot, ui)
 })
 
 testBoot('minimal', 0xffffff, async ({ keys, shot, screen, ui, capture }) => {
@@ -285,7 +304,7 @@ testBoot('minimal', 0xffffff, async ({ keys, shot, screen, ui, capture }) => {
   await keys('ret')
   ui.app.key(13)
   assert.ok(ui.find('Hello, UEFI!'))
-  sameFrame(await shot(), ui)
+  await waitForFrame(shot, ui)
 })
 
 testBoot('simple-counter', 0x121212, async ({ keys, shot, screen, ui, capture }) => {
@@ -306,7 +325,7 @@ testBoot('counter', 0x0c101a, async ({ keys, shot, screen, ui, input, move, capt
   await keys('ret')
   ui.app.key(13)
   assert.ok(ui.find('1'))
-  sameFrame(await shot(), ui)
+  await waitForFrame(shot, ui)
   await keys('tab')
   ui.app.key(9)
   const focused = await shot()
@@ -327,7 +346,7 @@ testBoot('counter', 0x0c101a, async ({ keys, shot, screen, ui, input, move, capt
   await capture('counter-pressed', down)
   await move(mx + 3, my + 2)
   ui.app.pointer(mx + 3, my + 2, 0)
-  sameFrame(await shot(), ui, { x: mx + 3, y: my + 2 })
+  await waitForFrame(shot, ui, { x: mx + 3, y: my + 2 })
   await input('mouse_button 0')
   assert.ok(ui.find('2'))
   const result = await shot()
@@ -343,7 +362,7 @@ testBoot('counter', 0x0c101a, async ({ keys, shot, screen, ui, input, move, capt
   ]) {
     await move(x, y)
     ui.app.pointer(x, y, 0)
-    sameFrame(await shot(), ui, { x, y })
+    await waitForFrame(shot, ui, { x, y })
   }
   await capture('counter-arrow')
 })
@@ -366,7 +385,7 @@ test('OVMF · relative USB mouse and button release', { timeout: 90000 }, async 
     await input('mouse_button 0')
     ui.click('+ Add one')
     assert.ok(ui.find(count))
-    sameFrame(await shot(), ui, { x: mx, y: my })
+    await waitForFrame(shot, ui, { x: mx, y: my })
   }
 })
 
@@ -393,7 +412,7 @@ test(
       }
     )
     ui.app.pointer(x, y, 0)
-    sameFrame(await shot(), ui, { x, y })
+    await waitForFrame(shot, ui, { x, y })
     for (const [button, step] of [
       ['wheel-down', -1],
       ['wheel-up', 1]
@@ -402,14 +421,14 @@ test(
         await command('input-send-event', { events: [{ type: 'btn', data: { button, down } }] })
       await delay(165)
       ui.app.pointer(x, y, 0, step)
-      sameFrame(await shot(), ui, { x, y })
+      await waitForFrame(shot, ui, { x, y })
     }
     await command('device_del', { id: 'late' })
     await delay(450)
     await keys('ret')
     ui.app.key(13)
     assert.ok(ui.find('Click 1'))
-    sameFrame(await shot(), ui, { x, y })
+    await waitForFrame(shot, ui, { x, y })
   }
 )
 
@@ -434,7 +453,7 @@ testBoot('hello', 0xeef4f1, async ({ keys, shot, screen, ui, move, capture, inpu
   for (const c of 'ada') ui.app.key(c.charCodeAt(0))
   ui.app.key(13)
   assert.ok(ui.find('Hello, ada!'))
-  sameFrame(await shot(), ui, { x: 44, y: 40 })
+  await waitForFrame(shot, ui, { x: 44, y: 40 })
 })
 
 testBoot('calculator', 0x171922, async ({ keys, shot, screen, ui }) => {
@@ -462,11 +481,11 @@ testBoot('calculator', 0x171922, async ({ keys, shot, screen, ui }) => {
   await keys(...sequence)
   for (const k of sequence) ui.app.key({ ret: 13, up: 65536, down: 65537 }[k])
   assert.ok(ui.find('14'))
-  sameFrame(await shot(), ui)
+  await waitForFrame(shot, ui)
   await keys('c', '8', 'minus', '3', 'equal')
   for (const c of 'c8-3=') ui.app.key(c.charCodeAt(0))
   assert.ok(ui.find('5'))
-  sameFrame(await shot(), ui)
+  await waitForFrame(shot, ui)
 })
 
 testBoot('orbits', 0x091428, async ({ keys, ui, screen, until }) => {
@@ -618,4 +637,28 @@ async function exerciseGallery({ keys, until, screen, ui }) {
 testBoot('gallery', 0x101623, exerciseGallery)
 test('OVMF · gallery ISO on USB with long EFI filenames', { timeout: 90000 }, async (t) => {
   await exerciseGallery(await boot(t, 'gallery', 0x101623, 'usb'))
+})
+
+test('OVMF · setup ISO matches grid, gradients and session options', { timeout: 90000 }, async (t) => {
+  const { ui, screen, keys, until, capture } = await boot(t, 'setup', 0x0c1525, 'cdrom')
+  sameFrame(screen, ui)
+  await keys('tab', 'ret')
+  ui.app.key(9)
+  ui.app.key(13)
+  assert.ok(ui.find('Restore defaults'))
+  const options = await until(
+    ({ rgb, w }) => rgb[(ui.id('options').y + 4) * w + ui.id('options').x + 20] === 0x244c50,
+    'session section'
+  )
+  sameFrame(options, ui)
+  await capture('setup-session', options)
+  await keys('r')
+  ui.app.key(114)
+  const first = ui.nodes().find((n) => n.text === 'Display')
+  assert.ok(ui.find('Defaults restored'))
+  const restored = await until(
+    ({ rgb, w }) => rgb[(first.y + 4) * w + first.x + 20] === 0x244c50,
+    'restored display'
+  )
+  sameFrame(restored, ui)
 })

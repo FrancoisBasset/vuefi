@@ -1,0 +1,295 @@
+import { attrName } from './attributes.js'
+import { descriptor, matchSelector } from './selectors.js'
+import { defaults, inlineStyles } from './styles.js'
+import { declaration } from './declarations.js'
+import { expr, expect, truth } from './expressions.js'
+import { picture } from './images.js'
+import { alphabet } from './font.js'
+
+function resolveVars(raw, vars, fail, chain = []) {
+  if (chain.length > 16 || raw.length > 16384) fail('CSS variable expansion is too large.')
+  let result = raw
+  for (let n = 0; result.includes('var('); n++) {
+    if (n > 64) fail('Too many var() substitutions.')
+    const match = /var\(\s*(--[\w-]+)\s*(?:,\s*([^()]*))?\)/.exec(result)
+    if (!match) fail('Use var(--name) or a simple fallback.')
+    const [, key, fallback] = match
+    if (chain.includes(key)) fail('Circular CSS variable ' + key + '.')
+    const value = vars.get(key) ?? fallback
+    if (value === undefined) fail('Unknown CSS variable ' + key + '.')
+    result =
+      result.slice(0, match.index) +
+      resolveVars(value, vars, fail, [...chain, key]) +
+      result.slice(match.index + match[0].length)
+    if (result.length > 16384) fail('CSS variable expansion is too large.')
+  }
+  return result
+}
+
+function asset(ctx, value, el, node) {
+  if (typeof value !== 'object') return value
+  if (value.type === 'em') {
+    return `clamp((${node}->s.size*${value.scale}+${value.scale < 0 ? -500 : 500})/1000,${value.min},${value.max})`
+  }
+  if (value.type === 'calc') {
+    const a = asset(ctx, value.a, el, node),
+      b = asset(ctx, value.b, el, node)
+    const delta = `clamp((${a})${value.op}(${b}),-8192,8192)`
+    return value.percent ? `(-100000-${value.percent}*16385-(${delta})-8192)` : `style_length(${delta})`
+  }
+  if (value.type === 'image') return '&' + picture(ctx, { loc: el.loc, value: { content: value.path } })
+  const build = ctx.build,
+    key = JSON.stringify(value)
+  if (build.styleAssets.has(key)) return build.styleAssets.get(key)
+  const id = build.id('css')
+  if (value.type === 'grid') {
+    const { auto, min, tracks } = value
+    build.assets.push(
+      `static const Grid ${id}={${auto},${min},${tracks.length},{${tracks.length ? tracks.join(',') : 0}}};`
+    )
+  } else if (value.type === 'gradient') {
+    const { dx, dy, radial, stops } = value
+    const colors = stops.map((s) => s.color + 'u').join(','),
+      positions = stops.map((s) => Math.round(s.offset * 100)).join(',')
+    build.assets.push(
+      `static const Gradient ${id}={${dx},${dy},${radial},${stops.length},{${positions}},{${colors}}};`
+    )
+  } else throw new Error('Invalid internal style asset.')
+  build.styleAssets.set(key, '&' + id)
+  return '&' + id
+}
+function condition(parent, test) {
+  return parent === '1' ? test : `((${parent})&&(${test}))`
+}
+const dimensions = new Map(
+  Object.entries({
+    width: 'width',
+    height: 'height',
+    'max-width': 'max_width',
+    'min-width': 'min_width',
+    'max-height': 'max_height',
+    'min-height': 'min_height'
+  })
+)
+function boundDeclaration(ctx, prop, value, when, entries) {
+  const fail = (m) => ctx.source.fail(value, m)
+  function put(fields) {
+    entries.push({ fields, when, fail })
+  }
+  if (value.type === 'ConditionalExpression') {
+    const test = truth(ctx, value.test)
+    boundDeclaration(ctx, prop, value.consequent, condition(when, test), entries)
+    boundDeclaration(ctx, prop, value.alternate, condition(when, '!(' + test + ')'), entries)
+    return
+  }
+  if (value.type === 'StringLiteral') {
+    entries.push({ prop, raw: value.value, when, fail })
+    return
+  }
+  const numbers = ['opacity', 'z-index', 'flex-grow', 'flex', 'font-weight']
+  if (value.type === 'NumericLiteral') {
+    put(declaration(prop, String(value.value) + (numbers.includes(prop) ? '' : 'px'), fail))
+    return
+  }
+  if (['color', 'background', 'background-color', 'border-color'].includes(prop)) {
+    const code = expect(ctx, value, expr(ctx, value), 'string')
+    const key = prop === 'color' ? 'color' : prop === 'border-color' ? 'stroke' : 'bg'
+    put({
+      [key]: `style_rgb(${code})`,
+      [key + '_alpha']: 255,
+      ...(prop === 'background' ? { gradient: 0, wallpaper: 0 } : {})
+    })
+    return
+  }
+  let argument = value,
+    unit = 'px'
+  if (value.type === 'BinaryExpression' && value.operator === '+' && value.right.type === 'StringLiteral') {
+    argument = value.left
+    unit = value.right.value
+  }
+  if (value.type === 'TemplateLiteral' && value.expressions.length === 1 && !value.quasis[0].value.cooked) {
+    argument = value.expressions[0]
+    unit = value.quasis[1].value.cooked
+  }
+  if (!['px', '%'].includes(unit)) fail('Use an integer, px or % for a bound length.')
+  if (
+    prop === 'opacity' &&
+    argument.type === 'BinaryExpression' &&
+    argument.operator === '/' &&
+    argument.right.value === 100
+  ) {
+    argument = argument.left
+    unit = '%'
+  }
+  const code = expect(ctx, argument, expr(ctx, argument), 'number')
+  if (dimensions.has(prop)) {
+    const d = unit === '%' ? `style_percent(${code})` : `style_length(${code})`
+    put({ [dimensions.get(prop)]: d })
+    return
+  }
+  if (prop === 'opacity') {
+    put({ opacity: unit === '%' ? `(clamp(${code},0,100)*255/100)` : `(clamp(${code},0,1)*255)` })
+    return
+  }
+  if (unit !== 'px') fail('Use % for a dimension or opacity.')
+  if (['gap', 'margin', 'padding'].includes(prop)) {
+    const keys =
+      prop === 'gap'
+        ? ['row_gap', 'col_gap']
+        : prop === 'margin'
+          ? ['mt', 'mr', 'mb', 'ml']
+          : ['px', 'py', 'pr', 'pb']
+    put(Object.fromEntries(keys.map((k) => [k, `clamp(${code},0,4096)`])))
+    return
+  }
+  const map = new Map(
+    Object.entries({
+      top: 'top',
+      bottom: 'bottom',
+      left: 'left',
+      right: 'right',
+      'border-radius': 'radius',
+      'z-index': 'z',
+      'flex-grow': 'grow',
+      flex: 'grow'
+    })
+  )
+  if (map.has(prop)) {
+    put({
+      [map.get(prop)]:
+        `clamp(${code},${prop === 'border-radius' || prop.startsWith('flex') ? 0 : -8192},${prop.startsWith('flex') ? 99 : 8192})`
+    })
+    return
+  }
+  fail('Use literal values or a conditional expression for ' + prop + '.')
+}
+function boundStyles(ctx, n, when, entries) {
+  const fail = (msg) => ctx.source.fail(n, msg)
+  if (n.type === 'StringLiteral') entries.push(...inlineStyles(n.value, fail).map((d) => ({ ...d, when })))
+  else if (n.type === 'ArrayExpression') {
+    for (const child of n.elements) {
+      if (!child) fail('Avoid empty style entries.')
+      boundStyles(ctx, child, when, entries)
+    }
+  } else if (n.type === 'ObjectExpression') {
+    for (const p of n.properties) {
+      if (p.type !== 'ObjectProperty' || p.computed) fail('Use literal property names in :style.')
+      const key = p.key.name ?? p.key.value
+      if (typeof key !== 'string') fail('Use literal property names in :style.')
+      boundDeclaration(
+        ctx,
+        key.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase()),
+        p.value,
+        when,
+        entries
+      )
+    }
+  } else if (n.type === 'ConditionalExpression') {
+    const test = truth(ctx, n.test)
+    boundStyles(ctx, n.consequent, condition(when, test), entries)
+    boundStyles(ctx, n.alternate, condition(when, '!(' + test + ')'), entries)
+  } else if (n.type !== 'NullLiteral')
+    fail('Use :style with a literal object, a conditional or an array of styles.')
+}
+export function cascade(ctx, el, a, node, kind, inherited, root, type) {
+  const { source, build } = ctx
+  function takeAll(name) {
+    const attrs = [...a.rest].filter((p) => attrName(p) === name)
+    for (const p of attrs) a.rest.delete(p)
+    return attrs
+  }
+  const cssParent = descriptor(ctx, el, node, takeAll('class'))
+  const entries = []
+  const tag = el.styleTag || el.tag
+  const base = defaults(kind, root, tag, type)
+  if (el.formula) Object.assign(base, el.formula.styles)
+  if (kind === 'BUTTON') base.hover_bg = 0xe4e4e4
+  if ('px' in base) base.pr = base.px
+  if ('py' in base) base.pb = base.py
+  if ('gap' in base) {
+    base.row_gap = base.col_gap = base.gap
+    delete base.gap
+  }
+  for (const rule of source.rules) {
+    let when = matchSelector(rule.terms, cssParent)
+    if (when === '0') continue
+    if (rule.query) when = condition(when, rule.query)
+    for (const value of rule.values) entries.push({ ...value, when })
+  }
+  for (const style of takeAll('style')) {
+    if (style.type === 6) {
+      if (!style.value) source.fail(style, 'Provide style declarations.')
+      entries.push(
+        ...inlineStyles(style.value.content, (m) => source.fail(style, m)).map((d) => ({ ...d, when: '1' }))
+      )
+    } else boundStyles(ctx, source.expr(style.exp), '1', entries)
+  }
+  entries.sort((a, b) => Number(!!a.important) - Number(!!b.important))
+  for (const d of entries)
+    if (d.custom) {
+      if (d.when !== '1') d.fail('Declare CSS variables on static selectors.')
+      cssParent.variables.set(d.prop, d.raw)
+    }
+  const layers = [{ fields: base, when: '1' }]
+  for (const d of entries) {
+    if (d.custom) continue
+    const fields = d.fields || declaration(d.prop, resolveVars(d.raw, cssParent.variables, d.fail), d.fail)
+    const last = layers.at(-1)
+    if (last.when === d.when) {
+      Object.assign(last.fields, fields)
+      if (kind === 'BUTTON' && ('bg' in fields || fields.gradient || fields.wallpaper))
+        last.fields.hover_bg = 'TRANSPARENT'
+    } else {
+      const layer = { when: d.when, fields: { ...fields } }
+      if (kind === 'BUTTON' && ('bg' in fields || fields.gradient || fields.wallpaper))
+        layer.fields.hover_bg = 'TRANSPARENT'
+      layers.push(layer)
+    }
+  }
+  let fonts = new Set(inherited)
+  for (const { when, fields } of layers) {
+    if (when !== '1') build.view.push(`if(${when}){`)
+    const priority = (key) => (key === 'size' ? -1 : 0)
+    for (const [key, value] of Object.entries(fields).sort(([a], [b]) => priority(a) - priority(b))) {
+      if ((key === 'layout' && value === 3) || key === 'grid') build.features.add('GRID')
+      if (key === 'wrap' && value) build.features.add('WRAPPING')
+      if (key === 'overflow' || key === 'position') build.features.add('SCROLLING')
+      if (
+        [
+          'wallpaper',
+          'gradient',
+          'shadow',
+          'radius_tl',
+          'radius_tr',
+          'radius_bl',
+          'radius_br',
+          'text_shadow'
+        ].includes(key)
+      )
+        build.features.add('SURFACES')
+      const v = asset(ctx, value, el, node)
+      build.view.push(`${node}->s.${key}=${v};`)
+    }
+    if (when !== '1') build.view.push('}')
+    if ('size' in fields || 'bold' in fields) {
+      const next = new Set()
+      for (const key of fonts) {
+        const [size, bold] = key.split('/')
+        const px =
+          fields.size?.type === 'em'
+            ? Math.max(10, Math.min(96, Math.round((Number(size) * fields.size.scale) / 1000)))
+            : (fields.size ?? size)
+        next.add(`${px}/${fields.bold ?? bold}`)
+      }
+      fonts = when === '1' ? next : new Set([...fonts, ...next])
+    }
+  }
+  build.view.push(`finish_style(${node});`)
+  for (const key of fonts) {
+    if (!['BOX', 'PICTURE'].includes(kind) && !build.fonts.has(key)) build.fonts.set(key, new Set())
+    if (build.fonts.has(key)) build.fonts.get(key).add('…')
+    if (layers.some((l) => l.fields.casing) && build.fonts.has(key))
+      for (const c of alphabet) build.fonts.get(key).add(c)
+  }
+  return { fonts: [...fonts], cssParent }
+}

@@ -68,8 +68,10 @@ typedef struct {
     u16 *text;
     Text accept, earliest, latest;
 } Field;
-enum { START, CENTER, END, STRETCH, BETWEEN, AUTO_ALIGN };
-enum { LAY_DEFAULT, LAY_FLEX, LAY_INLINE };
+enum { START, CENTER, END, STRETCH, BETWEEN, AUTO_ALIGN, AROUND, EVENLY };
+enum { LAY_DEFAULT, LAY_FLEX, LAY_INLINE, LAY_GRID, LAY_NONE };
+enum { POS_STATIC, POS_RELATIVE, POS_ABSOLUTE, POS_FIXED, POS_STICKY };
+enum { MARGIN_AUTO = -32768, INSET_AUTO = -65536, DIM_ZERO = -10001, BASIS_AUTO = -10002 };
 typedef struct {
     int number, custom, format, reversed;
     u16 marker[24];
@@ -78,7 +80,19 @@ typedef struct {
     int rows, cols, col, row, border;
 } Cell;
 typedef struct {
-    int width, height, max_width, px, py, gap, radius, border;
+    int width, height, min_width, max_width, min_height, max_height;
+    int px, py, pr, pb, mt, mr, mb, ml, gap, row_gap, col_gap, radius, border;
+    int position, top, right, bottom, left, z, overflow, invisible, inert, cursor;
+    int oriented, reverse, wrap, self, span, row_height, fit, bg_fit, casing;
+    int order, shrink, basis, content_align, justify_self, justify_items, ellipsis, marker;
+    int radius_tl, radius_tr, radius_br, radius_bl;
+    int border_spacing_x, border_spacing_y, vertical;
+    int opacity, bg_alpha, color_alpha, stroke_alpha;
+    int shadow_x, shadow_y, blur, spread, text_shadow_x, text_shadow_y;
+    u32 shadow, text_shadow;
+    const Image *wallpaper;
+    const Gradient *gradient;
+    const Grid *grid;
     int row, align, justify, text_align, grow, size, bold, spacing;
     int outline_width, mono, italic, decoration, shift, line_height, rtl, preserve, layout;
     u32 color, bg, stroke, outline_color, hover_bg;
@@ -88,7 +102,11 @@ typedef struct {
     u64 key, listeners;
     int role, parent, hidden, disabled, tab_index, autofocus, skip_validation;
     Text id, name, title, aria, aria_role, value, target, lang;
-    int fx, fy;
+    int fx, fy, extent, inner_scroll, alpha;
+    int line_end, line_size;
+    int flow_at, flow_count, limit_h, frozen, basis, natural_width, natural_height;
+    int viewport, fixed, client_y;
+    int clip_left, clip_top, clip_right, clip_bottom;
     List list;
     Cell cell;
     Control *state;
@@ -166,12 +184,31 @@ static Node *begin_node(int kind, Node *parent, int site, u64 path) {
                    .cell = {.rows = 1, .cols = 1},
                    .field = {.selected = -1}};
     Style *s = &node->s;
+    s->opacity = s->bg_alpha = s->color_alpha = s->stroke_alpha = node->alpha = 255;
+    s->left = s->top = s->right = s->bottom = INSET_AUTO;
+    s->self = s->justify_self = AUTO_ALIGN;
+    s->justify_items = STRETCH;
+    s->shrink = -1;
+    s->vertical = CENTER;
+    s->marker = -1;
+    s->radius_tl = s->radius_tr = s->radius_br = s->radius_bl = -1;
+    s->span = 1;
     if (parent) {
         node->hidden = parent->hidden;
         node->disabled = parent->disabled;
         s->size = parent->s.size;
         s->bold = parent->s.bold;
         s->color = parent->s.color;
+        s->color_alpha = parent->s.color_alpha;
+        s->casing = parent->s.casing;
+        s->invisible = parent->s.invisible;
+        s->cursor = parent->s.cursor;
+        s->marker = parent->s.marker;
+        s->ellipsis = parent->s.ellipsis;
+        s->inert = parent->s.inert;
+        s->text_shadow = parent->s.text_shadow;
+        s->text_shadow_x = parent->s.text_shadow_x;
+        s->text_shadow_y = parent->s.text_shadow_y;
         s->spacing = parent->s.spacing;
         s->line_height = parent->s.line_height;
         s->rtl = parent->s.rtl;
@@ -187,15 +224,17 @@ static Node *begin_node(int kind, Node *parent, int site, u64 path) {
     node->interactive = kind == BUTTON || kind == INPUT;
     return node;
 }
+#include "style.h"
 #include "controls.h"
 static void end_node(Node *node) {
     node->end = count;
     if (node->role == ROLE_LABEL && node->target) node->interactive = 1;
     if (node->listeners & LISTEN(EV_CLICK)) node->interactive = 1;
-    if (node->hidden || node->disabled) node->interactive = 0;
+    if (node->hidden || node->disabled || node->s.invisible) node->interactive = 0;
     if (node->kind == INPUT) field_caption(node);
     if (node->kind != BOX && node->kind != PICTURE && node->kind != MEDIA && node->kind != GAUGE) {
         append_char(0);
+        if (node->s.casing && node->kind != INPUT) style_case(node->s.casing, pool + node->start);
         for (int i = 0; i < COUNT(fonts); ++i) {
             if (fonts[i].size == node->s.size && fonts[i].bold == node->s.bold) {
                 node->font = &fonts[i];
@@ -224,6 +263,7 @@ static int string_width(Node *n, Text str, int len) {
     return w;
 }
 static int line_height(Node *n) {
+    if (n->s.line_height < 0) return max_i(1, n->s.size * (-n->s.line_height) / 1000);
     return n->s.line_height ? n->s.line_height : (n->s.size * 5 + 3) / 4;
 }
 static int next_line(Node *n, Text str, int limit) {
@@ -238,16 +278,26 @@ static int next_line(Node *n, Text str, int limit) {
     }
 }
 
+static int out_of_flow(Node *n) {
+    return n->s.position == POS_ABSOLUTE || n->s.position == POS_FIXED;
+}
 #define CHILDREN(i, child)                                                                                   \
     for (int child = (i) + 1; child < nodes[i].end; child = nodes[child].end)                                \
-        if (!nodes[child].hidden && child != root_modal)
+        if (!nodes[child].hidden && child != root_modal && !out_of_flow(nodes + child))
 static int dimension(int value, int available, int natural) {
+    if (value == DIM_ZERO) return 0;
+    if (value <= -100000) {
+        int encoded = -value - 100000;
+        return clamp((int)((long long)available * (encoded / 16385) / 100) + encoded % 16385 - 8192, 0,
+                     131072);
+    }
     return value < 0 ? (int)((long long)available * -value / 100) : value ? value : natural;
 }
 static int offset(int align, int free) {
     return max_i(0, align == CENTER ? free / 2 : align == END ? free : 0);
 }
 #include "formula.h"
+#include "constraints.h"
 static void measure(int i) {
     Node *n = &nodes[i];
     Style *s = &n->s;
@@ -277,170 +327,21 @@ static void measure(int i) {
             measure(c);
             Node *child = &nodes[c];
             int gap = first ? 0 : s->gap;
+            int cw = child->w + margin_x(&child->s), ch = child->h + margin_y(&child->s);
             first = 0;
-            w = row ? w + gap + child->w : max_i(w, child->w);
-            h = row ? max_i(h, child->h) : h + gap + child->h;
+            w = row ? min_i(16777216, w + gap + cw) : max_i(w, cw);
+            h = row ? max_i(h, ch) : min_i(16777216, h + gap + ch);
         }
     }
     if (n->math) measure_formula(i, &w, &h);
-    n->w = s->width > 0 ? s->width : w + 2 * s->px;
-    if (s->max_width) n->w = min_i(n->w, s->max_width);
-    n->h = s->height > 0 ? s->height : h + 2 * s->py;
+    w = s->width > 0 ? s->width : max_i(0, w + pad_x(s));
+    h = s->height > 0 ? s->height : max_i(0, h + pad_y(s));
+    n->natural_width = n->w = clamp(w, max_i(0, s->min_width), s->max_width > 0 ? s->max_width : 16777216);
+    n->natural_height = n->h =
+        clamp(h, max_i(0, s->min_height), s->max_height > 0 ? s->max_height : 16777216);
 }
 
 #include "document.h"
 #include "regions.h"
-// Resolve widths before vertical placement so wrapping can change row height.
-static void size_children(int i, int fixed_height) {
-    Node *n = &nodes[i];
-    Style *s = &n->s;
-    int w = max_i(0, n->w - 2 * s->px), h = max_i(0, n->h - 2 * s->py);
-    if (n->image && n->end > i + 1) {
-        size_regions(i);
-        return;
-    }
-    if (n->role == ROLE_LIST || n->role == ROLE_ORDERED) {
-        number_items(i);
-        w = max_i(0, n->w - 2 * s->px);
-    }
-    if (n->math) return;
-    if (n->role == ROLE_TABLE) {
-        size_table(i, w, fixed_height);
-        return;
-    }
-    if (n->role == ROLE_RUBY || s->layout == LAY_INLINE) {
-        size_inline(i, w, fixed_height);
-        return;
-    }
-    if (n->field.type == FIELD_RADIO || n->field.type == FIELD_CHECKBOX || n->field.type == FIELD_RANGE)
-        return;
-    if (n->font && !s->height && !fixed_height) {
-        Text str = pool + n->start;
-        int lines = 0;
-        do {
-            str += next_line(n, str, w);
-            if (*str == '\n') ++str;
-            while (!s->preserve && *str == ' ')
-                ++str;
-            ++lines;
-        } while (*str);
-        int text_height = lines * line_height(n) + 2 * s->py;
-        n->h = i ? text_height : max_i(n->h, text_height);
-        return;
-    }
-    int first = 1;
-    int grow = 0, rest = s->row ? w : h;
-    CHILDREN(i, c) {
-        Node *a = &nodes[c];
-        // Controls use their intrinsic width until the author requests stretch.
-        int stretch = s->align == STRETCH || (s->align == AUTO_ALIGN && (!a->interactive || a->s.grow));
-        int fill = !s->row && stretch && !a->image;
-        a->w = dimension(a->s.width, w, fill ? w : min_i(w, a->w));
-        if (a->s.max_width) a->w = min_i(a->w, a->s.max_width);
-        a->h = dimension(a->s.height, h, a->h);
-        rest -= first ? 0 : s->gap;
-        first = 0;
-        grow += a->s.grow;
-        if (!a->s.grow) rest -= s->row ? a->w : a->h;
-    }
-    // Freeze capped columns before redistributing unused space to their peers.
-    if (s->row && grow) {
-        int again;
-        do {
-            again = 0;
-            CHILDREN(i, c) {
-                Node *a = &nodes[c];
-                int cap = a->s.max_width, weight = a->s.grow;
-                if (!weight || !cap || (long long)rest * weight <= (long long)cap * grow) continue;
-                a->w = cap;
-                a->s.grow = 0;
-                rest -= cap;
-                grow -= weight;
-                again = 1;
-            }
-        } while (again && grow);
-    }
-    int total = 0;
-    first = 1;
-    CHILDREN(i, c) {
-        Node *a = &nodes[c];
-        if (a->s.grow && grow) {
-            int amount = (int)((long long)max_i(rest, 0) * a->s.grow / grow);
-            if (s->row)
-                a->w = amount;
-            else
-                a->h = amount;
-        }
-        int grows_vertically = !s->row && a->s.grow;
-        if (a->image && !a->s.height && !grows_vertically) {
-            int inner = max_i(0, a->w - 2 * (a->s.px + a->s.border));
-            a->h = inner * a->image->height / a->image->width + 2 * (a->s.py + a->s.border);
-        }
-        size_children(c, grows_vertically);
-        total = s->row ? max_i(total, a->h) : total + a->h + (first ? 0 : s->gap);
-        first = 0;
-    }
-    if (n->kind == BOX) {
-        if (!s->height && i != 0 && !fixed_height) n->h = total + 2 * s->py;
-        if (!i) n->h = max_i(n->h, total + 2 * s->py);
-        if (s->row && (s->align == STRETCH || s->align == AUTO_ALIGN)) {
-            CHILDREN(i, c) {
-                Node *a = &nodes[c];
-                if (!a->s.height && !a->image) a->h = max_i(0, n->h - 2 * s->py);
-            }
-        }
-    }
-}
-static void place(int i, int x, int y) {
-    Node *n = &nodes[i];
-    Style *s = &n->s;
-    n->x = x;
-    n->y = y;
-    int w = n->w - s->px * 2, h = n->h - s->py * 2;
-    if (n->math) {
-        int shift = offset(s->text_align, w - n->math_span);
-        CHILDREN(i, c) {
-            place(c, x + s->px + nodes[c].fx + shift, y + s->py + nodes[c].fy);
-        }
-        return;
-    }
-    if (n->image || n->role == ROLE_TABLE || n->role == ROLE_ROWS || n->role == ROLE_ROW ||
-        n->role == ROLE_COLUMNS || n->role == ROLE_RUBY || s->layout == LAY_INLINE) {
-        CHILDREN(i, c) {
-            place(c, x + s->px + nodes[c].fx, y + s->py + nodes[c].fy);
-        }
-        return;
-    }
-    int rest = s->row ? w : h, items = 0;
-    CHILDREN(i, c) {
-        rest -= (s->row ? nodes[c].w : nodes[c].h) + (items ? s->gap : 0);
-        ++items;
-    }
-    int gap = s->gap;
-    if (s->justify == BETWEEN && items > 1) gap += max_i(0, rest / (items - 1));
-    int pos = offset(s->justify, rest);
-    CHILDREN(i, c) {
-        Node *a = &nodes[c];
-        int cx = s->row ? pos : offset(s->align, w - a->w);
-        int cy = s->row ? offset(s->align, h - a->h) : pos;
-        place(c, x + s->px + cx, y + s->py + cy);
-        pos += (s->row ? a->w : a->h) + gap;
-    }
-}
-static void arrange(void) {
-    if (!count || count > MAX_NODES || fault) return;
-    measure(0);
-    Node *root = nodes;
-    int natural = root->interactive || root->image;
-    root->w = dimension(root->s.width, sys.width, natural ? min_i(root->w, sys.width) : sys.width);
-    if (root->s.max_width) root->w = min_i(root->w, root->s.max_width);
-    root->h = dimension(root->s.height, sys.height, root->kind == BOX ? sys.height : root->h);
-    if (root->image && !root->s.height) {
-        int inner = max_i(0, root->w - 2 * (root->s.px + root->s.border));
-        root->h = inner * root->image->height / root->image->width + 2 * (root->s.py + root->s.border);
-    }
-    size_children(0, 0);
-    content_height = root->h;
-    scroll = clamp(scroll, 0, content_height - sys.height);
-    place(0, natural && !root->s.width ? 0 : (sys.width - root->w) / 2, 0);
-}
+#include "flow.h"
+#include "position.h"

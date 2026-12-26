@@ -1,0 +1,54 @@
+#pragma once
+static int pad_x(const Style *s) {
+    return s->px + s->pr;
+}
+static int pad_y(const Style *s) {
+    return s->py + s->pb;
+}
+static int has_class(Text s, Text name) {
+    if (!s) return 0;
+    for (int i = 0; s[i];) {
+        while (s[i] && s[i] <= 32)
+            ++i;
+        int n = 0;
+        while (name[n] && s[i + n] == name[n])
+            ++n;
+        if (!name[n] && s[i + n] <= 32) return 1;
+        while (s[i] > 32)
+            ++i;
+    }
+    return 0;
+}
+static void style_case(int mode, u16 *text) {
+    int start = 1;
+    for (int i = 0; text[i]; i++) {
+        int c = text[i];
+        if ((mode == 1 || (mode == 3 && start)) &&
+            ((c >= 'a' && c <= 'z') || (c >= 224 && c <= 254 && c != 247)))
+            text[i] -= 32;
+        else if (mode == 2 && ((c >= 'A' && c <= 'Z') || (c >= 192 && c <= 222 && c != 215)))
+            text[i] += 32;
+        start = c <= 32;
+    }
+}
+static int style_percent(int n) {
+    return n <= 0 ? DIM_ZERO : -min_i(100, n);
+}
+static int style_length(int n) {
+    return n <= 0 ? DIM_ZERO : min_i(8192, n);
+}
+static void finish_style(Node *n) {
+    Style *s = &n->s;
+    if (s->layout == LAY_NONE) n->hidden = 1;
+    s->gap = s->row ? s->col_gap : s->row_gap;
+    n->alpha = s->opacity * (n->parent >= 0 ? nodes[n->parent].alpha : 255) / 255;
+}
+static int margin(int x) {
+    return x == MARGIN_AUTO ? 0 : x;
+}
+static int margin_x(Style *s) {
+    return margin(s->ml) + margin(s->mr);
+}
+static int margin_y(Style *s) {
+    return margin(s->mt) + margin(s->mb);
+}

@@ -1,0 +1,124 @@
+#pragma once
+static int corner(Style *s, int x, int y, int w, int h, int inset) {
+    int r = s->radius;
+#if USE_SURFACES
+    int other =
+        y < h / 2 ? (x < w / 2 ? s->radius_tl : s->radius_tr) : (x < w / 2 ? s->radius_bl : s->radius_br);
+    if (other >= 0) r = other;
+#endif
+    return clamp(r - inset, 0, max_i(0, min_i(w, h) / 2));
+}
+static u32 image_pixel(const Image *im, Fit fit, int x, int y) {
+    x -= fit.x;
+    y -= fit.y;
+    if (x < 0 || y < 0 || x >= fit.w || y >= fit.h) return 0;
+    int u = (int)((long long)x * im->width / fit.w), v = (int)((long long)y * im->height / fit.h);
+    const u8 *p = im->rgba + 4 * (v * im->width + u);
+    return ((u32)p[3] << 24) | (p[0] << 16) | (p[1] << 8) | p[2];
+}
+#if USE_SURFACES
+static int surface_root(int n) {
+    if (n <= 0) return 0;
+    int x = 1;
+    while (x < n / x)
+        x *= 2;
+    for (;;) {
+        int next = (x + n / x) / 2;
+        if (next >= x) return x;
+        x = next;
+    }
+}
+// Coordinates are measured across the projected rectangle, not per stop.
+// Positions are in hundredths of a percent, including repeated hard stops.
+static u32 gradient_at(const Gradient *g, int x, int y, int w, int h) {
+    int pos;
+    if (g->radial) {
+        int dx = (int)((long long)x * 14142 / w) - 7071, dy = (int)((long long)y * 14142 / h) - 7071;
+        pos = surface_root(dx * dx + dy * dy);
+    } else {
+        int dx = g->dx, dy = g->dy;
+        if (dx < 0) {
+            dx = -dx;
+            x = w - x - 1;
+        }
+        if (dy < 0) {
+            dy = -dy;
+            y = h - y - 1;
+        }
+        long long full = (long long)dx * (w - 1) + (long long)dy * (h - 1);
+        pos = full ? (int)((dx * (long long)x + dy * (long long)y) * 10000 / full) : 0;
+    }
+    if (pos < g->position[0]) return g->colors[0];
+    int i = 1;
+    while (i < g->n && pos >= g->position[i])
+        i++;
+    if (i == g->n) return g->colors[i - 1];
+    u32 a = g->colors[i - 1], b = g->colors[i];
+    int ratio = (pos - g->position[i - 1]) * 256 / (g->position[i] - g->position[i - 1]);
+    int alpha = ((a >> 24) * (256 - ratio) + (b >> 24) * ratio) / 256;
+    int weight = alpha ? min_i(255, (b >> 24) * ratio / alpha) : ratio;
+    return ((u32)alpha << 24) | blend(a & 0xffffff, b & 0xffffff, weight);
+}
+// Analytic distance falloff keeps shadow memory independent of the window
+// size and avoids allocating a second framebuffer for a blur.
+static void draw_shadow(Node *n, int y) {
+    Style *s = &n->s;
+    int w = n->w + s->spread * 2, h = n->h + s->spread * 2;
+    if (w < 1 || h < 1 || !(s->shadow >> 24)) return;
+    int x = n->x + s->shadow_x - s->spread;
+    y += s->shadow_y - s->spread;
+    int blur = s->blur;
+    for (int j = max_i(clip.top - y, -blur); j < min_i(clip.bottom - y, h + blur); j++) {
+        for (int i = max_i(clip.left - x, -blur); i < min_i(clip.right - x, w + blur); i++) {
+            int r = corner(s, i, j, w, h, -s->spread);
+            int dx = r - min_i(i, w - 1 - i), dy = r - min_i(j, h - 1 - j);
+            int distance = (dx > 0 && dy > 0 ? surface_root(dx * dx + dy * dy) : max_i(dx, dy)) - r;
+            int a = !blur ? (distance <= 0 ? 255 : 0) : clamp(128 - distance * 128 / blur, 0, 255);
+            if (a) dot(x + i, y + j, s->shadow & 0xffffff, a * (s->shadow >> 24) / 255);
+        }
+    }
+}
+#endif
+static void draw_surface(Node *n, int y, u32 bg) {
+    Style *s = &n->s;
+    int x = n->x, w = n->w, h = n->h;
+    if (w <= 0 || h <= 0) return;
+#if USE_SURFACES
+    if (s->shadow) draw_shadow(n, y);
+    int custom = s->gradient || s->wallpaper || s->radius_tl >= 0 || s->radius_br >= 0 || s->radius_bl >= 0 ||
+                 s->radius_tr >= 0;
+#else
+    int custom = 0;
+#endif
+    if (!custom && s->bg_alpha == 255 && s->stroke_alpha == 255) {
+        rect(x, y, w, h, s->radius, bg, s->border, s->stroke);
+        return;
+    }
+    if (!custom && bg == TRANSPARENT && !s->border) return;
+#if USE_SURFACES
+    Fit fit = {0};
+    if (s->wallpaper) fit = fit_image(s->bg_fit, w, h, s->wallpaper->width, s->wallpaper->height);
+#endif
+    for (int j = max_i(0, clip.top - y); j < min_i(h, clip.bottom - y); j++) {
+        for (int i = max_i(0, clip.left - x); i < min_i(w, clip.right - x); i++) {
+            int r = corner(s, i, j, w, h, 0);
+            int a = coverage(i, j, w, h, r);
+            if (!a) continue;
+            if (bg != TRANSPARENT) dot(x + i, y + j, bg, a * s->bg_alpha / 255);
+#if USE_SURFACES
+            if (s->wallpaper || s->gradient) {
+                u32 ink = s->wallpaper ? image_pixel(s->wallpaper, fit, i, j)
+                                       : gradient_at(s->gradient, i, j, w, h);
+                dot(x + i, y + j, ink & 0xffffff, a * (ink >> 24) / 255);
+            }
+#endif
+            if (s->border) {
+                int dx = i - s->border, dy = j - s->border, iw = w - s->border * 2, ih = h - s->border * 2;
+                int inner = dx >= 0 && dx < iw && dy >= 0 && dy < ih
+                                ? coverage(dx, dy, iw, ih, max_i(0, r - s->border))
+                                : 0;
+                dot(x + i, y + j, s->stroke, min_i(a, 255 - inner) * s->stroke_alpha / 255);
+            }
+        }
+    }
+}

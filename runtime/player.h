@@ -85,12 +85,12 @@ static void video_pixels(Node *n, int x, int y, int w, int h, int radius) {
         return;
     }
     int iw = clip->width, ih = clip->height;
-    int dw = min_i(w, h * iw / ih), dh = min_i(h, w * ih / iw);
-    int left = (w - dw) / 2, top = (h - dh) / 2;
+    Fit fit = fit_image(n->s.fit, w, h, iw, ih);
+    int dw = fit.w, dh = fit.h, left = fit.x, top = fit.y;
     rect(x, y, w, h, radius, 0, 0, 0);
-    for (int j = max_i(top, -y); j < min_i(top + dh, sys.height - y); ++j) {
+    for (int j = max_i(max_i(0, top), -y); j < min_i(min_i(h, top + dh), sys.height - y); ++j) {
         int row = (j - top) * ih / dh * iw;
-        for (int i = max_i(left, -x); i < min_i(left + dw, sys.width - x); ++i) {
+        for (int i = max_i(max_i(0, left), -x); i < min_i(min_i(w, left + dw), sys.width - x); ++i) {
             u32 c = video_frame[row + (i - left) * iw / dw];
             u32 r = c >> 11, g = (c >> 5) & 63, b = c & 31;
             u32 rgb = ((r << 3 | r >> 2) << 16) | ((g << 2 | g >> 4) << 8) | (b << 3 | b >> 2);
@@ -168,7 +168,8 @@ static void draw_controls(Player *p, Bar bar) {
 static void draw_media(Node *n) {
     Player *p = n->player;
     int px = n->s.px + n->s.border, py = n->s.py + n->s.border;
-    int x = n->x + px, y = n->y - scroll + py, w = n->w - 2 * px, h = n->h - 2 * py;
+    int x = n->x + px, y = n->y - scroll + py, w = n->w - pad_x(&n->s) - 2 * n->s.border,
+        h = n->h - pad_y(&n->s) - 2 * n->s.border;
     if (w <= 0 || h <= 0) return;
     Bar bar = media_bar(p, x, y, w, h);
     if (p->video) {
@@ -189,14 +190,15 @@ static void draw_media(Node *n) {
     if (p->controls) draw_controls(p, bar);
 }
 static Node media_full(void) {
-    return (Node){.player = fullscreen, .y = scroll, .w = sys.width, .h = sys.height};
+    return (Node){.player = fullscreen, .s.fit = 1, .y = scroll, .w = sys.width, .h = sys.height};
 }
 static void media_click(Node *node, int x, int y) {
     Node full = media_full();
     Node *n = fullscreen ? &full : node;
     Player *p = n->player;
     int px = n->s.px + n->s.border, py = n->s.py + n->s.border;
-    Bar bar = media_bar(p, n->x + px, n->y - scroll + py, n->w - 2 * px, n->h - 2 * py);
+    Bar bar = media_bar(p, n->x + px, n->y - scroll + py, n->w - pad_x(&n->s) - 2 * n->s.border,
+                        n->h - pad_y(&n->s) - 2 * n->s.border);
     if (!p->controls || y < bar.y || x < bar.x + 32)
         media_command(p, MEDIA_TOGGLE, 0);
     else if (x >= bar.full && bar.full < bar.x + bar.w)

@@ -50,7 +50,7 @@ const fail=ref(false)
 <main>
 <h1>VueFI / Cinema</h1>
 <video ref="player" src="./clip.mp4" controls width="480" :volume="volume" @ended="ended=true" @play="plays++" @seeked="seeks++" @error="fail=true"/>
-<p>Device {{ uefi.audioDevice }} plays {{ plays }} / {{ player.currentTimeMs }} ms / {{ player.durationMs }} ms</p>
+<p :class="{ paused: player.paused && plays > 0 && !ended }">Device {{ uefi.audioDevice }} plays {{ plays }} / {{ player.currentTimeMs }} ms / {{ player.durationMs }} ms</p>
 <p>Seeks {{ seeks }} muted {{ player.muted }}</p>
 <p v-if="ended">Done</p>
 <p v-if="fail" class="fail">Silent</p>
@@ -61,4 +61,4 @@ const fail=ref(false)
 <button @click="player.value.muted = !player.value.muted">Mute</button>
 <button @click="volume=20">Quiet</button>
 </main></template>
-<style>.fail{background:#ff6611}</style>`
+<style>.fail{background:#ff6611}.paused{background:#bbeedd}</style>`

@@ -1,6 +1,8 @@
 #pragma once
 static int pointer_x = -1, pointer_y = -1;
 static int keyboard_mode, forced_blur;
+static int down_button;
+static u64 drag_key, last_click;
 static u64 focus_key;
 static int lookup(u64 key) {
     if (key)
@@ -35,6 +37,14 @@ static void set_focus(int i) {
 static void reveal(int i) {
     if (i < 0 || i >= count) return;
     Node *n = nodes + i;
+#if USE_SCROLLING
+    for (int k = n->viewport; k >= 0; k = nodes[k].viewport) {
+        Node *port = nodes + k;
+        int dy = n->y < port->y ? n->y - port->y : max_i(0, n->y + n->h - port->y - port->h);
+        if (scroll_by(port, dy)) return;
+    }
+    if (n->fixed) return;
+#endif
     if (n->y < scroll + 6) scroll = max_i(0, n->y - 6);
     if (n->y + n->h > scroll + sys.height - 6) scroll = n->y + n->h + 6 - sys.height;
     scroll = clamp(scroll, 0, content_height - sys.height);
@@ -72,17 +82,32 @@ static void dispatch(int id, int kind) {
     event_receiver = 0;
     event_kind = EV_CLICK;
 }
+static int under_pointer(Node *n) {
+    return !n->hidden && !n->s.invisible && !n->s.inert && pointer_x >= n->clip_left &&
+           pointer_x < n->clip_right && pointer_y >= n->clip_top && pointer_y < n->clip_bottom &&
+           pointer_x >= n->x && pointer_x < n->x + n->w && pointer_y + scroll >= n->y &&
+           pointer_y + scroll < n->y + n->h && inside_region(n, pointer_x, pointer_y + scroll);
+}
+static int pointed(void) {
+    if (fault || pointer_x < 0 || pointer_y < 0) return -1;
+    for (int j = paint_count - 1; j >= 0; j--) {
+        int i = paint_order[j];
+        if (in_dialog(i) && under_pointer(nodes + i)) return i;
+    }
+    return -1;
+}
+#include "states.h"
 static int hit_test(void) {
     if (fault || pointer_x < 0 || pointer_y < 0) return -1;
 #if USE_MEDIA
     if (fullscreen) return fullscreen->node;
 #endif
-    for (int i = count - 1; i >= 0; --i) {
+    for (int k = paint_count - 1; k >= 0; --k) {
+        int i = paint_order[k];
         Node *n = &nodes[i];
         if (!in_dialog(i) || n->hidden || n->disabled) continue;
         if (!n->interactive && !n->listeners && !n->title) continue;
-        if (pointer_x >= n->x && pointer_x < n->x + n->w && pointer_y + scroll >= n->y &&
-            pointer_y + scroll < n->y + n->h && inside_region(n, pointer_x, pointer_y + scroll)) {
+        if (under_pointer(n)) {
             if (n->region) {
                 // First matching area wins when shapes overlap.
                 for (int j = n->parent + 1; j < i; j++) {
@@ -101,6 +126,8 @@ static int hit_test(void) {
 }
 enum { ARROW, HAND, I_BEAM };
 static int cursor_kind(void) {
+    int id = pointed();
+    if (id >= 0 && nodes[id].s.cursor) return nodes[id].s.cursor - 1;
     return !can_focus(hover)                                              ? ARROW
            : nodes[hover].model && nodes[hover].field.type != FIELD_COLOR ? I_BEAM
                                                                           : HAND;
@@ -129,10 +156,8 @@ static void refresh_tree(void) {
     if (root_modal >= 0) {
         Node *n = nodes + root_modal;
         measure(root_modal);
-        n->w =
-            min_i(sys.width, dimension(n->s.width, sys.width,
-                                       min_i(n->s.max_width ? n->s.max_width : sys.width, max_i(288, n->w))));
-        n->h = min_i(sys.height, dimension(n->s.height, sys.height, n->h));
+        n->w = min_i(sys.width, width_of(n, sys.width, max_i(288, n->w)));
+        n->h = min_i(sys.height, height_of(n, sys.height, n->h));
         size_children(root_modal, 0);
         place(root_modal, max_i(0, (sys.width - n->w) / 2), scroll + max_i(0, (sys.height - n->h) / 2));
     } else if (modal_key)
@@ -313,7 +338,7 @@ static void position_caret(Node *n) {
     Text str = n->model;
     int len = length(str), start = 0;
     for (int k = 0; k < line; k++) {
-        start += next_line(n, str + start, n->w - 2 * n->s.px);
+        start += next_line(n, str + start, n->w - pad_x(&n->s));
         if (start >= len) break;
         if (str[start] == '\n') start++;
     }
@@ -475,6 +500,10 @@ static void redraw(void) {
         refresh_tree();
     }
     requested = 0;
+#if USE_PSEUDO
+    // A hover rule can move its own target. Bound restyling even then.
+    if (css_capture()) refresh_tree();
+#endif
     hover = hit_test();
     paint();
 }
@@ -675,8 +704,7 @@ static int popup_pointer(int x, int y, int pressed, int wheel) {
     }
     return 1;
 }
-static int down_button;
-static u64 drag_key, last_click;
+
 static unsigned elapsed_click;
 static void event_timer(int delta) {
     if (elapsed_click < 1000) elapsed_click += delta;
@@ -717,7 +745,20 @@ static int pointer_event(int x, int y, int pressed, int wheel) {
     if (moved && key) changed |= fire_pair(key, EV_MOUSEMOVE, EV_POINTERMOVE);
     if (wheel) {
         changed |= fire(key ? lookup(key) : 0, EV_WHEEL);
-        if (!ev.prevent) scroll = clamp(scroll - clamp(wheel, -16, 16) * 48, 0, content_height - sys.height);
+        if (!ev.prevent) {
+            int delta = -clamp(wheel, -16, 16) * 48;
+#if USE_SCROLLING
+            for (int k = pointed(); k >= 0; k = nodes[k].parent) {
+                if (scroll_by(nodes + k, delta)) {
+                    fire(k, EV_SCROLL);
+                    changed = 1;
+                    delta = 0;
+                    break;
+                }
+            }
+#endif
+            scroll = clamp(scroll + delta, 0, content_height - sys.height);
+        }
         if (scroll != top) {
             fire(0, EV_SCROLL);
             changed = 1;
@@ -753,6 +794,9 @@ static int pointer_event(int x, int y, int pressed, int wheel) {
         down_button = 0;
         drag_key = 0;
     }
+#if USE_PSEUDO
+    changed |= css_pointer != pointed() || css_capture();
+#endif
     if (changed || fault || requested) {
         redraw();
         return 1;

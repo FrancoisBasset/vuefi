@@ -45,6 +45,7 @@ export function compile(project, { check = false } = {}) {
       [defaultFont, new Set(' ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789/.:+-')]
     ]),
     features: new Set(),
+    styleAssets: new Map(),
     stack: [],
     calls: [],
     expandedCalls: 0,
@@ -73,7 +74,12 @@ export function compile(project, { check = false } = {}) {
     'AUDIO',
     'ANIMATION',
     'ELAPSED',
-    'VECTOR'
+    'VECTOR',
+    'PSEUDO',
+    'GRID',
+    'SURFACES',
+    'SCROLLING',
+    'WRAPPING'
   ].map((f) => `#define USE_${f} ${Number(build.features.has(f))}`)
   const body =
     [

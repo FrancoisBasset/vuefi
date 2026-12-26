@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.0 · Axis
+
+- Add [session settings](examples/setup/App.vue), responsive grids, wrapping flex lines, min and max constraints, positioned elements, scrollable panels and sticky table headers.
+- Compile scoped CSS selectors, native interaction states, variables, media queries and Vue object/array bindings. Render gradients, shadows, opacity, image fitting and independent corners. [CSS reference](docs/styles.md).
+- Share hit testing and paint order, restrict input to visible regions and compare the setup ISO with preview frames under OVMF.
+
 ## 0.7.0 · Orbit lab
 
 - Add a [motion study](examples/orbits/App.vue) with native Canvas 2D, interactive SVG, MathML and keyboard shortcuts. Use the same software rasterizer in the preview and in UEFI.

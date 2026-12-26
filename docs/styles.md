@@ -1,0 +1,81 @@
+# Composer une interface avec CSS
+
+VueFI calcule les règles à la compilation et génère le calcul natif des dimensions, des couleurs et des états interactifs. L’aperçu et le firmware appliquent les mêmes opérations. Le [modèle Axis](../examples/setup/App.vue) combine une grille, un thème à fort contraste activable par l’utilisateur et une règle pour les petits écrans.
+
+## Une première grille
+
+Copiez ce composant dans `App.vue`. Choisissez une carte pour changer sa couleur. Réduisez la fenêtre pour déplacer la dernière carte à la ligne suivante.
+
+```vue
+<script setup>
+const active = ref(1)
+</script>
+<template>
+  <main>
+    <button v-for="i in 3" :key="i" :class="{ active: active === i }"
+            :style="{ height: active === i ? 78 : 64 }" @click="active = i">
+      Page {{ i }}
+    </button>
+  </main>
+</template>
+<style>
+:root { --ink: #14324b; }
+main { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+button { color: var(--ink); background: #e7f1fb; border: 0; border-radius: 8px; }
+button:hover { background: #cde5fb; }
+button.active { color: white; background: linear-gradient(120deg, #1d4871, #275d8a); }
+button:focus { outline-color: #db7014; }
+</style>
+```
+
+## Règles et états
+
+Les feuilles restent locales au composant. Le moteur classe les sélecteurs par spécificité puis par ordre de déclaration. Un style en ligne vient après la feuille. `!important` prend priorité sur une déclaration ordinaire. Les propriétés héritées incluent la couleur du texte, sa police, l’interligne, l’alignement et le curseur. Les [valeurs de départ](syntax.md#styles) sont neutres.
+
+- Sélecteurs de balise, `*`, `#id`, `.classe`, attributs littéraux `[type="email"]`, combinaisons comme `section > button.save`, descendants et listes séparées par une virgule. `:not()` accepte un sélecteur simple.
+- `:hover`, `:active`, `:focus`, `:focus-visible`, `:focus-within`, `:disabled`, `:enabled`, `:checked`, `:required`, `:optional`, `:valid`, `:invalid`, `:read-only`, `:read-write` et `:open`. Le focus initial dépend de la [navigation](forms.md).
+- `:root`, `:empty`, `:first-child`, `:last-child`, `:only-child` et `:nth-child(odd)`, `even` ou indice positif. La numérotation commence à 1, suit l’ordre du template et garde les nœuds masqués avec `v-show`. Un nœud absent par `v-if` ne compte plus.
+- Variables statiques `--accent` et `var(--accent, #456)`. Les cycles et les valeurs manquantes sans repli sont signalés. Pour changer le thème, appliquez une classe au parent. Les sélecteurs réactifs ne déclarent pas de variables.
+- `@media (min-width: 800px)`, `max-width`, `min-height`, `max-height` et orientation `portrait` ou `landscape`. Les dimensions sont celles de la surface de dessin.
+
+`:class` accepte une chaîne, un objet à clés littérales, une condition et des tableaux combinant ces formes. Pour `:style`, utilisez une chaîne littérale, un objet littéral ou une liste de ces objets, par exemple `:style="[{ width: level + '%' }, ready ? { color: 'green' } : null]"`. Les clés des objets peuvent suivre la convention `backgroundColor`. Les couleurs variables sont des chaînes `#rrggbb`. Pour les noms de couleurs, utilisez des branches littérales. Les dimensions, positions, l’arrondi, le poids flex, l’opacité, les marges, le padding et le gap peuvent dépendre d’un entier. `opacity: level / 100` passe de 0 à 100 %.
+
+## Géométrie
+
+| Propriétés | Valeurs et comportement |
+| --- | --- |
+| `display` | `block` et `flex` en colonne par défaut. `inline` et `inline-block` composent les enfants en ligne. `grid` utilise des pistes. `none` retire la boîte et ses enfants de la mise en page. |
+| `width`, `height` et leurs variantes `min-` et `max-` | `auto`, longueur ou pourcentage entier de 0 à 100. Fixez la hauteur du parent pour une hauteur relative. Dimensions en boîte englobante, avec le padding. Seul `box-sizing: border-box` est disponible. |
+| `margin`, `padding` et variantes par côté | Une à quatre longueurs dans l’ordre haut, droite, bas, gauche. Marges négatives et `auto`, par exemple `margin: 0 auto`. |
+| `gap`, `row-gap`, `column-gap` | Une ou deux longueurs. Pour deux valeurs, espacement des lignes puis des colonnes. |
+| `flex-direction`, `flex-wrap`, `flex-flow` | `row`, `column` et variantes `-reverse`, puis `wrap` ou `nowrap`. Pour répartir plusieurs colonnes, donnez une hauteur au conteneur. |
+| `flex`, `flex-grow`, `flex-shrink`, `flex-basis`, `order` | Poids entiers 0 à 99. `flex: 2` partage le reste avec poids 2, `flex: 0 1 160px` autorise la réduction depuis 160 px. Le moteur redistribue les tailles après les contraintes min et max. `order` modifie la position visuelle, le clavier conserve l’ordre du document. |
+| `justify-content`, `align-content` | `start`, `center`, `end`, `space-between`, `space-around`, `space-evenly`. `align-content` accepte aussi `stretch` pour les lignes flex. |
+| `align-items`, `align-self`, `justify-items`, `justify-self`, `place-items` | `start`, `center`, `end`, `stretch` et `auto` pour `self`. `justify-items` et `justify-self` alignent les éléments dans les colonnes d’une grille. |
+| `grid-template-columns` | Jusqu’à 32 pistes en px ou en `fr` entiers. `auto` partage comme `1fr`. `repeat(3, 1fr)` et `repeat(auto-fit, minmax(140px, 1fr))` sont compris. `auto-fill` conserve les pistes vides. |
+| `grid-column`, `grid-column-end`, `grid-auto-rows` | `span 2` occupe deux pistes contiguës. Placement automatique de gauche à droite. Hauteur de rangée naturelle ou longueur fixe. |
+| `position`, `top`, `right`, `bottom`, `left` | `static`, `relative`, `absolute` dans le premier ancêtre positionné, `fixed` dans la fenêtre et `sticky` vertical, par exemple `thead { position: sticky; top: 0; }`. Décalages en longueurs ou pourcentages entiers. |
+| `z-index` | Entier signé. Chaque parent empile ses propres enfants en conservant l’ordre des égalités. Les dialogues modaux passent au-dessus. |
+| `overflow`, `overflow-y` | `visible`, `hidden`, `clip`, `scroll` ou `auto`. La molette fait défiler la boîte verticale sous le pointeur puis la page quand la boîte atteint sa limite. Le découpage est rectangulaire. |
+| `visibility`, `pointer-events`, `cursor` | `visible` ou `hidden`, `auto` ou `none`, puis `auto`, `default`, `pointer` ou `text`. |
+| `list-style-type`, `list-style` | `disc`, `circle`, `square`, `decimal`, `lower-alpha`, `upper-alpha`, `lower-roman`, `upper-roman` ou `none`. |
+| `border-spacing`, `border-collapse`, `vertical-align` | Espacement horizontal et vertical des cellules. `collapse` annule l’espacement sans fusion des traits. `top`, `middle` ou `bottom` pour le contenu des cellules et éléments en ligne. |
+
+Les unités usuelles sont `px`, `em`, `rem` (base 16 px), `vw` et `vh`. Les valeurs sont arrondies au pixel. Le zéro peut être écrit sans unité. `calc(100% - 24px)` et `calc(50vw + 1rem)` illustrent les additions ou soustractions de deux termes acceptées pour une dimension. Seul le premier terme peut être un pourcentage.
+
+## Couleurs, images et texte
+
+| Propriétés | Valeurs et comportement |
+| --- | --- |
+| `color`, `background-color`, `border-color` | Noms [connus du compilateur](../src/compiler/colors.js), hexadécimal court ou long avec alpha optionnel, `rgb()`, `rgba()`, `hsl()`, `hsla()` et `transparent`. |
+| `background`, `background-image` | Un aplat ou une couche `url("./local.png")`, `linear-gradient(90deg, red, blue)` ou `radial-gradient(white, black)`. Deux à huit couleurs avec arrêts croissants en pourcentage. Dégradé radial centré. |
+| `object-fit`, `background-size` | `contain`, `cover`, `fill`, `none`, `scale-down`. Contenu centré. Les images s’étirent par défaut, les vidéos conservent leurs proportions. |
+| `opacity`, `box-shadow`, `text-shadow` | Opacité de 0 à 1 ou pourcentage appliqué aux primitives du sous-arbre. Une ombre de boîte `x y [flou [extension]] couleur` avec atténuation par distance. Une ombre de texte `x y couleur`. |
+| `border`, `border-width`, `border-style`, `border-radius` | Trait `solid` jusqu’à 32 px ou `none`. Les quatre rayons peuvent être définis dans l’ordre horaire à partir du coin supérieur gauche, ou avec `border-top-left-radius` et ses trois variantes. `50%` arrondit au maximum. |
+| `outline`, `outline-width`, `outline-color` | Contour du focus. Gardez une indication bien visible au clavier. |
+| `font-size`, `font-weight`, `font-family`, `font-style` | De 10 à 96 px. Graisse normale jusqu’à 500, grasse à partir de 600. Inter, `system-ui`, `sans-serif`, `monospace` et italique synthétique. |
+| `text-decoration`, `text-decoration-line`, `text-transform` | `underline`, `overline`, `line-through` ou `none`. Casse latine `uppercase`, `lowercase` et `capitalize`. |
+| `text-align`, `line-height`, `letter-spacing` | `left`, `center` ou `right`. Interligne en longueur ou facteur de 0,5 à 5. Espacement de 0 à 24 px. |
+| `white-space`, `text-overflow` | `normal`, `nowrap`, `pre` ou `pre-wrap`. `ellipsis` tronque une ligne trop longue. |
+
+Les grilles nommées, le placement arbitraire sur deux axes, les flottants, la fusion des marges, les pseudo-éléments et les sélecteurs de frères ne sont pas disponibles. Le moteur conserve un arbre de 512 éléments. Utilisez `vuefi check` puis le plus petit écran attendu pour vérifier votre mise en page.

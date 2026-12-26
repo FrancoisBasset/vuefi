@@ -11,6 +11,13 @@ typedef struct {
     int move;
 } Vertex;
 typedef struct {
+    int auto_fit, minimum, n, tracks[32];
+} Grid;
+typedef struct {
+    int dx, dy, radial, n, position[8];
+    u32 colors[8];
+} Gradient;
+typedef struct {
     int width, height;
     const u8 *rgba;
 } Image;

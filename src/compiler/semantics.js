@@ -69,7 +69,8 @@ export function semantics(ctx, el, a, node, kind, isFlow) {
     }
   }
   if (Object.hasOwn(roles, tag)) set('role', 'ROLE_' + roles[tag])
-  if (isFlow && tag !== 'ruby') build.view.push(`if(!${node}->s.layout)${node}->s.layout=LAY_INLINE;`)
+  if (isFlow && tag !== 'ruby')
+    build.view.push(`if(!${node}->s.layout&&!${node}->s.oriented)${node}->s.layout=LAY_INLINE;`)
   if (tag === 'rp') set('hidden', 1)
   if (tag === 'pre') set('s.preserve', 1)
   const dir = a.literal('dir', tag === 'bdi' ? 'auto' : null)

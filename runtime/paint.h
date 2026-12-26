@@ -7,8 +7,16 @@ static u32 blend(u32 a, u32 b, int alpha) {
     u32 g = ((a & 0xff00) * s + (b & 0xff00) * t) >> 8;
     return (rb & 0xff00ff) | (g & 0xff00);
 }
+typedef struct {
+    int left, top, right, bottom, alpha;
+} ClipRect;
+static ClipRect clip;
+static void reset_clip(void) {
+    clip = (ClipRect){0, 0, sys.width, sys.height, 255};
+}
 static void dot(int x, int y, u32 color, int alpha) {
-    if ((u32)x >= (u32)sys.width || (u32)y >= (u32)sys.height) return;
+    if (x < clip.left || y < clip.top || x >= clip.right || y >= clip.bottom) return;
+    if (clip.alpha < 255) alpha = alpha * clip.alpha / 255;
     u32 *pixel = pixels + y * sys.width + x;
     *pixel = blend(*pixel, color, alpha);
 }
@@ -16,45 +24,66 @@ static int coverage(int x, int y, int w, int h, int r) {
     int dx = r - min_i(x, w - x - 1), dy = r - min_i(y, h - y - 1);
     if (dx <= 0 || dy <= 0) return 255;
     int d = r * r - dx * dx - dy * dy + dx + dy;
-    return clamp(128 + d * 128 / r, 0, 255);
+    return clamp(128 + (int)((long long)d * 128 / r), 0, 255);
 }
 // Border and background are composited independently, including a transparent fill.
 static void rect(int x, int y, int w, int h, int r, u32 bg, int border, u32 stroke) {
     if (w <= 0 || h <= 0 || (!border && bg == TRANSPARENT)) return;
     r = min_i(r, min_i(w, h) / 2);
-    int left = max_i(x, 0), right = min_i(sys.width, x + w);
-    int top = max_i(y, 0), bottom = min_i(sys.height, y + h);
+    int left = max_i(x, clip.left), right = min_i(clip.right, x + w);
+    int top = max_i(y, clip.top), bottom = min_i(clip.bottom, y + h);
     for (int j = top; j < bottom; ++j) {
         for (int i = left; i < right; ++i) {
             u32 *p = pixels + j * sys.width + i;
             int a = coverage(i - x, j - y, w, h, r);
             if (!a) continue;
-            if (bg != TRANSPARENT) *p = blend(*p, bg, a);
+            if (bg != TRANSPARENT) *p = blend(*p, bg, a * clip.alpha / 255);
             if (border) {
                 int dx = i - x - border, dy = j - y - border, iw = w - 2 * border, ih = h - 2 * border;
                 int inside = dx >= 0 && dx < iw && dy >= 0 && dy < ih;
                 int b = inside ? coverage(dx, dy, iw, ih, max_i(0, r - border)) : 0;
-                *p = blend(*p, stroke, min_i(a, 255 - b));
+                *p = blend(*p, stroke, min_i(a, 255 - b) * clip.alpha / 255);
             }
         }
     }
 }
+#include "surfaces.h"
 #include "edit.h"
+static u32 style_rgb(Text s) {
+    int rgb = parse_color(s);
+    check(rgb >= 0, L"Bound color must use #rrggbb");
+    return (u32)max_i(0, rgb);
+}
 static void draw_text(Node *n, int focused) {
     Style *s = &n->s;
     Text str = pool + n->start;
-    int left = n->x + s->px, w = n->w - 2 * s->px;
+    int left = n->x + s->px, w = n->w - pad_x(s);
     int line = line_height(n), y = n->y + s->py - scroll;
     if (n->model && w <= 0) return;
     u32 color = s->color;
     if (n->model && !*n->model) color = blend(color, s->bg == TRANSPARENT ? 0x808080 : s->bg, 92);
     int multiline = n->field.type == FIELD_TEXTAREA;
     int caret = n->model && n->state ? n->state->caret : 0;
-    if (!multiline && n->h > line + 2 * s->py && string_width(n, str, COUNT(pool)) <= w)
-        y += (n->h - line - 2 * s->py) / 2;
+    if (!multiline && n->h > line + pad_y(s) && string_width(n, str, COUNT(pool)) <= w)
+        y += offset(n->key ? s->vertical : CENTER, n->h - line - pad_y(s));
     do {
         int len = next_line(n, str, w);
         int width = string_width(n, str, len);
+        int ellipsis = 0;
+        if (s->ellipsis && !n->model && width > w) {
+            int remaining = w - advance_width(n, 0x2026);
+            width = 0;
+            for (int j = 0; j < len; j++) {
+                int adv = advance_width(n, str[j]) + s->spacing;
+                if (width + adv > remaining) {
+                    len = j;
+                    break;
+                }
+                width += adv;
+            }
+            width += advance_width(n, 0x2026);
+            ellipsis = 1;
+        }
         int x = left + offset(s->text_align, w - width);
         int baseline = y + (line + (s->size * 73 / 100)) / 2;
         int position = caret - (int)(str - (pool + n->start));
@@ -68,8 +97,8 @@ static void draw_text(Node *n, int focused) {
             int pos = s->decoration == 1 ? baseline + 2 : s->decoration == 2 ? baseline - s->size / 3 : y + 1;
             rect(x, pos, min_i(w, width), max_i(1, s->size / 16), 0, color, 0, 0);
         }
-        for (int k = 0; k < len; ++k) {
-            u16 ch = str[s->rtl ? len - k - 1 : k];
+        for (int k = 0; k < len + ellipsis; ++k) {
+            u16 ch = k == len ? 0x2026 : str[s->rtl ? len - k - 1 : k];
             const Glyph *g = glyph(n->font, ch);
             int adv = advance_width(n, ch);
             const u8 *mask = n->font->alpha + g->start;
@@ -80,7 +109,13 @@ static void draw_text(Node *n, int focused) {
                     int px = x + g->x + col + (adv - g->advance) / 2 + (s->italic ? (baseline - py) / 5 : 0);
                     if (px < n->x || px >= n->x + n->w) continue;
                     if (n->model && (px < left || px >= left + w)) continue;
-                    dot(px, py, color, mask[row * g->width + col]);
+                    int a = mask[row * g->width + col];
+#if USE_SURFACES
+                    if (s->text_shadow)
+                        dot(px + s->text_shadow_x, py + s->text_shadow_y, s->text_shadow & 0xffffff,
+                            a * (s->text_shadow >> 24) / 255);
+#endif
+                    dot(px, py, color, n->key ? a * s->color_alpha / 255 : a);
                 }
             }
             x += adv + s->spacing;
@@ -91,6 +126,7 @@ static void draw_text(Node *n, int focused) {
             rect(*n->model ? clamp(caret_x, left, left + w - 2) : left, top, 2, bottom - top, 0, s->color, 0,
                  0);
         }
+        if (ellipsis) break;
         str += len;
         if (*str == '\n') ++str;
         while (!multiline && !s->preserve && *str == ' ')
@@ -102,13 +138,13 @@ static void draw_picture(Node *n) {
     const Image *im = n->image;
     int px = n->s.px + n->s.border, py = n->s.py + n->s.border;
     int x = n->x + px, y = n->y - scroll + py;
-    int w = n->w - 2 * px, h = n->h - 2 * py;
-    int r = clamp(n->s.radius - min_i(px, py), 0, max_i(0, min_i(w, h) / 2));
-    for (int j = max_i(0, -y); j < min_i(h, sys.height - y); ++j) {
-        for (int i = max_i(0, -x); i < min_i(w, sys.width - x); ++i) {
-            int u = i * im->width / w, v = j * im->height / h;
-            const u8 *p = im->rgba + 4 * (v * im->width + u);
-            dot(x + i, y + j, (u32)(p[0] << 16 | p[1] << 8 | p[2]), p[3] * coverage(i, j, w, h, r) / 255);
+    int w = n->w - pad_x(&n->s) - 2 * n->s.border, h = n->h - pad_y(&n->s) - 2 * n->s.border;
+    Fit fit = fit_image(n->s.fit, w, h, im->width, im->height);
+    for (int j = max_i(0, clip.top - y); j < min_i(h, clip.bottom - y); j++) {
+        for (int i = max_i(0, clip.left - x); i < min_i(w, clip.right - x); i++) {
+            int r = corner(&n->s, i, j, w, h, min_i(px, py));
+            u32 rgb = image_pixel(im, fit, i, j);
+            dot(x + i, y + j, rgb & 0xffffff, (rgb >> 24) * coverage(i, j, w, h, r) / 255);
         }
     }
 }
@@ -116,14 +152,14 @@ static void draw_picture(Node *n) {
 #include "popups.h"
 #include "widgets.h"
 static void draw_formula(Node *n, int y) {
-    int width = n->math_span, x = n->x + n->s.px + offset(n->s.text_align, n->w - n->s.px * 2 - width);
+    int width = n->math_span, x = n->x + n->s.px + offset(n->s.text_align, n->w - pad_x(&n->s) - width);
     y += n->s.py;
     int stroke = max_i(1, n->s.size / 14);
     u32 ink = n->s.color;
     if (n->math == MATH_FRACTION) {
         rect(x + 1, y + n->math_mark, width - 2, stroke, 0, ink, 0, 0);
     } else if (n->math == MATH_SQRT || n->math == MATH_ROOT) {
-        int pad = n->math_inset, h = n->h - 2 * n->s.py - 3;
+        int pad = n->math_inset, h = n->h - pad_y(&n->s) - 3;
         int mark = n->math_mark - pad;
         rect(x + pad + mark - 2, y + 1, width - n->math_mark + 2, stroke, 0, ink, 0, 0);
         for (int k = 0; k < h; k++) {
@@ -151,6 +187,7 @@ static void draw_focus(Node *n, int y) {
     rect(n->x - pad, y - pad, n->w + 2 * pad, n->h + 2 * pad, radius, TRANSPARENT, width, ink);
 }
 static void paint(void) {
+    reset_clip();
     for (int i = 0; i < sys.width * sys.height; ++i)
         pixels[i] = 0xffffff;
     if (fault) {
@@ -174,15 +211,17 @@ static void paint(void) {
         if (pass)
             for (int i = 0; i < sys.width * sys.height; i++)
                 pixels[i] = blend(pixels[i], 0, 96);
-        for (int i = 0; i < count; ++i) {
+        for (int k = 0; k < paint_count; ++k) {
+            int i = paint_order[k];
             Node *n = &nodes[i];
             if (n->hidden || ((root_modal >= 0 && i >= root_modal && i < nodes[root_modal].end) != pass))
                 continue;
             Style *s = &n->s;
             int y = n->y - scroll;
-            if (y + n->h <= 0 || y >= sys.height) continue;
+            if (s->invisible || !n->alpha || (!s->shadow && (y + n->h <= 0 || y >= sys.height))) continue;
+            clip = (ClipRect){n->clip_left, n->clip_top, n->clip_right, n->clip_bottom, n->alpha};
             u32 bg = hover == i && s->hover_bg != TRANSPARENT ? s->hover_bg : s->bg;
-            rect(n->x, y, n->w, n->h, s->radius, bg, s->border, s->stroke);
+            draw_surface(n, y, bg);
             if (n->kind == INPUT)
                 draw_control(n, y, i == focus);
             else if (n->kind == GAUGE)
@@ -193,8 +232,12 @@ static void paint(void) {
             if (n->role == ROLE_ITEM && *n->list.marker) {
                 Node run = {.font = fonts};
                 int width = string_width(&run, n->list.marker, 24);
-                overlay_text(n->list.marker, n->x - width - 7, y + n->s.py, width + 2, line_height(n),
-                             s->color);
+                if (s->marker == 2 || s->marker == 3)
+                    rect(n->x - 13, y + s->py + line_height(n) / 2 - 3, 6, 6, s->marker == 2 ? 3 : 0,
+                         s->marker == 2 ? TRANSPARENT : s->color, 1, s->color);
+                else
+                    overlay_text(n->list.marker, n->x - width - 7, y + n->s.py, width + 2, line_height(n),
+                                 s->color);
             }
             if (n->role == ROLE_SUMMARY) draw_summary(n, y);
 #if USE_MEDIA
@@ -211,6 +254,20 @@ static void paint(void) {
             if (i == focus && n->interactive) draw_focus(n, y);
         }
     }
+    reset_clip();
+#if USE_SCROLLING
+    for (int j = 0; j < paint_count; j++) {
+        Node *n = nodes + paint_order[j];
+        if (n->s.overflow != 2 || n->extent <= n->h || n->s.invisible || n->h < 16 || n->w < 6) continue;
+        if (root_modal >= 0 && (paint_order[j] < root_modal || paint_order[j] >= nodes[root_modal].end))
+            continue;
+        int bar = max_i(10, (int)((long long)n->h * n->h / n->extent));
+        int top = (int)((long long)n->inner_scroll * (n->h - bar) / (n->extent - n->h));
+        clip = (ClipRect){n->clip_left, n->clip_top, n->clip_right, n->clip_bottom, n->alpha};
+        rect(n->x + n->w - 5, n->y - scroll + top, 4, bar, 2, 0x808080, 0, 0);
+    }
+    reset_clip();
+#endif
     if (!popup.type && hover >= 0 && hover < count && nodes[hover].title) {
         Node run = {.font = fonts};
         Text title = nodes[hover].title;

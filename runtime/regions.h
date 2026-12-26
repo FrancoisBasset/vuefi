@@ -3,8 +3,9 @@
 // layout pass. Use the original shape again for precise pointer hit tests.
 static void size_regions(int i) {
     Node *img = nodes + i;
-    int px = img->s.px + img->s.border, py = img->s.py + img->s.border;
-    int w = max_i(0, img->w - 2 * px), h = max_i(0, img->h - 2 * py);
+    int w = max_i(0, img->w - pad_x(&img->s) - 2 * img->s.border),
+        h = max_i(0, img->h - pad_y(&img->s) - 2 * img->s.border);
+    Fit fit = fit_image(img->s.fit, w, h, img->image->width, img->image->height);
     int iw = img->image->width, ih = img->image->height;
     CHILDREN(i, c) {
         Node *a = nodes + c;
@@ -26,12 +27,12 @@ static void size_regions(int i) {
                 b = max_i(b, p[j + 1]);
             }
         }
-        x = clamp(x, 0, iw) * w / iw;
-        y = clamp(y, 0, ih) * h / ih;
+        x = clamp(fit.x + (int)((long long)clamp(x, 0, iw) * fit.w / iw), 0, w);
+        y = clamp(fit.y + (int)((long long)clamp(y, 0, ih) * fit.h / ih), 0, h);
         a->fx = img->s.border + x;
         a->fy = img->s.border + y;
-        a->w = clamp(r, 0, iw) * w / iw - x;
-        a->h = clamp(b, 0, ih) * h / ih - y;
+        a->w = clamp(fit.x + (int)((long long)clamp(r, 0, iw) * fit.w / iw), x, w) - x;
+        a->h = clamp(fit.y + (int)((long long)clamp(b, 0, ih) * fit.h / ih), y, h) - y;
     }
 }
 static int inside_region(Node *a, int sx, int sy) {
@@ -39,8 +40,10 @@ static int inside_region(Node *a, int sx, int sy) {
     if (!p || *p == 0) return 1;
     Node *img = nodes + a->parent;
     int px = img->s.px + img->s.border, py = img->s.py + img->s.border;
-    int x = (sx - img->x - px) * img->image->width / max_i(1, img->w - 2 * px);
-    int y = (sy - img->y - py) * img->image->height / max_i(1, img->h - 2 * py);
+    Fit fit = fit_image(img->s.fit, img->w - pad_x(&img->s) - 2 * img->s.border,
+                        img->h - pad_y(&img->s) - 2 * img->s.border, img->image->width, img->image->height);
+    int x = (int)((long long)(sx - img->x - px - fit.x) * img->image->width / max_i(1, fit.w));
+    int y = (int)((long long)(sy - img->y - py - fit.y) * img->image->height / max_i(1, fit.h));
 #if USE_VECTOR
     if (img->mask) {
         if (x < 0 || y < 0 || x >= img->image->width || y >= img->image->height) return 0;

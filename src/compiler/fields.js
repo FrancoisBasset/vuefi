@@ -170,7 +170,7 @@ export function compileField(ctx, el, a, node, fonts, api) {
   if (type === 'textarea') {
     const rows = a.get('rows', 'number', '3')
     build.view.push(
-      `if(!${node}->s.height)${node}->s.height=clamp(${rows},1,100)*(${node}->s.size*5+3)/4+2*${node}->s.py;`
+      `if(!${node}->s.height)${node}->s.height=clamp(${rows},1,100)*(${node}->s.size*5+3)/4+pad_y(&${node}->s);`
     )
   }
   if (['date', 'time', 'month', 'week', 'datetime-local'].includes(type)) {

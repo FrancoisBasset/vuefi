@@ -121,7 +121,7 @@ Chaque emplacement statique crée une instance distincte. Un composant masqué p
 | `<p v-pre>{{ brut }}</p>` | Affiche les accolades et leur contenu comme du texte littéral. Les balises restent limitées aux éléments natifs pris en charge. |
 | `v-for="n in 4"` | Valeurs de 1 à 4. Le second alias facultatif donne l’indice à partir de zéro. |
 | `v-for="(item, i) in items"` | Tableau ou `uefi.files`. Une clé scalaire `:key` unique et stable conserve le focus quand les éléments changent de position. Sans clé, le focus suit l’indice. Le rendu reconstruit la liste dans l’ordre. |
-| `class="panel"` et `:class="ok ? 'on' : 'off'"` | Une ou plusieurs classes statiques, plus une condition à deux chaînes littérales. |
+| `class="panel"` et `:class="ok ? 'on' : 'off'"` | Classes statiques, chaînes, objets, conditions et tableaux. Voir aussi [`:style`](styles.md). |
 
 Les [événements natifs](forms.md#événements) utilisent la forme courte `@nom`. Les raccourcis comme `@keydown.left` et `@keydown.enter` prennent la priorité sur la navigation intégrée. La [calculatrice](../examples/calculator/App.vue) utilise `@keydown="typeKey($event.key)"`.
 
@@ -142,28 +142,7 @@ Un composant sans `<style>` fonctionne tel quel. Le [modèle minimal](../example
 
 **Migration depuis la version 0.2.** Si votre application reposait sur le fond sombre ou le texte clair du moteur, définissez ces couleurs dans votre composant. Le [compteur](../examples/counter/App.vue) montre comment retrouver le thème précédent. Pour supprimer l’espace initial, utilisez `main { padding: 0; gap: 0; }`. Pour étirer les contrôles d’une colonne, utilisez `align-items: stretch` sur leur conteneur ou `width: 100%` sur les contrôles.
 
-VueFI traite les règles de balise et de classe simple, ainsi que les listes séparées par une virgule. Les classes passent après les balises. À spécificité égale, la dernière déclaration gagne. Les sélecteurs imbriqués, les pseudo-classes, les variables CSS, les styles en ligne et `!important` ne sont pas pris en charge.
-
-Chaque conteneur utilise une disposition flexible en colonne par défaut. Les tailles incluent le padding. Un texte, une image ou un contrôle utilisé seul à la racine garde sa hauteur naturelle. Pour centrer un panneau, donnez au conteneur racine `align-items: center` et `justify-content: center`, puis au panneau `width: 100%` et `max-width: 640px`.
-
-| Propriété | Valeurs prises en charge |
-| --- | --- |
-| `background`, `background-color`, `color` | `#rgb`, `#rrggbb` et noms ci-dessous. `transparent` est réservé au fond. |
-| `display`, `flex-direction` | `flex`, `block` (colonne), `inline` ou `inline-block` (contenu en ligne), puis `row` ou `column` pour le mode flexible. |
-| `flex` ou `flex-grow` | Poids entier de 0 à 9 pour partager l’espace restant sur l’axe principal. |
-| `align-items` | `start`, `center`, `end`, `stretch`. |
-| `justify-content` | `start`, `center`, `end`, `space-between`. Les alias `flex-start` et `flex-end` sont compris. |
-| `width`, `height` | `auto`, 1 à 8192 px, ou pourcentage entier de 1 à 100. Donnez une hauteur au parent pour les hauteurs relatives. |
-| `max-width` | 1 à 8192 px. |
-| `padding`, `gap` | 0 à 4096 px. Padding accepte une valeur ou deux dans l’ordre vertical puis horizontal. |
-| `border-radius`, `border-width`, `border-color` | Rayon de 0 à 512 px, trait de 0 à 16 px, couleur unie. |
-| `outline-width`, `outline-color` | Contour de focus des boutons et champs, de 0 à 16 px, couleur unie. Il ne modifie pas les dimensions. Gardez un repère visible au clavier. |
-| `font-size`, `font-weight` | De 10 à 96 px. `400` ou `normal`, `700` ou `bold`. |
-| `text-align`, `letter-spacing` | `left`, `center`, `right` et espacement de 0 à 24 px. |
-
-Les valeurs en pixels sont entières, par exemple `12px`. Le zéro sans unité est accepté pour les propriétés qui l’autorisent. Les noms de couleurs reconnus sont `white black red green blue yellow gray grey orange purple`.
-
-Le moteur calcule la taille naturelle, les largeurs disponibles, les retours à la ligne et les positions. Il ne distribue pas automatiquement les éléments sur plusieurs lignes comme `flex-wrap`. Une rangée de largeurs fixes peut déborder. Testez le plus petit écran attendu. Les textes d’une hauteur fixe trop petite sont coupés.
+Le [guide CSS](styles.md) détaille les sélecteurs, les classes et styles réactifs, les couleurs, la mise en page, les états, les tableaux et les limites. Pour centrer un panneau, donnez à la racine `align-items: center` et `justify-content: center`, puis au panneau `width: 100%` et `max-width: 640px`.
 
 ## Limites et erreurs
 

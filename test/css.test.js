@@ -1,0 +1,251 @@
+import fs from 'node:fs/promises'
+import path from 'node:path'
+import { PNG } from 'pngjs'
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { compile } from '../src/compiler/index.js'
+import { preview, scratch } from './support.js'
+
+async function sheet(t, template, css, script = '', w = 480, h = 320) {
+  const folder = await scratch(
+    t,
+    `<script setup>${script}</script>
+    <template><main>${template}</main></template>
+    <style>main{padding:0;gap:0}${css}</style>`
+  )
+  const ui = await preview(folder, w, h)
+  const pixel = (x, y) => ui.rgb[y * w + x]
+  const at = (name, x = 2, y = 2) => {
+    const a = ui.id(name)
+    return pixel(a.x + x, a.y + y)
+  }
+  return { ...ui, pixel, at }
+}
+test('flex weight caps, min sizes, order, wrap, reverse and asymmetric spacing', async (t) => {
+  const ui = await sheet(
+    t,
+    `<section><p>A</p><p>B</p><p>C</p></section>
+  <div><p>D</p><p>E</p><p>F</p></div><article><p>G</p><p>H</p></article>`,
+    `main{padding:3px 4px 5px 6px}
+   section,div,article{display:flex;flex-direction:row;width:300px;gap:5px 10px}
+   section p{flex:1}
+   section p:first-child{min-width:120px}
+   section p:last-child{max-width:60px}
+   div{flex-wrap:wrap}
+   div p{width:128px}
+   div p:nth-child(2){order:-1}
+   article{flex-direction:row-reverse}
+   article p{flex: 0 1 200px}
+   article p:last-child{margin-left:10px}`
+  )
+  assert.deepEqual(
+    ['A', 'B', 'C'].map((s) => ui.find(s).w),
+    [120, 100, 60]
+  )
+  assert.deepEqual(ui.find('A'), { x: 6, y: 3, w: 120, h: 20, text: 'A' })
+  assert.equal(ui.find('E').x, 6)
+  assert.equal(ui.find('D').x, 144)
+  assert.equal(ui.find('F').y - ui.find('D').y, 25)
+  assert.equal(ui.find('G').x, 166)
+  assert.equal(ui.find('H').x, 16)
+  assert.equal(ui.find('H').w, 140)
+})
+test('fr tracks, span, auto-fit, media queries, rem, em, viewport units and calc()', async (t) => {
+  const ui = await sheet(
+    t,
+    `<div><p>A</p><p>B</p><p>C</p><p>D</p></div>
+    <section><p v-for="i in 4">{{i}}</p></section> <aside>Z</aside>`,
+    `main{font-size:20px}
+  div{display:grid;grid-template-columns:100px 1fr 2fr;gap:8px 10px}
+  div p{height:2em}
+  div p:nth-child(3){grid-column:span 2}
+  section{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:15px}
+  aside{width:calc(100% - 2rem);height:10vh;margin:0 auto}
+  @media (max-width: 500px) { aside{padding-left:5vw;text-transform:lowercase} }`
+  )
+  assert.equal(ui.find('A').w, 100)
+  assert.equal(ui.find('B').w, 120)
+  assert.equal(ui.find('C').w, 230)
+  assert.equal(ui.find('D').w, 240)
+  assert.equal(ui.find('D').y, 48)
+  assert.equal(ui.find('2').x, 165)
+  assert.equal(ui.find('4').x, 0)
+  assert.deepEqual(ui.find('z'), { text: 'z', x: 16, y: 88 + 25 + 15 + 25, w: 448, h: 32 })
+})
+test('cascade, static/conditional class lists, object style arrays and :hover/:active/:focus', async (t) => {
+  const ui = await sheet(
+    t,
+    `<section class="group" id="box">
+    <button id="fire" class="base" :class="['chip',{enabled:ok}]" :style="[{width: length+'px'}, ok ? {color:'#090'} : null]" @click="ok=!ok;length+=20">Toggle</button>
+    <p id="out" :style="{backgroundColor:ink,width:length+'%'}">Status</p>
+  </section>`,
+    `:root{--accent:#112233}
+  button{border:0;outline-width:0;background:red}
+  .group button.chip{background:var(--accent)}
+  .group > button.base.enabled{background:lime}
+  #box button:hover{background:#ff00ff}
+  #box button:active{background:blue}
+  #box:focus-within p{height:33px}
+  #box p{color:red}
+  p{color:white!important}`,
+    `const ok=ref(false)
+  const length=ref(80)
+  const ink=ref('#446688')`
+  )
+  assert.equal(ui.at('fire'), 0x112233)
+  assert.equal(ui.at('out'), 0x446688)
+  assert.equal(ui.id('out').w, 384)
+  assert.equal(ui.id('out').h, 33)
+  ui.app.pointer(3, 3, 0)
+  assert.equal(ui.at('fire'), 0xff00ff)
+  ui.app.pointer(3, 3, 1)
+  assert.equal(ui.at('fire'), 0xff)
+  assert.equal(ui.id('fire').w, 100)
+  assert.equal(ui.id('out').w, 480)
+  ui.app.pointer(303, 26, 0)
+  assert.equal(ui.at('fire'), 0x00ff00)
+  assert.ok(ui.rgb.includes(0xffffff))
+})
+test('form state, disabled, checked, validation, attribute, structural and negated selectors', async (t) => {
+  const ui = await sheet(
+    t,
+    `<input id="name" required v-model="name"/><input id="tick" type="checkbox"/>
+    <button id="disabled" disabled>inactive</button><div id="lab"><p>hello</p></div>`,
+    `input:required:invalid{background:#fea}
+    input:valid{background:lime}
+    input[type="checkbox"]:checked{width:32px}
+    button:disabled{width:62px}
+    main > div:not(.ignore) p:only-child{text-transform:uppercase}`,
+    `const name=ref('')`
+  )
+  assert.equal(ui.at('name'), 0xffeeaa)
+  ui.type('Ada')
+  assert.equal(ui.at('name'), 0x00ff00)
+  ui.tap('tick')
+  assert.equal(ui.id('tick').w, 32)
+  assert.equal(ui.id('disabled').w, 62)
+  assert.ok(ui.find('HELLO'))
+})
+test('fixed, relative and absolute positioning share hit order, visibility and clips', async (t) => {
+  const ui = await sheet(
+    t,
+    `<section>
+    <button id="high" @click="n=5">High</button><button id="low" @click="n=1">Low</button>
+    <button id="hidden" style="visibility:hidden" @click="n=2">Hidden</button>
+    <span id="over">ignored</span>
+  </section><div id="badge">{{n}}</div>
+  <p v-for="i in 20">Long</p>`,
+    `section{position:relative;left:40px;height:60px;width:200px;overflow:hidden}
+  button,#over{position:absolute;left:25%;top:20px;width:100px;height:64px;border:0;outline-width:0}
+  #high{z-index:3;background:lime}
+  #low{z-index:2;background:red}
+  #hidden{z-index:4;background:blue}
+  #over{z-index:5;pointer-events:none}
+  #badge{position:fixed;right:8px;bottom:10px;width:40px;height:20px;z-index:2}
+  `,
+    `const n=ref(0)`
+  )
+  assert.equal(ui.id('high').x, 90)
+  assert.equal(ui.pixel(91, 21), 0x00ff00)
+  assert.equal(ui.pixel(91, 66), 0xffffff)
+  ui.app.pointer(91, 66, 1)
+  assert.equal(ui.id('badge').text, '0')
+  ui.app.pointer(92, 23, 1)
+  assert.equal(ui.id('badge').text, '5')
+  ui.app.pointer(361, 222, 0, -2)
+  assert.equal(ui.id('badge').y, 290)
+  assert.equal(ui.id('badge').x, 432)
+  assert.equal(ui.id('high').y, -76)
+})
+test('nested scrolling, sticky table header, column spacing, scroll events and page scroll chaining', async (t) => {
+  const ui = await sheet(
+    t,
+    `<div id="viewport" @scroll="ticks++"><table><thead id="head"><tr><th>Title</th><th>X</th></tr></thead><tbody>
+    <tr v-for="i in 10"><td>Row {{i}}</td><td>Cell</td></tr>
+  </tbody></table></div><p id="out">Scroll {{ticks}}</p><div style="height:500px"/>`,
+    `#viewport{height:120px;overflow:auto}
+      table{border-spacing:4px 3px}
+      thead{position:sticky;top:0;background:#456789}
+      th,td{height:30px}
+      td{background:#f1f1f1}`,
+    `const ticks=ref(0)`
+  )
+  assert.equal(ui.find('X').x, 242)
+  assert.equal(ui.find('Row 1').y, 33)
+  ui.app.pointer(42, 72, 0, -2)
+  assert.equal(ui.id('head').y, 0)
+  assert.equal(ui.pixel(1, 1), 0x456789)
+  assert.equal(ui.id('out').y, 120)
+  assert.equal(ui.id('out').text, 'Scroll 1')
+  assert.equal(ui.find('Row 1').y, -63)
+  ui.app.pointer(42, 72, 0, -16)
+  ui.app.pointer(42, 72, 0, -1)
+  assert.equal(ui.id('out').y, 72)
+})
+test('gradients, shadows, custom corners and transparent compositing change actual pixels', async (t) => {
+  const ui = await sheet(
+    t,
+    `<div id="line"/><div id="circle"/><div id="shaded"/><div id="faint"/>`,
+    `div{width:101px;height:50px}
+      #line{background:linear-gradient(to right,#f00, hsl(120,100%,50%) 50%, #00f)}
+      #circle{background-image:radial-gradient(circle,#fff,#000)}
+      #shaded{background:rgb(255 0 0 / 50%);border-radius:16px 0 8px 0;box-shadow:8px 0 0 #123456}
+      #faint{background:black;opacity:0.5}`
+  )
+  assert.equal(ui.pixel(0, 0), 0xff0000)
+  assert.equal(ui.pixel(50, 5), 0x00ff00)
+  assert.equal(ui.pixel(100, 5), 0x0000ff)
+  assert.ok(ui.pixel(50, 75) > 0xf9f9f9)
+  assert.equal(ui.pixel(0, 50), 0x000000)
+  assert.equal(ui.pixel(0, 100), 0xffffff)
+  assert.equal(ui.pixel(2, 135), 0xff7f7f)
+  assert.equal(ui.pixel(106, 122), 0x123456)
+  assert.equal(ui.pixel(14, 167), 0x7f7f7f)
+})
+
+test('object fit and wallpaper keep source pixels, preserve bars, and follow margins', async (t) => {
+  const dir = await scratch(
+    t,
+    `<template><main>
+    <img id="photo" src="./strip.png" />
+    <div id="cover" />
+    <p id="one">A single long line for the ellipsis</p>
+  </main></template><style>
+    main{padding:0;gap:0}
+    img, div{width:80px;height:80px;background-color:blue}
+    img{object-fit:contain}
+    div{background-image:url("./strip.png");background-size:cover}
+    p{width:92px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  </style>`
+  )
+  const png = new PNG({ width: 4, height: 2 })
+  for (let i = 0; i < 8; i++) png.data.writeUInt32BE(i % 4 === 0 ? 0xffff00ff : 0xff0000ff, i * 4)
+  await fs.writeFile(path.join(dir, 'strip.png'), PNG.sync.write(png))
+  const ui = await preview(dir, 240, 240)
+  assert.equal(ui.rgb[4], 0xff)
+  assert.equal(ui.rgb[240 * 24 + 3], 0xffff00)
+  assert.equal(ui.rgb[240 * 24 + 26], 0xff0000)
+  assert.equal(ui.rgb[240 * 80 + 3], 0xff0000)
+  assert.equal(ui.id('one').h, 20)
+  assert.ok(ui.rgb.slice(160 * 240, 180 * 240).some((x) => x === 0))
+})
+test('unhandled CSS gives a located diagnostic including hidden and unused selectors', async (t) => {
+  const dir = await scratch(t)
+  for (const [css, reason] of [
+    ['p:unknown{width:10px}', /selector/],
+    ['p{--a:var(--b);--b:var(--a);color:var(--a)}', /Circular/],
+    ['nav{shape-outside:circle(50%)}', /shape-outside/],
+    ['p{background:linear-gradient(red 70%,black 40%)}', /increasing/],
+    ['p{grid-template-columns:repeat(34, 1fr)}', /32/],
+    ['p{color:var(--ink)}', /Unknown CSS variable/]
+  ]) {
+    await fs.writeFile(
+      path.join(dir, 'App.vue'),
+      `<template><p hidden>Text</p></template>\n<style>${css}</style>`
+    )
+    assert.throws(
+      () => compile(dir, { check: true }),
+      (e) => e.message.includes('App.vue') && reason.test(e.message)
+    )
+  }
+})

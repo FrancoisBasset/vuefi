@@ -25,6 +25,27 @@ test('all starter screens and the gallery fit at 800×600 and 1280×800', async 
     })
 })
 
+test('setup applies and resets preferences without writing to firmware', async () => {
+  const ui = await preview(example('setup'), 800, 600)
+  const { id, tap, find } = ui
+  tap('contrast')
+  assert.ok(id('contrast').checked)
+  assert.equal(ui.rgb[318 * 800 + 216], 0)
+  tap('gap', 0.95)
+  assert.ok(find('Spacing · 18 px'))
+  tap('options')
+  tap('confirm')
+  assert.equal(id('confirm').checked, false)
+  ui.app.key(114)
+  assert.ok(find('Defaults restored'))
+  assert.ok(find('Spacing · 12 px'))
+  assert.equal(id('contrast').checked, false)
+  ui.click('Exit setup')
+  assert.ok(find('Exit setup?'))
+  assert.equal(ui.app.exited(), 0)
+  ui.click('Stay')
+  assert.equal(ui.app.exited(), 0)
+})
 test('counter handles keyboard, click, branches and a ten-step loop', async () => {
   const ui = await preview(example('counter'))
   const { key } = ui.app

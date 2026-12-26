@@ -2,14 +2,6 @@
 // Document layout uses the same bounded tree as flex layout. Relative
 // offsets survive until placement, including when a dialog is centered.
 static void size_children(int i, int fixed_height);
-static void natural_height(int i, int h, int fixed) {
-    Node *n = nodes + i;
-    h += 2 * n->s.py;
-    if (!i)
-        n->h = max_i(n->h, h);
-    else if (!fixed && !n->s.height)
-        n->h = h;
-}
 static void marker(u16 *to, int number, int format) {
     int len = 0;
     if ((format == 1 || format == 2) && number > 0) {
@@ -50,10 +42,14 @@ static void number_items(int i) {
         Node *item = nodes + c;
         if (item->role != ROLE_ITEM) continue;
         if (item->list.custom) number = item->list.number;
-        if (list->role == ROLE_LIST)
+        int style = item->s.marker;
+        if (style < 0) style = list->role == ROLE_LIST ? 1 : list->list.format + 4;
+        if (style == 0)
+            item->list.marker[0] = 0;
+        else if (style < 4)
             item->list.marker[0] = 0x2022;
         else
-            marker(item->list.marker, number, list->list.format);
+            marker(item->list.marker, number, style - 4);
         number = (int)((u32)number + (list->list.reversed ? -1 : 1));
         Node run = {.font = fonts};
         width = max_i(width, string_width(&run, item->list.marker, 24));
@@ -65,8 +61,8 @@ static void align_line(int first, int stop, int y, int h, int used, int w, Style
     int offset_x = offset(s->text_align, w - used);
     for (int j = first; j < stop; j = nodes[j].end) {
         Node *a = nodes + j;
-        if (a->hidden || j == root_modal) continue;
-        a->fy = y + (h - a->h) / 2 + a->s.shift;
+        if (a->hidden || j == root_modal || out_of_flow(a)) continue;
+        a->fy = y + aligned(a->s.vertical, h - a->h, a->s.mt, a->s.mb) + a->s.shift;
         a->fx += offset_x;
         if (s->rtl) a->fx = w - a->w - a->fx;
     }
@@ -106,8 +102,9 @@ static void size_inline(int i, int w, int fixed) {
     CHILDREN(i, c) {
         Node *a = nodes + c;
         int br = a->role == ROLE_BREAK;
-        a->w = dimension(a->s.width, w, min_i(w, a->w));
-        if (br || (x && x + n->s.gap + a->w > w && n->s.preserve < 2)) {
+        a->w = width_of(a, w, min_i(w, a->w));
+        int extra = margin_x(&a->s);
+        if (br || (x && x + n->s.gap + a->w + extra > w && n->s.preserve < 2)) {
             if (!h && br) h = line_height(n);
             align_line(first, c, y, h, x, w, &n->s);
             y += h;
@@ -120,14 +117,11 @@ static void size_inline(int i, int w, int fixed) {
             continue;
         }
         if (x) x += n->s.gap;
-        if (a->image && !a->s.height) {
-            int inner = max_i(0, a->w - 2 * (a->s.px + a->s.border));
-            a->h = inner * a->image->height / a->image->width + 2 * (a->s.py + a->s.border);
-        }
+        a->h = height_of(a, n->h, a->image ? image_height(a) : a->h);
         size_children(c, 0);
-        a->fx = x;
-        x += a->w;
-        h = max_i(h, a->h);
+        a->fx = x + margin(a->s.ml);
+        x += a->w + extra;
+        h = max_i(h, a->h + margin_y(&a->s));
     }
     align_line(first, n->end, y, h, x, w, &n->s);
     natural_height(i, y + h, fixed);

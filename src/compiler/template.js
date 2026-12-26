@@ -8,7 +8,8 @@ import { animatedImage, embedded } from './embedded.js'
 import { alphabet } from './font.js'
 import { expr, num, scalar, str, truth } from './expressions.js'
 import { setup } from './script.js'
-import { defaultFont, styleFor } from './styles.js'
+import { cascade } from './cascade.js'
+import { defaultFont } from './styles.js'
 import { compileMedia } from './media.js'
 import { attributes, common } from './attributes.js'
 import { compileField, compileRole, inputKind, inputType } from './fields.js'
@@ -125,47 +126,11 @@ function loop(ctx, p) {
   return { ...ctx, vars, loop: build.id('iteration'), index: id }
 }
 
-function styles(ctx, el, node, kind, inherited, classes, dynamic, root) {
-  const { source, build } = ctx
-  const result = new Map()
-  function apply(extra) {
-    const fields = styleFor(
-      source.rules,
-      el.styleTag || el.tag,
-      classes + ' ' + extra,
-      kind,
-      root,
-      el.tag === 'input' ? inputType(ctx, el) : ''
-    )
-    if (el.formula) Object.assign(fields, el.formula.styles)
-    for (const [k, v] of Object.entries(fields)) build.view.push(`${node}->s.${k} = ${v};`)
-    for (const pair of inherited) {
-      const [size, bold] = pair.split('/')
-      const key = `${fields.size ?? size}/${fields.bold ?? bold}`
-      result.set(key, true)
-      if (kind !== 'BOX' && kind !== 'PICTURE' && !build.fonts.has(key)) build.fonts.set(key, new Set())
-    }
-  }
-  if (!dynamic) apply('')
-  else {
-    const n = expression(ctx, dynamic)
-    if (
-      n.type !== 'ConditionalExpression' ||
-      n.consequent.type !== 'StringLiteral' ||
-      n.alternate.type !== 'StringLiteral'
-    )
-      source.fail(dynamic, `Use :class="active ? 'on' : 'off'".`)
-    build.view.push(`if (${truth(ctx, n.test)}) {`)
-    apply(n.consequent.value)
-    build.view.push('} else {')
-    apply(n.alternate.value)
-    build.view.push('}')
-  }
-  return result.keys()
+function cased(chars) {
+  return typeof chars === 'string' && chars !== alphabet ? chars.toLowerCase() + chars.toUpperCase() : ''
 }
-
 function includeChars(build, fonts, chars) {
-  for (const key of fonts) for (const c of chars) build.fonts.get(key).add(c)
+  for (const key of fonts) for (const c of chars + cased(chars)) build.fonts.get(key).add(c)
 }
 
 function text(ctx, children, fonts, preserve = false, inline = false) {
@@ -235,22 +200,28 @@ function element(ctx, el, parent, inherited, depth) {
     kind = 'LABEL'
   if (['LABEL', 'BUTTON', 'TITLE', 'SUBTITLE'].includes(kind) && nested) kind = 'BOX'
   const a = attributes(ctx, el)
-  const cls = el.props.find((p) => p.type === 6 && p.name === 'class')
-  const dynamic = el.props.find((p) => p.rawName === ':class')
-  if (cls) a.rest.delete(cls)
-  if (dynamic) a.rest.delete(dynamic)
   const node = build.id('node')
   build.view.push(
     `{Node *${node}=begin_node(${kind},${parent || 0},${build.elements},${ctx.loop || 0});if(fault)return;`
   )
   if (parent && el.tag !== 'summary')
     build.view.push(`if(${parent}->role==ROLE_DETAILS&&!${parent}->state->open)${node}->hidden=1;`)
-  const fonts = [...styles(ctx, el, node, kind, inherited, cls?.value?.content ?? '', dynamic, !parent)]
   const flow = !external && kind === 'BOX' && inlineFlow(el, children)
   const preserve = ctx.preserve || el.tag === 'pre'
   const draw = el.tag === 'canvas' && el.props.find((p) => p.name === 'on' && p.arg?.content === 'draw')
   if (draw) a.rest.delete(draw)
   common(ctx, el, node, kind, a)
+  const { fonts, cssParent } = cascade(
+    ctx,
+    el,
+    a,
+    node,
+    kind,
+    inherited,
+    !parent,
+    el.tag === 'input' ? inputType(ctx, el) : ''
+  )
+  ctx = { ...ctx, cssParent }
   semantics(ctx, el, a, node, kind, flow)
   if (el.formula) formula(ctx, el, a, node)
   const api = { loop, text, picture }

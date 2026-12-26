@@ -140,5 +140,5 @@ export function prepareDocument(source, build) {
   )
   if (source.style) sheets.push(source)
   source.rules = sheets.flatMap(parseStyles)
-  source.rules.sort((a, b) => Number(a.selector.startsWith('.')) - Number(b.selector.startsWith('.')))
+  source.rules.sort((a, b) => a.score - b.score)
 }
