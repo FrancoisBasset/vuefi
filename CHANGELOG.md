@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.1 · Pointer input
+
+- Use an absolute USB tablet in QEMU. Document the EFI, USB Tablet and xHCI settings tested with VirtualBox.
+- Read UEFI Simple and Absolute Pointer devices and compatible USB HID mouse reports, including signed packed axes and the wheel. Discover newly exposed interfaces during execution.
+- Draw an antialiased arrow, hand and text cursor with press feedback. Update just the cursor area on motion within one target. Match the shape to the control in the browser preview.
+- Rebuild existing EFI and ISO files to include the changes.
+
 ## 0.2.0 · Hybrid UEFI images
 
 - `vuefi build` now writes `dist/vuefi.iso` alongside the native EFI files. The image includes the current build’s companion applications and needs no external packaging tools.

@@ -1,0 +1,130 @@
+#pragma once
+typedef struct {
+    int x, y, wheel, left, absolute;
+} Sample;
+
+// Scale the full inclusive range into the visible pixels without overflowing
+// on a 64-bit EFI_ABSOLUTE_POINTER_MODE. Relative motion needs no rescaling.
+static int absolute_pixel(u64 value, u64 span, int extent) {
+    if (!span || extent <= 1) return 0;
+    if (value >= span) return extent - 1;
+    while (span >> 50) {
+        span >>= 1;
+        value >>= 1;
+    }
+    return (int)((value * (extent - 1) + span / 2) / span);
+}
+static int absolute_sample(const AbsoluteMode *mode, Position p, Sample *s) {
+    if (!mode || mode->max_x <= mode->min_x || mode->max_y <= mode->min_y) return 0;
+    *s = (Sample){
+        .x = absolute_pixel(p.x < mode->min_x ? 0 : p.x - mode->min_x, mode->max_x - mode->min_x, sys.width),
+        .y = absolute_pixel(p.y < mode->min_y ? 0 : p.y - mode->min_y, mode->max_y - mode->min_y, sys.height),
+        .left = p.buttons & 1,
+        .absolute = 1};
+    return 1;
+}
+
+#include "usb.h"
+typedef struct {
+    Handle handle;
+    const Guid *type;
+    UsbMouse usb;
+    int down;
+} PointDevice;
+static PointDevice devices[12];
+static int device_count, next_device;
+static const Guid *const pointer_types[] = {&absolute_id, &pointer_id, &usb_id};
+
+// Check a plain notification event from the normal event loop. Closing it
+// unregisters all three notifications, including when a child image exits.
+static Handle watch_pointers(void) {
+    Handle event = 0;
+    if (bs->event(0, 0, 0, 0, &event)) return 0;
+    for (int i = 0; i < COUNT(pointer_types); ++i) {
+        void *registration;
+        bs->notify(pointer_types[i], event, &registration);
+    }
+    return event;
+}
+
+// A console proxy can exist without any connected mouse. Try all handles,
+// including the device-specific ones, and let an idle proxy return NOT_READY.
+static void pointers(void) {
+    PointDevice found[COUNT(devices)];
+    int n = 0;
+    for (int k = 0; k < COUNT(pointer_types); ++k) {
+        const Guid *type = pointer_types[k];
+        Handle *list = 0;
+        u64 total = 0;
+        if (bs->handles(2, type, 0, &total, &list)) continue;
+        for (u64 i = 0; i < total && n < COUNT(devices); ++i) {
+            Handle h = list[i];
+            PointDevice d = {.handle = h, .type = type};
+            void *iface = protocol(h, type);
+            if (!iface) continue;
+            if (type == &usb_id &&
+                (protocol(h, &pointer_id) || protocol(h, &absolute_id) || !usb_mouse(iface, &d.usb)))
+                continue;
+            for (int j = 0; j < device_count; ++j)
+                if (devices[j].handle == h && devices[j].type == type) d.down = devices[j].down;
+            found[n++] = d;
+        }
+        bs->free(list);
+    }
+    memcpy(devices, found, n * sizeof(PointDevice));
+    device_count = n;
+    next_device = 0;
+    sys.pointer = device_count != 0;
+}
+static int device_sample(PointDevice *d, Sample *s) {
+    // Look up the current interface before dereferencing it. USB devices can
+    // disappear while the app runs or while a child owns the console.
+    if (!d->handle) return 0;
+    void *iface = protocol(d->handle, d->type);
+    if (!iface) {
+        d->handle = 0;
+        if (!d->down) return 0;
+        *s = (Sample){0}; // Release the button if unplugged while pressed.
+        return 1;
+    }
+    if (d->type == &absolute_id) {
+        Absolute *a = iface;
+        Position p = {0};
+        return !a->read(a, &p) && absolute_sample(a->mode, p, s);
+    }
+    if (d->type == &pointer_id) {
+        Pointer *p = iface;
+        Motion m = {0};
+        if (p->read(p, &m)) return 0;
+        *s = (Sample){m.dx, m.dy, m.dz, !!m.left, 0};
+        return 1;
+    }
+    return usb_sample(iface, &d->usb, s);
+}
+
+typedef struct {
+    int x, y, visible, down, pressed, wheel;
+} Cursor;
+static int update_cursor(Cursor *c, PointDevice *device, Sample s) {
+    int x = s.absolute ? s.x : c->x + clamp(s.x, -sys.width, sys.width);
+    int y = s.absolute ? s.y : c->y + clamp(s.y, -sys.height, sys.height);
+    x = clamp(x, 0, sys.width - 1);
+    y = clamp(y, 0, sys.height - 1);
+    if (c->x == x && c->y == y && s.left == device->down && !s.wheel && (c->visible || !s.absolute)) return 0;
+    c->x = x;
+    c->y = y;
+    c->visible = 1;
+    c->wheel = clamp(s.wheel, -16, 16);
+    c->pressed = s.left && !device->down;
+    c->down = device->down = s.left;
+    return 1;
+}
+static int read_mouse(Cursor *c) {
+    for (int i = 0; i < device_count; ++i) {
+        PointDevice *d = &devices[next_device];
+        next_device = (next_device + 1) % device_count;
+        Sample sample;
+        if (device_sample(d, &sample) && update_cursor(c, d, sample)) return 1;
+    }
+    return 0;
+}

@@ -58,8 +58,9 @@ EXPORT(init) u32 *init(int width, int height) {
 EXPORT(key) void key(int k) {
     keyboard(k);
 }
-EXPORT(pointer) void pointer(int x, int y, int pressed) {
-    pointer_event(x, y, pressed);
+EXPORT(pointer) int pointer(int x, int y, int pressed, int wheel) {
+    pointer_event(x, y, pressed, wheel);
+    return cursor_kind();
 }
 EXPORT(exited) int exited(void) {
     return sys.exit_requested;

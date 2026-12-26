@@ -19,6 +19,7 @@ static void set_clock(int year, int month, int day, int hour, int minute, int se
 #include "preview.h"
 #else
 #include "efi.h"
+#include "pointer.h"
 #include "storage.h"
 
 static void refresh_clock(void) {
@@ -68,10 +69,7 @@ static int translate(Key key) {
         return key.character == 27 ? KEY_ESCAPE : key.character;
     }
 }
-static Status present(void) {
-    // EfiBltBufferToVideo. Firmware handles channel order, stride and Blt-only GPUs.
-    return display->blit(display, pixels, 2, 0, 0, 0, 0, sys.width, sys.height, 0);
-}
+#include "cursor.h"
 static Status run(void) {
     Handle events[2] = {0, st->input->ready};
     int timer = !bs->event(0x80000000u, 0, 0, 0, &events[0]);
@@ -79,12 +77,18 @@ static Status run(void) {
         bs->close(events[0]);
         timer = 0;
     }
-    int mx = sys.width / 2, my = sys.height / 2, visible = 0, down = 0, ticks = 0;
+    Cursor c = {.x = sys.width / 2, .y = sys.height / 2};
+    int ticks = 0, burst = 0;
+    Handle connected = watch_pointers();
     redraw();
-    Status result = present();
+    Status result = present(&c, 1);
     while (!result && !sys.exit_requested) {
         u64 which = 0;
-        if (timer) {
+        // Drain queued movement and short clicks promptly, then go back to
+        // sleeping. Check the periodic event even during sustained motion.
+        if (timer && burst)
+            which = bs->check(events[0]) != 0;
+        else if (timer) {
             result = bs->wait(events[1] ? 2 : 1, events, &which);
             if (result) break;
         } else
@@ -104,19 +108,13 @@ static Status run(void) {
             keyboard(translate(k));
             changed = 1;
         }
-        Motion m;
-        if (read_mouse(&m)) {
-            mx = clamp(mx + m.dx, 0, sys.width - 1);
-            my = clamp(my + m.dy, 0, sys.height - 1);
-            pointer_event(mx, my, m.left && !down);
-            down = m.left;
-            visible = changed = 1;
-        }
-        if (changed && !sys.exit_requested) {
-            if (visible) cursor(mx, my);
-            result = present();
-        }
+        if (connected && !bs->check(connected)) pointers();
+        int moved = read_mouse(&c);
+        burst = moved && burst < 4 ? burst + 1 : 0;
+        if (moved) changed |= pointer_event(c.x, c.y, c.pressed, c.wheel);
+        if ((changed || moved) && !sys.exit_requested) result = present(&c, changed);
     }
+    if (connected) bs->close(connected);
     if (timer) bs->close(events[0]);
     return result;
 }

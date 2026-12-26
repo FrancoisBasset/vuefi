@@ -19,6 +19,22 @@ static void frame(int action) {
     used = count = next_string = 0;
     app_view(action);
 }
+// Keep the hit target in sync even when a click replaces the view under the mouse.
+static int pointer_x = -1, pointer_y = -1;
+static int hit_test(void) {
+    if (fault || pointer_x < 0 || pointer_y < 0) return -1;
+    for (int i = count - 1; i >= 0; --i) {
+        Node *n = &nodes[i];
+        if (n->interactive && pointer_x >= n->x && pointer_x < n->x + n->w && pointer_y + scroll >= n->y &&
+            pointer_y + scroll < n->y + n->h)
+            return i;
+    }
+    return -1;
+}
+enum { ARROW, HAND, I_BEAM };
+static int cursor_kind(void) {
+    return !can_focus(hover) ? ARROW : nodes[hover].kind == INPUT ? I_BEAM : HAND;
+}
 static void redraw(void) {
     if (!fault) frame(-1);
     arrange();
@@ -26,6 +42,7 @@ static void redraw(void) {
         focus = -1;
         move_focus(1);
     }
+    hover = hit_test();
     paint();
 }
 static void activate(int id) {
@@ -68,21 +85,22 @@ static void keyboard(int key) {
         return;
     } else if (key == 65541 || key == 65542)
         scroll = clamp(scroll + (key == 65541 ? -1 : 1) * sys.height * 3 / 4, 0, content_height - sys.height);
+    hover = hit_test();
     paint();
 }
-static void pointer_event(int x, int y, int pressed) {
-    if (fault) return;
-    hover = -1;
-    for (int i = count - 1; i >= 0; --i) {
-        Node *n = &nodes[i];
-        if (n->interactive && x >= n->x && x < n->x + n->w && y + scroll >= n->y &&
-            y + scroll < n->y + n->h) {
-            hover = i;
-            break;
-        }
-    }
+// Moving across the same target changes only the cursor overlay.
+static int pointer_event(int x, int y, int pressed, int wheel) {
+    if (fault) return 0;
+    pointer_x = x;
+    pointer_y = y;
+    int previous = hover, top = scroll;
+    scroll = clamp(scroll - clamp(wheel, -16, 16) * 48, 0, content_height - sys.height);
+    hover = hit_test();
     if (pressed && hover >= 0)
         activate(hover);
-    else
+    else if (hover != previous || scroll != top)
         paint();
+    else
+        return 0;
+    return 1;
 }

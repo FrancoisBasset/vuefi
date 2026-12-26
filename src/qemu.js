@@ -80,7 +80,7 @@ export function machine(source, extra = [], media = 'folder') {
       '-device',
       'usb-kbd',
       '-device',
-      'usb-mouse',
+      'usb-tablet',
       ...bootDrive(source, media),
       '-net',
       'none',

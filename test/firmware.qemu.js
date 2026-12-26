@@ -14,9 +14,11 @@ import { build, inspectEFI } from '../src/build.js'
 import { example, scratch, preview, simpleCounter } from './support.js'
 import { gallery, buildGallery } from '../tools/gallery.js'
 
-async function boot(t, name, background, media = 'folder') {
+async function boot(t, name, background, media = 'folder', pointing = 'tablet') {
   const project = await scratch(t)
   if (name === 'simple-counter') await fs.copyFile(simpleCounter, path.join(project, 'App.vue'))
+  else if (name === 'scroll')
+    await fs.copyFile(new URL('./fixtures/scroll.vue', import.meta.url), path.join(project, 'App.vue'))
   else
     await fs.cp(name === 'gallery' ? gallery : example(name), project, {
       recursive: true,
@@ -36,6 +38,10 @@ async function boot(t, name, background, media = 'folder') {
     await fs.truncate(source, 256 * 1024 * 1024)
   }
   const vm = machine(source, ['-display', 'none', '-qmp', 'stdio', '-monitor', 'none'], media)
+  const index = vm.args.indexOf('usb-tablet')
+  assert.notEqual(index, -1)
+  if (pointing === 'mouse') vm.args[index] = 'usb-mouse'
+  if (pointing === 'unplugged') vm.args.splice(index - 1, 2)
   const qemu = spawn(executable, vm.args, { stdio: ['pipe', 'pipe', 'pipe'] })
   const done = once(qemu, 'exit')
   let id = 0,
@@ -107,11 +113,12 @@ async function boot(t, name, background, media = 'folder') {
     }
     return { rgb, w, h }
   }
-  async function until(predicate, description) {
+  async function until(predicate, description, retry) {
     const deadline = Date.now() + 30000
     do {
       const frame = await shot()
       if (predicate(frame)) return frame
+      if (retry) await retry()
       await delay(250)
     } while (Date.now() < deadline)
     assert.fail('Timed out waiting for ' + description + '. ' + log)
@@ -131,14 +138,34 @@ async function boot(t, name, background, media = 'folder') {
   )
   await capture(media === 'folder' ? name : name + '-' + media, screen)
   const ui = await preview(project, screen.w, screen.h)
-  return { ui, screen, shot, keys, input, until, capture }
+  async function move(x, y) {
+    const axis = (name, value, extent) => ({
+      type: 'abs',
+      data: { axis: name, value: Math.round((value * 32767) / (extent - 1)) }
+    })
+    await command('input-send-event', { events: [axis('x', x, screen.w), axis('y', y, screen.h)] })
+    await delay(165)
+  }
+  return { ui, screen, shot, keys, input, move, until, capture, command }
 }
 
-function sameFrame(screen, ui, tolerance = 0) {
+// Everything outside the native cursor must match the independent preview,
+// including pixels occupied by the cursor in previous frames.
+function sameFrame(screen, ui, cursor) {
   assert.equal(screen.rgb.length, ui.rgb.length)
   let different = 0
-  for (let i = 0; i < screen.rgb.length; i++) if (screen.rgb[i] !== ui.rgb[i]) different++
-  assert.ok(different <= tolerance, `${different} pixels differ from the expected rendering`)
+  for (let i = 0; i < screen.rgb.length; i++) {
+    if (screen.rgb[i] === ui.rgb[i]) continue
+    const x = i % screen.w,
+      y = Math.floor(i / screen.w)
+    if (cursor && x >= cursor.x - 14 && x < cursor.x + 27 && y >= cursor.y - 14 && y < cursor.y + 27) continue
+    different++
+  }
+  assert.equal(different, 0, 'pixels outside the cursor differ from the expected rendering')
+  if (cursor) {
+    const index = cursor.y * screen.w + cursor.x + (cursor.offset ?? 0)
+    assert.notEqual(screen.rgb[index], ui.rgb[index], 'expected cursor at the hotspot')
+  }
 }
 function testBoot(name, background, check) {
   test('OVMF · ' + name, { timeout: 90000 }, async (t) => check(await boot(t, name, background)))
@@ -157,7 +184,7 @@ testBoot('simple-counter', 0x121212, async ({ keys, shot, screen, ui, capture })
   await capture('simple-counter-click', changed)
 })
 
-testBoot('counter', 0x0c101a, async ({ keys, shot, screen, ui, input, capture }) => {
+testBoot('counter', 0x0c101a, async ({ keys, shot, screen, ui, input, move, capture }) => {
   sameFrame(screen, ui)
   await keys('ret')
   ui.app.key(13)
@@ -171,6 +198,44 @@ testBoot('counter', 0x0c101a, async ({ keys, shot, screen, ui, input, capture })
   const button = ui.find('+ Add one')
   const mx = Math.floor(button.x + button.w / 2),
     my = Math.floor(button.y + button.h / 2)
+  await move(mx, my)
+  ui.app.pointer(mx, my, 0)
+  const hover = await shot()
+  sameFrame(hover, ui, { x: mx, y: my })
+  await input('mouse_button 1')
+  ui.click('+ Add one')
+  const down = await shot()
+  sameFrame(down, ui, { x: mx, y: my })
+  assert.equal(down.rgb[(my + 5) * screen.w + mx], 0x7ef1c7)
+  await capture('counter-pressed', down)
+  await move(mx + 3, my + 2)
+  ui.app.pointer(mx + 3, my + 2, 0)
+  sameFrame(await shot(), ui, { x: mx + 3, y: my + 2 })
+  await input('mouse_button 0')
+  assert.ok(ui.find('2'))
+  const result = await shot()
+  sameFrame(result, ui, { x: mx + 3, y: my + 2 })
+  assert.equal(result.rgb[(my + 7) * screen.w + mx + 3], 0xffffff)
+  await capture('counter-click', result)
+  // Traverse screen edges and jump far enough to require two separate Blts.
+  for (const [x, y] of [
+    [0, 0],
+    [screen.w - 1, screen.h - 1],
+    [315, 230],
+    [317, 231]
+  ]) {
+    await move(x, y)
+    ui.app.pointer(x, y, 0)
+    sameFrame(await shot(), ui, { x, y })
+  }
+  await capture('counter-arrow')
+})
+
+test('OVMF · relative USB mouse and button release', { timeout: 90000 }, async (t) => {
+  const { ui, screen, input, shot } = await boot(t, 'counter', 0x0c101a, 'folder', 'mouse')
+  const button = ui.find('+ Add one')
+  const mx = Math.floor(button.x + button.w / 2),
+    my = Math.floor(button.y + button.h / 2)
   let dx = mx - Math.floor(screen.w / 2),
     dy = my - Math.floor(screen.h / 2)
   while (dx || dy) {
@@ -180,22 +245,80 @@ testBoot('counter', 0x0c101a, async ({ keys, shot, screen, ui, input, capture })
     dx -= x
     dy -= y
   }
-  await input('mouse_button 1')
-  await input('mouse_button 0')
-  ui.click('+ Add one')
-  assert.ok(ui.find('2'))
-  const result = await shot()
-  sameFrame(result, ui, 160) // Firmware draws its own cursor.
-  await capture('counter-click', result)
+  for (const count of ['1', '2']) {
+    await input('mouse_button 1')
+    await input('mouse_button 0')
+    ui.click('+ Add one')
+    assert.ok(ui.find(count))
+    sameFrame(await shot(), ui, { x: mx, y: my })
+  }
 })
 
-testBoot('hello', 0xeef4f1, async ({ keys, shot, screen, ui }) => {
+test(
+  'OVMF · tablet attached after startup, wheel and keyboard after removal',
+  { timeout: 90000 },
+  async (t) => {
+    const { ui, screen, command, shot, move, until, keys } = await boot(
+      t,
+      'scroll',
+      0x0c101a,
+      'folder',
+      'unplugged'
+    )
+    sameFrame(screen, ui)
+    await command('device_add', { driver: 'usb-tablet', id: 'late' })
+    const x = 172,
+      y = 206
+    await until(
+      ({ rgb }) => rgb[y * screen.w + x] !== screen.rgb[y * screen.w + x],
+      'hot-plugged pointer',
+      async () => {
+        if ((await command('query-mice')).some((m) => m.current && m.absolute)) await move(x, y)
+      }
+    )
+    ui.app.pointer(x, y, 0)
+    sameFrame(await shot(), ui, { x, y })
+    for (const [button, step] of [
+      ['wheel-down', -1],
+      ['wheel-up', 1]
+    ]) {
+      for (const down of [true, false])
+        await command('input-send-event', { events: [{ type: 'btn', data: { button, down } }] })
+      await delay(165)
+      ui.app.pointer(x, y, 0, step)
+      sameFrame(await shot(), ui, { x, y })
+    }
+    await command('device_del', { id: 'late' })
+    await delay(450)
+    await keys('ret')
+    ui.app.key(13)
+    assert.ok(ui.find('Click 1'))
+    sameFrame(await shot(), ui, { x, y })
+  }
+)
+
+testBoot('hello', 0xeef4f1, async ({ keys, shot, screen, ui, move, capture, input }) => {
   sameFrame(screen, ui)
+  const field = ui.nodes().find((node) => /name/i.test(node.text))
+  assert.ok(field)
+  const x = field.x + field.w - 24,
+    y = Math.floor(field.y + field.h / 2)
+  await move(x, y)
+  assert.equal(ui.app.pointer(x, y, 0), 2)
+  await input('mouse_button 1')
+  await input('mouse_button 0')
+  ui.app.pointer(x, y, 1)
+  const pointed = await shot()
+  sameFrame(pointed, ui, { x, y, offset: -2 })
+  assert.equal(pointed.rgb[(y - 8) * screen.w + x], 0xffffff)
+  await capture('hello-pointer', pointed)
+  await move(44, 40)
+  ui.app.pointer(44, 40, 0)
   await keys('a', 'd', 'a', 'ret')
   for (const c of 'ada') ui.app.key(c.charCodeAt(0))
   ui.app.key(13)
   assert.ok(ui.find('Hello, ada!'))
-  sameFrame(await shot(), ui)
+  sameFrame(await shot(), ui, { x: 44, y: 40 })
 })
 
 testBoot('calculator', 0x171922, async ({ keys, shot, screen, ui }) => {

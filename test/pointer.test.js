@@ -1,0 +1,70 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
+import path from 'node:path'
+import { toolchain } from '../src/build.js'
+import { root, scratch, preview } from './support.js'
+
+test('native pointer scaling, button transitions and USB HID reports', async (t) => {
+  const dir = await scratch(t)
+  const { cc, env } = toolchain()
+  const run = promisify(execFile)
+  const exe = path.join(dir, process.platform === 'win32' ? 'pointer.exe' : 'pointer')
+  await run(
+    cc[0],
+    [
+      ...cc.slice(1),
+      '-std=c11',
+      '-ffreestanding',
+      '-fshort-wchar',
+      '-fno-builtin',
+      '-O1',
+      '-UNDEBUG',
+      '-I',
+      path.join(root, 'runtime'),
+      path.join(root, 'test/pointer.c'),
+      '-o',
+      exe
+    ],
+    {
+      cwd: dir,
+      env: {
+        ...env,
+        ZIG_GLOBAL_CACHE_DIR: path.join(dir, 'cache'),
+        ZIG_LOCAL_CACHE_DIR: path.join(dir, 'local')
+      }
+    }
+  )
+  await run(exe, [], { cwd: dir })
+})
+
+test('hover follows view changes, scrolled targets, and pointer leave', async (t) => {
+  const dir = await scratch(
+    t,
+    `<script setup>
+    const value = ref('')
+    const active = ref(false)
+    </script><template><main>
+      <button v-if="!active" @click="active = true">Show field</button>
+      <input v-else v-model="value" placeholder="Field" />
+      <p v-for="i in 8" :key="i">{{ i }}</p>
+      <button @click="active = false">Reset</button>
+    </main></template>
+    <style>button, input { height: 48px; } p { height: 55px; }</style>`
+  )
+  const ui = await preview(dir, 480, 240)
+  const button = ui.find('Show field')
+  const x = button.x + 10,
+    y = button.y + 10
+  assert.equal(ui.app.pointer(x, y, 0), 1)
+  assert.equal(ui.app.pointer(x, y, 1), 2)
+  assert.ok(ui.find('Field'))
+  assert.equal(ui.app.pointer(-1, -1, 0), 0)
+  assert.equal(ui.app.pointer(x, y, 0, -12), 0)
+  const reset = ui.find('Reset')
+  assert.ok(reset.y >= 0 && reset.y + reset.h <= 240)
+  assert.equal(ui.app.pointer(reset.x + 10, reset.y + 10, 0), 1)
+  ui.click('Reset')
+  assert.ok(ui.find('Show field'))
+})

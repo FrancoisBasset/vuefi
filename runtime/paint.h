@@ -116,9 +116,3 @@ static void paint(void) {
         rect(sys.width - 5, top, 4, bar, 2, 0x90a4bf, 0, 0);
     }
 }
-static void cursor(int x, int y) {
-    for (int j = 0; j < 17; ++j)
-        for (int i = 0; i <= j * 2 / 3; ++i)
-            if (j < 13 || (i >= 4 && i <= 7))
-                dot(x + i, y + j, !i || i == j * 2 / 3 || j == 16 ? 0x10141b : 0xffffff, 255);
-}

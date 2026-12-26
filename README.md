@@ -35,7 +35,7 @@ cd my-first-app
 npx vuefi dev
 ```
 
-Without Git, use `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master` or `npm install ./vuefi-0.2.0.tgz` at the installation step. For an existing app, run `npm install -D FrancoisBasset/vuefi` inside the project and check `npx vuefi --version`. ISO support starts with 0.2.0.
+Without Git, use `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master` or `npm install ./vuefi-0.2.1.tgz` at the installation step. For an existing app, run `npm install -D FrancoisBasset/vuefi` inside the project and check `npx vuefi --version`. ISO support starts with 0.2.0.
 
 Open the URL printed in your terminal. Press **Enter**, then change the color in `App.vue` and save. Compatible edits keep your counter. Stop the server with Ctrl+C, or open a second terminal in the app directory.
 
@@ -97,7 +97,9 @@ button { background: #66efbc; border-radius: 12px; padding: 12px 20px; }
 | `vuefi doctor` | Check Node, compiler and optional emulation tools. |
 | `vuefi help` | List commands, options and examples. |
 
-Tab or the arrows move focus. Enter or Space activates a button. Esc returns to the caller. A Simple Pointer interface or the emulated USB mouse enables clicks. The preview simulates firmware data and never boots another program.
+Tab or the arrows move focus. Enter or Space activates a button. Esc returns to the caller. Move the pointer over a button to see a hand, or over an input to see a text cursor. Use the wheel to scroll long views. The preview simulates firmware data and never boots another program.
+
+For [VirtualBox](docs/uefi.md#virtualbox), choose **EFI 64-bit**, **USB Tablet** and **USB 3.0 (xHCI)** before booting the ISO. `vuefi run` configures an absolute USB tablet in QEMU automatically. On physical PCs, support depends on firmware pointer protocols or access to a compatible USB HID mouse. Rebuild existing images with VueFI 0.2.1 or later to include the new pointer driver.
 
 ## Pick a starter
 

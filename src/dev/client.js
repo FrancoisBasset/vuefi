@@ -10,7 +10,8 @@ let app,
   epoch,
   suspended = [],
   generation = 0,
-  pending = false
+  pending = 0,
+  movement
 const keys = new Map(
   Object.entries({
     ArrowUp: 65536,
@@ -95,33 +96,49 @@ canvas.onkeydown = (event) => {
   app.key(code)
   display()
 }
-function pointer(event, pressed) {
+function pointer(event, pressed, wheel = 0) {
   if (!app) return
   const r = canvas.getBoundingClientRect()
-  app.pointer(
+  const kind = app.pointer(
     Math.floor(((event.clientX - r.left) * canvas.width) / r.width),
     Math.floor(((event.clientY - r.top) * canvas.height) / r.height),
-    pressed
+    pressed,
+    wheel
   )
+  canvas.style.cursor = ['default', 'pointer', 'text'][kind]
   display()
 }
+function cancelMove() {
+  cancelAnimationFrame(pending)
+  pending = 0
+  movement = null
+}
 canvas.onpointerdown = (event) => {
+  cancelMove()
   canvas.focus()
   if (!event.button) pointer(event, 1)
 }
 canvas.onpointermove = (event) => {
+  movement = event
   if (pending) return
-  pending = true
-  requestAnimationFrame(() => {
-    pending = false
-    pointer(event, 0)
+  pending = requestAnimationFrame(() => {
+    pending = 0
+    pointer(movement, 0)
   })
 }
 canvas.onpointerleave = () => {
+  cancelMove()
+  canvas.style.cursor = 'default'
   if (app) {
-    app.pointer(-1, -1, 0)
+    app.pointer(-1, -1, 0, 0)
     display()
   }
+}
+canvas.onwheel = (event) => {
+  if (!app || event.ctrlKey || !event.deltaY) return
+  event.preventDefault()
+  cancelMove()
+  pointer(event, 0, -Math.sign(event.deltaY))
 }
 setInterval(() => {
   if (app && tick(1)) display()

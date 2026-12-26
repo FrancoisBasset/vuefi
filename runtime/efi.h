@@ -52,9 +52,12 @@ typedef struct {
     Status (*wait)(u64, Handle *, u64 *);
     void *signal;
     Status (*close)(Handle);
-    void *check, *protocols[3];
+    Status (*check)(Handle);
+    void *protocols[3];
     Status (*protocol)(Handle, const Guid *, void **);
-    void *misc[5];
+    void *reserved;
+    Status (*notify)(const Guid *, Handle, void **);
+    void *misc[3];
     Status (*load)(u8, Handle, void *, void *, u64, Handle *);
     Status (*start)(Handle, u64 *, u16 **);
     void *exit;
@@ -106,6 +109,21 @@ struct Pointer {
     void *mode;
 };
 typedef struct {
+    u64 min_x, min_y, min_z, max_x, max_y, max_z;
+    u32 attributes;
+} AbsoluteMode;
+typedef struct {
+    u64 x, y, z;
+    u32 buttons;
+} Position;
+typedef struct Absolute Absolute;
+struct Absolute {
+    Status (*reset)(Absolute *, u8);
+    Status (*read)(Absolute *, Position *);
+    Handle ready;
+    AbsoluteMode *mode;
+};
+typedef struct {
     u32 revision;
     Handle parent;
     System *system;
@@ -138,12 +156,15 @@ typedef struct {
 
 _Static_assert(__builtin_offsetof(System, boot) == 96, "System table ABI");
 _Static_assert(__builtin_offsetof(Boot, locate) == 24 + 37 * 8, "Boot services ABI");
+_Static_assert(__builtin_offsetof(Boot, notify) == 24 + 18 * 8, "Protocol notification ABI");
 _Static_assert(__builtin_offsetof(Boot, load) == 24 + 22 * 8, "LoadImage ABI");
 _Static_assert(__builtin_offsetof(FileInfo, name) == 80, "File information ABI");
 
 static const Guid graphics_id = {
     0x9042a9de, 0x23dc, 0x4a38, {0x96, 0xfb, 0x7a, 0xde, 0xd0, 0x80, 0x51, 0x6a}};
 static const Guid pointer_id = {0x31878c87, 0x0b75, 0x11d5, {0x9a, 0x4f, 0, 0x90, 0x27, 0x3f, 0xc1, 0x4d}};
+static const Guid absolute_id = {
+    0x8d59d32b, 0xc655, 0x4ae9, {0x9b, 0x15, 0xf2, 0x59, 0x04, 0x99, 0x2a, 0x43}};
 static const Guid loaded_id = {0x5b1b31a1, 0x9562, 0x11d2, {0x8e, 0x3f, 0, 0xa0, 0xc9, 0x69, 0x72, 0x3b}};
 static const Guid volume_id = {0x964e5b22, 0x6459, 0x11d2, {0x8e, 0x39, 0, 0xa0, 0xc9, 0x69, 0x72, 0x3b}};
 static const Guid path_id = {0x09576e91, 0x6d3f, 0x11d2, {0x8e, 0x39, 0, 0xa0, 0xc9, 0x69, 0x72, 0x3b}};
@@ -152,8 +173,6 @@ static Boot *bs;
 static System *st;
 static Graphics *display;
 static Handle image_handle, device;
-static Pointer *mice[8];
-static int mouse_count;
 static void *protocol(Handle handle, const Guid *id) {
     void *p = 0;
     if (handle) {
@@ -161,27 +180,4 @@ static void *protocol(Handle handle, const Guid *id) {
     } else if (bs->locate(id, 0, &p))
         return 0;
     return p;
-}
-
-#include "usb.h"
-// LocateProtocol can return a console proxy with no connected mouse. Query
-// every pointer handle, including separate USB controllers, before giving up.
-static void pointers(void) {
-    Handle *list = 0;
-    u64 total = 0;
-    mouse_count = 0;
-    if (!bs->handles(2, &pointer_id, 0, &total, &list)) {
-        for (u64 i = 0; i < total && mouse_count < COUNT(mice); ++i) {
-            Pointer *p = protocol(list[i], &pointer_id);
-            if (p && !p->reset(p, 0)) mice[mouse_count++] = p;
-        }
-        bs->free(list);
-    }
-    find_usb_mouse();
-    sys.pointer = mouse_count > 0 || qemu_mouse;
-}
-static int read_mouse(Motion *m) {
-    for (int i = 0; i < mouse_count; ++i)
-        if (!mice[i]->read(mice[i], m)) return 1;
-    return usb_motion(m);
 }
