@@ -22,7 +22,7 @@ async function boot(t, name, background, media = 'folder', pointing = 'tablet') 
       await fs.writeFile(path.join(project, 'App.vue'), film.replace('<video ', '<video storage="external" '))
   } else if (name === 'typeface') await makeTypeProject(project)
   else if (name === 'simple-counter') await fs.copyFile(simpleCounter, path.join(project, 'App.vue'))
-  else if (['scroll', 'focus', 'drawing', 'volumes', 'grid'].includes(name))
+  else if (['scroll', 'focus', 'drawing', 'volumes', 'grid', 'ports'].includes(name))
     await fs.copyFile(new URL(`./fixtures/${name}.vue`, import.meta.url), path.join(project, 'App.vue'))
   else
     await fs.cp(name === 'gallery' ? gallery : example(name), project, {
@@ -897,5 +897,40 @@ test(
     )
     sameFrame(filled, ui)
     await capture('grid-stops', filled)
+  }
+)
+
+test(
+  'OVMF · drag two native scrollbars to reach a distant table button with sticky headings',
+  { timeout: 90000 },
+  async (t) => {
+    const { ui, screen, move, input, shot, keys, capture } = await boot(t, 'ports', 0xe8eef4, 'cdrom')
+    sameFrame(screen, ui)
+    async function drag(x, y, u, v) {
+      await move(x, y)
+      ui.app.pointer(x, y, 0)
+      await input('mouse_button 1')
+      ui.app.pointer(x, y, 1)
+      await move(u, v)
+      ui.app.pointer(u, v, 2)
+      await input('mouse_button 0')
+      ui.app.pointer(u, v, 0)
+      await waitForFrame(shot, ui, { x: u, y: v })
+    }
+    await drag(60, 241, 468, 242)
+    await drag(373, 90, 374, 330)
+    assert.ok(ui.find('360 / 180 of 720 · Disk 0'))
+    await move(275, 219)
+    ui.app.pointer(275, 219, 0)
+    await input('mouse_button 1')
+    ui.app.pointer(275, 219, 1)
+    await input('mouse_button 0')
+    ui.app.pointer(275, 219, 0)
+    assert.ok(ui.find('360 / 180 of 720 · Disk 8'))
+    await capture('scrolled', await waitForFrame(shot, ui, { x: 275, y: 219 }))
+    await keys('home')
+    ui.app.key(65543)
+    assert.ok(ui.find('360 / 0 of 720 · Disk 8'))
+    await waitForFrame(shot, ui, { x: 275, y: 219 })
   }
 )

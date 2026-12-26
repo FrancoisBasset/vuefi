@@ -1,3 +1,4 @@
+import { edgeIndex, resetEdges } from './borders.js'
 import { fieldNode } from './dynamic.js'
 import { motionProgram } from './motion.js'
 import { resolveFamily } from './typefaces.js'
@@ -132,6 +133,12 @@ function boundDeclaration(ctx, prop, value, when, entries) {
     put(declaration(prop, String(value.value) + (numbers.includes(prop) ? '' : 'px'), fail))
     return
   }
+  if (/^border-(?:top|right|bottom|left)-color$/.test(prop)) {
+    const code = expect(ctx, value, expr(ctx, value), 'string')
+    const side = `edge[${edgeIndex(prop)}].`
+    put({ [side + 'stroke']: `style_rgb(${code})`, [side + 'stroke_alpha']: 255 })
+    return
+  }
   if (['color', 'background', 'background-color', 'border-color'].includes(prop)) {
     const code = expect(ctx, value, expr(ctx, value), 'string')
     const key = prop === 'color' ? 'color' : prop === 'border-color' ? 'stroke' : 'bg'
@@ -173,6 +180,11 @@ function boundDeclaration(ctx, prop, value, when, entries) {
     return
   }
   if (unit !== 'px') fail('Use % for a dimension or opacity.')
+  if (/^border-(?:(?:top|right|bottom|left)-)?width$/.test(prop)) {
+    const side = edgeIndex(prop)
+    put({ [side < 0 ? 'border' : `edge[${side}].border`]: `clamp(${code},0,32)` })
+    return
+  }
   if (['gap', 'margin', 'padding'].includes(prop)) {
     const keys =
       prop === 'gap'
@@ -298,9 +310,11 @@ export function cascade(ctx, el, a, node, kind, inherited, root, type) {
       cssParent.variables.set(d.prop, d.raw)
     }
   const layers = [{ fields: base, when: '1' }]
+  const edges = new Set()
   for (const d of entries) {
     if (d.custom) continue
     let fields = d.fields || declaration(d.prop, resolveVars(d.raw, cssParent.variables, d.fail), d.fail)
+    fields = resetEdges(fields, edges)
     if (fields.family?.type === 'family')
       fields = { ...fields, ...resolveFamily(source, fields.family.names, d.fail) }
     const last = layers.at(-1)
@@ -315,6 +329,12 @@ export function cascade(ctx, el, a, node, kind, inherited, root, type) {
       layers.push(layer)
     }
   }
+  const detailed = edges.size || layers.some((l) => l.fields.pattern > 0)
+  if (detailed) {
+    build.features.add('EDGES')
+    build.features.add('SURFACES')
+    build.view.push(`${node}->s.detailed=1;`)
+  }
   // em in font-size is relative to the parent. Other em lengths see
   // the final size after all selector layers, even a later :hover rule.
   for (const { when, fields } of layers) {
@@ -328,14 +348,14 @@ export function cascade(ctx, el, a, node, kind, inherited, root, type) {
   for (const { when, fields } of layers) {
     if (when !== '1') build.view.push(`if(${when}){`)
     for (const [key, value] of Object.entries(fields)) {
-      if (key === 'size') continue
+      if (key === 'size' || (key === 'pattern' && !detailed)) continue
       if (
         (key === 'layout' && value === 3) ||
         /^(?:grid(?:_|$)|areas$|auto_(?:rows|columns)$|g[cr]_)/.test(key)
       )
         build.features.add('GRID')
       if (key === 'wrap' && value) build.features.add('WRAPPING')
-      if (key === 'overflow' || key === 'position') build.features.add('SCROLLING')
+      if (key === 'overflow' || key === 'overflow_x' || key === 'position') build.features.add('SCROLLING')
       if (
         [
           'wallpaper',

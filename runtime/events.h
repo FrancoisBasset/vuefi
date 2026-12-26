@@ -34,19 +34,51 @@ static void set_focus(int i) {
     focus = i;
     focus_key = i >= 0 ? nodes[i].key : 0;
 }
+#if USE_SCROLLING
+// Keep keyboard targets clear of sticky headers and leading columns.
+static int visible_start(int viewport, int id, int axis) {
+    Node *port = nodes + viewport;
+    Node *target = nodes + id;
+    int start = axis ? port->y : port->x;
+    for (int k = viewport + 1; k < port->end; k++) {
+        Node *a = nodes + k;
+        if (a->viewport != viewport || a->s.position != POS_STICKY || a->s.invisible || a->hidden ||
+            (k <= id && id < a->end))
+            continue;
+        if (axis && a->s.top != INSET_AUTO && a->y <= start && target->x + target->w > a->x &&
+            target->x < a->x + a->w)
+            start = max_i(start, a->y + a->h);
+        if (!axis && a->s.left != INSET_AUTO && a->x <= start && target->y + target->h > a->y &&
+            target->y < a->y + a->h)
+            start = max_i(start, a->x + a->w);
+    }
+    return start;
+}
+#endif
 static void reveal(int i) {
     if (i < 0 || i >= count) return;
     Node *n = nodes + i;
+    int y = n->y;
 #if USE_SCROLLING
+    int x = n->x;
     for (int k = n->viewport; k >= 0; k = nodes[k].viewport) {
         Node *port = nodes + k;
-        int dy = n->y < port->y ? n->y - port->y : max_i(0, n->y + n->h - port->y - port->h);
-        if (scroll_by(port, dy)) return;
+        int left = visible_start(k, i, 0), top = visible_start(k, i, 1);
+        int dx = x < left ? x - left : max_i(0, x + n->w - port->x - port->w);
+        int dy = y < top ? y - top : max_i(0, y + n->h - port->y - port->h);
+        // A focus change and a reveal request may share one layout.
+        // Base the target on drawn coordinates, not on a pending delta.
+        scroll_axis(port, 0, port->inner_x + dx, 0, 0);
+        x -= element_metric(port->key, 0) - port->inner_x;
+        if (!page_port(port)) {
+            scroll_axis(port, 1, port->inner_scroll + dy, 0, 0);
+            y -= element_metric(port->key, 1) - port->inner_scroll;
+        }
     }
     if (n->fixed) return;
 #endif
-    if (n->y < scroll + 6) scroll = max_i(0, n->y - 6);
-    if (n->y + n->h > scroll + sys.height - 6) scroll = n->y + n->h + 6 - sys.height;
+    if (y < scroll + 6) scroll = max_i(0, y - 6);
+    if (y + n->h > scroll + sys.height - 6) scroll = y + n->h + 6 - sys.height;
     scroll = clamp(scroll, 0, content_height - sys.height);
 }
 // Commands from handlers run after the next stable tree. A click can
@@ -64,9 +96,9 @@ static void request_action(u64 key, int kind) {
     }
     requests[requested++] = (Request){key, kind};
 }
-static void request_range(u64 key, int from, int to) {
+static void request_position(u64 key, int kind, int from, int to) {
     int i = requested;
-    request_action(key, ACT_RANGE);
+    request_action(key, kind);
     if (requested > i) {
         requests[i].from = from;
         requests[i].to = to;
@@ -241,6 +273,9 @@ static void refresh_tree(void) {
         n->w = min_i(sys.width, width_of(n, sys.width, max_i(288, n->w)));
         n->h = min_i(sys.height, height_of(n, sys.height, n->h));
         size_children(root_modal, 0);
+#if USE_SCROLLING
+        scroll_bounds(root_modal);
+#endif
         place(root_modal, max_i(0, (sys.width - n->w) / 2), scroll + max_i(0, (sys.height - n->h) / 2));
     } else if (modal_key)
         modal_key = 0;
@@ -496,7 +531,9 @@ static void activate(int id, int mouse) {
                     change_focus(j);
                     break;
                 }
+#if !USE_SCROLLING
             fire(0, EV_SCROLL);
+#endif
         } else
             check(0, L"Link target not found");
         return;
@@ -542,6 +579,18 @@ static void apply_request(Request action) {
     case ACT_SCROLL:
         reveal(id);
         break;
+#if USE_SCROLLING
+    case ACT_SCROLL_TO:
+    case ACT_SCROLL_BY:
+    case ACT_SCROLL_LEFT:
+    case ACT_SCROLL_TOP: {
+        int relative = action.kind == ACT_SCROLL_BY;
+        if (action.kind != ACT_SCROLL_TOP) scroll_axis(n, 0, action.from, relative, 0);
+        if (action.kind != ACT_SCROLL_LEFT)
+            scroll_axis(n, 1, action.kind == ACT_SCROLL_TOP ? action.from : action.to, relative, 0);
+        break;
+    }
+#endif
     case ACT_FOCUS:
         if (can_focus(id)) {
             change_focus(id);
@@ -604,9 +653,27 @@ static void apply_request(Request action) {
 }
 static void redraw(void) {
     refresh_tree();
-    for (int i = 0; !fault && i < requested; i++) {
-        apply_request(requests[i]);
-        refresh_tree();
+    int next = 0;
+#if USE_SCROLLING
+    int signals = 0;
+#endif
+    while (!fault) {
+        if (next < requested) {
+            apply_request(requests[next++]);
+            refresh_tree();
+            continue;
+        }
+#if USE_SCROLLING
+        // Coalesce both axes and read the dimensions of the completed
+        // layout. A handler can itself request a bounded follow-up scroll.
+        u64 key = changed_port();
+        if (key) {
+            check(++signals <= MAX_NODES + 32, L"Repeated scroll event");
+            fire(lookup(key), EV_SCROLL);
+            continue;
+        }
+#endif
+        break;
     }
     requested = 0;
 #if USE_PSEUDO

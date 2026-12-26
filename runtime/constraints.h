@@ -14,9 +14,9 @@ static int height_of(Node *n, int available, int natural) {
     return bounded(dimension(s->height, available, natural), s->min_height, s->max_height, available);
 }
 static int image_height(Node *n) {
-    int w = max_i(0, n->w - pad_x(&n->s) - 2 * n->s.border);
+    int w = max_i(0, n->w - pad_x(&n->s) - border_x(&n->s));
     return min_i(16777216, (int)((long long)min_i(w, 65536) * n->image->height / max_i(1, n->image->width))) +
-           pad_y(&n->s) + 2 * n->s.border;
+           pad_y(&n->s) + border_y(&n->s);
 }
 static void natural_height(int i, int h, int fixed) {
     Node *n = nodes + i;

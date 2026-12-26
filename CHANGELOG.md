@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.20.0 · Scrolling and borders
+
+- Add [two-axis viewports](docs/table.md) with draggable thumbs, sticky columns, keyboard paging, nested scroll chaining and stable position by element identity. Expose dimensions and scroll offsets to native refs and event handlers.
+- Fix duplicate movement when keyboard focus reveals a control. Clamp positions after content shrinks and coalesce position changes into the final scroll event.
+- Measure preformatted lines independently and preserve long lines in `pre`. Set `white-space: pre-wrap` for wrapping.
+- Render independent border styles, colors and widths, including dashed, dotted and double lines. Use the same edges for image sizing, maps, video controls and pointer input.
+- Boot a table on an ISO, drag both bars with a USB tablet, select the last cell and compare the results with the preview.
+
 ## 0.19.0 · Native layout
 
 - Place responsive, nested [CSS grids](docs/grid.md) with named areas, rows, columns, spans, implicit tracks, dense placement, fractional sizes and per-cell alignment. Include the placement engine only when a component uses grid features.

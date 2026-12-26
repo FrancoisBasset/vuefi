@@ -289,9 +289,9 @@ static void draw_controls(Player *p, Bar bar) {
 }
 static void draw_media(Node *n) {
     Player *p = n->player;
-    int px = n->s.px + n->s.border, py = n->s.py + n->s.border;
-    int x = n->x + px, y = n->y - scroll + py, w = n->w - pad_x(&n->s) - 2 * n->s.border,
-        h = n->h - pad_y(&n->s) - 2 * n->s.border;
+    int px = n->s.px + border_at(&n->s, 3), py = n->s.py + border_at(&n->s, 0);
+    int x = n->x + px, y = n->y - scroll + py, w = n->w - pad_x(&n->s) - border_x(&n->s),
+        h = n->h - pad_y(&n->s) - border_y(&n->s);
     if (w <= 0 || h <= 0) return;
 #if USE_STREAM
     if (!p->duration || p->error > NO_AUDIO) {
@@ -331,9 +331,9 @@ static void media_pointer(Node *node, int x, int y, int held) {
     Node full = media_full();
     Node *n = fullscreen ? &full : node;
     Player *p = n->player;
-    int px = n->s.px + n->s.border, py = n->s.py + n->s.border;
-    Bar bar = media_bar(p, n->x + px, n->y - scroll + py, n->w - pad_x(&n->s) - 2 * n->s.border,
-                        n->h - pad_y(&n->s) - 2 * n->s.border);
+    int px = n->s.px + border_at(&n->s, 3), py = n->s.py + border_at(&n->s, 0);
+    Bar bar = media_bar(p, n->x + px, n->y - scroll + py, n->w - pad_x(&n->s) - border_x(&n->s),
+                        n->h - pad_y(&n->s) - border_y(&n->s));
     if (!held) media_drag = 0;
     if (!p->duration || p->error > NO_AUDIO) return;
     if (held) {

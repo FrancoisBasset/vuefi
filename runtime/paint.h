@@ -102,6 +102,12 @@ static void draw_text(Node *n, int focused) {
     Text str = pool + n->start;
     int left = n->x + s->px, w = n->w - pad_x(s);
     int line = line_height(n), y = n->y + s->py - scroll;
+#if USE_SCROLLING
+    if (n->kind != INPUT) {
+        left -= n->inner_x;
+        y -= n->inner_scroll;
+    }
+#endif
     if (n->model && w <= 0) return;
     u32 color = s->color;
     if (n->model && !*n->model) color = blend(color, s->bg == TRANSPARENT ? 0x808080 : s->bg, 92);
@@ -147,8 +153,8 @@ static void draw_text(Node *n, int focused) {
             int end =
                 min_i(left + w, x + string_width(n, str, b) +
                                     (str[len] == '\n' && selection_end(n->state) > first + len ? 4 : 0));
-            int top = max_i(y, n->y - scroll + s->border),
-                bottom = min_i(y + line, n->y + n->h - scroll - s->border);
+            int top = max_i(y, n->y - scroll + border_at(s, 0)),
+                bottom = min_i(y + line, n->y + n->h - scroll - border_at(s, 2));
             if (end > begin && bottom > top) rect(begin, top, end - begin, bottom - top, 0, 0xa7c8f8, 0, 0);
         }
         if (s->decoration) {
@@ -165,7 +171,10 @@ static void draw_text(Node *n, int focused) {
                 if (py < n->y - scroll || py >= n->y - scroll + n->h) continue;
                 for (int col = 0; col < g->width; ++col) {
                     int px = x + g->x + col + (adv - g->advance) / 2 + (s->italic ? (baseline - py) / 5 : 0);
-                    if (px < n->x || px >= n->x + n->w) continue;
+                    if ((px < n->x || px >= n->x + n->w) &&
+                        (s->preserve < 2 || s->overflow_x || s->ellipsis || n->kind == INPUT ||
+                         n->kind == BUTTON))
+                        continue;
                     if (n->model && (px < left || px >= left + w)) continue;
                     int a = mask[row * g->width + col];
 #if USE_SURFACES
@@ -180,8 +189,8 @@ static void draw_text(Node *n, int focused) {
         }
         if (focused && n->model && w >= 2 && position >= 0 && position <= len && !n->field.readonly &&
             (position < len || !str[len] || str[len] == '\n' || !*n->model)) {
-            int top = max_i(y, n->y - scroll + s->border);
-            int bottom = min_i(y + line, n->y + n->h - scroll - s->border);
+            int top = max_i(y, n->y - scroll + border_at(s, 0));
+            int bottom = min_i(y + line, n->y + n->h - scroll - border_at(s, 2));
             rect(*n->model ? clamp(caret_x, left, left + w - 2) : left, top, 2, bottom - top, 0, s->color, 0,
                  0);
         }
@@ -196,9 +205,9 @@ static void draw_text(Node *n, int focused) {
 }
 static void draw_picture(Node *n) {
     const Image *im = n->image;
-    int px = n->s.px + n->s.border, py = n->s.py + n->s.border;
+    int px = n->s.px + border_at(&n->s, 3), py = n->s.py + border_at(&n->s, 0);
     int x = n->x + px, y = n->y - scroll + py;
-    int w = n->w - pad_x(&n->s) - 2 * n->s.border, h = n->h - pad_y(&n->s) - 2 * n->s.border;
+    int w = n->w - pad_x(&n->s) - border_x(&n->s), h = n->h - pad_y(&n->s) - border_y(&n->s);
     Fit fit = fit_image(n->s.fit, w, h, im->width, im->height);
     int left = max_i(max_i(0, fit.x), clip.left - x), right = min_i(min_i(w, fit.x + fit.w), clip.right - x);
     int top = max_i(max_i(0, fit.y), clip.top - y), bottom = min_i(min_i(h, fit.y + fit.h), clip.bottom - y);
@@ -327,8 +336,23 @@ static void paint(void) {
                 draw_control(n, y, i == focus);
             else if (n->kind == GAUGE)
                 gauge(n, y);
-            else if (n->font)
+            else if (n->font) {
+#if USE_SCROLLING
+                ClipRect outer = clip;
+                if (s->overflow_x) {
+                    clip.left = max_i(clip.left, n->x);
+                    clip.right = min_i(clip.right, n->x + n->w);
+                }
+                if (s->overflow) {
+                    clip.top = max_i(clip.top, y);
+                    clip.bottom = min_i(clip.bottom, y + n->h);
+                }
+#endif
                 draw_text(n, i == focus);
+#if USE_SCROLLING
+                clip = outer;
+#endif
+            }
             if (n->math) draw_formula(n, y);
             if (n->role == ROLE_ITEM && *n->list.marker) {
                 Node run = {.font = fonts};
@@ -362,13 +386,14 @@ static void paint(void) {
 #if USE_SCROLLING
     for (int j = 0; j < paint_count; j++) {
         Node *n = nodes + paint_order[j];
-        if (n->s.overflow != 2 || n->extent <= n->h || n->s.invisible || n->h < 16 || n->w < 6) continue;
         if (root_modal >= 0 && (paint_order[j] < root_modal || paint_order[j] >= nodes[root_modal].end))
             continue;
-        int bar = max_i(10, (int)((long long)n->h * n->h / n->extent));
-        int top = (int)((long long)n->inner_scroll * (n->h - bar) / (n->extent - n->h));
         clip = (ClipRect){n->clip_left, n->clip_top, n->clip_right, n->clip_bottom, n->alpha};
-        rect(n->x + n->w - 5, n->y - scroll + top, 4, bar, 2, 0x808080, 0, 0);
+        ScrollBar vertical = scroll_bar(n, 1), horizontal = scroll_bar(n, 0);
+        if (vertical.length)
+            rect(n->x + n->w - 5, n->y - scroll + vertical.start, 4, vertical.length, 2, 0x808080, 0, 0);
+        if (horizontal.length)
+            rect(n->x + horizontal.start, n->y - scroll + n->h - 5, horizontal.length, 4, 2, 0x808080, 0, 0);
     }
     reset_clip();
 #endif

@@ -331,6 +331,16 @@ function effect(ctx, n) {
       if (object.type === 'player' && property(n.left) !== 'value') return mediaAssignment(ctx, object, n)
     }
     const left = expr({ ...ctx, track: null }, n.left ?? n.argument)
+    if (left.scrollKey) {
+      if (!['=', '+=', '-=', '++', '--'].includes(n.operator))
+        source.fail(n, 'Assign a scroll offset with =, +=, -=, ++ or --.')
+      const axis = left.scrollAxis
+      const value = n.right ? expect(ctx, n.right, expr(ctx, n.right), 'number') : '1'
+      if (n.operator === '=')
+        return `request_position(${left.scrollKey},ACT_SCROLL_${axis ? 'TOP' : 'LEFT'},${value},0);`
+      const delta = n.operator.startsWith('-') ? `-((unsigned)(${value}))` : value
+      return `request_position(${left.scrollKey},ACT_SCROLL_BY,${axis ? '0' : delta},${axis ? delta : '0'});`
+    }
     if (left.pixel) {
       const { buffer, index, size } = left.pixel
       const kind = ['=', '+=', '-=', '*=', '++', '--'].indexOf(n.operator)

@@ -175,3 +175,85 @@ test('opaque PNG respects rounded corners, border, padding and intrinsic aspect 
   assert.equal(at(12, 12), 0x8000)
   assert.equal(at(36, 18), 0xff0000)
 })
+
+test('per-edge widths, dashed, dotted and double strokes honor cascade resets and alpha', async (t) => {
+  const ui = await preview(
+    await scratch(
+      t,
+      `
+  <script setup>
+  const size=ref(4)
+  const tint=ref('#226644')
+  </script>
+  <template><main>
+    <div id="a"/><div id="b"/><div id="c" :style="{borderLeftWidth:size,borderLeftColor:tint}"/>
+    <button @click="size = 8; tint = '#104890'">Change</button>
+  </main></template>
+  <style>
+  main{padding:0;gap:0}
+  div{width:128px;height:40px}
+  #a{border-width:3px 4px 6px 2px;border-color:red green blue #eb7800;border-style:dashed solid double dotted}
+  #b{border-left:6px dashed red;border:solid 3px blue;border-top-color:rgba(255,0,0,.5);border-right:none}
+  #c{border:0;border-left-style:solid;border-bottom:thin solid red}
+  </style>`
+    ),
+    320,
+    240
+  )
+  const at = (name, x, y) => {
+    const a = ui.id(name)
+    return ui.rgb[(a.y + y) * 320 + a.x + x]
+  }
+  assert.equal(at('a', 16, 0), 0xff0000)
+  assert.equal(at('a', 26, 0), 0xffffff)
+  assert.equal(at('a', 0, 12), 0xeb7800)
+  assert.equal(at('a', 0, 14), 0xffffff)
+  assert.equal(at('a', 124, 20), 0x8000)
+  assert.equal(at('a', 123, 20), 0xffffff)
+  assert.deepEqual(
+    [34, 36, 39].map((y) => at('a', 46, y)),
+    [0xff, 0xffffff, 0xff]
+  )
+  assert.equal(at('b', 2, 14), 0xff)
+  assert.equal(at('b', 3, 14), 0xffffff)
+  assert.equal(at('b', 127, 20), 0xffffff)
+  assert.equal(at('b', 40, 0), 0xff7f7f)
+  assert.equal(at('c', 40, 39), 0xff0000)
+  assert.equal(at('c', 3, 20), 0x226644)
+  assert.equal(at('c', 4, 20), 0xffffff)
+  ui.click('Change')
+  assert.equal(at('c', 7, 20), 0x104890)
+  assert.equal(at('c', 8, 20), 0xffffff)
+})
+
+test('asymmetric image borders change the aspect box, image origin and map hit regions together', async (t) => {
+  const dir = await scratch(
+    t,
+    `<script setup>const n=ref(0)</script>
+  <template><main>
+   <img id="image" src="./strip.png" usemap="#zone"/>
+   <map name="zone"><area shape="rect" coords="0,0,4,4" @click="n++"/></map>
+   <output>Hits {{n}}</output></main></template>
+  <style>
+  main{padding:0}
+  img{width:114px;padding:2px 3px;border:2px solid #090;border-top-width:4px;border-left:6px solid blue}
+  </style>`
+  )
+  const png = new PNG({ width: 8, height: 4 })
+  for (let i = 0; i < 32; i++) png.data.writeUInt32BE(0xff0000ff, i * 4)
+  await fs.writeFile(path.join(dir, 'strip.png'), PNG.sync.write(png))
+  const ui = await preview(dir, 320, 200)
+  const pixel = (x, y) => ui.rgb[y * 320 + x]
+  assert.equal(ui.id('image').h, 60)
+  assert.equal(pixel(5, 20), 0xff)
+  assert.equal(pixel(6, 20), 0xffffff)
+  assert.equal(pixel(9, 6), 0xff0000)
+  assert.equal(pixel(108, 55), 0xff0000)
+  assert.equal(pixel(109, 55), 0xffffff)
+  assert.equal(pixel(70, 58), 0x9900)
+  for (const x of [3, 8, 9, 58, 60]) {
+    ui.app.pointer(x, 24, 1)
+    ui.app.pointer(x, 24, 0)
+  }
+  assert.ok(ui.find('Hits 2'))
+})

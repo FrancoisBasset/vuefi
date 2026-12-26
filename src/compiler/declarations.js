@@ -1,3 +1,4 @@
+import { borderDeclaration } from './borders.js'
 import { gridDeclaration } from './grid.js'
 import { motionDeclaration } from './motion.js'
 import { parseColor } from './colors.js'
@@ -148,6 +149,10 @@ export function declaration(prop, raw, fail) {
     if (/^-?\d{1,3}%$/.test(value)) return { [prop]: 100000 + parseInt(value) }
     return { [prop]: px(value, 8192, -8192) }
   }
+  if (prop.startsWith('border')) {
+    const border = borderDeclaration(prop, value, px, parts, color, invalid)
+    if (border) return border
+  }
   switch (prop) {
     case 'background':
     case 'background-image': {
@@ -163,30 +168,21 @@ export function declaration(prop, raw, fail) {
       return color('bg')
     case 'color':
       return color('color')
-    case 'border-color':
-      return color('stroke')
     case 'outline-color': {
       if (value === 'transparent') return { outline_width: 0 }
       const rgb = parseColor(value, fail)
       if (rgb >>> 24 !== 255) invalid('an opaque color')
       return { outline_color: rgb & 0xffffff }
     }
-    case 'border':
     case 'outline': {
-      const field = prop === 'border' ? 'border' : 'outline_width'
+      const field = 'outline_width'
       if (['none', '0', '0px'].includes(value)) return { [field]: 0 }
       const [width, style, ink, ...rest] = parts(value, /\s/)
       if (style !== 'solid' || rest.length) invalid('1px solid #123456')
       return { [field]: px(width, 32), ...(ink ? declaration(prop + '-color', ink, fail) : {}) }
     }
-    case 'border-style':
-      if (value === 'none') return { border: 0 }
-      if (value !== 'solid') invalid('solid or none')
-      return {}
     case 'outline-width':
       return { outline_width: px(value, 16) }
-    case 'border-width':
-      return { border: px(value, 32) }
     case 'border-radius': {
       const values = value.split(/\s+/)
       if (values.length > 4) invalid('one to four lengths')
@@ -350,9 +346,22 @@ export function declaration(prop, raw, fail) {
       return { position: oneOf({ static: 0, relative: 1, absolute: 2, fixed: 3, sticky: 4 }) }
     case 'z-index':
       return { z: value === 'auto' ? 0 : Math.trunc(number(value, -32768, 32767)) }
-    case 'overflow':
+    case 'overflow': {
+      const [x, y = x, ...extra] = value.split(/\s+/)
+      if (extra.length) invalid('one or two overflow values')
+      return { ...declaration('overflow-x', x, fail), ...declaration('overflow-y', y, fail) }
+    }
+    case 'overflow-x':
     case 'overflow-y':
-      return { overflow: oneOf({ visible: 0, hidden: 1, clip: 1, auto: 2, scroll: 2 }) }
+      return {
+        [prop === 'overflow-x' ? 'overflow_x' : 'overflow']: oneOf({
+          visible: 0,
+          hidden: 1,
+          clip: 3,
+          auto: 2,
+          scroll: 2
+        })
+      }
     case 'visibility':
       return { invisible: oneOf({ visible: 0, hidden: 1 }) }
     case 'object-fit':

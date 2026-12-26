@@ -135,6 +135,7 @@ export function compile(project, { check = false } = {}) {
     'PSEUDO',
     'GRID',
     'SURFACES',
+    'EDGES',
     'SCROLLING',
     'WRAPPING'
   ].map((f) => `#define USE_${f} ${Number(build.features.has(f))}`)

@@ -83,6 +83,9 @@ static void draw_shadow(Node *n, int y) {
     }
 }
 #endif
+#if USE_EDGES
+#include "edges.h"
+#endif
 static void draw_surface(Node *n, int y, u32 bg) {
     Style *s = &n->s;
     int x = n->x, w = n->w, h = n->h;
@@ -93,6 +96,13 @@ static void draw_surface(Node *n, int y, u32 bg) {
                  s->radius_tr >= 0;
 #else
     int custom = 0;
+#endif
+#if USE_EDGES
+    Edges edges = {0};
+    if (s->detailed) {
+        edges = shape_edges(s, w, h);
+        custom = 1;
+    }
 #endif
     if (!custom && s->bg_alpha == 255 && s->stroke_alpha == 255) {
         rect(x, y, w, h, s->radius, bg, s->border, s->stroke);
@@ -114,6 +124,12 @@ static void draw_surface(Node *n, int y, u32 bg) {
                 u32 ink = s->wallpaper ? image_pixel(s->wallpaper, fit, i, j)
                                        : gradient_at(s->gradient, i, j, w, h);
                 dot(x + i, y + j, ink & 0xffffff, a * (ink >> 24) / 255);
+            }
+#endif
+#if USE_EDGES
+            if (s->detailed) {
+                edge_pixel(s, &edges, x, y, i, j, w, h, r, a);
+                continue;
             }
 #endif
             if (s->border) {

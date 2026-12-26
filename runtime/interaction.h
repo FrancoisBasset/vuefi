@@ -57,16 +57,25 @@ static int fire_pair(u64 key, int a, int b) {
 }
 // The original preview ABI sends 1 for a click. A held report is 2. A
 // release after a real press generates pointerup/mouseup just once.
+#if USE_SCROLLING
+#include "scrollinput.h"
+#endif
+static int horizontal_wheel;
 static int pointer_event(int x, int y, int pressed, int wheel) {
     if (fault) return 0;
     keyboard_mode = 0;
     int previous = hover, top = scroll, moved = pointer_x != x || pointer_y != y;
     ev.x = pointer_x = x;
     ev.y = pointer_y = y;
-    ev.delta = -wheel;
+    int horizontal = horizontal_wheel || (ev.modifiers & MOD_SHIFT);
+    ev.delta_x = horizontal ? -wheel : 0;
+    ev.delta = horizontal ? 0 : -wheel;
     ev.button = pressed == 3 || pressed == 4 || context_key ? 2 : 0;
     ev.buttons = (pressed == 1 || pressed == 2) ? 1 : pressed == 3 || pressed == 4 ? 2 : 0;
     if (pressed == 5) {
+#if USE_SCROLLING
+        grab_port = 0;
+#endif
         fire(lookup(drag_key), EV_POINTERCANCEL);
 #if USE_DRAG
         drag_end(0, 1);
@@ -79,6 +88,12 @@ static int pointer_event(int x, int y, int pressed, int wheel) {
         redraw();
         return 1;
     }
+#if USE_SCROLLING
+    if (bar_pointer(x, y, pressed)) {
+        redraw();
+        return 1;
+    }
+#endif
     hover = hit_test();
     u64 old = previous >= 0 && previous < count ? nodes[previous].key : 0;
     u64 key = hover >= 0 ? nodes[hover].key : 0;
@@ -109,19 +124,18 @@ static int pointer_event(int x, int y, int pressed, int wheel) {
         if (!ev.prevent) {
             int delta = -clamp(wheel, -16, 16) * 48;
 #if USE_SCROLLING
-            for (int k = pointed(); k >= 0; k = nodes[k].parent) {
-                if (scroll_by(nodes + k, delta)) {
-                    fire(k, EV_SCROLL);
-                    changed = 1;
-                    delta = 0;
-                    break;
-                }
-            }
+            if (wheel_port(delta, horizontal))
+                changed = 1;
+            else if (!horizontal)
+                scroll_axis(nodes, 1, delta, 1, 1);
+#else
+            if (!horizontal) scroll = clamp(scroll + delta, 0, content_height - sys.height);
 #endif
-            scroll = clamp(scroll + delta, 0, content_height - sys.height);
         }
         if (scroll != top) {
+#if !USE_SCROLLING
             fire(0, EV_SCROLL);
+#endif
             changed = 1;
         }
     }
@@ -208,7 +222,8 @@ static int pointer_event(int x, int y, int pressed, int wheel) {
 static int pointer_input(int x, int y, int state, int wheel, int touch, int modifiers) {
     ev.touch = touch;
     ev.modifiers = modifiers & 15;
+    horizontal_wheel = modifiers & 16;
     int result = pointer_event(x, y, state, wheel);
-    ev.modifiers = ev.touch = 0;
+    ev.modifiers = ev.touch = horizontal_wheel = 0;
     return result;
 }

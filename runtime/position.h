@@ -27,31 +27,7 @@ static void add_layer(int i) {
         add_layer(k);
 }
 #if USE_SCROLLING
-typedef struct {
-    u64 key;
-    u32 seen;
-    int pos;
-} ScrollPort;
-static ScrollPort ports[MAX_NODES];
-static int *scroll_pos(Node *n) {
-    int slot = -1;
-    for (int i = 0; i < MAX_NODES; i++) {
-        if (ports[i].key == n->key) {
-            ports[i].seen = generation;
-            return &ports[i].pos;
-        }
-        if (slot < 0 && (!ports[i].key || generation - ports[i].seen > 1)) slot = i;
-    }
-    if (slot < 0) slot = (int)(n - nodes);
-    ports[slot] = (ScrollPort){n->key, generation, 0};
-    return &ports[slot].pos;
-}
-static int scroll_by(Node *n, int delta) {
-    if (n->s.overflow != 2) return 0;
-    int *pos = scroll_pos(n), old = *pos;
-    *pos = clamp(*pos + delta, 0, n->extent - n->h);
-    return *pos != old;
-}
+#include "scroll.h"
 static int inset(int value, int total) {
     return value == INSET_AUTO ? 0
            : value > 98000     ? (int)((long long)(value - 100000) * min_i(total, 1048576) / 100)
@@ -79,7 +55,9 @@ static void position_outside(Node *n, int *x, int *y) {
                             : n->h;
     n->h = height_of(n, h, max_i(0, height));
     size_children((int)(n - nodes), pair_y);
-    *x = (p ? p->x : 0) + inset_position(s->left, s->right, 0, w, n->w + margin_x(s)) + margin(s->ml);
+    scroll_bounds((int)(n - nodes));
+    *x = (p ? p->x - p->inner_x : 0) + inset_position(s->left, s->right, 0, w, n->w + margin_x(s)) +
+         margin(s->ml);
     *y = (p ? p->y - p->inner_scroll : scroll) + inset_position(s->top, s->bottom, 0, h, n->h + margin_y(s)) +
          margin(s->mt);
 }
@@ -100,10 +78,12 @@ static void place(int i, int x, int y) {
         n->clip_right = p->clip_right;
         n->clip_bottom = p->clip_bottom;
         n->viewport = p->viewport;
-        if (p->s.overflow) {
-            n->viewport = n->parent;
+        if (p->s.overflow || p->s.overflow_x) n->viewport = n->parent;
+        if (p->s.overflow_x) {
             n->clip_left = max_i(n->clip_left, p->x);
             n->clip_right = min_i(n->clip_right, p->x + p->w);
+        }
+        if (p->s.overflow) {
             n->clip_top = max_i(n->clip_top, p->y - scroll);
             n->clip_bottom = min_i(n->clip_bottom, p->y - scroll + p->h);
         }
@@ -119,18 +99,23 @@ static void place(int i, int x, int y) {
         if (s->top != INSET_AUTO) y = max_i(y, n->clip_top + scroll + inset(s->top, sys.height));
         if (s->bottom != INSET_AUTO)
             y = min_i(y, n->clip_bottom + scroll - inset(s->bottom, sys.height) - n->h);
-        if (p && n->parent != n->viewport) y = clamp(y, p->y, p->y + p->h - n->h);
+        if (s->left != INSET_AUTO) x = max_i(x, n->clip_left + inset(s->left, sys.width));
+        if (s->right != INSET_AUTO) x = min_i(x, n->clip_right - inset(s->right, sys.width) - n->w);
+        if (p && n->parent != n->viewport) {
+            if (s->top != INSET_AUTO || s->bottom != INSET_AUTO) y = clamp(y, p->y, p->y + p->h - n->h);
+            if (s->left != INSET_AUTO || s->right != INSET_AUTO) x = clamp(x, p->x, p->x + p->w - n->w);
+        }
     }
-    if (s->overflow == 2 && n->kind == BOX) {
-        int *pos = scroll_pos(n);
-        n->inner_scroll = *pos = clamp(*pos, 0, n->extent - n->h);
-    }
+    scroll_resolve(n);
 #endif
     x += s->tx + (int)((long long)n->w * s->tx_percent / 1000);
     y += s->ty + (int)((long long)n->h * s->ty_percent / 1000);
     n->x = x;
     n->y = y;
     int shift = n->math ? offset(s->text_align, n->w - pad_x(s) - n->math_span) : 0;
+#if USE_SCROLLING
+    shift -= n->inner_x;
+#endif
     for (int c = i + 1; c < n->end; c = nodes[c].end) {
         Node *a = nodes + c;
         if (a->hidden || c == root_modal) continue;
@@ -140,6 +125,9 @@ static void place(int i, int x, int y) {
 static void arrange(void) {
     paint_count = 0;
     if (!count || count > MAX_NODES || fault) return;
+#if USE_SCROLLING
+    ++layout_number;
+#endif
     prepare_flow();
     Node *root = nodes;
     if (root->hidden) {
@@ -153,6 +141,10 @@ static void arrange(void) {
     root->w = width_of(root, sys.width, natural ? min_i(root->w, w) : w);
     root->h = height_of(root, sys.height, root->image ? image_height(root) : root->kind == BOX ? h : root->h);
     size_children(0, 0);
+#if USE_SCROLLING
+    if (!s->height && s->overflow && root->kind == BOX) root->h = min_i(root->h, h);
+    scroll_bounds(0);
+#endif
     content_height = root->h + margin_y(s);
     scroll = clamp(scroll, 0, content_height - sys.height);
     int left = aligned(natural && !s->width ? START : CENTER, sys.width - root->w, s->ml, s->mr);

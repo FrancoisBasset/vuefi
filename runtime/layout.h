@@ -89,10 +89,19 @@ typedef struct {
 typedef struct {
     int rows, cols, col, row, border;
 } Cell;
+#if USE_EDGES
+typedef struct {
+    int border, stroke, stroke_alpha, pattern;
+} Edge;
+#endif
 typedef struct {
     int width, height, min_width, max_width, min_height, max_height;
     int px, py, pr, pb, mt, mr, mb, ml, gap, row_gap, col_gap, radius, border;
-    int position, top, right, bottom, left, z, overflow, invisible, inert, cursor;
+#if USE_EDGES
+    int pattern, detailed;
+    Edge edge[4];
+#endif
+    int position, top, right, bottom, left, z, overflow, overflow_x, invisible, inert, cursor;
     int oriented, reverse, wrap, self, fit, bg_fit, casing;
     int order, shrink, basis, content_align, justify_self, justify_items, ellipsis, marker;
     int radius_tl, radius_tr, radius_br, radius_bl;
@@ -125,6 +134,9 @@ typedef struct {
     int line_end, line_size;
     int flow_at, flow_count, limit_h, frozen, basis, natural_width, natural_height;
     int viewport, fixed, client_y;
+#if USE_SCROLLING
+    int extent_x, inner_x;
+#endif
     int clip_left, clip_top, clip_right, clip_bottom;
     List list;
     Cell cell;
@@ -204,6 +216,10 @@ static Node *begin_node(int kind, Node *parent, int site, u64 path) {
                    .field = {.selected = -1}};
     Style *s = &node->s;
     s->opacity = s->bg_alpha = s->color_alpha = s->stroke_alpha = node->alpha = 255;
+#if USE_EDGES
+    for (int k = 0; k < 4; k++)
+        s->edge[k] = (Edge){-1, -1, -1, -1};
+#endif
     s->left = s->top = s->right = s->bottom = INSET_AUTO;
     s->self = s->justify_self = AUTO_ALIGN;
     s->justify_items = STRETCH;
@@ -292,6 +308,21 @@ static int line_height(Node *n) {
     if (n->s.line_height < 0) return max_i(1, n->s.size * (-n->s.line_height) / 1000);
     return n->s.line_height ? n->s.line_height : (n->s.size * 5 + 3) / 4;
 }
+static int natural_text_width(Node *n, Text text, int *lines) {
+    int widest = 0, current = 0, chars = 0;
+    *lines = 1;
+    for (; *text; ++text) {
+        if (*text == '\n') {
+            (*lines)++;
+            widest = max_i(widest, current);
+            current = chars = 0;
+        } else {
+            if (chars++) current += n->s.spacing;
+            current += advance_width(n, *text);
+        }
+    }
+    return max_i(widest, current);
+}
 static int next_line(Node *n, Text str, int limit) {
     int w = 0, space = 0;
     for (int i = 0;; ++i) {
@@ -330,9 +361,10 @@ static void measure(int i) {
     int w = 0, h = 0;
     int row = s->row || s->layout == LAY_INLINE || n->role == ROLE_ROW;
     if (n->font) {
-        w = string_width(n, pool + n->start, COUNT(pool));
+        int lines;
+        w = natural_text_width(n, pool + n->start, &lines);
         if (n->kind == INPUT) w = 200;
-        h = line_height(n);
+        h = line_height(n) * (n->kind == INPUT ? 1 : lines);
         if (n->field.type == FIELD_CHECKBOX || n->field.type == FIELD_RADIO) {
             w = h = max_i(16, s->size);
         }
@@ -345,8 +377,8 @@ static void measure(int i) {
         w = 160;
         h = 12;
     } else if (n->image) {
-        w = n->image->width + 2 * s->border;
-        h = n->image->height + 2 * s->border;
+        w = n->image->width + border_x(s);
+        h = n->image->height + border_y(s);
     } else {
         int first = 1;
         CHILDREN(i, c) {

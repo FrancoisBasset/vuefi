@@ -1,4 +1,24 @@
 #pragma once
+#if USE_EDGES
+static int border_pattern(const Style *s, int side) {
+    return s->edge[side].pattern < 0 ? s->pattern : s->edge[side].pattern;
+}
+#endif
+static int border_at(const Style *s, int side) {
+#if USE_EDGES
+    if (s->detailed) {
+        if (border_pattern(s, side) == 1) return 0;
+        if (s->edge[side].border >= 0) return s->edge[side].border;
+    }
+#endif
+    return s->border;
+}
+static int border_x(const Style *s) {
+    return border_at(s, 3) + border_at(s, 1);
+}
+static int border_y(const Style *s) {
+    return border_at(s, 0) + border_at(s, 2);
+}
 static int pad_x(const Style *s) {
     return s->px + s->pr;
 }

@@ -28,6 +28,16 @@ test('all documented Vue components compile, including the two-file example', as
       await build(dir)
       const ui = await preview(dir)
       assert.ok(ui.texts().length)
+      if (file === 'docs/table.md') {
+        ui.click('Fin')
+        ui.click('Ouvrir 8')
+        assert.ok(ui.find('Position 360, 180 · Disque 8'))
+      }
+      if (file === 'docs/grid.md') {
+        ui.click('Inverser')
+        ui.click('Étapes')
+        assert.ok(ui.find('Étape 5'))
+      }
       if (file === 'docs/canvas.md') {
         ui.click('Inverser')
         assert.equal(ui.fault(), '')

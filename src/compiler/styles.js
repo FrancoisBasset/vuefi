@@ -21,6 +21,7 @@ export function defaults(kind, root, tag, type) {
   if (['b', 'strong', 'dt', 'th', 'caption'].includes(tag)) fields.bold = 1
   if (['em', 'i', 'var', 'dfn', 'address', 'cite'].includes(tag)) fields.italic = 1
   if (['code', 'samp', 'kbd', 'pre'].includes(tag)) fields.mono = 1
+  if (tag === 'pre') fields.preserve = 2
   if (tag === 'mark') Object.assign(fields, { bg: 0xffff00, color: 0 })
   if (tag === 'a') Object.assign(fields, { color: 0x0000ee, decoration: 1, outline_width: 1 })
   if (['u', 'ins'].includes(tag)) fields.decoration = 1

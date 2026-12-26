@@ -213,11 +213,30 @@ static void key_down(int key, int modifiers, int repeat, int timeout) {
         else if (key == KEY_ENTER || key == KEY_SPACE)
             activate(focus, 0);
         else if (key == KEY_PAGE_UP || key == KEY_PAGE_DOWN || key == KEY_HOME || key == KEY_END) {
+#if USE_SCROLLING
+            int axis = !(modifiers & MOD_SHIFT);
+            for (int k = focus; k >= 0; k = nodes[k].parent) {
+                Node *n = nodes + k;
+                if (axis && page_port(n)) continue;
+                int limit = axis ? n->h : n->w;
+                int delta = key == KEY_HOME  ? -16777216
+                            : key == KEY_END ? 16777216
+                                             : (key == KEY_PAGE_UP ? -1 : 1) * limit * 3 / 4;
+                if (scroll_axis(n, axis, delta, 1, 1)) {
+                    redraw();
+                    return;
+                }
+            }
+#endif
             int pos = key == KEY_HOME  ? 0
                       : key == KEY_END ? content_height
                                        : scroll + (key == KEY_PAGE_UP ? -1 : 1) * sys.height * 3 / 4;
+#if USE_SCROLLING
+            if (axis) scroll_axis(nodes, 1, pos, 0, 1);
+#else
             scroll = clamp(pos, 0, content_height - sys.height);
             fire(0, EV_SCROLL);
+#endif
         }
     }
     redraw();

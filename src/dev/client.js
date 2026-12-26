@@ -207,7 +207,7 @@ function cursorStyle(kind) {
   return 'url("' + cursorUrl + '") ' + asset(3) + ' ' + asset(4) + ', ' + fallback
 }
 let lastInput = 0
-function pointer(event, pressed, wheel = 0) {
+function pointer(event, pressed, wheel = 0, horizontal = false) {
   if (!app) return
   const r = canvas.getBoundingClientRect()
   app.event_time(Math.floor(event.timeStamp - lastInput))
@@ -218,7 +218,7 @@ function pointer(event, pressed, wheel = 0) {
     pressed,
     wheel,
     event.pointerType === 'touch' || event.pointerType === 'pen' ? 1 : 0,
-    modifiers(event)
+    modifiers(event) | (horizontal ? 16 : 0)
   )
   canvas.style.cursor = cursorStyle(kind)
   display()
@@ -263,10 +263,11 @@ canvas.onpointerleave = () => {
   }
 }
 canvas.onwheel = (event) => {
-  if (!app || event.ctrlKey || !event.deltaY) return
+  if (!app || event.ctrlKey || !(event.deltaY || event.deltaX)) return
   event.preventDefault()
   cancelMove()
-  pointer(event, 0, -Math.sign(event.deltaY))
+  const horizontal = Math.abs(event.deltaX) > Math.abs(event.deltaY)
+  pointer(event, 0, -Math.sign(horizontal ? event.deltaX : event.deltaY), horizontal)
 }
 setInterval(() => {
   if (app && tick(1)) display()

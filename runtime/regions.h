@@ -3,8 +3,8 @@
 // layout pass. Use the original shape again for precise pointer hit tests.
 static void size_regions(int i) {
     Node *img = nodes + i;
-    int w = max_i(0, img->w - pad_x(&img->s) - 2 * img->s.border),
-        h = max_i(0, img->h - pad_y(&img->s) - 2 * img->s.border);
+    int w = max_i(0, img->w - pad_x(&img->s) - border_x(&img->s)),
+        h = max_i(0, img->h - pad_y(&img->s) - border_y(&img->s));
     Fit fit = fit_image(img->s.fit, w, h, img->image->width, img->image->height);
     int iw = img->image->width, ih = img->image->height;
     CHILDREN(i, c) {
@@ -29,8 +29,8 @@ static void size_regions(int i) {
         }
         x = clamp(fit.x + (int)((long long)clamp(x, 0, iw) * fit.w / iw), 0, w);
         y = clamp(fit.y + (int)((long long)clamp(y, 0, ih) * fit.h / ih), 0, h);
-        a->fx = img->s.border + x;
-        a->fy = img->s.border + y;
+        a->fx = border_at(&img->s, 3) + x;
+        a->fy = border_at(&img->s, 0) + y;
         a->w = clamp(fit.x + (int)((long long)clamp(r, 0, iw) * fit.w / iw), x, w) - x;
         a->h = clamp(fit.y + (int)((long long)clamp(b, 0, ih) * fit.h / ih), y, h) - y;
     }
@@ -39,9 +39,9 @@ static int inside_region(Node *a, int sx, int sy) {
     const int *p = a->region;
     if (!p || *p == 0) return 1;
     Node *img = nodes + a->parent;
-    int px = img->s.px + img->s.border, py = img->s.py + img->s.border;
-    Fit fit = fit_image(img->s.fit, img->w - pad_x(&img->s) - 2 * img->s.border,
-                        img->h - pad_y(&img->s) - 2 * img->s.border, img->image->width, img->image->height);
+    int px = img->s.px + border_at(&img->s, 3), py = img->s.py + border_at(&img->s, 0);
+    Fit fit = fit_image(img->s.fit, img->w - pad_x(&img->s) - border_x(&img->s),
+                        img->h - pad_y(&img->s) - border_y(&img->s), img->image->width, img->image->height);
     int x = (int)((long long)(sx - img->x - px - fit.x) * img->image->width / max_i(1, fit.w));
     int y = (int)((long long)(sy - img->y - py - fit.y) * img->image->height / max_i(1, fit.h));
 #if USE_VECTOR

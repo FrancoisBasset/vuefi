@@ -117,6 +117,21 @@ function member(ctx, n) {
     if (value) return value
   }
   if (object.type === 'element') {
+    const metric = [
+      'scrollLeft',
+      'scrollTop',
+      'scrollWidth',
+      'scrollHeight',
+      'clientWidth',
+      'clientHeight'
+    ].indexOf(p)
+    if (metric >= 0) {
+      ctx.build.features.add('SCROLLING')
+      return {
+        ...num(`element_metric(${object.code},${metric})`),
+        ...(metric < 2 ? { scrollAxis: metric, scrollKey: object.code } : {})
+      }
+    }
     if (object.context && ['width', 'height'].includes(p)) return num(String(object.context[p]))
     if (p === 'selectionStart' || p === 'selectionEnd')
       return num(`element_selection(${object.code},${Number(p === 'selectionEnd')})`)
@@ -139,7 +154,11 @@ function member(ctx, n) {
   }
   if (object.type === 'props') {
     const name = n.computed && n.property.type === 'StringLiteral' ? n.property.value : p
-    if (object.fields.has(name)) return object.fields.get(name)
+    if (object.fields.has(name)) {
+      const field = object.fields.get(name)
+      if (field.code?.startsWith('element_metric(')) ctx.build.features.add('SCROLLING')
+      return field
+    }
   }
   if (object.type === 'volume') {
     if (['name', 'label', 'prefix'].includes(p)) return str(object.code + '.' + p)

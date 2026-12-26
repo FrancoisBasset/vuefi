@@ -239,7 +239,11 @@ enum {
     ACT_COPY,
     ACT_CUT,
     ACT_PASTE,
-    ACT_SCROLL
+    ACT_SCROLL,
+    ACT_SCROLL_BY,
+    ACT_SCROLL_TO,
+    ACT_SCROLL_LEFT,
+    ACT_SCROLL_TOP
 };
 _Static_assert(EV_POINTERCANCEL < 64, "listener mask capacity");
 enum { MOD_SHIFT = 1, MOD_CTRL = 2, MOD_ALT = 4, MOD_META = 8 };
@@ -257,7 +261,8 @@ static struct {
     u64 target;
     int modifiers, repeat, buttons, touch, selection_start, selection_end;
     u16 drag_id[TEXT_CAP], drag_value[TEXT_CAP];
-    int handled, prevent, stop, button, number, index, checked, keycode, x, y, local_x, local_y, delta;
+    int handled, prevent, stop, button, number, index, checked, keycode, x, y, local_x, local_y, delta,
+        delta_x;
     u16 key[24], value[TEXT_CAP], id[TEXT_CAP], name[TEXT_CAP], receiver_id[TEXT_CAP],
         receiver_name[TEXT_CAP];
 } ev;

@@ -127,7 +127,7 @@ Chaque emplacement statique crée une instance distincte. Un composant masqué p
 
 Les [événements natifs](forms.md#événements) utilisent la forme courte `@nom`. Les raccourcis comme `@keydown.left` et `@keydown.enter` prennent la priorité sur la navigation intégrée. La [calculatrice](../examples/calculator/App.vue) utilise `@keydown="typeKey($event.key)"`.
 
-La saisie de texte et l’effacement d’un champ actif ont priorité. En l’absence de raccourcis, Tab, Bas et Droite passent au contrôle suivant, Haut et Gauche au précédent. Entrée et Espace activent la sélection. Page Up et Page Down font défiler une page trop haute. Échap quitte toujours l’application.
+La saisie de texte et l’effacement d’un champ actif ont priorité. En l’absence de raccourcis, Tab, Bas et Droite passent au contrôle suivant, Haut et Gauche au précédent. Entrée et Espace activent la sélection. Page Up et Page Down font défiler la [boîte active ou la page](table.md). Échap ferme d’abord le sélecteur, la boîte modale ou le plein écran actif. Il quitte l’application en l’absence de gestionnaire ou de panneau ouvert.
 
 ## Styles
 

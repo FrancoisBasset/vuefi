@@ -93,6 +93,10 @@ const supportedEvents = new Set(
   ).split(' ')
 )
 export function eventObject() {
+  const metrics = (key) =>
+    ['scrollLeft', 'scrollTop', 'scrollWidth', 'scrollHeight', 'clientWidth', 'clientHeight'].map(
+      (field, index) => [field, num(`element_metric(${key},${index})`)]
+    )
   const target = {
     type: 'props',
     fields: new Map([
@@ -103,14 +107,16 @@ export function eventObject() {
       ['name', str('ev.name')],
       ['selectedIndex', num('ev.index')],
       ['selectionStart', num('ev.selection_start')],
-      ['selectionEnd', num('ev.selection_end')]
+      ['selectionEnd', num('ev.selection_end')],
+      ...metrics('ev.target')
     ])
   }
   const receiver = {
     type: 'props',
     fields: new Map([
       ['id', str('ev.receiver_id')],
-      ['name', str('ev.receiver_name')]
+      ['name', str('ev.receiver_name')],
+      ...metrics('event_receiver')
     ])
   }
   return {
@@ -146,7 +152,8 @@ export function eventObject() {
       ['y', num('ev.y')],
       ['offsetX', num('ev.local_x')],
       ['offsetY', num('ev.local_y')],
-      ['deltaY', num('ev.delta')]
+      ['deltaY', num('ev.delta')],
+      ['deltaX', num('ev.delta_x')]
     ])
   }
 }
@@ -159,6 +166,7 @@ function listen(ctx, el, p, node) {
     (!supportedEvents.has(name) && !((el.styleTag || el.tag) === 'img' && ['load', 'error'].includes(name)))
   )
     source.fail(p, 'Unsupported event. See docs/syntax.md.')
+  if (name === 'scroll') build.features.add('SCROLLING')
   const code = 'EV_' + name.toUpperCase()
   const conditions = [`action>=0&&${node}->key==event_receiver`, `event_kind==${code}`],
     effects = ['ev.handled=1;']
@@ -279,9 +287,16 @@ export function elementAction(ctx, object, member, args, at) {
       scrollIntoView: 'SCROLL'
     })
   )
+  if (name === 'scrollBy' || name === 'scrollTo' || name === 'scroll') {
+    if (args.length !== 2)
+      ctx.source.fail(at, 'Pass horizontal and vertical positions in pixels, for example scrollTo(0, 100).')
+    ctx.build.features.add('SCROLLING')
+    const bounds = args.map((p) => expect(ctx, p, expr(ctx, p), 'number'))
+    return `request_position(${object.code},ACT_SCROLL_${name === 'scrollBy' ? 'BY' : 'TO'},${bounds.join(',')});`
+  }
   if (name === 'setSelectionRange' && args.length === 2) {
     const bounds = args.map((p) => expect(ctx, p, expr(ctx, p), 'number'))
-    return `request_range(${object.code},${bounds.join(',')});`
+    return `request_position(${object.code},ACT_RANGE,${bounds.join(',')});`
   }
   if (args.length || !actions.has(name))
     ctx.source.fail(at, 'Unknown element method or unexpected arguments.')
