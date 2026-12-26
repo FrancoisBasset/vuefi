@@ -36,12 +36,13 @@ function home() {
             <th>FS{{ i }}</th>
             <td>512 B</td>
             <td>{{ i * 4 }} GiB</td>
-            <td><button @click="selected = i">Open {{ i }}</button></td>
+            <td><button :id="'disk'+i" @click="selected = i">Open {{ i }}</button></td>
           </tr>
         </tbody>
       </table>
     </section>
     <output>{{ x }} / {{ y }} of {{ extent }} · Disk {{ selected }}</output>
+    <a href="#disk8" v-if="rows === 8">Last disk</a>
   </main>
 </template>
 <style>

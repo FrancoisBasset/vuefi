@@ -5,7 +5,7 @@ import { expect, expr, property, bool, num, str } from './expressions.js'
 import { handler } from './script.js'
 import { defaultFont } from './styles.js'
 
-const mediaEvents = new Set([
+export const mediaEvents = new Set([
   'play',
   'pause',
   'ended',

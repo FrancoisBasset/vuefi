@@ -932,6 +932,17 @@ test(
     ui.app.key(65543)
     assert.ok(ui.find('360 / 0 of 720 · Disk 8'))
     await waitForFrame(shot, ui, { x: 275, y: 219 })
+    const link = ui.find('Last disk')
+    const x = link.x + 8,
+      y = link.y + 8
+    await move(x, y)
+    ui.app.pointer(x, y, 0)
+    await input('mouse_button 1')
+    ui.app.pointer(x, y, 1)
+    await input('mouse_button 0')
+    ui.app.pointer(x, y, 0)
+    assert.ok(ui.id('disk8').focused && ui.find('360 / 180 of 720 · Disk 8'))
+    await waitForFrame(shot, ui, { x, y })
   }
 )
 

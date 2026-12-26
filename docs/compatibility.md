@@ -1,0 +1,255 @@
+# Compatibilité native
+
+[HTML](#html) · [Champs](#champs) · [CSS](#css) · [Sélecteurs](#sélecteurs) · [Vue](#vue) · [Événements](#événements) · [Formats](#formats) · [SVG](#svg) · [MathML](#mathml) · [Matériel](#matériel)
+
+Chaque ligne porte sur le comportement décrit. Par exemple, un formulaire valide les valeurs et appelle votre fonction locale. Il n’ouvre aucune connexion HTTP. La colonne **État** décrit le moteur utilisé dans l’EFI et dans l’aperçu. Les différences matérielles sont indiquées en fin de page.
+
+| État | Signification |
+| --- | --- |
+| ✅ | Comportement indiqué implémenté et testé. |
+| 🟡 | Sous-ensemble ou adaptation qui change sensiblement l’usage habituel. |
+| 🔴 | Indisponible. |
+| ⚠️ | Dépend des services ou périphériques exposés par le firmware. |
+| 🧪 | Expérimental, à vérifier sur la cible avant diffusion. |
+
+## HTML
+
+Les balises de structure créent des boîtes dans l’arbre de rendu. D’autres, comme `head` ou `source`, sont traitées à la compilation. Les balises réservées à un parent doivent être placées dans son contexte, par exemple `tr` dans `tbody`. [Composer un document](documents.md).
+
+| Balises | État | Comportement et référence |
+| --- | --- | --- |
+| `html`, `body` | ✅ | Conteneurs du document. La langue de la racine alimente `uefi.document.lang`. |
+| `head`, `title`, `meta` | 🟡 | Métadonnées statiques accessibles par [`uefi.document`](documents.md#fichiers-et-métadonnées). |
+| `base`, `link` | 🟡 | Dossier des ressources du projet et import d’une feuille de style locale. |
+| `script`, `style` | 🟡 | Compilation de `script setup`, données JSON statiques et CSS local. |
+| `noscript` | ✅ | Affiche son contenu, aucun interpréteur JavaScript dans l’application. |
+| `template`, `slot` | ✅ | Composant, fragments conditionnels ou répétés, [emplacements nommés, paramètres scalaires et repli](documents.md#composants-et-emplacements). |
+| `main`, `div`, `section`, `article`, `aside` | ✅ | Boîtes de mise en page, styles hérités et propagation des événements. |
+| `header`, `footer`, `nav`, `hgroup`, `search` | ✅ | Regroupements. Le développeur définit l’action de recherche et les liens. |
+| `h1`, `h2`, `h3`, `h4`, `h5`, `h6` | ✅ | Titres de taille décroissante. |
+| `p`, `span`, `br`, `wbr`, `hr` | ✅ | Paragraphes composés, fragments, sauts, coupures facultatives et filets. |
+| `b`, `strong`, `i`, `em`, `u`, `s`, `small` | ✅ | Graisse, italique, soulignement, texte barré et corps réduit. |
+| `mark`, `ins`, `del`, `sub`, `sup` | ✅ | Surlignage, modifications, indices et exposants. |
+| `pre`, `code`, `kbd`, `samp`, `var` | ✅ | Espaces préservés, pas fixe ou italique. Un bloc `pre` long peut défiler. |
+| `blockquote`, `q`, `cite`, `address`, `dfn`, `abbr` | ✅ | Retrait, guillemets, typographie et infobulles avec `title`. |
+| `data`, `time` | 🟡 | Texte et valeur machine accessible via `$event.target.value`. Aucune conversion de fuseau. |
+| `bdi`, `bdo` | 🟡 | Isolation ou inversion simple. Composition bidirectionnelle Unicode incomplète. |
+| `ruby`, `rt`, `rp` | 🟡 | Une annotation par base et parenthèses de secours masquées. |
+| `ul`, `ol`, `li`, `menu` | ✅ | [Listes imbriquées](lists.md), puces, numérotation, départ, inversion et valeur individuelle. |
+| `dl`, `dt`, `dd` | ✅ | Termes et descriptions indentées. |
+| `a` | 🟡 | Ancre, changement de vue par événement ou lancement local d’un EFI. [Navigation](links.md). |
+| `table`, `caption`, `thead`, `tbody`, `tfoot` | ✅ | [Tableaux](table.md) à légende, groupes et en-têtes fixes. |
+| `tr`, `th`, `td` | ✅ | Lignes dynamiques, alignement, `colspan` et `rowspan`. Fusions limitées au groupe. |
+| `colgroup`, `col` | 🟡 | Largeur et nombre de colonnes, jusqu’à 64 par tableau. |
+| `form`, `fieldset`, `legend` | 🟡 | [Validation, soumission et réinitialisation locales](forms.md), groupe et titre. |
+| `button`, `label` | ✅ | [Action, soumission, remise à zéro, association par imbrication ou identifiant](button.md). |
+| `input` | ✅ | [22 types statiques](#champs), contraintes et modèle Vue. |
+| `textarea` | ✅ | [Édition multiligne](textarea.md), sélection, défilement et presse-papiers interne. |
+| `select`, `optgroup`, `option` | ✅ | [Choix simple ou multiple](choices.md), groupes et valeurs dynamiques. |
+| `selectedcontent` | 🟡 | Premier enfant de la forme `<button><selectedcontent /></button>` dans `select`. Le bouton natif reflète le texte du choix, sans clonage de sous-arbre. |
+| `datalist` | ✅ | Propositions accessibles par `list`, avec saisie libre. |
+| `output`, `progress`, `meter` | ✅ | [Résultat, progression déterminée ou animée et jauge à seuils](indicators.md). |
+| `details`, `summary` | ✅ | [Panneau repliable](details.md), état ouvert et événement `toggle`. |
+| `dialog` | ✅ | [Ouverture simple ou modale](dialog.md), retour du focus, annulation et fermeture. |
+| `img` | 🟡 | [Images locales](images.md), GIF animé, SVG et lecteur de fichiers BMP. |
+| `picture`, `source` | 🟡 | [Sélection selon la fenêtre ou première source média locale reconnue](documents.md#images-et-navigation). |
+| `figure`, `figcaption` | ✅ | Illustration et légende. |
+| `map`, `area` | ✅ | Cibles rectangulaires, circulaires, polygonales ou par défaut en coordonnées d’origine. |
+| `canvas` | 🟡 | [Contexte 2D](canvas.md), chemins, images, texte, transformations et pixels. Pas de WebGL. |
+| `svg` | 🟡 | [Formes, groupes et tracés réactifs](#svg). |
+| `math` | 🟡 | [MathML de présentation](#mathml). |
+| `video` | 🟡 | [Lecture native](media.md) d’un média préparé pendant la compilation, incorporé ou lu par paquets. |
+| `audio` | ⚠️ | [Lecteurs et mixage](audio.md). La sortie dépend d’un contrôleur compatible. |
+| `track` | 🟡 | Une piste WebVTT sans chevauchement ni balisage. |
+| `iframe` | 🟡 | [Vue locale compilée](documents.md#fichiers-et-métadonnées) avec événements isolés. Mémoire partagée avec l’application. |
+| `embed`, `object`, `param` | 🟡 | Texte, image, vue ou média local, repli sans `data` et paramètres de composant. Aucun greffon. |
+
+## Champs
+
+La colonne de gauche désigne l’attribut `type` de `input`. Pour les contraintes, les raccourcis et les types de valeurs, voir [Formulaires](forms.md#les-22-types-dinput).
+
+| Types | État | Valeur ou action |
+| --- | --- | --- |
+| `text`, `tel`, `search` | ✅ | [Texte, numéro de téléphone libre ou recherche avec effacement](fields.md). |
+| `password` | 🟡 | Masquage visuel uniquement. N’y stockez pas de secret. |
+| `email`, `url` | 🟡 | Vérification locale simplifiée. Listes d’adresses avec `multiple`. |
+| `number`, `range` | 🟡 | Entier signé, bornes et pas. Curseur déplaçable pour `range`. |
+| `checkbox`, `radio` | ✅ | Booléen, tableau de valeurs ou bouton de groupe. |
+| `color` | ✅ | [Palette et mélangeur RVB](pickers.md), chaîne `#rrggbb`. |
+| `date`, `month`, `week` | ✅ | Calendrier et chaînes ISO, semaines du lundi au dimanche. |
+| `time`, `datetime-local` | ✅ | Horloge et calendrier, heure locale sans fuseau. |
+| `file` | ⚠️ | [Choix d’un chemin](files.md) sur les volumes UEFI en lecture seule. |
+| `hidden` | ✅ | Valeur conservée sans affichage ni focus. |
+| `button`, `submit`, `reset`, `image` | ✅ | Action, validation, remise à zéro ou soumission par image locale. |
+
+## CSS
+
+La référence des [styles](styles.md) donne les valeurs admises, les unités et les limites. Sauf mention contraire, le moteur arrondit les longueurs au pixel. Le compilateur refuse les propriétés inconnues et les valeurs non prises en charge.
+
+| Propriétés | État | Périmètre |
+| --- | --- | --- |
+| `display` | 🟡 | `block`, `flex`, `inline-flex`, `grid`, `inline`, `inline-block`, `none`. Les deux modes en ligne partagent un moteur. |
+| `width`, `height`, `min-width`, `min-height`, `max-width`, `max-height` | 🟡 | Longueurs, pourcentages entiers de 0 à 100, `auto` et `calc` à deux termes. |
+| `box-sizing` | 🟡 | Toujours `border-box`. |
+| `margin`, `margin-top`, `margin-right`, `margin-bottom`, `margin-left` | 🟡 | Longueurs positives ou négatives, `auto`. Pas de fusion. |
+| `padding`, `padding-top`, `padding-right`, `padding-bottom`, `padding-left` | ✅ | Une à quatre longueurs positives ou nulles. |
+| `gap`, `row-gap`, `column-gap` | ✅ | Espacements entre éléments et entre lignes. |
+| `flex-direction`, `flex-wrap`, `flex-flow` | ✅ | Deux axes, sens inversés, retour à la ligne et ordre inversé des lignes. |
+| `flex`, `flex-grow`, `flex-shrink`, `flex-basis`, `order` | 🟡 | Base, poids fractionnaires, limites et ordre visuel. Pas de calcul intrinsèque CSS complet. |
+| `justify-content`, `align-content`, `place-content` | ✅ | Placement des groupes de boîtes ou des pistes. |
+| `align-items`, `align-self`, `justify-items`, `justify-self`, `place-items`, `place-self` | 🟡 | Alignement des cellules et éléments. Première ligne de base pour les rangées flex. |
+| `grid-template`, `grid-template-columns`, `grid-template-rows` | 🟡 | [Grilles](grid.md) à pistes fixes, relatives et fractionnaires, `repeat` et `minmax`. |
+| `grid-auto-columns`, `grid-auto-rows`, `grid-auto-flow` | ✅ | Placement implicite ou dense par ligne ou colonne. |
+| `grid-template-areas`, `grid-area` | ✅ | Rectangles nommés ou placement numérique. |
+| `grid-column`, `grid-column-start`, `grid-column-end`, `grid-row`, `grid-row-start`, `grid-row-end` | ✅ | Départs, fins, indices négatifs et étendues. |
+| `position`, `left`, `right`, `top`, `bottom` | 🟡 | `static`, `relative`, `absolute`, `fixed` ou `sticky`, décalages entiers. |
+| `z-index` | 🟡 | Ordre entre frères, dialogues modaux prioritaires. |
+| `overflow`, `overflow-x`, `overflow-y` | ✅ | Découpage et [défilement sur les deux axes](table.md). |
+| `visibility`, `pointer-events` | 🟡 | Visible ou caché, interactions activées ou neutralisées. |
+| `cursor` | ✅ | [Formes natives, image et point actif](input.md#souris-et-tactile). |
+| `list-style`, `list-style-type` | 🟡 | Marqueurs géométriques, lettres, nombres, chiffres romains ou aucun. |
+| `border-spacing`, `border-collapse`, `vertical-align` | 🟡 | Espacements des cellules et alignement haut, centre ou bas. `collapse` annule l’espacement. |
+| `color`, `background-color` | ✅ | Hexadécimal, noms usuels, RGB, HSL et canal alpha. |
+| `background`, `background-image` | 🟡 | Couleur ou une seule couche, image, dégradé linéaire ou radial centré. |
+| `background-size`, `object-fit` | 🟡 | Contenu centré avec `fill`, `contain`, `cover`, `scale-down` ou `none`. |
+| `opacity` | 🟡 | Transparence appliquée aux primitives du sous-arbre. |
+| `box-shadow`, `text-shadow` | 🟡 | Une ombre de boîte et une ombre de texte. |
+| `border`, `border-width`, `border-style`, `border-color` | ✅ | Aucun trait, continu, double, pointillé ou tirets. |
+| `border-top`, `border-right`, `border-bottom`, `border-left` | ✅ | Épaisseur, style et couleur d’un côté. |
+| `border-top-width`, `border-right-width`, `border-bottom-width`, `border-left-width` | ✅ | Épaisseurs indépendantes jusqu’à 32 pixels. |
+| `border-top-style`, `border-right-style`, `border-bottom-style`, `border-left-style` | ✅ | Motif indépendant par côté. |
+| `border-top-color`, `border-right-color`, `border-bottom-color`, `border-left-color` | ✅ | Couleur indépendante par côté. |
+| `border-radius`, `border-top-left-radius`, `border-top-right-radius`, `border-bottom-right-radius`, `border-bottom-left-radius` | 🟡 | Rayons circulaires par angle, arrondi maximal avec `50%`. |
+| `outline`, `outline-width`, `outline-color` | 🟡 | Indicateur de focus. |
+| `font-family`, `font-size`, `font-weight`, `font-style` | 🟡 | [Polices locales](styles.md#polices-locales), deux graisses, italique synthétique, 10 à 96 px. |
+| `text-decoration`, `text-decoration-line`, `text-transform` | 🟡 | Trait supérieur, médian ou inférieur et changement de casse latine. |
+| `text-align`, `line-height`, `letter-spacing` | ✅ | Alignement, hauteur des lignes et espacement entre caractères. |
+| `white-space`, `text-overflow` | 🟡 | `normal`, `pre`, `pre-wrap`, `nowrap` et ellipse sur une ligne. |
+| `transform`, `transform-origin` | 🟡 | [Transformations et centre en 2D](motion.md) avec coordonnées de pointage inversées. |
+| `filter` | 🟡 | Filtres logiciels, coût proportionnel au nombre de pixels. |
+| `transition`, `animation`, `animation-play-state` | 🟡 | [Transitions et images clés](motion.md) de propriétés interpolables sur horloge monotone. |
+| `float`, `clear`, `backdrop-filter`, `perspective` | 🔴 | Hors du moteur 2D actuel. |
+
+## Sélecteurs
+
+Les règles restent locales à chaque composant. [Guide avec un thème interactif](selectors.md).
+
+| Syntaxe | État | Portée |
+| --- | --- | --- |
+| `*`, `div`, `.classe`, `#id`, `[attr]` | ✅ | Balises, classes, identifiants, présence et comparaisons d’attributs. |
+| Espace, `>`, `+`, `~`, virgule | ✅ | Descendants, enfants directs, frères suivants et listes. |
+| `:root`, `:empty`, `:first-child`, `:last-child`, `:only-child`, `:nth-child`, `:nth-last-child` | ✅ | Éléments dans l’ordre du template courant. Les éléments masqués par `v-show` comptent. |
+| `:first-of-type`, `:last-of-type`, `:only-of-type`, `:nth-of-type`, `:nth-last-of-type` | ✅ | Indices au sein d’une même balise. |
+| `:hover`, `:active`, `:focus`, `:focus-visible`, `:focus-within` | ✅ | Survol, pression et navigation. |
+| `:enabled`, `:disabled`, `:checked`, `:valid`, `:invalid`, `:required`, `:optional`, `:read-only`, `:read-write`, `:open` | ✅ | États des contrôles. |
+| `:is`, `:not`, `:where` | 🟡 | Listes sans combinateur interne. |
+| `--nom`, `var()`, `!important` | 🟡 | Cascade, héritage, repli et variantes connues du compilateur. |
+| `@media`, `@font-face`, `@keyframes` | 🟡 | Dimensions et orientation de la surface, polices locales et animations. |
+| `:has`, `::before`, `::after` | 🔴 | Pas de sélection de parents par contenu ni de pseudo-éléments. |
+
+## Vue
+
+VueFI vérifie les expressions avant d’appeler le compilateur natif. Consultez la [syntaxe](syntax.md) et les [exemples de réactivité](reactivity.md).
+
+| Directives et API | État | Périmètre |
+| --- | --- | --- |
+| `v-if`, `v-else-if`, `v-else` | ✅ | Branches adjacentes dans une racine stable. |
+| `v-show`, `v-text`, `v-pre` | ✅ | Visibilité, texte calculé ou accolades littérales. |
+| `v-for`, `:key` | 🟡 | Compteur, tableau typé, liste de fichiers ou de volumes et clé scalaire. |
+| `v-bind`, `:class`, `:style` | 🟡 | Liaison typée, noms statiques, tableaux, objets et conditions. Raccourci `:`. |
+| `v-on` | 🟡 | Noms statiques, objet de gestionnaires et modificateurs documentés. Raccourci `@`. |
+| `v-model` | 🟡 | [Contrôles](forms.md) et modèles de composants nommés. `.trim`, `.number`, `.lazy` selon le champ. |
+| `v-slot` | 🟡 | Défaut, noms statiques et valeurs scalaires. Raccourci `#`. |
+| `ref`, `reactive`, `computed` | 🟡 | Valeurs typées, objets et tableaux bornés, références d’éléments et expressions calculées. |
+| `watch`, `watchEffect` | 🟡 | Références, dépendances lues et effets synchrones. |
+| `onMounted`, `onUnmounted`, `onTick`, `onFrame`, `requestAnimationFrame` | 🟡 | [Cycle de vie](graphics.md#cycle-de-vie), horloge et rappels de dessin. |
+| `defineProps`, `defineEmits` | 🟡 | Déclarations statiques, propriétés et charge utile scalaires. |
+| `component`, `Transition` | 🟡 | Alternatives connues à la compilation et [transition d’un enfant natif](motion.md). |
+| `v-html`, `v-once`, `v-memo`, `v-cloak`, `Teleport`, `Suspense`, `KeepAlive` | 🔴 | Pas de HTML injecté à l’exécution ni de ces directives ou composants intégrés. |
+
+## Événements
+
+Ajoutez le préfixe `@`. Les [gestes et raccourcis](input.md) dépendent du pilote d’entrée. [Champs et modificateurs](forms.md#événements) · [Temps et événements du lecteur](media.md#programmer-les-commandes).
+
+| Événements | État | Déclenchement |
+| --- | --- | --- |
+| `click`, `dblclick` | 🟡 | Activation à l’appui, double-clic selon délai et position. |
+| `contextmenu`, `wheel` | ⚠️ | Bouton secondaire et molette si le protocole remonte ces données. |
+| `focus`, `blur`, `select` | ✅ | Focus, départ du champ et sélection de texte. |
+| `input`, `change` | ✅ | Mise à jour et validation d’une valeur de contrôle. |
+| `submit`, `reset`, `invalid` | ✅ | Validation et traitement local du formulaire. |
+| `toggle`, `close`, `cancel` | ✅ | Ouverture de panneau, fermeture et annulation de dialogue. |
+| `keydown`, `keypress`, `keyup` | ⚠️ | Appui, caractère et relâchement. Relâchement estimé si le firmware transmet seulement les frappes. |
+| `mouseenter`, `mouseleave`, `mouseover`, `mouseout`, `mousemove`, `mousedown`, `mouseup` | ✅ | Survol, mouvement et boutons dans les coordonnées de l’écran ou du contrôle. |
+| `pointerenter`, `pointerleave`, `pointermove`, `pointerdown`, `pointerup`, `pointercancel` | 🟡 | Un pointeur actif. Annulation d’un glissement. |
+| `touchstart`, `touchmove`, `touchend` | ⚠️ | Un seul contact absolu. |
+| `copy`, `cut`, `paste` | 🟡 | Presse-papiers de la session, distinct de celui du poste hôte. |
+| `dragstart`, `drag`, `dragenter`, `dragover`, `dragleave`, `drop`, `dragend` | 🟡 | Glissement local et données texte. |
+| `scroll` | ✅ | Position après le déplacement et la mise en page. |
+| `animationstart`, `animationiteration`, `animationend`, `transitionstart`, `transitionend` | ✅ | Notifications des animations et transitions natives. |
+| `draw` | ✅ | Fonction synchrone de dessin du Canvas. |
+| `load`, `error` | 🟡 | Chargement d’une image et erreurs de chargement ou de lecture. |
+| `loadedmetadata`, `play`, `pause`, `ended`, `timeupdate` | ✅ | Métadonnées, lecture, fin sans boucle et position périodique. |
+| `seeking`, `seeked`, `volumechange`, `ratechange` | ✅ | Déplacement, volume, sourdine et vitesse. |
+| `online`, `offline`, `popstate` | 🔴 | Pas de réseau ni d’historique de navigateur. |
+
+## Formats
+
+**`src`** désigne un fichier du projet à compiler. **`:file`** lit un chemin pendant l’exécution. Placer un MP4 brut sur une clé après la compilation ne le convertit pas. Utilisez [`vuefi media`](media.md) pour préparer un fichier VFM à ajouter plus tard. Ni FFmpeg ni un système d’exploitation ne sont nécessaires au démarrage.
+
+| Extensions | État | Chemin de lecture |
+| --- | --- | --- |
+| `.mp4`, `.mov`, `.m4v`, `.webm`, `.mkv`, `.avi`, `.ogv` | ✅ | [Conversion vidéo avec FFmpeg](media.md) par `src`, lecture des images compressées dans le firmware. |
+| `.gif` | ✅ | Vidéo ou image animée muette en boucle selon la balise. |
+| `.mp3`, `.ogg`, `.oga`, `.aac`, `.m4a`, `.opus`, `.flac` | ✅ | [Conversion audio avec FFmpeg](audio.md) par `src`. |
+| `.wav` | ✅ | Conversion par `src` ou lecture native de PCM mono ou stéréo 8 ou 16 bits par `:file`. |
+| `.vfm` | ✅ | Lecture indexée par `:file` ou distribution externe sur l’ISO. |
+| `.vtt` | 🟡 | Une piste de texte ordonnée, convertie avec le lecteur. |
+| `.png` | ✅ | Image décodée sur le poste de développement avec transparence. |
+| `.jpg`, `.jpeg`, `.webp` | ✅ | Image fixe locale convertie avec FFmpeg. |
+| `.bmp` | ✅ | Conversion ou [ouverture native après le démarrage](images.md). |
+| `.svg` | 🟡 | Fichier vectoriel autonome et statique. Pour les liaisons, utilisez le SVG en ligne. |
+| `.ttf`, `.otf`, `.woff` | 🟡 | [Polices locales](styles.md#polices-locales) préparées avec un sous-ensemble de glyphes. |
+| `.woff2`, `.pdf`, `.m3u8` | 🔴 | Pas de décodeur pour ces formats. |
+
+La présence d’une extension dans ce tableau ne garantit pas la disponibilité de tous les codecs de ce conteneur dans votre installation de FFmpeg. La commande `vuefi doctor` aide à vérifier les outils installés.
+
+## SVG
+
+[Exemple interactif, projections et masques](svg.md) · [Formes, remplissage et tracés](graphics.md#svg).
+
+| Balises | État | Périmètre |
+| --- | --- | --- |
+| `svg`, `g`, `defs`, `symbol`, `use` | 🟡 | Projection, groupes, définitions et références locales. |
+| `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon` | ✅ | Géométrie, remplissage, traits et événements. |
+| `path` | 🟡 | Courbes et arcs statiques, interpolation de coordonnées sauf arcs. |
+| `text`, `title`, `desc` | 🟡 | Texte simple, titre et description à la racine. |
+| `image` | 🟡 | Ressource locale pour un SVG écrit dans le template. |
+| `linearGradient`, `radialGradient`, `stop` | ✅ | Arrêts de couleur et dégradés. |
+| `clipPath`, `mask` | 🟡 | Découpage et masques locaux par alpha ou luminance. |
+| `animate`, `filter`, `foreignObject` | 🔴 | Utilisez les liaisons Vue pour piloter une forme. |
+
+## MathML
+
+[Exemple de formule réactive](math.md).
+
+| Balises | État | Périmètre |
+| --- | --- | --- |
+| `math`, `mrow`, `mstyle`, `mi`, `mn`, `mo`, `mtext`, `ms` | 🟡 | Présentation des groupes et jetons. Aucun calcul symbolique. |
+| `mfrac`, `msqrt`, `mroot`, `msub`, `msup`, `msubsup`, `munder`, `mover`, `munderover` | ✅ | Fractions, racines, indices, exposants et limites. |
+| `mtable`, `mtr`, `mtd` | 🟡 | Matrices simples par le moteur de tableaux. |
+| `semantics`, `annotation` | 🟡 | Affichage de la première expression. Les annotations textuelles restent hors du rendu. |
+
+## Matériel
+
+| Cible | État | Validation et limites |
+| --- | --- | --- |
+| Aperçu de développement | ✅ | Même moteur C compilé en WebAssembly. Volumes de démonstration et sortie Web Audio après interaction. |
+| QEMU et OVMF x64 | ✅ | [Démarrages et interactions automatisés](../test/firmware.qemu.js), comparaison de pixels, fichiers, vidéo et captures PCM. |
+| VirtualBox EFI x64 | ✅ | [Lecture vidéo et vérification des deux canaux](../test/virtualbox.js) sur Intel HD Audio et AC97. |
+| PC physique UEFI x64 | ⚠️ | [Procédure d’essai](uefi.md). Les nouveaux pilotes et le rendu sur matériel réel restent à valider. |
+| Audio Intel HD Audio et AC97 | 🧪 | [Pilotes natifs](audio.md) vérifiés sur contrôleurs émulés. En l’absence de sortie, les interactions et la vidéo restent disponibles. |
+| Écran tactile et souris physiques | ⚠️ | Protocole absolu, relatif ou souris USB HID accessible. Le firmware détermine les données disponibles. |
+| BIOS classique, UEFI IA32 ou ARM64 | 🔴 | Les images ciblent x86-64 UEFI. |
+
+Le [test de cohérence](../test/compatibility.test.js) vérifie que les entrées reconnues par le compilateur ont un statut dans ces tableaux. Les tests de comportement sont distincts. Voir les [commandes de validation](../CONTRIBUTING.md) et les [mesures de performances](performance.md).

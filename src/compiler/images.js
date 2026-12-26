@@ -6,7 +6,7 @@ import { bytes } from './font.js'
 import { attributes } from './attributes.js'
 import { truth } from './expressions.js'
 
-const decoders = new Map([
+export const decoders = new Map([
   ['.jpg', 'jpeg_pipe'],
   ['.jpeg', 'jpeg_pipe'],
   ['.webp', 'webp_pipe'],

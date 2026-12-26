@@ -17,7 +17,7 @@ import { compileMedia } from './media.js'
 import { attributes, common } from './attributes.js'
 import { compileField, compileRole, inputKind, inputType } from './fields.js'
 
-const tags = new Map([
+export const tags = new Map([
   ...documentTags,
   ...Object.entries({
     div: 'BOX',

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.22.0 · Component reference and navigation
+
+- Publish [compatibility tables](docs/compatibility.md) for HTML, all 22 input types, CSS, Vue, events, SVG, MathML, formats and hardware. Check the tables against compiler registries and parse a sample for every documented CSS property.
+- Add twelve native [component guides](docs/forms.md) with runnable code. Exercise their interactions and build the documented applications as EFI, ISO and preview.
+- Fix pointer navigation to fragment targets inside nested scroll areas. Test ordinary content, keyboard focus and the last cell of a table with sticky headings on a booted ISO.
+- Test M4V, OGA and JPEG extensions alongside other local media inputs.
+
 ## 0.21.0 · Reactive selectors and data attributes
 
 - Compile inherited [CSS variables](docs/selectors.md) with fallbacks, class and state changes, media queries and local overrides. Limit the number of compiled alternatives per declaration.

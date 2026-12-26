@@ -81,7 +81,8 @@ test('WAV, MP3, Opus, FLAC, Ogg Vorbis and WebM are accepted as local host input
     ['tone.mp3', 'libmp3lame'],
     ['tone.opus', 'libopus'],
     ['tone.flac', 'flac'],
-    ['tone.ogg', 'libvorbis']
+    ['tone.ogg', 'libvorbis'],
+    ['tone.oga', 'libvorbis']
   ]) {
     await ffmpeg(dir, ['-i', 'clip.mp4', '-vn', '-t', '0.25', '-c:a', codec, name])
     const item = await convert(identify(path.join(dir, name), false))
@@ -164,6 +165,7 @@ test('AVI, MOV, Matroska, GIF, Ogg video, M4A and raw AAC convert and retain tim
   for (const [name, codec] of [
     ['short.avi', 'mpeg4'],
     ['short.mov', 'mpeg4'],
+    ['short.m4v', 'mpeg4'],
     ['short.mkv', 'mpeg4'],
     ['short.gif', 'gif'],
     ['short.ogv', 'libtheora']

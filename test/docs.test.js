@@ -5,8 +5,114 @@ import path from 'node:path'
 import { build } from '../src/build.js'
 import { root, scratch, preview } from './support.js'
 
+// Interact with the source as published. An example can compile yet
+// still be unusable if focus, scrolling or value propagation regresses.
+const recipes = {
+  button(ui) {
+    ui.click('Inclure les journaux')
+    ui.click('Ajouter au rapport')
+    assert.ok(ui.find('Ajouts 1'))
+  },
+  choices(ui) {
+    ui.tap('zone')
+    ui.app.key(65537)
+    ui.app.key(13)
+    ui.tap('tasks')
+    ui.app.key(13)
+    ui.app.key(65540)
+    ui.tap('city')
+    ui.app.key(65537)
+    ui.app.key(13)
+    assert.ok(ui.find('Zone B · 1 choix · Lille'))
+  },
+  details(ui) {
+    ui.click('Écran')
+    assert.ok(ui.find('1280 × 800 pixels').w > 0)
+    ui.click('Écran')
+    assert.ok(ui.find('Changements 2'))
+  },
+  dialog(ui) {
+    ui.click('Effacer')
+    ui.app.key(65540)
+    assert.ok(ui.find('Annulé') && ui.find('Mesures 7'))
+    ui.click('Effacer')
+    ui.click('Confirmer')
+    assert.ok(ui.find('Compteur effacé') && ui.find('Mesures 0'))
+  },
+  fields(ui) {
+    ui.type('usb')
+    assert.ok(ui.find('USB 1') && !ui.find('NVMe'))
+  },
+  files(ui) {
+    ui.tap('tool')
+    ui.app.key(13)
+    ui.app.key(65537)
+    ui.app.key(13)
+    assert.ok(ui.find('Choix \\EFI\\DEMO.EFI'))
+    ui.click('Oublier le choix')
+    assert.ok(ui.find('Aucun fichier choisi'))
+  },
+  indicators(ui) {
+    for (let i = 0; i < 4; i++) ui.click('Vérifier')
+    assert.ok(ui.find('Terminé'))
+  },
+  links(ui) {
+    const before = ui.id('end').y
+    ui.click('Aller à la fin')
+    assert.ok(ui.id('end').focused && ui.id('end').y < before)
+    ui.app.key(13)
+    assert.ok(ui.find('Parcours terminé'))
+  },
+  lists(ui) {
+    ui.click('Ajouter')
+    assert.ok(ui.find('Disque 3') && ui.find('3 à vérifier'))
+  },
+  math(ui) {
+    ui.click('Ajouter')
+    assert.ok(ui.find('9').y < ui.find('16').y)
+  },
+  pickers(ui) {
+    ui.app.key(13)
+    ui.app.key(65542)
+    ui.app.key(13)
+    assert.ok(ui.find('2024-02-29 à 10:30 · #1c7561'))
+  },
+  textarea(ui) {
+    ui.click('Tout sélectionner')
+    ui.type('Notes')
+    assert.ok(ui.find('5 / 512'))
+  },
+  selectors(ui) {
+    ui.click('Thème')
+    ui.click('Écran 5')
+    assert.ok(ui.find('Choix 5'))
+  },
+  table(ui) {
+    ui.click('Fin')
+    ui.click('Ouvrir 8')
+    assert.ok(ui.find('Position 360, 180 · Disque 8'))
+  },
+  grid(ui) {
+    ui.click('Inverser')
+    ui.click('Étapes')
+    assert.ok(ui.find('Étape 5'))
+  },
+  canvas(ui) {
+    ui.click('Inverser')
+  },
+  guide(ui) {
+    ui.app.key(65)
+    ui.app.key(9)
+    ui.app.key(13)
+    assert.ok(ui.find('Salut A !'))
+    ui.click('Retour')
+    assert.ok(ui.find('A'))
+  }
+}
+
 test('all documented Vue components compile, including the two-file example', async (t) => {
   let total = 0
+  const tested = new Set()
   const docs = (await fs.readdir(path.join(root, 'docs')))
     .filter((name) => name.endsWith('.md'))
     .map((name) => 'docs/' + name)
@@ -25,39 +131,20 @@ test('all documented Vue components compile, including the two-file example', as
         continue
       }
       await fs.writeFile(path.join(dir, 'App.vue'), source)
-      await build(dir)
+      const app = await build(dir)
+      assert.ok(app.isoBytes > app.data.length, file)
       const ui = await preview(dir)
-      assert.ok(ui.texts().length)
-      if (file === 'docs/selectors.md') {
-        ui.click('Thème')
-        ui.click('Écran 5')
-        assert.ok(ui.find('Choix 5'))
+      assert.ok(ui.texts().length, file)
+      const name = path.basename(file, '.md')
+      if (Object.hasOwn(recipes, name)) {
+        recipes[name](ui)
+        tested.add(name)
       }
-      if (file === 'docs/table.md') {
-        ui.click('Fin')
-        ui.click('Ouvrir 8')
-        assert.ok(ui.find('Position 360, 180 · Disque 8'))
-      }
-      if (file === 'docs/grid.md') {
-        ui.click('Inverser')
-        ui.click('Étapes')
-        assert.ok(ui.find('Étape 5'))
-      }
-      if (file === 'docs/canvas.md') {
-        ui.click('Inverser')
-        assert.equal(ui.fault(), '')
-      }
-      if (file === 'docs/guide.md') {
-        ui.app.key(65)
-        ui.app.key(9)
-        ui.app.key(13)
-        assert.ok(ui.find('Salut A !'))
-        ui.click('Retour')
-        assert.ok(ui.find('A'))
-      }
+      assert.equal(ui.fault(), '', file)
     }
   }
-  assert.ok(total >= 23, 'Documentation unexpectedly lost a component example')
+  assert.deepEqual(tested, new Set(Object.keys(recipes)))
+  assert.ok(total >= 38, 'Documentation unexpectedly lost a component example')
 })
 
 test('repository documentation has no missing relative links', async () => {

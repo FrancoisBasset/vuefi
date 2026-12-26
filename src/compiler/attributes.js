@@ -86,7 +86,7 @@ const keyNames = new Map(
     'page-up': 'KEY_PAGE_UP'
   })
 )
-const supportedEvents = new Set(
+export const supportedEvents = new Set(
   (
     'click dblclick input change focus blur submit reset invalid keydown keyup keypress ' +
     'mouseenter mouseleave mousemove mousedown mouseup wheel scroll contextmenu toggle close cancel select ' +

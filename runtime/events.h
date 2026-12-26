@@ -533,12 +533,20 @@ static void activate(int id, int mouse) {
 #endif
         int dest = n->target && *n->target ? by_id(n->target) : 0;
         if (dest >= 0 && !nodes[dest].hidden) {
-            scroll = clamp(nodes[dest].y, 0, content_height - sys.height);
+            int selected = -1;
             for (int j = dest; j < nodes[dest].end; j++)
                 if (can_focus(j)) {
-                    change_focus(j);
+                    selected = j;
                     break;
                 }
+            // A pointer click doesn't imply keyboard navigation. Explicitly
+            // uncover nested targets even if they already have focus.
+            int target = selected >= 0 ? selected : dest;
+            if (nodes[target].viewport >= 0)
+                reveal(target);
+            else if (!nodes[dest].fixed)
+                scroll = clamp(nodes[dest].y, 0, content_height - sys.height);
+            if (selected >= 0) change_focus(selected);
 #if !USE_SCROLLING
             fire(0, EV_SCROLL);
 #endif

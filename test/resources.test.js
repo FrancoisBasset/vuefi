@@ -115,11 +115,11 @@ test('JPEG, BMP and WebP are decoded by the host and packaged as RGBA', async (t
   const dir = await scratch(
     t,
     `<template><main>
-    <img src="./a.jpg"/><img src="./a.bmp"/><img src="./a.webp"/>
+    <img src="./a.jpg"/><img src="./a.jpeg"/><img src="./a.bmp"/><img src="./a.webp"/>
     </main></template>`
   )
   await tile(dir, 'orig.png', 0xff0000)
-  for (const ext of ['jpg', 'bmp', 'webp'])
+  for (const ext of ['jpg', 'jpeg', 'bmp', 'webp'])
     execFileSync(
       process.env.VUEFI_FFMPEG || 'ffmpeg',
       ['-v', 'error', '-i', 'orig.png', '-threads', '1', 'a.' + ext],

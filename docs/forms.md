@@ -2,6 +2,19 @@
 
 Essayez `npx vuefi new aeroport -t forms`. Le modèle [Flight plan](../examples/forms/App.vue) associe des libellés, des champs, un panneau dépliable et une boîte de dialogue. Le traitement se fait dans l’application. Aucune soumission HTTP ni écriture de fichier.
 
+## Essayer un contrôle
+
+Chaque fiche propose un composant autonome à coller dans `App.vue`.
+
+| Objectif | Exemples |
+| --- | --- |
+| Déclencher une action | [Boutons et libellés](button.md) · [Panneaux](details.md) · [Dialogues](dialog.md) |
+| Saisir du texte | [Filtre de recherche](fields.md) · [Zone multiligne](textarea.md) · [Presse-papiers](input.md) |
+| Choisir une valeur | [Listes et suggestions](choices.md) · [Dates et couleurs](pickers.md) · [Fichiers sur les volumes](files.md) |
+| Présenter une valeur | [Résultats et jauges](indicators.md) · [Listes](lists.md) · [Tableaux](table.md) · [Formules](math.md) |
+
+Consultez la [matrice de compatibilité](compatibility.md) pour connaître les différences avec HTML et les fonctions qui dépendent du firmware.
+
 ## Un premier formulaire
 
 ```vue

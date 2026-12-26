@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 
-const formats = new Map(
+export const formats = new Map(
   Object.entries({
     '.mp4': 'mov',
     '.mov': 'mov',

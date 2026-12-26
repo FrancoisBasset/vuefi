@@ -7,6 +7,7 @@
   <strong>Write App.vue. Boot BOOTX64.EFI.</strong><br>
   <a href="docs/guide.md">Démarrer en français</a> ·
   <a href="docs/syntax.md">Syntax</a> ·
+  <a href="docs/compatibility.md">Compatibility</a> ·
   <a href="docs/examples.md">Examples</a> ·
   <a href="docs/uefi.md">Firmware</a> ·
   <a href="CONTRIBUTING.md">Contribute</a> ·
@@ -35,7 +36,7 @@ cd my-first-app
 npx vuefi dev
 ```
 
-Without Git, use `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master` or `npm install ./vuefi-0.21.0.tgz` at the installation step. For an existing app, run `npm install -D FrancoisBasset/vuefi` inside the project and check `npx vuefi --version`.
+Without Git, use `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master` or `npm install ./vuefi-0.22.0.tgz` at the installation step. For an existing app, run `npm install -D FrancoisBasset/vuefi` inside the project and check `npx vuefi --version`.
 
 Open the URL printed in your terminal. Type your name and watch the heading change. The default [minimal starter](examples/minimal/App.vue) has no CSS. Try adding `<style>h1 { color: #234567; }</style>` and save. Compatible style edits keep the name you typed. Stop the server with Ctrl+C, or open a second terminal in the app directory.
 
@@ -133,6 +134,8 @@ All eight images are firmware captures. Try `npx vuefi new arcade -t game` or `n
 **Try eight examples without FFmpeg.** From a checkout, run `npm ci` and `npm run gallery -- --run` with QEMU and OVMF installed. The [gallery](tools/gallery/App.vue) is itself a VueFI application. Type 1–8 to launch an example, then press Esc to return. `npm run gallery` alone builds `tools/gallery/dist/vuefi.iso` and its EFI files.
 
 ## Supported environment
+
+Start with the [compatibility tables](docs/compatibility.md) for HTML, inputs, CSS, Vue directives, events, SVG, MathML and media. Each entry describes its native behavior, dependencies and limits. Try a [search field](docs/fields.md), [multiple selection](docs/choices.md), [calendar](docs/pickers.md), [confirmation dialog](docs/dialog.md) or [volume picker](docs/files.md) by pasting the example into `App.vue`.
 
 - Local components, typed props, scoped slots, component models, scalar event payloads, refs, reactive records, typed arrays, computed expressions, effects, integer math, strings, events, conditions, loops, forms, images, tables, Canvas, SVG and software media playback.
 - Firmware clock, graphics dimensions, available memory at startup, read-only browsing across [mounted volumes](docs/uefi.md#parcourir-le-volume), and launching a named EFI on the boot volume through firmware image services.

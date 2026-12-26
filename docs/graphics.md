@@ -84,7 +84,7 @@ Les formes sont des surfaces natives tracées par le moteur 2D. Le compilateur t
 
 ## MathML de présentation
 
-Le moteur affiche des formules avec `math`, `mrow`, `mi`, `mn`, `mo`, `ms`, `mtext`, `mfrac`, `msqrt`, `mroot`, `msup`, `msub`, `msubsup`, `mover`, `munder` et `munderover`. Les groupes `mstyle` et les matrices simples `mtable mtr mtd` réutilisent la mise en page native. Les indices et exposants ont un corps réduit. Placez un élément `mrow` autour de plusieurs termes formant un même opérande.
+Essayez cette [fraction réactive](math.md). Le moteur affiche des formules avec `math`, `mrow`, `mi`, `mn`, `mo`, `ms`, `mtext`, `mfrac`, `msqrt`, `mroot`, `msup`, `msub`, `msubsup`, `mover`, `munder` et `munderover`. Les groupes `mstyle` et les matrices simples `mtable mtr mtd` réutilisent la mise en page native. Les indices et exposants ont un corps réduit. Placez un élément `mrow` autour de plusieurs termes formant un même opérande.
 
 ```html
 <math>

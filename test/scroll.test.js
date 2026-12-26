@@ -137,3 +137,37 @@ test('a viewport measures the longest preserved line and reveals the end of code
   assert.ok(ui.rgb.slice(20 * 320, 40 * 320).some((c) => c === 0))
   assert.ok(ui.rgb.slice(0, 20 * 320).every((c) => c === 0xffffff))
 })
+
+test('pointer activation of a fragment reveals controls and plain anchors in nested viewports', async (t) => {
+  const table = await panel(t)
+  table.click('Last disk')
+  assert.ok(table.id('disk8').focused)
+  assert.ok(table.find('360 / 180 of 720 · Disk 0'))
+  table.app.key(13)
+  assert.ok(table.find('360 / 180 of 720 · Disk 8'))
+
+  const ui = await preview(
+    await scratch(
+      t,
+      `
+    <template><main>
+      <a href="#legend">Legend</a>
+      <div id="outer"><section><aside><p id="legend">Destination</p></aside></section></div>
+    </main></template>
+    <style>
+      div { width: 150px; height: 80px; overflow: auto; }
+      section { margin-top: 120px; width: 180px; height: 100px; overflow: auto; }
+      aside { width: 380px; height: 160px; }
+      p { margin-left: 240px; margin-top: 130px; width: 100px; }
+    </style>
+  `
+    ),
+    400,
+    300
+  )
+  ui.click('Legend')
+  const box = ui.id('outer'),
+    destination = ui.id('legend')
+  assert.ok(destination.x >= box.x && destination.x + destination.w <= box.x + box.w)
+  assert.ok(destination.y >= box.y && destination.y + destination.h <= box.y + box.h)
+})

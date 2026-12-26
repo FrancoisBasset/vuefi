@@ -27,6 +27,8 @@ const rows = ref(2)
 
 ## Structure et texte
 
+Essayez les fiches [listes et numérotation](lists.md), [navigation entre vues et ancres](links.md) et [formules](math.md). Pour retrouver un élément par son nom, consultez la [matrice HTML](compatibility.md#html).
+
 | Balises | Rendu et usage |
 | --- | --- |
 | `html body main div section header footer nav article aside hgroup search` | Conteneurs. Une boîte de recherche se construit avec un `input type="search"` et un gestionnaire. |

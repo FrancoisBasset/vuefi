@@ -1,6 +1,6 @@
 # Référence du langage VueFI
 
-[Guide de démarrage](guide.md) · [API du firmware](uefi.md) · [Exemples complets](examples.md)
+[Compatibilité](compatibility.md) · [Guide de démarrage](guide.md) · [API du firmware](uefi.md) · [Exemples complets](examples.md)
 
 VueFI réutilise la syntaxe des composants Vue 3 et compile un sous-ensemble fermé du langage. Le compilateur vérifie les expressions avant d’appeler Clang. Les expressions des fichiers source ne sont jamais évaluées par Node.js.
 
