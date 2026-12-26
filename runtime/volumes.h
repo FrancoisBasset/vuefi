@@ -86,10 +86,10 @@ static void page_files(int step) {
 
 static int valid_file(Text path, Text extension) {
     if (!path || length(path) >= TEXT_CAP || (path[0] != '\\' && path_volume(&path) < 0)) return 0;
-    int n = length(path);
-    if (n < 6 || path[n - 4] != '.' || (path[n - 3] | 32) != extension[0] ||
-        (path[n - 2] | 32) != extension[1] || (path[n - 1] | 32) != extension[2])
-        return 0;
+    int n = length(path), suffix = length(extension), dot = n - suffix - 1;
+    if (dot < 2 || path[dot] != '.' || path[dot - 1] == '\\') return 0;
+    for (int i = 0; i < suffix; i++)
+        if ((path[dot + 1 + i] | 32) != extension[i]) return 0;
     for (int i = 1; i < n; i++)
         if (path[i] == '/' || path[i] == ':' || path[i] < 32 ||
             (path[i - 1] == '\\' &&

@@ -11,6 +11,7 @@ import { promisify } from 'node:util'
 import test from 'node:test'
 import { PNG } from 'pngjs'
 import { build } from '../src/build.js'
+import { makePhotos } from './photos.js'
 import { makeLoop } from './loops.js'
 import { makeHD, measuredTone } from './film.js'
 import { scratch } from './support.js'
@@ -248,5 +249,31 @@ test('VirtualBox · HD video, seeking and stereo capture', { timeout: 180000 }, 
       await vm.close()
     }
     await verifySignal(t, vm, 'hda')
+  })
+
+  await t.test('PNG and JPEG on the boot volume', async (t) => {
+    const project = path.join(dir, 'pictures')
+    await fs.mkdir(project)
+    await makePhotos(project)
+    const { iso } = await build(project)
+    const vm = await virtualMachine(path.join(dir, 'pictures-vm'), iso, 'hda', profile)
+    const png = (f) => pixel(f, 38, 86) === 0xdc3028 && pixel(f, 360, 86) === 0x224466
+    try {
+      await vm.waitFor(png, 'transparent PNG', 30000)
+      await vm.key('24', 'a4')
+      await vm.waitFor(
+        (f) => pixel(f, 38, 86) >> 16 > 210 && pixel(f, 360, 86) === 0,
+        'JPEG with a four-letter extension'
+      )
+      await vm.key('12', '92')
+      await vm.waitFor(
+        (f) => pixel(f, 38, 86) === 0x224466 && pixel(f, 360, 86) === 0x224466,
+        'discard a partial image'
+      )
+      await vm.key('19', '99')
+      await vm.waitFor(png, 'load again after a read error')
+    } finally {
+      await vm.close()
+    }
   })
 })

@@ -161,6 +161,14 @@ export function setup(source, build, props, listeners, loop) {
     imports: new Map()
   }
 
+  // Function declarations are hoisted. Collect them before lowering any
+  // initializer, while leaving const bindings in source order.
+  for (const n of source.program.body) {
+    if (n.type !== 'FunctionDeclaration' || n.async || n.generator) continue
+    checkName(ctx, n.id)
+    if (n.params.some((p) => p.type !== 'Identifier')) source.fail(n, 'Use simple event parameters.')
+    ctx.methods.set(n.id.name, { node: n, ctx, used: false })
+  }
   for (const n of source.program.body) {
     if (n.type === 'ImportDeclaration') {
       if (n.attributes?.length) source.fail(n, 'Import attributes are unsupported.')
@@ -198,9 +206,7 @@ export function setup(source, build, props, listeners, loop) {
         } else bind(ctx, d.id, initial(ctx, d.init, d.id))
       }
     } else if (n.type === 'FunctionDeclaration' && !n.async && !n.generator) {
-      checkName(ctx, n.id)
-      if (n.params.some((p) => p.type !== 'Identifier')) source.fail(n, 'Use simple event parameters.')
-      ctx.methods.set(n.id.name, { node: n, ctx, used: false })
+      continue
     } else if (
       n.type === 'ExpressionStatement' &&
       n.expression.type === 'CallExpression' &&

@@ -51,7 +51,7 @@ Les balises de structure créent des boîtes dans l’arbre de rendu. D’autres
 | `output`, `progress`, `meter` | ✅ | [Résultat, progression déterminée ou animée et jauge à seuils](indicators.md). |
 | `details`, `summary` | ✅ | [Panneau repliable](details.md), état ouvert et événement `toggle`. |
 | `dialog` | ✅ | [Ouverture simple ou modale](dialog.md), retour du focus, annulation et fermeture. |
-| `img` | 🟡 | [Images locales](images.md), GIF animé, SVG et lecteur de fichiers BMP. |
+| `img` | 🟡 | [Images locales](images.md), GIF animé, SVG et lecteur de fichiers BMP, PNG et JPEG. |
 | `picture`, `source` | 🟡 | [Sélection selon la fenêtre ou première source média locale reconnue](documents.md#images-et-navigation). |
 | `figure`, `figcaption` | ✅ | Illustration et légende. |
 | `map`, `area` | ✅ | Cibles rectangulaires, circulaires, polygonales ou par défaut en coordonnées d’origine. |
@@ -209,8 +209,9 @@ Ajoutez le préfixe `@`. Les [gestes et raccourcis](input.md) dépendent du pilo
 | `.wav` | ✅ | Conversion par `src` ou lecture native de PCM mono ou stéréo 8 ou 16 bits par `:file`. |
 | `.vfm` | ✅ | Lecture indexée VFM1 et VFM2 par `:file` ou distribution externe sur l’ISO. |
 | `.vtt` | 🟡 | Jusqu’à 512 intervalles et 3 lignes par entrée. [Détails et commandes](media.md#sous-titres). |
-| `.png` | ✅ | Image décodée sur le poste de développement avec transparence. |
-| `.jpg`, `.jpeg`, `.webp` | ✅ | Image fixe locale convertie avec FFmpeg. |
+| `.png` | ✅ | [PNG avec transparence](images.md) par `src` ou `:file`. |
+| `.jpg`, `.jpeg` | ✅ | Conversion par `src` ou [lecture native sur un volume](images.md) par `:file`. |
+| `.webp` | ✅ | Image fixe locale convertie avec FFmpeg. |
 | `.bmp` | ✅ | Conversion ou [ouverture native après le démarrage](images.md). |
 | `.svg` | 🟡 | Fichier vectoriel autonome et statique. Pour les liaisons, utilisez le SVG en ligne. |
 | `.ttf`, `.otf`, `.woff` | 🟡 | [Polices locales](styles.md#polices-locales) préparées avec un sous-ensemble de glyphes. |

@@ -13,6 +13,7 @@ import { example, scratch, simpleCounter } from './support.js'
 import { gallery, buildGallery } from '../tools/gallery.js'
 import { makeFilm, makeHD, film, measuredTone } from './film.js'
 import { makeLoop } from './loops.js'
+import { makePhotos } from './photos.js'
 import { makeFraming } from './framing.js'
 import { makeTypeProject } from './typeface.js'
 import { makePhrases, pixels as phrasePixels } from './phrases.js'
@@ -26,6 +27,7 @@ async function boot(t, name, background, media = 'folder', pointing = 'tablet') 
   } else if (name === 'hd') await makeHD(project)
   else if (name === 'phrases') await makePhrases(project)
   else if (name === 'loop') await makeLoop(project)
+  else if (name === 'photos') await makePhotos(project)
   else if (name === 'fill') await makeFraming(project)
   else if (name === 'typeface') await makeTypeProject(project)
   else if (name === 'simple-counter') await fs.copyFile(simpleCounter, path.join(project, 'App.vue'))
@@ -1273,6 +1275,31 @@ test(
     for (const channel of [0, 1]) {
       const hz = measuredTone(pcm, channel)
       assert.ok(Math.abs(hz - 600) < 4, 'frequency was ' + hz)
+    }
+  }
+)
+
+test(
+  'OVMF · open PNG and JPEG on the FAT volume, discard a partial photo and load again',
+  { timeout: 90000 },
+  async (t) => {
+    const { ui, keys, shot, capture } = await boot(t, 'photos', 0xffffff, 'usb')
+    const { x, y } = ui.id('photo')
+    const first = await waitForFrame(shot, ui)
+    assert.ok(ui.find('OK / 1 / 0 / 432 x 252'))
+    assert.equal(first.rgb[(y + 10) * first.w + x + 8], 0xdc3028)
+    assert.equal(first.rgb[(y + 10) * first.w + x + 350], 0x224466)
+    await capture('photo-png', first)
+    for (const [key, status] of [
+      ['j', 'OK / 2 / 0 / 432 x 252'],
+      ['e', 'Invalid or unsupported JPEG / 2 / 1 / 0 x 0'],
+      ['p', 'OK / 3 / 1 / 432 x 252']
+    ]) {
+      await keys(key)
+      ui.app.key(key.charCodeAt(0))
+      assert.ok(ui.find(status), ui.texts())
+      const frame = await waitForFrame(shot, ui)
+      await capture('photo-' + key, frame)
     }
   }
 )

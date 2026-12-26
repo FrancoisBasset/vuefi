@@ -68,7 +68,7 @@ Utilisez `font-family: monospace` ou `sans-serif`, `font-style: italic` ou `norm
 
 ## Images et navigation
 
-Un `img` accepte `src`, `alt`, `width`, `height` et `usemap`. Les PNG sont décodés directement lors de la compilation. JPEG, BMP et WebP utilisent FFmpeg sur le poste de développement. Une image source est limitée à 8 Mio et 2048 × 2048 pixels. L’ensemble des images décodées peut occuper 32 Mio. Les GIF animés utilisés comme source littérale sont convertis en [clips muets en boucle](media.md) et suivent les limites vidéo.
+Un `img` accepte [`:file` pour une image du disque](images.md), `src`, `alt`, `width`, `height` et `usemap`. Les PNG sont décodés directement lors de la compilation. JPEG, BMP et WebP utilisent FFmpeg sur le poste de développement. Une image source est limitée à 8 Mio et 2048 × 2048 pixels. L’ensemble des images décodées peut occuper 32 Mio. Les GIF animés utilisés comme source littérale sont convertis en [clips muets en boucle](media.md) et suivent les limites vidéo.
 
 ```html
 <picture>

@@ -245,6 +245,7 @@ export function compile(project, { check = false } = {}) {
     assets: check ? null : fonts(build.fonts, build) + build.assets.join('\n'),
     clips: build.clips,
     attachments: build.attachments,
+    photos: build.bitmapCount > 0,
     audio: build.features.has('AUDIO'),
     stream: build.features.has('STREAM'),
     files: [...sources.keys(), ...build.images.keys(), ...build.dependencies],

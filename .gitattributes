@@ -1,0 +1,2 @@
+# Generated upstream C release, preserved byte for byte.
+runtime/vendor/wuffs-v0.4.c -text linguist-vendored=true -diff

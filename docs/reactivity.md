@@ -77,7 +77,7 @@ Les effets s’exécutent de façon synchrone avant le rendu. Le moteur limite l
 
 ## Fonctions et chaînes
 
-Les fonctions synchrones peuvent être nommées ou déclarées par `const square = n => n * n`. Une fonction utilisée dans une expression contient une seule expression ou un seul `return` scalaire. Un gestionnaire peut employer `if`, `return` sans argument, `for (let i=0; i<n; i++)`, `for (const item of list)`, `while`, `break` et `continue`. Les boucles d’un même appel au moteur partagent un budget de 65 536 itérations. Une boucle trop longue donne une erreur au lieu de bloquer le firmware.
+Les fonctions synchrones peuvent être nommées ou déclarées par `const square = n => n * n`. Une déclaration `function` peut suivre le `computed` qui l’appelle. Placez les variables lues par la fonction et les fonctions fléchées avant cette utilisation. Une fonction utilisée dans une expression contient une seule expression ou un seul `return` scalaire. Un gestionnaire peut employer `if`, `return` sans argument, `for (let i=0; i<n; i++)`, `for (const item of list)`, `while`, `break` et `continue`. Les boucles d’un même appel au moteur partagent un budget de 65 536 itérations. Une boucle trop longue donne une erreur au lieu de bloquer le firmware.
 
 | Famille | Expressions |
 |---|---|

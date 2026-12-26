@@ -4,6 +4,9 @@ static u32 screen[1920 * 1200];
 #if BITMAP_COUNT
 static u8 *bitmap_alloc(int id, u32 bytes) {
     static u8 room[BITMAP_COUNT][BITMAP_PIXELS * 4];
+    static u8 work[PHOTO_WORK_MAX];
+    if (id == -1) return bytes <= sizeof(work) ? work : 0;
+    if ((u32)id >= BITMAP_COUNT || bytes > sizeof(room[0])) return 0;
     return room[id];
 }
 static void bitmap_free(const u8 *bytes) {}

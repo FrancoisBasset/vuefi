@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.31.0 · Pictures from disk
+
+- Open PNG and JPEG files from a firmware volume in the [viewer and media library](docs/images.md). Read in 64 KiB windows. Preserve PNG transparency and clear partial results on failure.
+- Include the [Wuffs readers and license](runtime/vendor/README.md) only for dynamic images. Keep the counter executable unchanged in size. Preserve four-letter extensions across FAT, ISO and preview attachments.
+- Hoist function declarations in setup. Allow a computed value to call a function declared further down and retain the effect's dependencies.
+- Verify every pixel of a PNG in the preview. Exercise format changes, a truncated JPEG and a second load in QEMU and VirtualBox.
+
 ## 0.30.0 · Stereo balance and precise playback
 
 - Keep fractional sample positions through speed changes, seeks and short loops. Read raw WAV samples at the source rate and interpolate across the loop boundary. Keep the decoded video frame and exposed frame number on the same clock.

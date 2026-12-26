@@ -127,9 +127,10 @@ export function makeVolume(start, main, children) {
     } else {
       // "~" is outside the app-name grammar, so generated aliases cannot
       // collide with valid 8.3 names or with a different companion's alias.
-      const base = name.slice(0, -4)
-      const alias = base.length <= 8 ? base.toUpperCase() : 'VF~' + i
-      const short = entry(alias.padEnd(8) + name.slice(-3).toUpperCase(), archive, cluster, data.length)
+      const dot = name.lastIndexOf('.')
+      const ext = name.slice(dot + 1).toUpperCase()
+      const alias = dot <= 8 && ext.length <= 3 ? name.slice(0, dot).toUpperCase() : 'VF~' + i
+      const short = entry(alias.padEnd(8) + ext.slice(0, 3), archive, cluster, data.length)
       entries.push(...longName(name, short), short)
     }
     return { name, block, size: data.length }

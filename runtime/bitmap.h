@@ -16,6 +16,7 @@ static PictureSlot pictures[PICTURE_COUNT];
 #define BITMAP_PIXELS 2097152
 static u8 *bitmap_alloc(int id, u32 bytes);
 static void bitmap_free(const u8 *bytes);
+#include "photo.h"
 static u16 read16(const u8 *p) {
     return (u16)(p[0] | (p[1] << 8));
 }
@@ -62,10 +63,11 @@ static Text read_bitmap(Reader *r, Image *target, int id) {
     return 0;
 }
 static Text open_bitmap(Text path, Image *target, int id) {
-    if (!valid_file(path, L"bmp")) return L"Use an absolute .bmp path";
+    int jpg = valid_file(path, L"jpg") || valid_file(path, L"jpeg"), png = valid_file(path, L"png");
+    if (!jpg && !png && !valid_file(path, L"bmp")) return L"Use an absolute BMP, PNG or JPEG path";
     Reader r;
     if (!reader_open(&r, path)) return L"Image file missing";
-    Text error = read_bitmap(&r, target, id);
+    Text error = jpg || png ? read_photo(&r, target, id, jpg) : read_bitmap(&r, target, id);
     reader_close(&r);
     return error;
 }

@@ -65,8 +65,8 @@ setInterval(() => {
           <h1>{{ path ? 'Local picture' : titles[frame] }}</h1>
         </section>
         <div class="space"/>
-        <label for="open">Open BMP</label>
-        <input id="open" type="file" accept=".bmp" v-model="path" @change="play = false; reset()"/>
+        <label for="open">Open photo</label>
+        <input id="open" type="file" accept=".bmp,.png,.jpg,.jpeg" v-model="path" @change="play = false; reset()"/>
       </header>
       <figure id="stage" :class="{ zoom: zoom > 1, down: drag.down }"
         @pointerdown="start($event.clientX, $event.clientY)"

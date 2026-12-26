@@ -270,3 +270,25 @@ test('reactive style and class records use the same validated lowering as inline
   assert.equal(ui.id('hit').w, 140)
   assert.equal(ui.id('hit').h, 80)
 })
+
+test('function declarations are available in earlier computed expressions and keep effect dependencies', async (t) => {
+  const dir = await scratch(
+    t,
+    `<script setup>
+    const file=ref('a.png')
+    const image=computed(()=>isPhoto(file.value))
+    const status=ref('Waiting')
+    watchEffect(()=>status.value=image.value?'Image':'Other')
+    function isPhoto(name){return ends(name,'.png') || ends(name,'.jpg')}
+    function ends(name,ext){return name.endsWith(ext)}
+    </script><template><main><p>{{status}}</p>
+    <button @click="file='note.txt'">Text</button>
+    <button @click="file='b.jpg'">Picture</button></main></template>`
+  )
+  const ui = await preview(dir)
+  assert.ok(ui.find('Image'))
+  ui.click('Text')
+  assert.ok(ui.find('Other'))
+  ui.click('Picture')
+  assert.ok(ui.find('Image'))
+})
