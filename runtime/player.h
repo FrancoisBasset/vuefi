@@ -79,25 +79,42 @@ static u16 video_frame[VIDEO_CAPACITY];
 #include "frames.h"
 static int read_frame(Player *p, int frame) {
     const Clip *clip = p->clip;
-    u32 start = clip->offsets[frame];
-    if (cached_player == p && cached_offset == start) return 1;
-    cached_player = 0;
-    int next = frame + 1;
-    while (next < clip->frames && clip->offsets[next] == start)
-        next++;
-    u32 length = (next < clip->frames ? clip->offsets[next] : clip->bytes) - start;
-    const u8 *ptr;
-#if USE_STREAM
-    if (p->stream) {
-        ptr = stream_frame(p->stream, start, length);
-        if (!ptr) return 0;
-    } else
-#endif
-        ptr = clip->data + start;
     int total = clip->width * clip->height;
-    if (total > COUNT(video_frame) || !frame_decode(video_frame, total, ptr, length)) return 0;
-    cached_player = p;
-    cached_offset = start;
+    if (total > COUNT(video_frame)) return 0;
+    // Keep only directory indices. Normal playback applies one patch
+    // directly to the cached pixels. A seek or a second visible player
+    // may require a key frame and up to VFM_MAX_PATCHES patches.
+    int path[VFM_MAX_PATCHES + 1], depth = 0;
+    for (;;) {
+        u32 entry = clip->offsets[frame];
+        if (cached_player == p && cached_offset == entry) break;
+        if (depth >= COUNT(path)) return 0;
+        path[depth++] = frame;
+        if (!(entry & 1)) break;
+        while (frame >= 0 && clip->offsets[frame] == entry)
+            frame--;
+        if (frame < 0) return 0;
+    }
+    while (depth) {
+        int index = path[--depth], next = index + 1;
+        u32 entry = clip->offsets[index], start = entry & ~1u;
+        while (next < clip->frames && clip->offsets[next] == entry)
+            next++;
+        u32 length = (next < clip->frames ? (clip->offsets[next] & ~1u) : clip->bytes) - start;
+        cached_player = 0;
+        const u8 *ptr;
+#if USE_STREAM
+        if (p->stream) {
+            ptr = stream_frame(p->stream, start, length);
+            if (!ptr) return 0;
+        } else
+#endif
+            ptr = clip->data + start;
+        int mode = !clip->extended ? FRAME_PLAIN : (entry & 1) ? FRAME_TEMPORAL : FRAME_SPATIAL;
+        if (!frame_decode(video_frame, total, ptr, length, mode)) return 0;
+        cached_player = p;
+        cached_offset = entry;
+    }
     return 1;
 }
 static int current_frame(Player *p) {

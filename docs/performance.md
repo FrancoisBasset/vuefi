@@ -56,3 +56,18 @@ L’aperçu réutilise le tableau RGBA du client pour calculer le rectangle modi
 3. Limitez les grandes zones à dégradé radial, les filtres superposés et les images fréquemment redimensionnées sur un firmware lent.
 4. Si le volume ou le temps de chargement devient gênant, utilisez les [médias externes](media.md) et copiez tout `dist/EFI`. L’ISO contient ces ressources.
 5. Le compilateur compte les sites de rendu et les multiplicités des boucles statiques. Une boucle de taille inconnue conserve la borne de 512 éléments. Une application sans vidéo écarte le décodeur d’images vidéo et ses tampons. Une application sans son ni consultation du périphérique audio écarte aussi le pilote.
+
+## Taille des vidéos
+
+`npm run benchmark:media` compare l'ancien encodage et la compression adaptative sur les mêmes images. Le [script](../test/compression.js) utilise le film de `cinema`, une scène générée en RGB et quatre mires de FFmpeg. Il vérifie la durée, le nombre d'images, l'identité des échantillons audio et l'absence de surcoût pour les données vidéo. Les chiffres ci-dessous représentent les octets d'image, hors en-tête, index et PCM. La réduction du poids de l'ISO peut être moindre, notamment à cause de l'alignement des partitions.
+
+| Source | VFM1 | Encodage adaptatif | Réduction |
+| --- | ---: | ---: | ---: |
+| Film du modèle | 2 652 470 | 2 511 946 | 5,3 % |
+| Carré sur une trame répétée | 1 891 060 | 70 912 | 96,3 % |
+| Barres et compteur | 1 926 726 | 58 312 | 97,0 % |
+| Mire mobile | 1 526 402 | 663 662 | 56,5 % |
+| Fractale animée | 7 043 364 | 5 203 176 | 26,1 % |
+| Dégradé en rotation | 2 269 678 | 394 062 | 82,6 % |
+
+Ces chiffres sont reproductibles sur le poste de mesure. Le résultat varie avec le contenu, le profil et la version de FFmpeg. Une prise de vue bruitée peut n'offrir aucune répétition réutilisable. La conversion compare les candidats sur l'hôte, ce qui ajoute du calcul pendant le build. Les [tests du décodeur](../test/phrases.test.js) vérifient les pixels après retour en arrière et lors de la lecture simultanée de deux vidéos.

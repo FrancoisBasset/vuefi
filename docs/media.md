@@ -53,6 +53,18 @@ Pour choisir un média après le démarrage, utilisez `<video :file="path" contr
 
 Un fichier manquant, illisible ou mal formé déclenche `@error` et renseigne `$event.error`. Les autres contrôles restent utilisables. Remettez le fichier au bon endroit et appelez `player.value.load()` pour réessayer. L’aperçu inclut dans sa mémoire les fichiers externes déterminés au build et les présente dans son faux répertoire `\\EFI`. Il ne découvre aucun volume de la machine hôte.
 
+## Compatibilité des fichiers VFM
+
+Le lecteur de VueFI 0.25 accepte VFM1 et VFM2. La conversion compare plusieurs encodages de chaque image et ne passe à VFM2 que si des instructions étendues gagnent de la place. Le build automatise le choix, que le média soit incorporé à l’exécutable ou livré sur le disque. La conversion en RGB565 conserve 5 bits de rouge, 6 de vert et 5 de bleu. La compression supplémentaire préserve exactement ces pixels.
+
+Pour alimenter une application déjà installée, `vuefi media` affiche le format choisi, la durée, la taille et les caractéristiques du résultat. Un ancien lecteur ne reconnaît pas VFM2. Pour une application construite avec VueFI 0.12 à 0.24, utilisez la commande ci-dessous. Conservez les dimensions et la cadence par défaut pour les lecteurs antérieurs à 0.23. La commande refuse de remplacer un fichier existant.
+
+```sh
+npx vuefi media presentation.mp4 --vfm1
+```
+
+[Mesures et protocole de compression](performance.md#taille-des-vidéos) · [Disposition des fichiers VFM](vfm.md)
+
 ## Intégrer un lecteur
 
 Copiez les fichiers du modèle dans le dossier du composant. Le chemin doit être relatif au composant et rester dans le projet.
@@ -135,7 +147,7 @@ Dans le script, utilisez `film.value.play()`. Dans le template, `film.play()` es
 - **PC physique** reste à valider. Le pilote accepte Intel AC’97 `8086:2415` ou un contrôleur Intel HD Audio libre doté d’une sortie analogique compatible. Les chemins nécessitant un DSP, un mélangeur intermédiaire ou une configuration propriétaire, les sorties HDMI et les casques USB restent hors périmètre. Sans périphérique compatible, la vidéo avance, l’icône du son est barrée et `@error` permet d’afficher un message. `uefi.audio` signale la disponibilité du périphérique et `uefi.audioDevice` son nom. [Tester et diagnostiquer le son](audio.md).
 - **Aperçu**. Le même décodeur et le même mixeur sont compilés en WebAssembly. Web Audio transmet les échantillons au navigateur après interaction. Le matériel du poste de développement est indépendant du contrôleur disponible au démarrage.
 - Les conteneurs MP4, MOV, WebM, MKV, AVI, GIF, Ogg, WAV, FLAC, AAC, M4A, Opus et MP3 passent par les codecs installés sur le poste de développement. Première piste vidéo et première piste audio, sans flux réseau, listes de lecture, DRM ou capture micro. Chaque fichier source est limité à 256 Mio et 240 secondes, avec un maximum de 16 lecteurs. Le poids total des médias convertis par application est limité à 256 Mio, dont 48 Mio maximum intégrés. Une scène photographique détaillée peut occuper environ 6 Mio par seconde. Réduisez sa taille ou sa durée. Les projets sans médias restent indépendants de FFmpeg.
-- Le compilateur prépare des [images à la résolution choisie](#choisir-la-qualité) et du PCM stéréo 16 bits à 48 kHz. Une image RGB565 compressée par répétitions est accessible directement par son indice. La fluidité réelle dépend de la vitesse du GOP et du processeur. En cas de cadence insuffisante, réduisez les dimensions affichées ou le profil de conversion.
+- Le compilateur prépare des [images à la résolution choisie](#choisir-la-qualité) et du PCM stéréo 16 bits à 48 kHz. Un index localise chaque image RGB565. Lors d’un saut, le décodeur lit au plus une image complète puis huit mises à jour. La fluidité réelle dépend de la vitesse du GOP et du processeur. En cas de cadence insuffisante, réduisez les dimensions affichées ou le profil de conversion.
 
 ## Pourquoi cette architecture
 

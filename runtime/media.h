@@ -1,13 +1,15 @@
 #pragma once
 // Shared timeline. All durations exposed to the clock are integer milliseconds.
-// External inputs are indexed VFM1 files or canonical PCM WAV streams.
+// External inputs are indexed VFM files or canonical PCM WAV streams.
 #if USE_MEDIA
+#define VFM_MAX_PATCHES 8
 typedef struct {
     const u8 *data;
     u32 bytes;
     const u32 *offsets;
     int width, height, fps, frames, samples, duration;
     Text path;
+    int extended;
 } Clip;
 #if USE_STREAM
 typedef struct Stream Stream;

@@ -13,6 +13,7 @@ import { example, scratch, simpleCounter } from './support.js'
 import { gallery, buildGallery } from '../tools/gallery.js'
 import { makeFilm, makeHD, film, measuredTone } from './film.js'
 import { makeTypeProject } from './typeface.js'
+import { makePhrases, pixels as phrasePixels } from './phrases.js'
 
 async function boot(t, name, background, media = 'folder', pointing = 'tablet') {
   const project = await scratch(t)
@@ -21,6 +22,7 @@ async function boot(t, name, background, media = 'folder', pointing = 'tablet') 
     if (name !== 'film')
       await fs.writeFile(path.join(project, 'App.vue'), film.replace('<video ', '<video storage="external" '))
   } else if (name === 'hd') await makeHD(project)
+  else if (name === 'phrases') await makePhrases(project)
   else if (name === 'typeface') await makeTypeProject(project)
   else if (name === 'simple-counter') await fs.copyFile(simpleCounter, path.join(project, 'App.vue'))
   else if (['scroll', 'focus', 'drawing', 'volumes', 'grid', 'ports', 'palette'].includes(name))
@@ -1007,5 +1009,28 @@ test(
     ui.app.key(99)
     const off = await waitForFrame(shot, ui)
     assert.equal(get(off, 400, 442), 0xff, 'disabled captions')
+  }
+)
+
+test(
+  'OVMF · VFM2 seeks rebuild two independent films on ISO from bounded patch chains',
+  { timeout: 90000 },
+  async (t) => {
+    const { ui, screen, keys, shot, capture } = await boot(t, 'phrases', 0xffffff, 'cdrom')
+    sameFrame(screen, ui)
+    for (const [key, n] of [
+      ['k', 43],
+      ['b', 11],
+      ['r', 1],
+      ['k', 43]
+    ]) {
+      await keys(key)
+      ui.type(key)
+      const frame = await waitForFrame(shot, ui)
+      assert.ok(ui.find(n + ' and ' + (49 - n)), ui.texts())
+      phrasePixels(ui, 'left', n, frame.w, frame.rgb)
+      phrasePixels(ui, 'right', 49 - n, frame.w, frame.rgb)
+      if (key === 'b') await capture('vfm2', frame)
+    }
   }
 )

@@ -51,24 +51,35 @@ static int stream_header(Stream *s, int video) {
     if (s->source.size < sizeof(head) || !file_read(s, 0, sizeof(head), head)) return 0;
     u32 bytes = head[1], width = head[2], height = head[3], fps = head[4], frames = head[5],
         samples = head[6], ms = head[7];
-    if (head[0] != 0x314d4656u || !bytes || bytes > 256u * 1024 * 1024 || !fps || fps > VIDEO_MAX_FPS ||
-        frames > fps * MEDIA_SECONDS || samples > 48000 * MEDIA_SECONDS || !ms || ms > 1000 * MEDIA_SECONDS ||
-        (video ? !frames : !samples) || width > VIDEO_MAX_EDGE || height > VIDEO_MAX_EDGE ||
-        width * height > VIDEO_MAX_PIXELS || (video && width * height > VIDEO_CAPACITY) ||
-        (frames ? !width || !height : width || height) || samples * 4 > bytes ||
-        (!frames && bytes != samples * 4))
+    int extended = head[0] == 0x324d4656u;
+    if ((!extended && head[0] != 0x314d4656u) || !bytes || (bytes & 1) || bytes > 256u * 1024 * 1024 ||
+        !fps || fps > VIDEO_MAX_FPS || frames > fps * MEDIA_SECONDS || samples > 48000 * MEDIA_SECONDS ||
+        !ms || ms > 1000 * MEDIA_SECONDS || (video ? !frames : !samples) || width > VIDEO_MAX_EDGE ||
+        height > VIDEO_MAX_EDGE || width * height > VIDEO_MAX_PIXELS ||
+        (video && width * height > VIDEO_CAPACITY) || (frames ? !width || !height : width || height) ||
+        samples * 4 > bytes || (!frames && bytes != samples * 4))
         return 0;
     if (ms != (u32)max_i((samples + 47) / 48, (frames * 1000 + fps - 1) / fps)) return 0;
     s->base = sizeof(head) + frames * 4;
     if (s->base + bytes != s->source.size) return 0;
     if (frames) {
         if (!file_read(s, sizeof(head), frames * 4, s->offsets) || s->offsets[0] != samples * 4) return 0;
+        int depth = 0;
         for (u32 i = 0; i < frames; i++) {
-            u32 here = s->offsets[i], next = i + 1 < frames ? s->offsets[i + 1] : bytes;
-            if (here >= bytes || (here & 1) || next < here || next - here > width * height * 3 + 8) return 0;
+            u32 entry = s->offsets[i];
+            u32 here = entry & ~1u, next = i + 1 < frames ? s->offsets[i + 1] : bytes;
+            if (here >= bytes || (!extended && (entry & 1))) return 0;
+            // Only complete duplicates may share a disk position.
+            if (!i || entry != s->offsets[i - 1]) {
+                depth = (entry & 1) ? depth + 1 : 0;
+                if (depth > VFM_MAX_PATCHES) return 0;
+            }
+            if (next == entry) continue;
+            next &= ~1u;
+            if (next <= here || next - here > width * height * 3 + 8) return 0;
         }
     }
-    s->clip = (Clip){0, bytes, s->offsets, width, height, fps, frames, samples, ms, 0};
+    s->clip = (Clip){0, bytes, s->offsets, width, height, fps, frames, samples, ms, 0, extended};
     s->source_bytes = 4 * samples;
     s->source_rate = 48000;
     s->channels = s->byte_width = 2;

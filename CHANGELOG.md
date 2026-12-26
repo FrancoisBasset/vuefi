@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.25.0 · Lossless frame compression
+
+- Choose an encoding per frame using literal pixels, solid runs, repeated spatial patterns and at most eight consecutive temporal updates. Preserve RGB565 pixels and reuse the same decode buffer after random seeks.
+- Play [VFM1 and VFM2](docs/vfm.md) in firmware and preview. Export to an older application with `vuefi media --vfm1`. Report the actual format, dimensions, cadence, duration, sound and file size.
+- Check every visible pixel of two independent synthetic films, compare forward and reverse seeks on a booted ISO, validate corrupt indices and exercise both versions of the format. Reproduce size comparisons with `npm run benchmark:media`.
+
 ## 0.24.0 · Multilingual captions
 
 - Select up to eight local [WebVTT tracks](docs/media.md#sous-titres) with a native CC button, the C key, a reactive binding or a video ref. Keep captions in sync through seeks, pauses and loops.

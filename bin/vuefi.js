@@ -32,6 +32,7 @@ ${badge}     From a Vue component to bare metal.
   --media-storage  Override video and audio placement for build/run (auto, embedded or external)
   --quality        Video size for media (compact, standard, high or hd)
   --fps            Frame rate for media (1 to 50, default 24)
+  --vfm1           Create media for players built before VueFI 0.25
   --media          Boot the ISO as usb (default) or cdrom, or use folder to expose dist
   --audio          Choose a QEMU sound card for run (auto, ac97, hda or none)
   -h, --help       Show help             -v, --version   Show version
@@ -106,6 +107,7 @@ async function main() {
       audio: { type: 'string' },
       quality: { type: 'string' },
       fps: { type: 'string' },
+      vfm1: { type: 'boolean' },
       'media-storage': { type: 'string' },
       help: { type: 'boolean', short: 'h' },
       version: { type: 'boolean', short: 'v' }
@@ -120,7 +122,7 @@ async function main() {
     (command !== 'new' && (values.yes || values.template !== undefined)) ||
     (command !== 'dev' && values.port !== undefined) ||
     (command !== 'build' && values['no-iso']) ||
-    (command !== 'media' && (values.quality !== undefined || values.fps !== undefined)) ||
+    (command !== 'media' && (values.quality !== undefined || values.fps !== undefined || values.vfm1)) ||
     (command !== 'run' && (values.media !== undefined || values.audio !== undefined)) ||
     (!['run', 'build'].includes(command) && values['media-storage'] !== undefined)
   )
@@ -129,8 +131,28 @@ async function main() {
   if (command === 'media') {
     if (!arg) throw new Error('Choose a local file, e.g. vuefi media sunrise.mp4.')
     const { makeMedia } = await import('../src/media/convert.js')
-    const file = await makeMedia(arg, { quality: values.quality, fps: values.fps })
-    return log(`  ${mint('✓')}  ${path.relative(process.cwd(), file)}`)
+    const spinner = progress()
+    let file, summary
+    try {
+      spinner.set('Converting ' + path.basename(arg))
+      file = await makeMedia(arg, {
+        quality: values.quality,
+        fps: values.fps,
+        legacy: values.vfm1,
+        report({ version, bytes, width, height, fps, duration, audio }) {
+          const parts = ['VFM' + version, (duration / 1000).toFixed(2) + ' s']
+          if (width) parts.push(width + ' × ' + height + ' · ' + fps + ' fps')
+          if (audio) parts.push('48 kHz stereo')
+          parts.push(
+            bytes < 1024 ** 2 ? (bytes / 1024).toFixed(1) + ' KiB' : (bytes / 1024 ** 2).toFixed(1) + ' MiB'
+          )
+          summary = parts.join(' · ')
+        }
+      })
+    } finally {
+      spinner.stop()
+    }
+    return log(`  ${mint('✓')}  ${path.relative(process.cwd(), file)}  ${dim(summary)}`)
   }
   if (command === 'new') {
     log('\n' + badge + '    Make UEFI development fun again.\n')

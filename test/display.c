@@ -97,28 +97,62 @@ static void check_frames(void) {
             start[1] = 0x80;
             start[2] = 0x42;
             start[3] = 0xbe;
-            assert(frame_decode(out, n, start, 4));
+            assert(frame_decode(out, n, start, 4, FRAME_PLAIN));
             for (int i = 0; i < n; i++)
                 assert(out[i] == 0xbe42);
-            assert(!frame_decode(out, n - 1, start, 4));
-            assert(!frame_decode(out, n, start, 3));
+            assert(!frame_decode(out, n - 1, start, 4, FRAME_PLAIN));
+            assert(!frame_decode(out, n, start, 3, FRAME_PLAIN));
             assert(out[-1] == 0x1745 && out[n] == 0x1745);
             start[1] = 0;
             for (int i = 0; i < n; i++) {
                 start[2 + 2 * i] = i;
                 start[3 + 2 * i] = 0xff - i;
             }
-            assert(frame_decode(out, n, start, 2 + 2 * n));
+            assert(frame_decode(out, n, start, 2 + 2 * n, FRAME_PLAIN));
             for (int i = 0; i < n; i++)
                 assert(out[i] == i + 256 * (255 - i));
-            assert(!frame_decode(out, n, start, 1 + 2 * n));
-            assert(!frame_decode(out, n, start, 3 + 2 * n));
+            assert(!frame_decode(out, n, start, 1 + 2 * n, FRAME_PLAIN));
+            assert(!frame_decode(out, n, start, 3 + 2 * n, FRAME_PLAIN));
             assert(out[-1] == 0x1745 && out[n] == 0x1745);
         }
     }
 }
+static void check_patches(void) {
+    // Independent spatial phrase: repeat a three-color pattern across
+    // overlapping ranges of every size and alignment.
+    u16 out[320];
+    for (int n=1;n<256;n++)for(int size=1;size<=8;size++){
+        u8 data[32]={size,0};
+        for(int i=0;i<size;i++)data[2+i*2]=i+31;
+        int at=2+2*size;
+        data[at+2]=size;
+        data[at+4]=n;
+        int bytes=at+6, count=size+n;
+        assert(!frame_decode(out,count,data,bytes,FRAME_PLAIN));
+        assert(!frame_decode(out,count,data,bytes-1,FRAME_SPATIAL));
+        assert(!frame_decode(out,count-1,data,bytes,FRAME_SPATIAL));
+        out[count]=77;
+        assert(frame_decode(out,count,data,bytes,FRAME_SPATIAL));
+        for(int i=0;i<count;i++)assert(out[i]==31+i%size);
+        assert(out[count]==77);
+        data[at+2]=size+1;
+        assert(!frame_decode(out,count,data,bytes,FRAME_SPATIAL));
+        data[at+2]=0;
+        assert(!frame_decode(out,count,data,bytes,FRAME_SPATIAL));
+    }
+    u8 change[]={0,128,20,0,1,128,84,0,0,128,3,0};
+    frame_run(out,42,24);
+    assert(!frame_decode(out,24,change,sizeof(change),FRAME_SPATIAL));
+    assert(frame_decode(out,24,change,sizeof(change),FRAME_TEMPORAL));
+    for(int i=0;i<24;i++)assert(out[i]==(i==20?84:42));
+    change[2]=0;
+    assert(!frame_decode(out,24,change,sizeof(change),FRAME_TEMPORAL));
+    change[2]=25;
+    assert(!frame_decode(out,24,change,sizeof(change),FRAME_TEMPORAL));
+}
 int main(void) {
     check_frames();
+    check_patches();
     Graphics g = {.blit = transfer};
     display = &g;
     exercise(1, 1);

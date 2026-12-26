@@ -8,6 +8,7 @@ import { root, scratch } from './support.js'
 import { inspectEFI } from '../src/build.js'
 import { audioDevices } from '../src/qemu.js'
 import { templates } from '../src/scaffold.js'
+import { makePhrases } from './phrases.js'
 
 const exec = promisify(execFile)
 const cli = (cwd, ...args) =>
@@ -81,6 +82,7 @@ test('media creates a portable VFM with no project or overwrite', async (t) => {
   await fs.copyFile(path.join(root, 'examples/cinema/switch.wav'), path.join(dir, 'one.wav'))
   const result = await cli(dir, 'media', 'one.wav')
   assert.match(result.stdout, /one\.vfm/)
+  assert.match(result.stdout, /VFM1 . [0-9.]+ s . 48 kHz stereo . [0-9.]+ KiB/)
   const before = await fs.readFile(path.join(dir, 'one.vfm'))
   assert.equal(before.toString('ascii', 0, 4), 'VFM1')
   assert.equal(before.readUInt32LE(20), 0)
@@ -89,11 +91,18 @@ test('media creates a portable VFM with no project or overwrite', async (t) => {
   assert.ok((await fs.readFile(path.join(dir, 'one.vfm'))).equals(before))
   await assert.rejects(cli(dir, 'media'), /Choose a local file/)
   await assert.rejects(cli(dir, 'media', 'one.wav', '--fps', '30'), /video source/)
-  await fs.copyFile(path.join(root, 'examples/cinema/flight.mp4'), path.join(dir, 'sample.mp4'))
-  await cli(dir, 'media', 'sample.mp4', '--quality', 'compact', '--fps', '20')
-  const compact = await fs.readFile(path.join(dir, 'sample.vfm'))
+  await makePhrases(dir)
+  const details = await cli(dir, 'media', 'motion.mov', '--quality', 'compact', '--fps', '20')
+  assert.match(details.stdout, /VFM2 . 2\.00 s . 192 × 108 . 20 fps/)
+  await fs.copyFile(path.join(dir, 'motion.mov'), path.join(dir, 'legacy.mov'))
+  await cli(dir, 'media', 'legacy.mov', '--vfm1', '--quality', 'compact', '--fps', '20')
+  const legacy = await fs.readFile(path.join(dir, 'legacy.vfm'))
+  assert.equal(legacy.toString('ascii', 0, 4), 'VFM1')
+  const compact = await fs.readFile(path.join(dir, 'motion.vfm'))
+  assert.ok(compact.length < legacy.length)
   assert.ok(compact.readUInt32LE(8) <= 320 && compact.readUInt32LE(12) <= 180)
   assert.equal(compact.readUInt32LE(16), 20)
   await assert.rejects(cli(dir, 'build', '--quality', 'hd'), /Option unavailable/)
+  await assert.rejects(cli(dir, 'build', '--vfm1'), /Option unavailable/)
   await assert.rejects(cli(dir, 'doctor', '--media-storage', 'auto'), /Option unavailable/)
 })

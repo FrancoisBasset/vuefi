@@ -204,7 +204,7 @@ Ajoutez le préfixe `@`. Les [gestes et raccourcis](input.md) dépendent du pilo
 | `.gif` | ✅ | Vidéo ou image animée muette en boucle selon la balise. |
 | `.mp3`, `.ogg`, `.oga`, `.aac`, `.m4a`, `.opus`, `.flac` | ✅ | [Conversion audio avec FFmpeg](audio.md) par `src`. |
 | `.wav` | ✅ | Conversion par `src` ou lecture native de PCM mono ou stéréo 8 ou 16 bits par `:file`. |
-| `.vfm` | ✅ | Lecture indexée par `:file` ou distribution externe sur l’ISO. |
+| `.vfm` | ✅ | Lecture indexée VFM1 et VFM2 par `:file` ou distribution externe sur l’ISO. |
 | `.vtt` | 🟡 | Jusqu’à 512 intervalles et 3 lignes par entrée. [Détails et commandes](media.md#sous-titres). |
 | `.png` | ✅ | Image décodée sur le poste de développement avec transparence. |
 | `.jpg`, `.jpeg`, `.webp` | ✅ | Image fixe locale convertie avec FFmpeg. |

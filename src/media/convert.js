@@ -5,6 +5,8 @@ import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { profile, videoSize, streamLead, timeLimit } from './profile.js'
+import { frameEncoder, frameTypes } from './frames.js'
+export { encodeFrame } from './frames.js'
 
 export const formats = new Map(
   Object.entries({
@@ -88,43 +90,6 @@ export function identify(filename, video, options = {}) {
   return { input, width, height, audio, audioSamples, fps, videoFrames, audioLead, videoLead }
 }
 
-// PackBits-style words. The high bit selects a run, the low 15 bits are
-// a nonzero pixel count. No inter-frame dependency, including after seek.
-export function encodeFrame(rgb) {
-  const count = rgb.length / 3,
-    colors = new Uint16Array(count)
-  for (let i = 0, p = 0; i < count; i++, p += 3)
-    colors[i] = ((rgb[p] & 248) << 8) | ((rgb[p + 1] & 252) << 3) | (rgb[p + 2] >> 3)
-  const out = Buffer.allocUnsafe(count * 3 + 8)
-  let pos = 0,
-    start = 0,
-    i = 0
-  function word(value) {
-    out.writeUInt16LE(value, pos)
-    pos += 2
-  }
-  function flush() {
-    if (i === start) return
-    word(i - start)
-    while (start < i) word(colors[start++])
-  }
-  while (i < count) {
-    let n = 1
-    while (n < 32767 && i + n < count && colors[i + n] === colors[i]) n++
-    if (n >= 3) {
-      flush()
-      word(0x8000 | n)
-      word(colors[i])
-      start = i += n
-    } else {
-      ++i
-      if (i - start === 32767) flush()
-    }
-  }
-  flush()
-  return Buffer.from(out.subarray(0, pos))
-}
-
 async function decode(input, args, accept) {
   const proc = spawn(
     process.env.VUEFI_FFMPEG || 'ffmpeg',
@@ -172,6 +137,7 @@ export async function convert(media, remaining = limit, max = limit) {
   const { input, width, height, audio, fps } = media
   const chunks = [],
     offsets = []
+  let extended = false
   let size = 0,
     samples = 0
   function add(data) {
@@ -194,13 +160,14 @@ export async function convert(media, remaining = limit, max = limit) {
   }
   if (width) {
     const frame = Buffer.alloc(width * height * 3)
-    let used = 0,
-      last
+    let used = 0
+    const encode = frameEncoder(width * height, media.legacy)
     if (media.videoLead) {
       // A black opening uses one packed frame, however long the gap.
-      last = encodeFrame(frame)
+      const last = encode(frame)
+      extended = last.type !== frameTypes.plain
       for (let i = 0; i < media.videoLead; i++) offsets.push(size)
-      add(last)
+      add(last.data)
     }
     await decode(
       input,
@@ -225,12 +192,14 @@ export async function convert(media, remaining = limit, max = limit) {
           used += n
           if (used === frame.length) {
             if (offsets.length >= fps * timeLimit) throw new Error('Video duration exceeds 240 seconds.')
-            const encoded = encodeFrame(frame)
-            if (last?.equals(encoded)) offsets.push(offsets.at(-1))
+            const encoded = encode(frame)
+            if (!encoded) offsets.push(offsets.at(-1))
             else {
-              offsets.push(size)
-              add(encoded)
-              last = encoded
+              // The index occupies whole words. Use its low bit to mark
+              // a patch without expanding the directory.
+              if (encoded.type !== frameTypes.plain) extended = true
+              offsets.push(size + Number(encoded.type === frameTypes.temporal))
+              add(encoded.data)
             }
             used = 0
           }
@@ -242,17 +211,16 @@ export async function convert(media, remaining = limit, max = limit) {
     while (offsets.length < media.videoFrames) offsets.push(offsets.at(-1))
   }
   const duration = Math.max(Math.ceil(samples / 48), Math.ceil((offsets.length * 1000) / fps))
-  return { data: Buffer.concat(chunks, size), offsets, samples, duration }
+  return { data: Buffer.concat(chunks, size), offsets, samples, duration, extended }
 }
 
-// VFM1 is deliberately seekable. Each distinct image is independently
-// compressed. The 32-byte header and frame directory precede the payload,
-// so even a long video needs only one small initial read in the firmware.
+// Both versions use a 32-byte header, PCM and a directory of byte positions.
+// A VFM1 clip is still emitted when no extended commands were selected.
 export function packMedia(media, clip) {
   const { width, height, fps } = media
   const { offsets, data, samples, duration } = clip
   const head = Buffer.alloc(32 + 4 * offsets.length)
-  head.write('VFM1')
+  head.write(clip.extended ? 'VFM2' : 'VFM1')
   const values = [data.length, width, height, fps, offsets.length, samples, duration, ...offsets]
   values.forEach((value, i) => head.writeUInt32LE(value, 4 + 4 * i))
   return Buffer.concat([head, data])
@@ -324,7 +292,7 @@ _Alignas(4) static const u8 ${id}_data[] = {
 #embed "${id}.bin"
 };
 static const u32 ${id}_offsets[] = { ${offsets.join(',') || 0} };
-static const Clip ${id} = { ${id}_data, sizeof(${id}_data), ${id}_offsets, ${width}, ${height}, ${fps}, ${offsets.length}, ${samples}, ${duration} };
+static const Clip ${id} = { ${id}_data, sizeof(${id}_data), ${id}_offsets, ${width}, ${height}, ${fps}, ${offsets.length}, ${samples}, ${duration}, 0, ${clip.extended ? 1 : 0} };
 `
   }
   if (preview) {
@@ -340,7 +308,7 @@ static const Clip ${id} = { ${id}_data, sizeof(${id}_data), ${id}_offsets, ${wid
 
 // For media selected from the firmware at run time, with no known source
 // at link time. Never overwrite an earlier conversion or follow a target link.
-export async function makeMedia(name, options) {
+export async function makeMedia(name, options = {}) {
   const file = path.resolve(name)
   if (!(await fs.promises.stat(file)).isFile()) throw new Error('Choose a local video or audio file.')
   const ext = path.extname(file).toLowerCase()
@@ -349,7 +317,7 @@ export async function makeMedia(name, options) {
     ['.wav', '.mp3', '.aac', '.m4a', '.ogg', '.oga', '.opus', '.flac'].includes(ext) ? false : 'auto',
     options
   )
-  const clip = await convert(media, totalLimit, totalLimit)
+  const clip = await convert({ ...media, legacy: options.legacy }, totalLimit, totalLimit)
   const target = path.join(path.dirname(file), path.parse(file).name + '.vfm')
   const buffer = packMedia(media, clip)
   try {
@@ -359,5 +327,14 @@ export async function makeMedia(name, options) {
       throw new Error('File already exists. Choose a different source name for ' + target)
     throw e
   }
+  options.report?.({
+    version: clip.extended ? 2 : 1,
+    bytes: buffer.length,
+    width: media.width,
+    height: media.height,
+    fps: media.fps,
+    duration: clip.duration,
+    audio: clip.samples > 0
+  })
   return target
 }
