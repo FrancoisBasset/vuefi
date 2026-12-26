@@ -44,7 +44,7 @@ Les feuilles restent locales au composant. Le moteur classe les sélecteurs par 
 
 | Propriétés | Valeurs et comportement |
 | --- | --- |
-| `display` | `block` empile les enfants. `flex` et `inline-flex` placent les enfants en ligne par défaut. Spécifiez `flex-direction: column` pour une colonne. `inline` et `inline-block` composent les enfants en ligne. `grid` utilise des pistes. `none` retire la boîte et ses enfants de la mise en page. |
+| `display` | `block` empile les enfants. `flex` et `inline-flex` placent les enfants en ligne par défaut. Spécifiez `flex-direction: column` pour une colonne. `inline` partage les lignes de texte. `inline-block` conserve une boîte autonome dans un [paragraphe composé](documents.md#composer-une-ligne). `grid` utilise des pistes. `none` retire la boîte et ses enfants de la mise en page. |
 | `width`, `height` et leurs variantes `min-` et `max-` | `auto`, longueur ou pourcentage entier de 0 à 100. Fixez la hauteur du parent pour une hauteur relative. Dimensions en boîte englobante, avec le padding. Seul `box-sizing: border-box` est disponible. |
 | `margin`, `padding` et variantes par côté | Une à quatre longueurs dans l’ordre haut, droite, bas, gauche. Marges négatives et `auto`, par exemple `margin: 0 auto`. |
 | `gap`, `row-gap`, `column-gap` | Une ou deux longueurs. Pour deux valeurs, espacement des lignes puis des colonnes. |

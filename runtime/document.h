@@ -57,6 +57,9 @@ static void number_items(int i) {
     list->s.px = max_i(list->s.px, width + 8);
 }
 
+#if USE_PARAGRAPHS
+#include "paragraph.h"
+#endif
 static void align_line(int first, int stop, int y, int h, int used, int w, Style *s) {
     int offset_x = offset(s->text_align, w - used);
     for (int j = first; j < stop; j = nodes[j].end) {
@@ -99,6 +102,9 @@ static void size_inline(int i, int w, int fixed) {
         natural_height(i, top + bottom, fixed);
         return;
     }
+#if USE_PARAGRAPHS
+    if (paragraph_layout(i, w, fixed)) return;
+#endif
     CHILDREN(i, c) {
         Node *a = nodes + c;
         int br = a->role == ROLE_BREAK;

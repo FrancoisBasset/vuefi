@@ -340,7 +340,7 @@ export function declaration(prop, raw, fail) {
       return { [prop.replace('-', '_')]: value === 'none' || value === 'auto' ? 0 : dim(value, false) }
     case 'display':
       return {
-        layout: oneOf({ flex: 1, 'inline-flex': 1, block: 5, inline: 2, 'inline-block': 2, grid: 3, none: 4 })
+        layout: oneOf({ flex: 1, 'inline-flex': 1, block: 5, inline: 2, 'inline-block': 6, grid: 3, none: 4 })
       }
     case 'position':
       return { position: oneOf({ static: 0, relative: 1, absolute: 2, fixed: 3, sticky: 4 }) }

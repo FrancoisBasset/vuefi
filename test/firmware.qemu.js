@@ -26,7 +26,18 @@ async function boot(t, name, background, media = 'folder', pointing = 'tablet') 
   else if (name === 'typeface') await makeTypeProject(project)
   else if (name === 'simple-counter') await fs.copyFile(simpleCounter, path.join(project, 'App.vue'))
   else if (
-    ['scroll', 'focus', 'drawing', 'volumes', 'grid', 'ports', 'palette', 'tickets', 'routes'].includes(name)
+    [
+      'scroll',
+      'focus',
+      'drawing',
+      'volumes',
+      'grid',
+      'ports',
+      'palette',
+      'tickets',
+      'routes',
+      'letter'
+    ].includes(name)
   )
     await fs.copyFile(new URL(`./fixtures/${name}.vue`, import.meta.url), path.join(project, 'App.vue'))
   else
@@ -1102,3 +1113,32 @@ test('OVMF · multiple listbox keyboard, row hit testing, reset and scroll', { t
   assert.ok(ui.find('1 selected / 3 edits'), ui.texts())
   await waitForFrame(shot, ui, { x, y })
 })
+
+test(
+  'OVMF · wrapped text, nested links, pointer holes and resize agree with the preview',
+  { timeout: 90000 },
+  async (t) => {
+    const { ui, keys, shot, capture, move, input } = await boot(t, 'letter', 0xffffff, 'cdrom')
+    await capture('paragraph', await waitForFrame(shot, ui))
+    const n = ui.id('notes')
+    assert.equal(n.h, 48)
+    const click = async (x, y, want) => {
+      await move(x, y)
+      ui.app.pointer(x, y, 0)
+      await input('mouse_button 1')
+      ui.app.pointer(x, y, 1)
+      await input('mouse_button 0')
+      ui.app.pointer(x, y, 0)
+      assert.ok(ui.find('Notes ' + want), ui.texts())
+      await waitForFrame(shot, ui, { x, y })
+    }
+    await click(n.x + 12, n.y + 12, 0)
+    await click(n.x + 12, n.y + 36, 1)
+    await click(n.x + n.w - 15, n.y + 12, 2)
+    await keys('tab', 'ret')
+    ui.app.key(9)
+    ui.app.key(13)
+    assert.equal(ui.id('notes').h, 24)
+    await capture('paragraph-wide', await waitForFrame(shot, ui, { x: n.x + n.w - 15, y: n.y + 12 }))
+  }
+)

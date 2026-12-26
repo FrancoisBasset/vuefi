@@ -154,7 +154,11 @@ static int under_pointer(Node *n) {
     int x, y;
     return !n->hidden && !n->s.invisible && !n->s.inert && relative_pointer(n, &x, &y) && x >= n->clip_left &&
            x < n->clip_right && y >= n->clip_top && y < n->clip_bottom && x >= n->x && x < n->x + n->w &&
-           y + scroll >= n->y && y + scroll < n->y + n->h && inside_region(n, x, y + scroll);
+           y + scroll >= n->y && y + scroll < n->y + n->h &&
+#if USE_PARAGRAPHS
+           (!n->first_piece || inside_pieces(n, x - n->x, y + scroll - n->y)) &&
+#endif
+           inside_region(n, x, y + scroll);
 }
 static int pointed(void) {
     if (fault || pointer_x < 0 || pointer_y < 0) return -1;

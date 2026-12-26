@@ -20,6 +20,12 @@ static void draw_choice(Node *control, int first, int x, int y, int width, int h
         if (n->hidden || n->s.invisible || !n->alpha) continue;
         int top = n->y - scroll;
         clip.alpha = n->alpha;
+#if USE_PARAGRAPHS
+        if (n->first_piece) {
+            paint_pieces(n, n->s.bg, 0, n->s.color == control->s.color ? ink : n->s.color);
+            continue;
+        }
+#endif
         draw_surface(n, top, n->s.bg);
         if (n->font) {
             u32 saved = n->s.color;

@@ -92,7 +92,7 @@ typedef struct {
     Text accept, earliest, latest;
 } Field;
 enum { START, CENTER, END, STRETCH, BETWEEN, AUTO_ALIGN, AROUND, EVENLY, BASELINE };
-enum { LAY_DEFAULT, LAY_FLEX, LAY_INLINE, LAY_GRID, LAY_NONE, LAY_BLOCK };
+enum { LAY_DEFAULT, LAY_FLEX, LAY_INLINE, LAY_GRID, LAY_NONE, LAY_BLOCK, LAY_INLINE_BLOCK };
 enum { POS_STATIC, POS_RELATIVE, POS_ABSOLUTE, POS_FIXED, POS_STICKY };
 enum { MARGIN_AUTO = -32768, INSET_AUTO = -65536, DIM_ZERO = -10001, BASIS_AUTO = -10002 };
 typedef struct {
@@ -150,7 +150,13 @@ typedef struct {
     int role, parent, hidden, disabled, tab_index, autofocus, skip_validation, draggable;
     Text id, name, title, aria, aria_role, value, target, lang, drag_value;
     int fx, fy, extent, inner_scroll, alpha;
-    int line_end, line_size;
+    int line_end, line_size, phrasing;
+#if USE_DIRECTION
+    int direction, resolved;
+#endif
+#if USE_PARAGRAPHS
+    int first_piece, last_piece;
+#endif
     int flow_at, flow_count, limit_h, frozen, basis, natural_width, natural_height;
     int viewport, fixed, client_y;
 #if USE_SCROLLING
@@ -312,6 +318,20 @@ static void end_node(Node *node) {
     if (node->kind == INPUT) field_caption(node);
     if (node->kind != BOX && node->kind != PICTURE && node->kind != MEDIA && node->kind != GAUGE) {
         append_char(0);
+#if USE_PARAGRAPHS
+        if (node->phrasing && !node->s.preserve) {
+            int out = node->start;
+            for (int j = out; pool[j]; j++) {
+                u16 ch = pool[j];
+                if (ch == ' ' || ch == '\t' || ch == '\r') {
+                    if (out > node->start && pool[out - 1] == ' ') continue;
+                    ch = ' ';
+                }
+                pool[out++] = ch;
+            }
+            pool[out] = 0;
+        }
+#endif
         if (node->s.casing && node->kind != INPUT) style_case(node->s.casing, pool + node->start);
         for (int i = 0; i < COUNT(fonts); ++i) {
             if (fonts[i].size == node->s.size && fonts[i].bold == node->s.bold &&
@@ -324,6 +344,9 @@ static void end_node(Node *node) {
         node->font = fonts;
     }
 }
+#if USE_DIRECTION
+#include "direction.h"
+#endif
 static const Glyph *glyph(const Font *font, u16 c) {
     if (c >= 32 && c <= 255) return &font->glyph[c - 32];
     for (int i = 0; i < COUNT(extra_chars); ++i)
@@ -424,7 +447,7 @@ static void measure(int i) {
     Node *n = &nodes[i];
     Style *s = &n->s;
     int w = 0, h = 0;
-    int row = s->row || s->layout == LAY_INLINE || n->role == ROLE_ROW;
+    int row = s->row || s->layout == LAY_INLINE || s->layout == LAY_INLINE_BLOCK || n->role == ROLE_ROW;
     if (n->font) {
         int lines;
         w = natural_text_width(n, pool + n->start, &lines);

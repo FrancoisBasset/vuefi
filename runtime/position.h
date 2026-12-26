@@ -136,6 +136,9 @@ static void arrange(void) {
 #if USE_SCROLLING
     ++layout_number;
 #endif
+#if USE_DIRECTION
+    resolve_directions();
+#endif
     prepare_flow();
     Node *root = nodes;
     if (root->hidden) {

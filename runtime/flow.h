@@ -3,6 +3,9 @@
 // allocating per-line buffers or changing Vue's document and focus order.
 static int flow[MAX_NODES], flow_end;
 static void prepare_flow(void) {
+#if USE_PARAGRAPHS
+    reset_pieces();
+#endif
     flow_end = 0;
     for (int i = 0; i < count; i++) {
         Node *n = nodes + i;
@@ -312,7 +315,7 @@ static void size_children(int i, int fixed) {
         return;
     }
     if (n->kind != BOX) return;
-    if (n->role == ROLE_RUBY || s->layout == LAY_INLINE) {
+    if (n->role == ROLE_RUBY || s->layout == LAY_INLINE || s->layout == LAY_INLINE_BLOCK) {
         size_inline(i, w, fixed);
         return;
     }

@@ -69,12 +69,22 @@ export function semantics(ctx, el, a, node, kind, isFlow) {
     }
   }
   if (Object.hasOwn(roles, tag)) set('role', 'ROLE_' + roles[tag])
+  if (isFlow && !el.choice) build.features.add('PARAGRAPHS')
+  if (inline.includes(tag) && !['ruby', 'rt', 'rp'].includes(tag) && !el.choice) set('phrasing', 1)
   if (isFlow && tag !== 'ruby')
     build.view.push(`if(!${node}->s.layout&&!${node}->s.oriented)${node}->s.layout=LAY_INLINE;`)
   if (tag === 'rp') set('hidden', 1)
   const dir = a.literal('dir', tag === 'bdi' ? 'auto' : null)
-  if (dir) set('s.rtl', Number(index(source, el, dir, ['auto', 'ltr', 'rtl']) === 2))
-  else if (tag === 'bdo') source.fail(el, 'Specify dir="rtl" or dir="ltr" on <bdo>.')
+  if (tag === 'bdo' && !['ltr', 'rtl'].includes(dir))
+    source.fail(el, 'Specify dir="rtl" or dir="ltr" on <bdo>.')
+  if (dir !== null) {
+    build.features.add('DIRECTION')
+    const kind = index(source, el, dir, ['auto', 'ltr', 'rtl'])
+    set(
+      'direction',
+      tag === 'bdo' ? ['', 'FORCE_LTR', 'FORCE_RTL'][kind] : ['AUTO_DIR', 'LEFT_DIR', 'RIGHT_DIR'][kind]
+    )
+  }
   const lang = a.get('lang')
   if (lang) set('lang', lang)
   if (tag === 'a' || tag === 'area') {

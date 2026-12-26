@@ -97,6 +97,63 @@ static u32 style_rgb(Text s) {
     check(rgb >= 0, L"Bound color must use #rrggbb");
     return (u32)max_i(0, rgb);
 }
+static void paint_run(Node *n, Text str, int len, int width, int ellipsis, int x, int y, int baseline,
+                      int left, int w, u32 color) {
+    Style *s = &n->s;
+#if USE_DIRECTION
+    if (n->resolved && len > 1) str = visual_text(n->resolved, str, len);
+#endif
+    if (s->decoration) {
+        int pos = s->decoration == 1 ? baseline + 2 : s->decoration == 2 ? baseline - s->size / 3 : y + 1;
+        rect(x, pos, min_i(w, width), max_i(1, s->size / 16), 0, color, 0, 0);
+    }
+    for (int k = 0; k < len + ellipsis; ++k) {
+        u16 ch = k == len ? 0x2026 : str[k];
+        const Glyph *g = glyph(n->font, ch);
+        int adv = advance_width(n, ch);
+        const u8 *mask = n->font->alpha + g->start;
+        for (int row = 0; row < g->height; ++row) {
+            int py = baseline + g->y + row;
+            if (py < n->y - scroll || py >= n->y - scroll + n->h) continue;
+            for (int col = 0; col < g->width; ++col) {
+                int px = x + g->x + col + (adv - g->advance) / 2 + (s->italic ? (baseline - py) / 5 : 0);
+                if ((px < n->x || px >= n->x + n->w) && (s->preserve < 2 || s->overflow_x || s->ellipsis ||
+                                                         n->kind == INPUT || n->kind == BUTTON))
+                    continue;
+                if (n->model && (px < left || px >= left + w)) continue;
+                int a = mask[row * g->width + col];
+#if USE_SURFACES
+                if (s->text_shadow)
+                    dot(px + s->text_shadow_x, py + s->text_shadow_y, s->text_shadow & 0xffffff,
+                        a * (s->text_shadow >> 24) / 255);
+#endif
+                dot(px, py, color, n->key ? a * s->color_alpha / 255 : a);
+            }
+        }
+        x += adv + s->spacing;
+    }
+}
+#if USE_PARAGRAPHS
+static void draw_focus(Node *n, int y);
+static void paint_pieces(Node *n, u32 bg, int focused, u32 color) {
+    Node piece = *n;
+    for (int id = n->first_piece; id; id = pieces[id].next) {
+        TextPiece *r = pieces + id;
+        piece.x = n->x + r->x;
+        piece.y = n->y + r->y;
+        piece.w = r->w;
+        piece.h = r->h;
+        int y = piece.y - scroll;
+        draw_surface(&piece, y, bg);
+        if (n->font) {
+            int baseline = y + (piece.h + piece.s.size * 73 / 100) / 2;
+            paint_run(&piece, pool + r->start, r->length, piece.w, 0, piece.x, y, baseline, piece.x, piece.w,
+                      color);
+        }
+        if (focused) draw_focus(&piece, y);
+    }
+}
+#endif
 static void draw_text(Node *n, int focused) {
     Style *s = &n->s;
     Text str = pool + n->start;
@@ -157,36 +214,7 @@ static void draw_text(Node *n, int focused) {
                 bottom = min_i(y + line, n->y + n->h - scroll - border_at(s, 2));
             if (end > begin && bottom > top) rect(begin, top, end - begin, bottom - top, 0, 0xa7c8f8, 0, 0);
         }
-        if (s->decoration) {
-            int pos = s->decoration == 1 ? baseline + 2 : s->decoration == 2 ? baseline - s->size / 3 : y + 1;
-            rect(x, pos, min_i(w, width), max_i(1, s->size / 16), 0, color, 0, 0);
-        }
-        for (int k = 0; k < len + ellipsis; ++k) {
-            u16 ch = k == len ? 0x2026 : str[s->rtl ? len - k - 1 : k];
-            const Glyph *g = glyph(n->font, ch);
-            int adv = advance_width(n, ch);
-            const u8 *mask = n->font->alpha + g->start;
-            for (int row = 0; row < g->height; ++row) {
-                int py = baseline + g->y + row;
-                if (py < n->y - scroll || py >= n->y - scroll + n->h) continue;
-                for (int col = 0; col < g->width; ++col) {
-                    int px = x + g->x + col + (adv - g->advance) / 2 + (s->italic ? (baseline - py) / 5 : 0);
-                    if ((px < n->x || px >= n->x + n->w) &&
-                        (s->preserve < 2 || s->overflow_x || s->ellipsis || n->kind == INPUT ||
-                         n->kind == BUTTON))
-                        continue;
-                    if (n->model && (px < left || px >= left + w)) continue;
-                    int a = mask[row * g->width + col];
-#if USE_SURFACES
-                    if (s->text_shadow)
-                        dot(px + s->text_shadow_x, py + s->text_shadow_y, s->text_shadow & 0xffffff,
-                            a * (s->text_shadow >> 24) / 255);
-#endif
-                    dot(px, py, color, n->key ? a * s->color_alpha / 255 : a);
-                }
-            }
-            x += adv + s->spacing;
-        }
+        paint_run(n, str, len, width, ellipsis, x, y, baseline, left, w, color);
         if (focused && n->model && w >= 2 && position >= 0 && position <= len && !n->field.readonly &&
             (position < len || !str[len] || str[len] == '\n' || !*n->model)) {
             int top = max_i(y, n->y - scroll + border_at(s, 0));
@@ -337,6 +365,12 @@ static void paint(void) {
             limit_clip();
 #endif
             u32 bg = hover == i && s->hover_bg != TRANSPARENT ? s->hover_bg : s->bg;
+#if USE_PARAGRAPHS
+            if (n->first_piece) {
+                paint_pieces(n, bg, i == focus && n->interactive, n->s.color);
+                continue;
+            }
+#endif
             draw_surface(n, y, bg);
             if (n->kind == INPUT)
                 draw_control(n, y, i == focus);

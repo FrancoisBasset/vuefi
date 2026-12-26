@@ -41,7 +41,19 @@ Essayez les fiches [listes et numérotation](lists.md), [navigation entre vues e
 | `figure figcaption` | Boîte avec légende de petite taille. |
 | `ol ul menu li dl dt dd` | Liste numérotée, à puces ou descriptive. `ol` accepte `start`, `reversed` et `type` parmi `1 a A i I`. `li value` change la numérotation. |
 
-Les paragraphes composés placent les segments sur une ligne tant qu’il reste de la place. Un segment trop long se replie dans sa propre boîte. On peut imposer une coupure avec `br`. Les textes en écriture complexe et la composition bidirectionnelle Unicode complète restent hors du périmètre. Voir les [caractères disponibles](syntax.md).
+## Composer une ligne
+
+Dans un paragraphe, le texte en gras, les liens et le texte ordinaire peuvent partager plusieurs lignes. Essayez `<p>Bienvenue dans <strong>VueFI</strong>, le framework <em>UEFI</em> moderne.</p>` avec une largeur de 180 pixels. La virgule reste avec le dernier mot. Le fond d’une balise `mark`, le contour de focus et la zone cliquable d’un lien suivent chaque portion de ligne. Une référence vers un lien reste unique, quelle que soit sa longueur.
+
+- Utilisez `br` pour forcer une nouvelle ligne, `wbr` pour autoriser une coupure supplémentaire et `&nbsp;` pour attacher deux mots. Un mot plus large que le paragraphe peut être coupé entre deux caractères.
+- Dans le flux ordinaire, les espaces consécutifs se réduisent à un espace et les blancs de début et fin de ligne sont écartés. Le clavier `kbd`, les images et les éléments en `inline-block` sont placés d’un bloc. Une boîte ayant son propre espacement, une largeur explicite, un cadre ou une transformation conserve aussi sa mise en page interne.
+- Le retour à la ligne entre fragments s’applique à `white-space: normal` sans `gap`. Pour les autres modes, le moteur tient les boîtes séparées. La réserve est de 4 096 fragments visibles par rendu, en plus de la limite habituelle sur les éléments. Une ligne traversant deux styles utilise au moins deux fragments.
+
+### Sens de lecture
+
+Utilisez `<bdi>{{ nom }}</bdi>` pour isoler un libellé de sens inconnu. `dir="auto"` recherche la première lettre du contenu, en ignorant les chiffres et les sous-arbres qui déclarent leur propre direction. Les suites de chiffres conservent leur ordre. `<bdo dir="rtl">123</bdo>` impose au contraire l’ordre visuel `321`. Les gestionnaires et les modèles reçoivent toujours la valeur logique.
+
+Le moteur vise des libellés simples, par exemple un nom en hébreu suivi d’un numéro avec une [police locale](styles.md#polices-locales) qui fournit ces lettres. Les signes combinés, les ligatures contextuelles, l’édition bidirectionnelle et le miroir des parenthèses ne sont pas pris en charge. La direction est résolue pour les libellés déclarés puis héritée. Il s’agit d’un sous-ensemble des règles de [direction HTML](https://html.spec.whatwg.org/multipage/dom.html#the-dir-attribute) et de [réordonnancement Unicode](https://www.unicode.org/reports/tr9/). Voir les [caractères disponibles](syntax.md).
 
 Utilisez `font-family: monospace` ou `sans-serif`, `font-style: italic` ou `normal`, `text-decoration: underline`, `overline`, `line-through` ou `none`, et `line-height` en pixels. `white-space: nowrap` désactive le retour automatique. Pour conserver l’indentation du fichier source, utilisez `pre`.
 

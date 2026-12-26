@@ -155,7 +155,7 @@ function text(ctx, children, fonts, preserve = false, inline = false) {
   for (let i = 0; i < children.length; i++) {
     const c = children[i]
     if (c.type === 2) {
-      let value = preserve ? c.content.replaceAll('\t', '    ') : c.content.replace(/\s+/g, ' ')
+      let value = preserve ? c.content.replaceAll('\t', '    ') : c.content.replace(/[\t \n\r\f]+/g, ' ')
       if (!preserve && !inline) {
         if (!i) value = value.trimStart()
         if (i === children.length - 1) value = value.trimEnd()
@@ -278,7 +278,7 @@ function element(ctx, el, parent, inherited, depth) {
         loc: el.loc
       })
     }
-    siblings({ ...ctx, preserve }, list, node, fonts, depth + 1)
+    siblings({ ...ctx, preserve, phrased: flow && !el.choice }, list, node, fonts, depth + 1)
   } else if (kind === 'BUTTON' && el.tag === 'input') {
     const type = inputType(ctx, el)
     const value = a.get(
@@ -298,7 +298,7 @@ function element(ctx, el, parent, inherited, depth) {
       a.rest.delete(content)
       if (children.length) source.fail(content, 'Choose v-text or child content.')
       text(ctx, [{ type: 5, content: content.exp }], fonts)
-    } else text(ctx, children, fonts, preserve, el.implicit)
+    } else text(ctx, children, fonts, preserve, el.implicit || ctx.phrased)
     if (el.tag === 'q') build.view.push('append_char(0x201d);')
   } else if (children.some((c) => c.type === 1)) source.fail(el, 'Put a progress label outside the control.')
   a.finish()

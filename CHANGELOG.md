@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.27.0 · Wrapped text and directional labels
+
+- Share lines between text, nested links, emphasis and highlights in [mixed paragraphs](docs/documents.md#composer-une-ligne). Keep punctuation with its word, support optional breaks and preserve nonbreaking spaces. Place inline blocks as units.
+- Use the same line fragments for drawing, focus outlines and pointer interactions. Keep an element's identity through reflow. Compare narrow and wide layouts on a booted ISO.
+- Resolve `dir="auto"` and isolate `bdi` labels using the letters available in the app. Preserve digit order in simple right-to-left labels. Test the visual order independently of the original logical value with a generated OpenType face.
+
 ## 0.26.0 · Menus and visible lists
 
 - Render [styled options](docs/choices.md) with local images, native SVG, inline formatting and checked or disabled styles. Use `selectedcontent` in the first button to display the active option. Try the aircraft menu in the forms starter.

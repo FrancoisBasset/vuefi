@@ -209,7 +209,23 @@ function atlas(size, bold, family, chars, extendedChars, families) {
   return result
 }
 
-export function fonts(pairs, { families = [], extraGlyphs = [] } = {}) {
+// Only classify characters available in the app. Each entry describes a
+// letter, a decimal digit, or a neutral character for the simple run layout.
+function directionTable(extended) {
+  const values = Array.from(alphabet + extended, (c) =>
+    /\p{Decimal_Number}/u.test(c)
+      ? 3
+      : !/\p{Letter}/u.test(c)
+        ? 0
+        : /[\p{Script=Hebrew}\p{Script=Arabic}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}\p{Script=Samaritan}\p{Script=Mandaic}]/u.test(
+              c
+            )
+          ? 2
+          : 1
+  )
+  return `static const u8 char_directions[]={${values.join(',')}};\n`
+}
+export function fonts(pairs, { families = [], extraGlyphs = [], features } = {}) {
   const extendedChars = [...extraGlyphs].sort().join('')
   let budget = 0
   const all = [...pairs].map(([key, chars]) => {
@@ -224,6 +240,7 @@ export function fonts(pairs, { families = [], extraGlyphs = [] } = {}) {
     'static const u16 extra_chars[] = {' +
     [...(extra + extendedChars)].map((c) => c.charCodeAt(0)).join(',') +
     '};\n' +
+    (features?.has('DIRECTION') ? directionTable(extendedChars) : '') +
     all.map((a) => a.table).join('') +
     'static const Font fonts[] = {' +
     all.map((a) => a.ref).join(',') +

@@ -133,6 +133,8 @@ export function compile(project, { check = false } = {}) {
     'CAPTIONS',
     'RICH_CHOICES',
     'LISTBOX',
+    'PARAGRAPHS',
+    'DIRECTION',
     'AUDIO',
     'ANIMATION',
     'ELAPSED',

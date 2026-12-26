@@ -41,3 +41,43 @@ test('unreadable, remote, duplicated and missing fonts produce a located error',
     )
   }
 })
+
+test('auto direction isolates labels, keeps digits readable and leaves the logical value unchanged', async (t) => {
+  const dir = await scratch(t)
+  await fs.writeFile(path.join(dir, 'board.otf'), makeTypeface())
+  await fs.writeFile(
+    path.join(dir, 'App.vue'),
+    `<script setup>const alt=ref(false)</script>
+  <template><main>
+    <p id="mixed" dir="auto">{{alt?'12 בדו':'בדו 12'}}</p>
+    <p><bdo id="expected" dir="ltr">{{alt?'ודב 12':'12 ודב'}}</bdo></p>
+    <p dir="rtl" id="numbers">12 K2</p>
+    <p id="plain">12 K2</p>
+    <p><bdi id="isolated">בדו 12</bdi></p>
+    <p id="force" dir="ltr"><bdo dir="rtl">AB12</bdo></p>
+    <p id="reference">21BA</p>
+    <p id="nested" dir="auto"><bdi>בד</bdi> North</p>
+    <p id="embedded" dir="ltr"><bdi>בד</bdi> North</p>
+    <button @click="alt=!alt">Change</button>
+    </main></template><style>
+      @font-face { font-family: "Board"; src: url('./board.otf'); }
+      main{font-family:Board;font-size:22px}
+    </style>`
+  )
+  const ui = await preview(dir, 360, 600)
+  const pixels = (name) => {
+    const { x, y, h } = ui.id(name)
+    return ui.rgb.slice(y * 360 + x, (y + h) * 360 + x)
+  }
+  assert.equal(ui.id('mixed').text, 'בדו 12')
+  assert.deepEqual(pixels('mixed'), pixels('expected'))
+  assert.deepEqual(pixels('numbers'), pixels('plain'))
+  assert.deepEqual(pixels('isolated'), pixels('expected'))
+  assert.deepEqual(pixels('force'), pixels('reference'))
+  assert.deepEqual(pixels('nested'), pixels('embedded'))
+  const original = pixels('mixed')
+  ui.app.key(13)
+  assert.equal(ui.id('mixed').text, '12 בדו')
+  assert.deepEqual(pixels('mixed'), pixels('expected'))
+  assert.notDeepEqual(pixels('mixed'), original)
+})

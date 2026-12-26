@@ -27,13 +27,13 @@ Les balises de structure créent des boîtes dans l’arbre de rendu. D’autres
 | `main`, `div`, `section`, `article`, `aside` | ✅ | Boîtes de mise en page, styles hérités et propagation des événements. |
 | `header`, `footer`, `nav`, `hgroup`, `search` | ✅ | Regroupements. Le développeur définit l’action de recherche et les liens. |
 | `h1`, `h2`, `h3`, `h4`, `h5`, `h6` | ✅ | Titres de taille décroissante. |
-| `p`, `span`, `br`, `wbr`, `hr` | ✅ | Paragraphes composés, fragments, sauts, coupures facultatives et filets. |
+| `p`, `span`, `br`, `wbr`, `hr` | ✅ | [Paragraphes composés](documents.md#composer-une-ligne), sauts, coupures facultatives et filets. |
 | `b`, `strong`, `i`, `em`, `u`, `s`, `small` | ✅ | Graisse, italique, soulignement, texte barré et corps réduit. |
 | `mark`, `ins`, `del`, `sub`, `sup` | ✅ | Surlignage, modifications, indices et exposants. |
 | `pre`, `code`, `kbd`, `samp`, `var` | ✅ | Espaces préservés, pas fixe ou italique. Un bloc `pre` long peut défiler. |
 | `blockquote`, `q`, `cite`, `address`, `dfn`, `abbr` | ✅ | Retrait, guillemets, typographie et infobulles avec `title`. |
 | `data`, `time` | 🟡 | Texte et valeur machine accessible via `$event.target.value`. Aucune conversion de fuseau. |
-| `bdi`, `bdo` | 🟡 | Isolation ou inversion simple. Composition bidirectionnelle Unicode incomplète. |
+| `bdi`, `bdo` | 🟡 | [Direction automatique, isolation et ordre forcé](documents.md#sens-de-lecture). Composition bidirectionnelle Unicode incomplète. |
 | `ruby`, `rt`, `rp` | 🟡 | Une annotation par base et parenthèses de secours masquées. |
 | `ul`, `ol`, `li`, `menu` | ✅ | [Listes imbriquées](lists.md), puces, numérotation, départ, inversion et valeur individuelle. |
 | `dl`, `dt`, `dd` | ✅ | Termes et descriptions indentées. |
@@ -88,7 +88,7 @@ La référence des [styles](styles.md) donne les valeurs admises, les unités et
 
 | Propriétés | État | Périmètre |
 | --- | --- | --- |
-| `display` | 🟡 | `block`, `flex`, `inline-flex`, `grid`, `inline`, `inline-block`, `none`. Les deux modes en ligne partagent un moteur. |
+| `display` | 🟡 | `block`, `flex`, `inline-flex`, `grid`, `inline`, `inline-block`, `none`. Le contenu en `inline-block` reste groupé dans un paragraphe. |
 | `width`, `height`, `min-width`, `min-height`, `max-width`, `max-height` | 🟡 | Longueurs, pourcentages entiers de 0 à 100, `auto` et `calc` à deux termes. |
 | `box-sizing` | 🟡 | Toujours `border-box`. |
 | `margin`, `margin-top`, `margin-right`, `margin-bottom`, `margin-left` | 🟡 | Longueurs positives ou négatives, `auto`. Pas de fusion. |
