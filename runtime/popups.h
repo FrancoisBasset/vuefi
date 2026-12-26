@@ -1,10 +1,10 @@
 #pragma once
-enum { POP_NONE, POP_OPTIONS, POP_FILES, POP_COLORS, POP_DATE, POP_WEEK, POP_CLOCK, POP_RGB };
+enum { POP_NONE, POP_OPTIONS, POP_FILES, POP_VOLUMES, POP_COLORS, POP_DATE, POP_WEEK, POP_CLOCK, POP_RGB };
 static struct {
     u64 key;
     int type, x, y, w, h, top, at, rows, cols, total, year, month, offset;
     int day, value[3];
-    int file_index[FILE_CAP + 1];
+    int file_index[FILE_CAP + 4];
 } popup;
 static const u32 palette[] = {0x000000, 0x444444, 0x808080, 0xbfbfbf, 0xe6e6e6, 0xffffff, 0x801122, 0xcc2138,
                               0xff0000, 0xff7632, 0xf5bd00, 0xffff00, 0x14532d, 0x008000, 0x42b883, 0x00ff00,
@@ -40,10 +40,15 @@ static int accepts_file(Text extensions, Text name) {
 }
 static void file_list(Node *n) {
     popup.total = popup.top = popup.at = 0;
+    popup.type = POP_FILES;
+    if (sys.volume_count > 1) popup.file_index[popup.total++] = -2;
     if (sys.path[1]) popup.file_index[popup.total++] = -1;
+    if (sys.file_page) popup.file_index[popup.total++] = -3;
     for (int i = 0; i < sys.file_count; i++)
         if (sys.files[i].directory || accepts_file(n->field.accept, sys.files[i].name))
             popup.file_index[popup.total++] = i;
+    if (sys.more_files) popup.file_index[popup.total++] = -4;
+    if (sys.volume_count > 1 && popup.total > 1) popup.at = 1;
 }
 static int popup_disabled(Node *n, int i) {
     return popup.type == POP_OPTIONS && choices[n->field.first + i].disabled;
@@ -92,7 +97,7 @@ static void show_popup(Node *n) {
     popup.cols = 1;
     if (f->type == FIELD_FILE) {
         popup.type = POP_FILES;
-        read_dir();
+        refresh_files();
         file_list(n);
     } else if (f->type == FIELD_TIME)
         open_clock(n);
@@ -198,9 +203,15 @@ static void draw_popup(Node *n) {
         if (popup.type == POP_DATE || popup.type == POP_WEEK) {
             int_string(digits, id + 1);
             label = digits;
+        } else if (popup.type == POP_VOLUMES) {
+            label = sys.volumes[id].name;
         } else if (popup.type == POP_FILES) {
             int index = popup.file_index[id];
-            label = index < 0 ? L".." : sys.files[index].name;
+            label = index == -2   ? L"Change volume..."
+                    : index == -3 ? L"Previous files"
+                    : index == -4 ? L"More files"
+                    : index < 0   ? L".."
+                                  : sys.files[index].name;
             if (index >= 0 && sys.files[index].directory)
                 rect(left + cell - 15, top + 10, 9, 7, 1, 0xe0a12a, 0, 0);
         } else {
@@ -271,26 +282,40 @@ static void choose_day(Node *n, int day) {
 static int pick_popup(Node *n) {
     int i = popup.at;
     if (i < 0 || i >= popup.total || popup_disabled(n, i)) return 0;
+    if (popup.type == POP_VOLUMES) {
+        choose_volume(i);
+        file_list(n);
+        return 0;
+    }
     if (popup.type == POP_FILES) {
         int index = popup.file_index[i];
+        if (index == -2) {
+            popup.type = POP_VOLUMES;
+            popup.top = 0;
+            popup.total = sys.volume_count;
+            popup.at = sys.volume;
+            return 0;
+        }
+        if (index >= sys.file_count) {
+            file_list(n);
+            return 0;
+        }
         if (index < 0 || sys.files[index].directory) {
-            if (index < 0)
+            if (index == -3 || index == -4)
+                page_files(index == -3 ? -1 : 1);
+            else if (index == -1)
                 parent_dir();
             else
                 open_entry(index);
             file_list(n);
             return 0;
         }
-        Text name = sys.files[index].name;
-        int len = length(sys.path);
-        if (len + length(name) + 2 > TEXT_CAP) {
+        Text selected = entry_path(sys.files[index].name);
+        if (length(selected) >= TEXT_CAP) {
             sys.status = L"File path too long";
             return 0;
         }
-        u16 *value = n->field.text;
-        copy(value, sys.path, TEXT_CAP);
-        if (len > 1) value[len++] = '\\';
-        copy(value + len, name, TEXT_CAP - len);
+        copy(n->field.text, selected, TEXT_CAP);
     } else if (popup.type == POP_RGB)
         color_text(mixed_rgb(), n->field.text);
     else if (popup.type == POP_CLOCK) {

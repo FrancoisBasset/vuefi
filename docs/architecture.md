@@ -66,7 +66,7 @@ Après normalisation, VueFI applique la même accélération aux mouvements rela
 
 [cursor.h](../runtime/cursor.h) calcule une fois les contours des trois pointeurs à l’échelle de l’écran. Chaque dessin temporaire est retiré du tampon après la copie vers le GPU. Quand seule la position du pointeur ou sa forme change, le firmware ne recopie que les rectangles concernés. Le navigateur utilise ses curseurs natifs sur les mêmes zones interactives.
 
-[storage.h](../runtime/storage.h) limite l’accès au volume de l’image chargée, via [Loaded Image](https://uefi.org/specs/UEFI/2.11/09_Protocols_EFI_Loaded_Image.html). Les API de liste et de lancement sont compilées à la demande. L’heure est obtenue par [GetTime](https://uefi.org/specs/UEFI/2.11/08_Services_Runtime_Services.html). Le même code de vue est généré pour l’[aperçu](../runtime/preview.h), dont les informations machine et le système de fichiers sont simulés.
+[storage.h](../runtime/storage.h) énumère les volumes accessibles aux applications qui en ont besoin. Le chargement d’une autre application reste limité au volume de démarrage, identifié via [Loaded Image](https://uefi.org/specs/UEFI/2.11/09_Protocols_EFI_Loaded_Image.html). Les API de liste et de lancement sont compilées à la demande. L’heure est obtenue par [GetTime](https://uefi.org/specs/UEFI/2.11/08_Services_Runtime_Services.html). Le même code de vue est généré pour l’[aperçu](../runtime/preview.h), dont les informations machine et le système de fichiers sont simulés.
 
 ## Une image pour deux modes de démarrage
 

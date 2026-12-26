@@ -1,9 +1,53 @@
 #pragma once
-// Only the volume that supplied the running image is accessed. All opens are read-only.
+// Use only filesystems already exposed by firmware. No disk driver binding,
+// partition parsing or writes. The loaded image retains its own boot device.
+static int volume_mib(u64 bytes) {
+    u64 amount = bytes >> 20;
+    return amount > 2147483647 ? -1 : (int)amount;
+}
+static void add_handle(Handle handle) {
+    if (!handle || sys.volume_count == VOLUME_CAP) return;
+    for (int i = 0; i < sys.volume_count; i++)
+        if (sys.volumes[i].handle == handle) return;
+    Volume *v = protocol(handle, &volume_id);
+    File *root = 0;
+    if (!v || v->root(v, &root)) return;
+    VolumeInfo info = {0};
+    u64 size = sizeof(info);
+    if (root->info && !root->info(root, &volume_info_id, &size, &info) && size >= 38 &&
+        size <= sizeof(info)) {
+        info.label[min_i(COUNT(info.label) - 1, (size - 38) / 2)] = 0;
+        volume_add(handle, info.label, handle == device, !!info.readonly, volume_mib(info.capacity),
+                   volume_mib(info.available));
+    } else
+        volume_add(handle, L"", handle == device, 1, -1, -1);
+    root->close(root);
+}
+static void scan_volumes(void) {
+    sys.volume_count = 0;
+    add_handle(device);
+    Handle *list = 0;
+    u64 count = 0;
+    if (bs->handles && !bs->handles(2, &volume_id, 0, &count, &list)) {
+        for (u64 i = 0; i < count && sys.volume_count < VOLUME_CAP; i++)
+            add_handle(list[i]);
+        if (list) bs->free(list);
+    }
+}
+static Handle path_handle(Text *path) {
+    if (*path && **path == '\\') return device;
+    int index = path_volume(path);
+    return index < 0 ? 0 : sys.volumes[index].handle;
+}
 static void read_dir(void) {
-    sys.file_count = 0;
-    sys.status = L"Cannot open the application volume";
-    Volume *volume = device ? protocol(device, &volume_id) : 0;
+    sys.file_count = sys.more_files = 0;
+    sys.status = L"Cannot open the volume";
+    Handle current = device;
+#if USE_VOLUMES
+    if (sys.volume_count) current = sys.volumes[sys.volume].handle;
+#endif
+    Volume *volume = current ? protocol(current, &volume_id) : 0;
+    int skip = sys.file_page * FILE_CAP;
     File *root, *dir;
     if (!volume || volume->root(volume, &root)) return;
     if (sys.path[1]) {
@@ -30,13 +74,19 @@ static void read_dir(void) {
         }
         info.name[(size - 82) / 2] = 0;
         if (equal(info.name, L".") || equal(info.name, L"..")) continue;
-        if (sys.file_count == FILE_CAP) {
-            sys.status = L"Showing first 128 entries";
-            break;
-        }
+
         if (length(info.name) >= TEXT_CAP) {
             sys.status = L"Long name skipped";
             continue;
+        }
+        if (skip > 0) {
+            --skip;
+            continue;
+        }
+        if (sys.file_count == FILE_CAP) {
+            sys.status = L"More entries on the next page";
+            sys.more_files = 1;
+            break;
         }
         FileEntry *entry = &sys.files[sys.file_count++];
         copy(entry->name, info.name, TEXT_CAP);
@@ -63,6 +113,7 @@ static void open_entry(int index) {
     }
     if (n > 1) sys.path[n++] = '\\';
     copy(sys.path + n, entry->name, COUNT(sys.path) - n);
+    sys.file_page = 0;
     read_dir();
 }
 static void parent_dir(void) {
@@ -70,6 +121,7 @@ static void parent_dir(void) {
     while (i > 0 && sys.path[i] != '\\')
         --i;
     sys.path[max_i(1, i)] = 0;
+    sys.file_page = 0;
     read_dir();
 }
 
@@ -130,7 +182,8 @@ static void launch(Text path) {
 // Firmware file positions are absolute. Seek to the end once to measure
 // the actual file, then reject all partial reads, including device removal.
 static Stream *file_open(Player *p, Text path, int *error) {
-    Volume *volume = device ? protocol(device, &volume_id) : 0;
+    Handle target = path_handle(&path);
+    Volume *volume = target ? protocol(target, &volume_id) : 0;
     File *root = 0, *f = 0;
     if (!volume || volume->root(volume, &root)) return 0;
     Status result = root->open(root, &f, path, 1, 0);

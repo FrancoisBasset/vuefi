@@ -19,7 +19,9 @@ _Static_assert(__builtin_offsetof(PciIo, attrs) == 15 * 8, "PCI I/O ABI");
 static const Guid pci_io_id = {0x4cf5b200, 0x68b8, 0x4ca5, {0x9e, 0xec, 0xb2, 0x3e, 0x3f, 0x50, 0x02, 0x9a}};
 enum {
     AUDIO_PERIOD = 960,
-    AUDIO_QUEUE = 8,
+    // Reserve half the ring. At 48 kHz this covers 320 ms of slow
+    // synchronous file I/O or GOP blits. Control changes flush this queue.
+    AUDIO_QUEUE = 16,
     DAC_BASE = 0x10,
     DAC_CURRENT = 0x14,
     DAC_LAST = 0x15,

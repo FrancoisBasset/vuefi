@@ -101,6 +101,7 @@ export function compile(project, { check = false } = {}) {
   const entry = projectFile(root, filename)
   build.textCap = textCapacity(build, entry)
   instantiate(build, entry)
+  if (build.features.has('VOLUMES')) build.features.add('STORAGE')
   if (build.features.has('FILES')) build.features.add('STORAGE')
   if (build.fonts.size > 24) throw new Error('Use at most 24 combinations of font size and weight.')
   const flags = [
@@ -111,6 +112,7 @@ export function compile(project, { check = false } = {}) {
     'CURSOR_IMAGES',
     'TIME',
     'FILES',
+    'VOLUMES',
     'STORAGE',
     'MEMORY',
     'MEDIA',

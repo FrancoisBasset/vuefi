@@ -198,7 +198,7 @@ export async function convert(media, remaining = limit, max = limit) {
         '-map',
         '0:v:0',
         '-vf',
-        `fps=${fps}:round=up,scale=${width}:${height}:flags=bilinear`,
+        `fps=${fps}:round=near:eof_action=pass,scale=${width}:${height}:flags=bilinear`,
         '-threads',
         '1',
         '-pix_fmt',

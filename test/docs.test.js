@@ -48,7 +48,7 @@ test('all documented Vue components compile, including the two-file example', as
       }
     }
   }
-  assert.equal(total, 18)
+  assert.equal(total, 19)
 })
 
 test('repository documentation has no missing relative links', async () => {

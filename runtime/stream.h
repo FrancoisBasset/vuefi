@@ -64,6 +64,7 @@ static int stream_header(Stream *s, int video) {
     return 1;
 }
 static int vfm_path(Text path) {
+    if (path[0] != '\\' && path_volume(&path) < 0) return 0;
     int n = length(path);
     if (n < 6 || n >= TEXT_CAP || path[0] != '\\' || path[n - 4] != '.' || (path[n - 3] | 32) != 'v' ||
         (path[n - 2] | 32) != 'f' || (path[n - 1] | 32) != 'm')

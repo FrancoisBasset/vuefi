@@ -60,9 +60,23 @@ function firmware(ctx, n, field) {
     case 'audioDevice':
       features.add('AUDIO')
       return str('sys.audio_device')
+    case 'volume':
+      features.add('VOLUMES')
+      features.add('FILES')
+      return num('sys.volume')
+    case 'volumes':
+      features.add('VOLUMES')
+      features.add('FILES')
+      return { type: 'array', item: 'volume', code: 'sys.volumes', length: 'sys.volume_count' }
+    case 'filePage':
+      features.add('FILES')
+      return num('sys.file_page')
+    case 'moreFiles':
+      features.add('FILES')
+      return bool('sys.more_files')
     case 'path':
       features.add('FILES')
-      return str('sys.path')
+      return str('directory_path()')
     case 'files':
       features.add('FILES')
       return { type: 'array', item: 'file', code: 'sys.files', length: 'sys.file_count' }
@@ -98,7 +112,15 @@ function member(ctx, n) {
     const name = n.computed && n.property.type === 'StringLiteral' ? n.property.value : p
     if (object.fields.has(name)) return object.fields.get(name)
   }
+  if (object.type === 'volume') {
+    if (['name', 'label', 'prefix'].includes(p)) return str(object.code + '.' + p)
+    if (p === 'boot') return bool(object.code + '.boot')
+    if (p === 'readOnly') return bool(object.code + '.read_only')
+    if (p === 'sizeMiB') return num(object.code + '.capacity')
+    if (p === 'freeMiB') return num(object.code + '.available')
+  }
   if (object.type === 'file') {
+    if (p === 'path') return str(`entry_path(${object.code}.name)`)
     if (p === 'name') return str(object.code + '.name')
     if (p === 'size') return num(object.code + '.size')
     if (p === 'directory') return bool(object.code + '.directory')

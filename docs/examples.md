@@ -53,7 +53,7 @@ Avec [QEMU et OVMF](uefi.md), lancez `npm run gallery -- --run` à la racine du 
 
 ## 5. Explorateur · `explorer`
 
-[Lire le composant](../examples/explorer/App.vue). Dans QEMU, entrez dans `EFI` puis `BOOT` et sélectionnez `BOOTX64.EFI` pour lire sa taille. « Up » remonte d’un dossier. Les pages affichent six entrées à la fois. La lecture se limite au volume de lancement. Dans l’aperçu, le volume fictif propose `EFI` et `README.TXT`.
+[Lire le composant](../examples/explorer/App.vue). Dans QEMU, entrez dans `EFI` puis `BOOT` et sélectionnez `BOOTX64.EFI` pour lire sa taille. « Up » remonte d’un dossier. Les pages affichent six entrées à la fois. **F6** passe au volume suivant. Dans l’aperçu, le premier volume propose `EFI` et `README.TXT`, le second contient `NOTES.TXT` et `BACKUP.EFI`.
 
 ![Taille du fichier BOOTX64.EFI obtenue par Simple File System](images/explorer-file.png)
 

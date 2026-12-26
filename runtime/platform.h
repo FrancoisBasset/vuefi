@@ -252,6 +252,9 @@ Status efi_main(Handle handle, System *system) {
     Loaded *loaded = protocol(handle, &loaded_id);
     if (loaded) device = loaded->device;
     sys.path[0] = '\\';
+#if USE_VOLUMES
+    scan_volumes();
+#endif
 #if USE_FILES
     read_dir();
 #endif

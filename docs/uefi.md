@@ -8,7 +8,7 @@
 | --- | --- | --- | --- |
 | Code | Rendu et logique compilés en WebAssembly | EFI x86-64 | Le même EFI x86-64 |
 | Écran | Canvas du navigateur | Sortie graphique OVMF | Protocole graphique de la machine |
-| Fichiers | Petit volume fictif | Partition EFI de l’ISO en lecture seule | Volume qui a fourni l’image |
+| Fichiers | Deux volumes fictifs | Partition EFI de l’ISO et systèmes de fichiers associés | Volumes exposés par le firmware |
 | Horloge | Date locale du navigateur | Horloge de la machine virtuelle | Heure communiquée par le firmware |
 | Lanceur | Message d’information | Chargement des EFI enfants | Selon la politique du firmware |
 | Validation | Testé | Testé avec QEMU et OVMF | À valider sur chaque machine |
@@ -113,11 +113,14 @@ Le build crée des fichiers dans le projet. Il ne formate aucune clé et ne modi
 | `uefi.memory` | entier | Somme en Mio des pages `EfiConventionalMemory` dans la carte mémoire au lancement, après allocation du tampon d’écran. `-1` en cas d’échec. La RAM installée peut être supérieure. |
 | `uefi.pointer` | booléen | Une interface de pointage est exposée. Un firmware peut exposer un relais sans souris connectée. |
 | `uefi.clock`, `uefi.date` | chaînes | Heure `HH:MM:SS` et date `AAAA-MM-JJ` lues par `GetTime`. Aucune conversion de fuseau. L’heure de secours est `--:--:--`. |
-| `uefi.path` | chaîne | Répertoire courant, à partir de la racine du volume de lancement. |
-| `uefi.files` | liste | Entrées du répertoire. Chaque entrée expose `name`, `directory` et `size`. |
+| `uefi.path` | chaîne | Répertoire courant. Le chemin des autres volumes inclut leur préfixe, par exemple `FS1:\Photos`. |
+| `uefi.volume` | entier | Indice courant dans la liste des volumes. |
+| `uefi.volumes` | liste | Volumes accessibles au moment de la détection. |
+| `uefi.filePage`, `uefi.moreFiles` | entier, booléen | Numéro du lot courant à partir de zéro, et présence du suivant. |
+| `uefi.files` | liste | Entrées du répertoire. Chaque entrée expose `name`, `path`, `directory` et `size`. |
 | `uefi.status` | chaîne | État du dernier accès au répertoire ou lancement d’image. |
 
-Utilisez `onTick(nomDeFonction)` pour recevoir une impulsion environ chaque seconde. Le rappel ne prend aucun paramètre. Seules les applications qui utilisent l’heure ou un tick redessinent périodiquement la vue. La cadence est indicative, notamment quand le firmware attend un périphérique ou exécute une autre application.
+Utilisez `onTick(nomDeFonction)` pour recevoir une impulsion environ chaque seconde. Le rappel ne prend aucun paramètre. Le moteur redessine aussi la vue pendant les animations et la lecture multimédia. La cadence est indicative, notamment quand le firmware attend un périphérique ou exécute une autre application.
 
 ```vue
 <script setup>
@@ -147,10 +150,27 @@ Le premier accès à la liste ou au chemin active la lecture du répertoire de d
 
 - `uefi.open(index)` entre dans le répertoire désigné. Sélectionner un fichier ordinaire ne l’exécute pas.
 - `uefi.up()` remonte d’un niveau. À la racine, la liste est relue.
-- `uefi.refresh()` relit le répertoire courant. Réinitialisez les indices de sélection devenus invalides.
+- `uefi.nextFiles()` et `uefi.previousFiles()` passent au lot de 128 entrées suivant ou précédent. Ces commandes restent sur place à la fin ou au début.
+- `uefi.selectVolume(i)` ouvre la racine du volume choisi.
+- `uefi.refresh()` relit le répertoire et actualise la liste des volumes quand l’application utilise cette fonction. Réinitialisez les indices de sélection devenus invalides.
 - Consultez `uefi.status` en cas de répertoire vide, de dépassement de capacité ou d’erreur d’ouverture.
 
-VueFI lit les noms, types et tailles. Il ne modifie aucun fichier et ne propose ni accès au contenu des fichiers ni exploration des autres volumes. Consultez [l’explorateur](../examples/explorer/App.vue) pour la pagination et les contrôles d’indice. Le protocole utilisé est [Simple File System](https://uefi.org/specs/UEFI/2.11/13_Protocols_Media_Access.html).
+Le sélecteur de fichiers, les lecteurs à chemin dynamique et les applications utilisant `uefi.volumes` détectent jusqu’à **32 volumes** accessibles par [Simple File System](https://uefi.org/specs/UEFI/2.11/13_Protocols_Media_Access.html). Chaque volume fournit `prefix`, `label`, `name` (préfixe et étiquette), `boot`, `readOnly`, `sizeMiB` et `freeMiB`. Les capacités donnent des Mio entiers, ou `-1` si la mesure échoue. `readOnly` décrit le support déclaré par le firmware. Toutes les ouvertures de VueFI se font en lecture seule. La détection repose sur les pilotes déjà présents. Un volume chiffré ou un format inconnu du firmware peut rester absent.
+
+Le volume de lancement vient en premier s’il est disponible. Les noms `FS0:`, `FS1:` sont locaux à cette liste et peuvent changer après une actualisation. Conservez `uefi.files[i].path` pour ouvrir un [média](media.md) pendant la session. N’enregistrez pas ces numéros pour un autre démarrage. Essayez **F6** dans [l’explorateur](../examples/explorer/App.vue).
+
+```vue
+<template>
+  <main>
+    <h1>Volumes</h1>
+    <button v-for="(vol, i) in uefi.volumes" :key="vol.prefix"
+      @click="uefi.selectVolume(i)">{{ vol.name }} · {{ vol.freeMiB }} Mio libres</button>
+    <p>{{ uefi.path }} · {{ uefi.files.length }} éléments</p>
+    <input type="file" accept=".vfm" />
+    <button @click="uefi.refresh()">Actualiser</button>
+  </main>
+</template>
+```
 
 ### Lancer une autre image EFI
 
@@ -173,7 +193,7 @@ apps/Signal/App.vue             → dist/EFI/Signal.efi
 
 Chaque sous-dossier direct de `apps` constitue un projet autonome. Son nom commence par une lettre ASCII et peut contenir lettres, chiffres, tirets et soulignements, jusqu’à 48 caractères. Les noms doivent être distincts sans tenir compte de la casse. Gardez les ressources de chaque projet dans son dossier. `dev` prévisualise un seul point d’entrée à la fois, par exemple `npx vuefi dev apps/Monitor`.
 
-`uefi.launch('/EFI/Monitor.efi')` exige un chemin littéral absolu vers une image du même volume. VueFI appelle [LoadImage et StartImage](https://uefi.org/specs/UEFI/2.11/07_Services_Boot_Services.html) et respecte les vérifications du firmware. `uefi.exit()` rend la main au programme appelant. Une image absente ou refusée produit un message dans `uefi.status`. Utilisez des images de confiance et évitez les cycles entre lanceurs.
+`uefi.launch('/EFI/Monitor.efi')` exige un chemin littéral absolu vers une image du volume de lancement, même après un changement de volume dans l’explorateur. VueFI appelle [LoadImage et StartImage](https://uefi.org/specs/UEFI/2.11/07_Services_Boot_Services.html) et respecte les vérifications du firmware. `uefi.exit()` rend la main au programme appelant. Une image absente ou refusée produit un message dans `uefi.status`. Utilisez des images de confiance et évitez les cycles entre lanceurs.
 
 ## Si la VM ne démarre pas
 

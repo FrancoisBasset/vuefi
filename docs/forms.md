@@ -48,7 +48,7 @@ Dans un formulaire, `button` sans type déclenche la validation. Précisez `type
 | `color` | chaîne | Palette au clic ou avec Entrée. Page suivante ouvre le mélangeur RVB. Les valeurs sont au format `#rrggbb`. |
 | `date`, `month`, `datetime-local` | chaîne | Saisie ISO et calendrier. Entrée ou la flèche du champ ouvre le sélecteur. Page précédente et Page suivante changent de mois ou d’année. Le format date-heure inclut un `T`. |
 | `week`, `time` | chaîne | Formats `2026-W08`, `17:30` ou `17:30:45`. Haut et Bas modifient la partie sous le curseur. Entrée ouvre le panneau graphique. |
-| `file` | chaîne | Sélection d’un chemin sur le volume de l’application. Navigation par dossiers en lecture seule. `accept=".efi,.txt"` filtre par extension. L’aperçu utilise un volume simulé. |
+| `file` | chaîne | Sélection d’un chemin sur les [volumes accessibles](uefi.md#parcourir-le-volume), en lecture seule. La première ligne **Change volume…** apparaît quand plusieurs volumes sont disponibles. `accept=".efi,.txt"` filtre par extension. Retour arrière remonte, une lettre sélectionne un nom, Page ↑/↓ change de lot de 128 entrées. L’aperçu simule deux volumes. |
 | `hidden` | chaîne | Valeur conservée sans dessin ni focus. |
 | `button`, `submit`, `reset`, `image` | action | Libellé via `value`, ou image locale via `src` pour `image`. Les deux types de soumission passent par le formulaire parent. |
 

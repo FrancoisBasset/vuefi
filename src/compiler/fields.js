@@ -161,6 +161,7 @@ export function compileField(ctx, el, a, node, fonts, api) {
     source.fail(el, 'Use a string model for a multiple select.')
   if (type === 'file') {
     build.features.add('FILES')
+    build.features.add('VOLUMES')
     const accept = a.literal('accept', '')
     if (accept && !/^\.[a-z0-9]+(\s*,\s*\.[a-z0-9]+)*$/i.test(accept))
       source.fail(el, 'Use a comma-separated extension list such as .efi,.txt.')

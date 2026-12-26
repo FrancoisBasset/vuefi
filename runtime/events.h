@@ -382,7 +382,22 @@ static int popup_key(int k) {
         popup_next(n, k == KEY_LEFT ? -1 : 1);
     else if (k == KEY_HOME || k == KEY_END)
         popup.at = k == KEY_HOME ? 0 : popup.total - 1;
-    else if (k >= 32 && k <= 255 && popup.type == POP_OPTIONS) {
+    else if (popup.type == POP_FILES && (k == 8 || k == KEY_PAGE_UP || k == KEY_PAGE_DOWN)) {
+        if (k == 8)
+            parent_dir();
+        else
+            page_files(k == KEY_PAGE_UP ? -1 : 1);
+        file_list(n);
+    } else if (k >= 32 && k <= 255 && popup.type == POP_FILES) {
+        for (int j = 1; j <= popup.total; j++) {
+            int index = (popup.at + j) % popup.total;
+            int id = popup.file_index[index];
+            if (id >= 0 && id < sys.file_count && (sys.files[id].name[0] | 32) == (k | 32)) {
+                popup.at = index;
+                break;
+            }
+        }
+    } else if (k >= 32 && k <= 255 && popup.type == POP_OPTIONS) {
         for (int j = 1; j <= popup.total; j++) {
             int index = (popup.at + j) % popup.total;
             if (!popup_disabled(n, index) && (choices[n->field.first + index].label[0] | 32) == (k | 32)) {

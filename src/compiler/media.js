@@ -215,6 +215,7 @@ export function compileMedia(ctx, el, node, picture) {
     fileCode = expect(ctx, file, expr(ctx, source.expr(file.exp)), 'string')
     clipCode = '0'
     build.features.add('STREAM')
+    build.features.add('VOLUMES')
     build.features.add('AUDIO')
   } else if (dynamicSrc) {
     const value = source.expr(dynamicSrc.exp)

@@ -163,6 +163,7 @@ struct File {
     void *write;
     Status (*position)(File *, u64 *);
     Status (*seek)(File *, u64);
+    Status (*info)(File *, const Guid *, u64 *, void *);
 };
 typedef struct Volume Volume;
 struct Volume {
@@ -175,6 +176,14 @@ typedef struct {
     u64 attributes;
     u16 name[512];
 } FileInfo;
+typedef struct {
+    u64 size;
+    u8 readonly;
+    u64 capacity, available;
+    u32 block;
+    u16 label[512];
+} VolumeInfo;
+_Static_assert(__builtin_offsetof(VolumeInfo, label) == 36, "File system info ABI");
 typedef struct {
     u32 type, pad;
     u64 physical, virtual_address, pages, attributes;
@@ -194,6 +203,8 @@ static const Guid pointer_id = {0x31878c87, 0x0b75, 0x11d5, {0x9a, 0x4f, 0, 0x90
 static const Guid absolute_id = {
     0x8d59d32b, 0xc655, 0x4ae9, {0x9b, 0x15, 0xf2, 0x59, 0x04, 0x99, 0x2a, 0x43}};
 static const Guid loaded_id = {0x5b1b31a1, 0x9562, 0x11d2, {0x8e, 0x3f, 0, 0xa0, 0xc9, 0x69, 0x72, 0x3b}};
+static const Guid volume_info_id = {
+    0x9576e93, 0x6d3f, 0x11d2, {0x8e, 0x39, 0x0, 0xa0, 0xc9, 0x69, 0x72, 0x3b}};
 static const Guid volume_id = {0x964e5b22, 0x6459, 0x11d2, {0x8e, 0x39, 0, 0xa0, 0xc9, 0x69, 0x72, 0x3b}};
 static const Guid path_id = {0x09576e91, 0x6d3f, 0x11d2, {0x8e, 0x39, 0, 0xa0, 0xc9, 0x69, 0x72, 0x3b}};
 

@@ -130,6 +130,12 @@ test('explorer navigates an isolated volume and reads file metadata', async () =
   ui.click('Up')
   ui.click('• README.TXT')
   assert.ok(ui.find('745 bytes'))
+  ui.app.key(65552)
+  assert.ok(ui.find('FS1: EXTRAS / 42 MiB free'))
+  ui.click('• NOTES.TXT')
+  assert.ok(ui.find('120 bytes'))
+  ui.click('F6 · Volume')
+  assert.ok(ui.find('• README.TXT'))
 })
 
 test('diagnostics changes view, rescans the volume and exits', async () => {

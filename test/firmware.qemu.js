@@ -10,6 +10,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { PNG } from 'pngjs'
 import { machine, executable } from '../src/qemu.js'
+import { makeMedia } from '../src/media/convert.js'
 import { build, inspectEFI } from '../src/build.js'
 import { example, scratch, preview, simpleCounter } from './support.js'
 import { gallery, buildGallery } from '../tools/gallery.js'
@@ -24,7 +25,7 @@ async function boot(t, name, background, media = 'folder', pointing = 'tablet') 
       await fs.writeFile(path.join(project, 'App.vue'), film.replace('<video ', '<video storage="external" '))
   } else if (name === 'typeface') await makeTypeProject(project)
   else if (name === 'simple-counter') await fs.copyFile(simpleCounter, path.join(project, 'App.vue'))
-  else if (['scroll', 'focus', 'drawing'].includes(name))
+  else if (['scroll', 'focus', 'drawing', 'volumes'].includes(name))
     await fs.copyFile(new URL(`./fixtures/${name}.vue`, import.meta.url), path.join(project, 'App.vue'))
   else
     await fs.cp(name === 'gallery' ? gallery : example(name), project, {
@@ -46,6 +47,16 @@ async function boot(t, name, background, media = 'folder', pointing = 'tablet') 
     await fs.truncate(source, 256 * 1024 * 1024)
   }
   const vm = machine(source, ['-display', 'none', '-qmp', 'stdio', '-monitor', 'none'], media)
+  if (name === 'volumes') {
+    const second = await scratch(t),
+      resource = await scratch(t)
+    await makeFilm(resource)
+    const vfm = await makeMedia(path.join(resource, 'clip.mp4'))
+    await fs.copyFile(vfm, path.join(second, 'CLIP.VFM'))
+    await fs.mkdir(path.join(second, 'BONUS'))
+    for (let i = 0; i < 136; i++) await fs.writeFile(path.join(second, 'BONUS', 'file' + i + '.txt'), 'test')
+    vm.args.push('-drive', `format=raw,file=fat:ro:${second.replaceAll(',', ',,')},readonly=on,if=virtio`)
+  }
   const recording = path.join(vm.temp, 'output.wav')
   if (pointing === 'audio')
     vm.args.push(
@@ -789,5 +800,29 @@ test(
     ui.app.pointer(x, y, 0)
     assert.ok(ui.id('note').text.endsWith('Next stop · '))
     await capture('editor-drop', await waitForFrame(shot, ui, { x, y, offset: -2 }))
+  }
+)
+
+test(
+  'OVMF · switch volumes, open a VFM from a second disk and page through 136 entries',
+  { timeout: 90000 },
+  async (t) => {
+    const { screen, keys, until, capture } = await boot(t, 'volumes', 0xffffff, 'cdrom')
+    assert.ok(screen.rgb.includes(0x41999a), 'second filesystem and boot identity')
+    await keys('ret', 'up', 'ret')
+    await capture('volumes-list')
+    await keys('down', 'ret')
+    await capture('volumes-files')
+    await keys('c', 'ret')
+    await capture('volumes-selection')
+    await until((f) => f.rgb.includes(0xff0000), 'VFM first frame on second disk')
+    await keys('tab', 'spc')
+    await until((f) => f.rgb.includes(0xff), 'streaming second volume')
+    await keys('f2')
+    await until((f) => f.rgb.includes(0xccd35b), 'first 128 entries')
+    await keys('f3')
+    await until((f) => f.rgb.includes(0xcc005b) && !f.rgb.includes(0xccd35b), 'last page')
+    await keys('f4')
+    await until((f) => f.rgb.includes(0xccd35b), 'previous 128 entries')
   }
 )

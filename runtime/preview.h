@@ -23,12 +23,31 @@ static void file_close(Stream *s) {
     s->handle = 0;
 }
 #endif
+static void scan_volumes(void) {
+    static int boot, extra;
+    sys.volume_count = 0;
+    volume_add(&boot, L"VUEFI", 1, 1, 16, 8);
+    volume_add(&extra, L"EXTRAS", 0, 1, 64, 42);
+}
 static void read_dir(void) {
     sys.status = L"Preview volume";
+    sys.more_files = 0;
+    if (sys.volume == 1) {
+        sys.file_count = 2;
+        copy(sys.files[0].name, L"NOTES.TXT", TEXT_CAP);
+        sys.files[0].size = 120;
+        sys.files[0].directory = 0;
+        copy(sys.files[1].name, L"BACKUP.EFI", TEXT_CAP);
+        sys.files[1].size = 32768;
+        sys.files[1].directory = 0;
+        return;
+    }
     sys.file_count = 2;
     if (!sys.path[1]) {
         copy(sys.files[0].name, L"EFI", TEXT_CAP);
         sys.files[0].directory = 1;
+        sys.files[0].size = 0;
+        sys.files[1].directory = 0;
         copy(sys.files[1].name, L"README.TXT", TEXT_CAP);
         sys.files[1].size = 745;
     } else {
@@ -48,7 +67,11 @@ static void read_dir(void) {
 }
 static void open_entry(int i) {
     if (fault) return;
-    if (i == 0 && !sys.path[1]) {
+    if (i < 0 || i >= sys.file_count) {
+        sys.status = L"Entry not found";
+        return;
+    }
+    if (!sys.volume && i == 0 && !sys.path[1]) {
         copy(sys.path, L"\\EFI", COUNT(sys.path));
         read_dir();
     } else
@@ -85,6 +108,9 @@ EXPORT(init) u32 *init(int width, int height) {
     sys.audio = 1;
     sys.audio_device = L"Web Audio";
     copy(sys.version, L"2.10", COUNT(sys.version));
+#if USE_VOLUMES
+    scan_volumes();
+#endif
 #if USE_FILES
     read_dir();
 #endif

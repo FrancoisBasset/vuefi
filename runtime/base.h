@@ -64,6 +64,7 @@ void *memset(void *to, int byte, usize count) {
 #define TEXT_CAP 256
 #endif
 #define FILE_CAP 128
+#define VOLUME_CAP 32
 static int min_i(int a, int b) {
     return a < b ? a : b;
 }
@@ -119,17 +120,26 @@ typedef struct {
     u16 name[TEXT_CAP];
     int directory, size;
 } FileEntry;
+typedef struct {
+    void *handle;
+    u16 name[84], label[64], prefix[8];
+    int boot, read_only, capacity, available;
+} VolumeEntry;
 static struct {
     Text vendor, status, audio_device;
     int audio;
     u16 version[24], clock[12], date[16], path[512];
     int width, height, memory, pointer, file_count, exit_requested;
     FileEntry files[FILE_CAP];
+    int file_page, more_files;
+    int volume, volume_count;
+    VolumeEntry volumes[VOLUME_CAP];
 } sys;
 static u32 *pixels;
 static void open_entry(int index);
 static void parent_dir(void);
 static void read_dir(void);
+static void scan_volumes(void);
 static void launch(Text path);
 static int elapsed_time;
 static void app_init(void);
@@ -262,3 +272,4 @@ static Text concat(Text left, Text right) {
     memcpy(s + a, right, (b + 1) * sizeof(u16));
     return s;
 }
+#include "volumes.h"

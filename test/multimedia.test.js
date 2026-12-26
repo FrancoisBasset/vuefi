@@ -163,11 +163,27 @@ test('AVI, MOV, Matroska, GIF, Ogg video, M4A and raw AAC convert and retain tim
     ['short.gif', 'gif'],
     ['short.ogv', 'libtheora']
   ]) {
-    await ffmpeg(dir, ['-i', 'clip.mp4', '-an', '-t', '0.5', '-threads', '1', '-c:v', codec, name])
+    // Older Theora encoders can shorten a still to one picture. Use a
+    // moving source so every container has twelve distinct input frames.
+    await ffmpeg(dir, [
+      '-f',
+      'lavfi',
+      '-i',
+      'testsrc2=s=160x96:r=24:d=0.5',
+      '-threads',
+      '1',
+      '-c:v',
+      codec,
+      name
+    ])
     const media = await convert(identify(path.join(dir, name), true))
     assert.ok(media.duration >= 400 && media.duration <= 600, name + ' ' + media.duration)
+    assert.ok(new Set(media.offsets).size >= 10, name)
     assert.equal(media.samples, 0)
   }
+  const held = await convert({ ...identify(path.join(dir, 'clip.mp4'), true), videoFrames: 60 })
+  assert.equal(held.duration, 2500)
+  assert.equal(held.offsets[59], held.offsets[47])
   for (const name of ['short.m4a', 'short.aac']) {
     await ffmpeg(dir, ['-i', 'clip.mp4', '-vn', '-t', '0.5', '-c:a', 'aac', name])
     const media = await convert(identify(path.join(dir, name), false))

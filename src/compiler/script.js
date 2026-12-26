@@ -246,10 +246,19 @@ function firmwareCall(ctx, n) {
   }
   features.add('FILES')
   if (field === 'up' && !args.length) return 'if (!fault) parent_dir();'
-  if (field === 'refresh' && !args.length) return 'if (!fault) read_dir();'
+  if (field === 'refresh' && !args.length) return 'if (!fault) refresh_files();'
+  if (field === 'nextFiles' && !args.length) return 'page_files(1);'
+  if (field === 'previousFiles' && !args.length) return 'page_files(-1);'
+  if (field === 'selectVolume' && args.length === 1) {
+    features.add('VOLUMES')
+    return `choose_volume(${expect(ctx, args[0], expr(ctx, args[0]), 'number')});`
+  }
   if (field === 'open' && args.length === 1)
     return `if (!fault) open_entry(${expect(ctx, args[0], expr(ctx, args[0]), 'number')});`
-  ctx.source.fail(n, 'Expected uefi.exit(), open(index), up(), refresh() or launch(path).')
+  ctx.source.fail(
+    n,
+    'Expected uefi.exit(), open(index), up(), refresh(), selectVolume(index), nextFiles(), previousFiles() or launch(path).'
+  )
 }
 
 function local(ctx, id, value, mutable = false) {

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.13.0 · Volumes
+
+- Browse up to 32 mounted filesystems in the native file picker and explorer, with volume labels, free space and qualified paths. Switch with F6 in the explorer.
+- Read additional batches beyond the first 128 directory entries. Keep all accesses read-only and launches on the boot volume.
+- Test volume selection in the isolated preview and play a VFM from a second disk under OVMF.
+- Buffer 320 ms of AC97 audio through disk reads. Resample frame timestamps to their nearest slot, preserving motion in millisecond containers and testing Theora with distinct frames across FFmpeg versions.
+
 ## 0.12.0 · Streaming
 
 - Keep small clips in the executable and [stream larger ones from the boot volume](docs/media.md). Include generated resources in the FAT, ISO 9660 and Joliet trees, with FAT16 images up to 512 MiB.

@@ -20,15 +20,39 @@ function up() {
 
 function next() {
   if ((page.value + 1) * 6 < uefi.files.length) page.value++
+  else if (uefi.moreFiles) {
+    selected.value = -1
+    uefi.nextFiles()
+    page.value = 0
+  }
+}
+
+function previous() {
+  if (page.value > 0) page.value--
+  else if (uefi.filePage > 0) {
+    selected.value = -1
+    uefi.previousFiles()
+    page.value = Math.max(0, (uefi.files.length - 1) / 6)
+  }
+}
+
+function cycleVolume() {
+  selected.value = -1
+  page.value = 0
+  uefi.refresh()
+  if (uefi.volumes.length > 0) {
+    uefi.selectVolume((uefi.volume + 1) % uefi.volumes.length)
+  }
 }
 </script>
 
 <template>
-  <main @keydown.left="up" @keydown.right="next">
+  <main @keydown.left="up" @keydown.right="next" @keydown.f6="cycleVolume">
     <section>
       <header>
         <h1>Volume</h1>
-        <p class="badge">{{ uefi.files.length }} entries</p>
+        <p v-if="uefi.volumes.length" class="note">{{ uefi.volumes[uefi.volume].name }}  /  {{ uefi.volumes[uefi.volume].freeMiB }} MiB free</p>
+        <p class="badge">{{ uefi.files.length }}{{ uefi.moreFiles ? '+' : '' }} entries</p>
       </header>
       <h2>{{ uefi.path }}</h2>
       <div class="entries">
@@ -48,9 +72,10 @@ function next() {
       <p v-else class="note">{{ uefi.status }}</p>
       <footer>
         <button @click="up">Up</button>
-        <button @click="page = Math.max(0, page - 1)">Previous</button>
+        <button @click="previous">Previous</button>
         <button @click="next">Next</button>
-        <p class="note">Page {{ page + 1 }}</p>
+        <button @click="cycleVolume">F6 · Volume</button>
+        <p class="note">Page {{ uefi.filePage * 22 + page + 1 }}</p>
       </footer>
     </section>
   </main>
