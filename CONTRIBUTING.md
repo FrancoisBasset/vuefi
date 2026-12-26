@@ -35,6 +35,7 @@ npm run format:check
 npm test
 npm run test:package
 npm run test:uefi
+npm run test:showcase
 ```
 
 Le format JavaScript, HTML et CSS est vérifié avec Prettier. Les sources C suivent `.clang-format`. Les SFC d’exemple sont mis en forme manuellement pour conserver le sous-ensemble accepté.
@@ -42,7 +43,8 @@ Le format JavaScript, HTML et CSS est vérifié avec Prettier. Les sources C sui
 - `npm test` compile la documentation, lance les modèles en WebAssembly et vérifie les interactions, la CLI, les erreurs, les limites et le rechargement. Le serveur de test choisit un port local libre.
 - `npm run test:package` crée le véritable paquet, l’installe dans un répertoire temporaire, ouvre le serveur installé, teste un bouton dans l’aperçu puis compile un tableau de bord depuis un sous-répertoire. Le cache npm ou une connexion au registre est nécessaire.
 - `npm run test:uefi` demande QEMU et OVMF, sans environnement graphique ni virtualisation matérielle obligatoire. Les essais envoient par QMP des événements de clavier, de souris relative et de tablette USB absolue. Ils vérifient les captures d’écran, les clics maintenus, la molette et le branchement à chaud. [pointer.c](test/pointer.c) teste aussi le décodage des rapports HID sans périphérique physique. Ils parcourent le volume et lancent les EFI enfants. Les tests de l’ISO présentent séparément un lecteur CD et une clé USB virtuelle plus grande que l’image, sans disque de secours.
-- `npm run gallery -- --run` regroupe les exemples sur un volume de test et ouvre la galerie sous QEMU. `npm run gallery` se limite à la compilation.
+- `npm run test:showcase` compile les 24 modèles et démarre la galerie sur USB dans QEMU. Le test ouvre chaque modèle et revient au menu. `npm run showcase -- --run` permet la même exploration en mode interactif.
+- `npm run gallery -- --run` regroupe les huit exemples historiques sur un volume de test et ouvre la galerie sous QEMU. `npm run gallery` se limite à la compilation.
 - Pour sauvegarder les captures, utilisez `VUEFI_CAPTURE_DIR=./.vuefi/screens npm run test:uefi`. Inspectez les PNG avant d’actualiser les illustrations de `docs/images`.
 
 Les commandes ci-dessus utilisent la syntaxe d’un shell POSIX. Pour reproduire un échec, indiquez les versions affichées par `doctor`, la commande exacte, le plus petit composant déclencheur et le comportement attendu. Évitez les clés, journaux contenant des chemins privés et images de disques personnels.

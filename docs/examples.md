@@ -1,9 +1,21 @@
 # Applications pour apprendre
 
-## Autres modèles de départ
+## Les 24 applications sur une seule ISO
+
+Depuis le dépôt, exécutez `npm ci` puis `npm run showcase` avec FFmpeg et ffprobe installés. L’image hybride se trouve dans `tools/showcase/dist/vuefi.iso`. Pour la lancer sur une clé USB virtuelle dans QEMU avec OVMF, utilisez `npm run showcase -- --run`. Le dossier `tools/showcase/dist/EFI` peut aussi être copié **en entier** sur un volume FAT32 préparé pour [le démarrage UEFI](uefi.md). Il contient le menu, les 24 applications, quatre utilitaires et les ressources de la bibliothèque.
+
+Dans [le menu](../tools/showcase/App.vue), choisissez un onglet avec **F1**, **F2** ou **F3**, puis une application avec **1** à **8**. Les flèches changent de page. Tab et Entrée ou la souris fonctionnent aussi. **Échap** revient au menu quand aucun dialogue ni écran plein format n’est ouvert. Essayez **F1 puis 2** pour la vidéo, **F1 puis 3** pour le son et **F1 puis 7** pour le jeu.
+
+![La galerie principale sous OVMF, onglet des médias et jeux](images/showcase.png)
+
+## Modèles de départ
 
 | Modèle | À essayer |
 | --- | --- |
+| [minimal](../examples/minimal/App.vue) | Un champ, un bouton, un titre réactif et aucun CSS. |
+| [departure](../examples/departure/App.vue) | **F4** passe ou rejoue l’introduction, **M** active le son si disponible. Choisissez ensuite un des deux utilitaires EFI. FFmpeg requis. |
+| [pulse](../examples/pulse/App.vue) | **Espace** fige la courbe des intervalles de rendu. Cliquez sur un point pour le mesurer. **R** remet les mesures à zéro. |
+| [lantern](../examples/lantern/App.vue) | **Espace** lance la partie ou fait une pause. Guidez la barque avec les flèches ou le pointeur et attrapez les lucioles. **R** recommence. |
 | [editor](../examples/editor/App.vue) | **F6** mémorise une version dans la session. Copiez, collez, annulez et déposez un extrait depuis la barre latérale. [Clavier et pointeur](input.md). |
 | [widgets](../examples/widgets/App.vue) | **F1 à F8** pour parcourir les contrôles, **F6** pour le tableau éditable, **F7** pour le dessin, **F8** pour les médias. FFmpeg requis. [État et vues dynamiques](reactivity.md). |
 | [motion](../examples/motion/App.vue) | **Entrée** pour lancer ou suspendre la course. [Transitions, transformations et accélération](motion.md). |
@@ -17,13 +29,11 @@
 | [viewer](../examples/viewer/App.vue) | **Z** agrandit, **R** tourne, **S** lance le diaporama. [Ouvrir une photo](images.md). |
 | [library](../examples/library/App.vue) | **F2**, **F3** et **F4** ouvrent respectivement la vidéo, la photo et le son du disque. **F5** actualise les entrées, **F6** change de volume. FFmpeg requis. |
 
-## Galerie
-
-Pour partir d’une page sans CSS, utilisez `npx vuefi new mon-projet -t minimal`. Le [composant minimal](../examples/minimal/App.vue) affiche un titre réactif, un champ et un bouton. Les huit applications de la galerie ci-dessous définissent leur présentation dans leurs propres composants.
+## Essayer un modèle
 
 Les noms de modèles sont ceux de `npx vuefi new mon-projet -t modèle`. Dans un clone du dépôt, partez de `npm ci` puis utilisez directement `node bin/vuefi.js dev examples/dashboard` ou `node bin/vuefi.js run examples/dashboard`. Les illustrations proviennent des tests sous QEMU et OVMF.
 
-## Les huit dans une seule machine virtuelle
+## Galerie légère de huit applications sans FFmpeg
 
 Avec [QEMU et OVMF](uefi.md), lancez `npm run gallery -- --run` à la racine du dépôt. Dans la [galerie écrite en VueFI](../tools/gallery/App.vue), tapez un chiffre de 1 à 8 ou choisissez un bouton avec Tab et Entrée. Échap quitte l’application en cours et ramène au menu qui l’a lancée. Une seconde pression depuis la galerie rend la main au firmware.
 

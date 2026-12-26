@@ -35,7 +35,7 @@ cd my-first-app
 npx vuefi dev
 ```
 
-Without Git, use `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master` or `npm install ./vuefi-0.15.0.tgz` at the installation step. For an existing app, run `npm install -D FrancoisBasset/vuefi` inside the project and check `npx vuefi --version`.
+Without Git, use `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master` or `npm install ./vuefi-0.16.0.tgz` at the installation step. For an existing app, run `npm install -D FrancoisBasset/vuefi` inside the project and check `npx vuefi --version`.
 
 Open the URL printed in your terminal. Type your name and watch the heading change. The default [minimal starter](examples/minimal/App.vue) has no CSS. Try adding `<style>h1 { color: #234567; }</style>` and save. Compatible style edits keep the name you typed. Stop the server with Ctrl+C, or open a second terminal in the app directory.
 
@@ -124,7 +124,11 @@ All eight images are firmware captures. Try `npx vuefi new arcade -t game` or `n
 
 **Play a short film in firmware.** Install FFmpeg with ffprobe on the development machine. Run `npx vuefi new projection -t cinema`, then `cd projection` and `npx vuefi run`. The [cinema starter](examples/cinema/App.vue) includes MP4 video, captions and WAV audio. Native sound currently requires a compatible Intel AC97 device, including the one configured by `vuefi run`. Video also works without sound. See [media controls, formats and limits](docs/media.md).
 
-**Try the eight gallery examples in a single boot.** From a checkout, run `npm ci` and `npm run gallery -- --run` with QEMU and OVMF installed. The [gallery](tools/gallery/App.vue) is itself a VueFI application. Type 1–8 to launch an example, then press Esc to return. `npm run gallery` alone builds `tools/gallery/dist/vuefi.iso` and its EFI files.
+**Boot all [24 apps](docs/examples.md) together.** With FFmpeg and ffprobe installed, run `npm ci` and `npm run showcase` from a checkout. Boot `tools/showcase/dist/vuefi.iso` in x64 UEFI mode. F1–F3 switch pages, 1–8 launch an app, Esc returns to the menu. Try [Firefly ferry](examples/lantern/App.vue), [Frame monitor](examples/pulse/App.vue) and [Departures](examples/departure/App.vue) with its opening film and two EFI utilities.
+
+![The VueFI application launcher running on OVMF](docs/images/showcase.png)
+
+**Try eight examples without FFmpeg.** From a checkout, run `npm ci` and `npm run gallery -- --run` with QEMU and OVMF installed. The [gallery](tools/gallery/App.vue) is itself a VueFI application. Type 1–8 to launch an example, then press Esc to return. `npm run gallery` alone builds `tools/gallery/dist/vuefi.iso` and its EFI files.
 
 ## Supported environment
 

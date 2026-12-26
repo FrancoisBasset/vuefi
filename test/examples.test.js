@@ -3,12 +3,15 @@ import assert from 'node:assert/strict'
 import { example, preview, simulate } from './support.js'
 import { build } from '../src/build.js'
 import { templates } from '../src/scaffold.js'
-import { gallery } from '../tools/gallery.js'
+import { gallery, showcase } from '../tools/gallery.js'
 
-test('all starter screens and the gallery fit at 800×600 and 1280×800', async (t) => {
-  for (const name of [...templates.keys(), 'gallery'])
+test('all starter screens and galleries fit at 800×600 and 1280×800', async (t) => {
+  for (const name of [...templates.keys(), 'gallery', 'showcase'])
     await t.test(name, async () => {
-      const { data } = await build(name === 'gallery' ? gallery : example(name), { preview: true })
+      const { data } = await build(
+        name === 'gallery' ? gallery : name === 'showcase' ? showcase : example(name),
+        { preview: true }
+      )
       for (const [w, h] of [
         [800, 600],
         [1280, 800]
@@ -379,4 +382,102 @@ test('sketch freehand strokes, previewed shapes, erasing and one-step bitmap his
     ui.tap('undo')
     assert.equal(pixel(i, j), 0xffffff)
   }
+})
+
+test('firefly ferry pauses and loses, retains its best score and is winnable via a pointer', async () => {
+  const ui = await preview(example('lantern'), 800, 600)
+  const { x, y, w } = ui.id('lake')
+  const { key, advance, pointer } = ui.app
+  assert.ok(ui.find('Start'))
+  key(32)
+  for (let i = 0; i < 6; i++) advance(100)
+  assert.ok(ui.find('1 / 12'))
+  key(32)
+  const still = ui.rgb.slice()
+  advance(1200)
+  assert.deepEqual(still, ui.rgb)
+  key(32)
+  for (let i = 0; i < 50 && !ui.find('Again'); i++) advance(220)
+  assert.ok(ui.find('Again') && ui.find('Lives 0'))
+  ui.type('r')
+  assert.ok(ui.find('Best 1') && ui.find('Start'))
+  ui.click('Start')
+  // Only steer using the colors actually visible to a player.
+  for (let i = 0; i < 260 && !ui.find('Again'); i++) {
+    let left = -1,
+      rain = -1
+    for (let j = 266; j >= 212 && left === -1; j--) {
+      const row = (y + j) * 800 + x
+      const part = ui.rgb.subarray(row, row + w)
+      left = part.indexOf(0xffd454)
+      if (rain < 0) rain = part.indexOf(0xfd779c)
+    }
+    if (left >= 0) pointer(x + left + 3, y + 276, 0)
+    else if (rain >= 0) pointer(x + (rain < 320 ? 560 : 80), y + 276, 0)
+    advance(100)
+  }
+  assert.ok(ui.find('12 / 12') && ui.find('Best 12'), ui.texts().join(' '))
+  key(32)
+  assert.ok(ui.find('Pause') && ui.find('0 / 12') && ui.find('Best 12'))
+})
+
+test('frame monitor measures real callback intervals, keeps the last 38 windows and freezes', async () => {
+  const ui = await preview(example('pulse'), 800, 600)
+  const { advance, key } = ui.app
+  for (let i = 0; i < 13; i++) advance(20)
+  assert.ok(ui.find('50 Hz') && ui.find('20 ms') && ui.find('13 updates'))
+  for (let i = 0; i < 42; i++) advance(250)
+  assert.ok(ui.find('4 Hz') && ui.find('42 over 40 ms') && ui.find('250 ms'))
+  assert.ok(ui.find('Window 38 / 250 ms average / 250 ms peak'))
+  key(32)
+  assert.ok(ui.find('FROZEN'))
+  const paused = ui.rgb.slice()
+  advance(500)
+  assert.deepEqual(ui.rgb, paused)
+  ui.tap('chart', 0.085)
+  assert.ok(ui.find('Window 1 / 250 ms average / 250 ms peak'))
+  ui.tap('scale', 0.99)
+  assert.ok(ui.find('Scale / 200 ms'))
+  ui.type('r')
+  assert.ok(ui.find('0 updates') && ui.find('0 Hz') && ui.find('0 over 40 ms'))
+  key(32)
+  advance(250)
+  assert.ok(ui.find('1 update'))
+})
+
+test('departures lets the intro finish, silences, skips, replays and requests only explicit launches', async () => {
+  const ui = await preview(example('departure'), 800, 600)
+  const { pcm, key, advance } = ui.app
+  assert.ok(ui.find('Skip intro'))
+  assert.equal(pcm(1024, 0), 0)
+  ui.type('m')
+  assert.ok(pcm(1024, 0))
+  const first = ui.rgb.slice()
+  advance(1200)
+  assert.ok(first.some((c, i) => c !== ui.rgb[i]))
+  assert.ok(ui.find('Skip intro'))
+  advance(3000)
+  assert.ok(ui.id('cabin').focused)
+  assert.equal(pcm(1024, 0), 0)
+  assert.ok(ui.find('Ready'))
+  key(13)
+  assert.ok(ui.find('Test image launch in QEMU'))
+  key(65550)
+  assert.ok(ui.find('Skip intro'))
+  advance(500)
+  ui.click('Skip intro')
+  ui.tap('display')
+  assert.ok(ui.find('Test image launch in QEMU'))
+  ui.click('Return to firmware')
+  assert.equal(ui.app.exited(), 1)
+  const bars = await preview(example('departure/apps/Display'), 800, 600)
+  assert.equal(bars.rgb[400], 0x00ff00)
+  for (const color of [0xffffff, 0xff0000, 0x00ff00, 0x0000ff, 0]) {
+    bars.app.key(65539)
+    assert.equal(bars.rgb[400], color)
+  }
+  const cabin = await preview(example('departure/apps/Cabin'), 800, 600)
+  assert.ok(cabin.find('800 × 600') && cabin.find('192 MiB'))
+  cabin.app.key(13)
+  assert.equal(cabin.app.exited(), 1)
 })

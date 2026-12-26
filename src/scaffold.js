@@ -18,6 +18,9 @@ export const defaultTemplate = 'minimal'
 export const templates = new Map([
   [defaultTemplate, 'A name field and a button, no CSS'],
   ...galleryTemplates,
+  ['departure', 'Departures · video intro and two bootable utilities (requires FFmpeg)'],
+  ['pulse', 'Frame monitor · live timing charts and interactive inspection'],
+  ['lantern', 'Firefly ferry · Canvas game with keyboard and pointer controls'],
   ['sketch', 'Ink and paper · draw, erase and undo on a Canvas'],
   ['library', 'Media library · stream files from a volume (requires FFmpeg)'],
   ['viewer', 'Landscapes · zoom, rotate and open pictures from disk'],

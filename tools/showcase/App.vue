@@ -1,0 +1,219 @@
+<script setup>
+// This is an ordinary VueFI launcher. The bundled gallery keeps app
+// choices explicit so the firmware decides whether it can start each EFI.
+const page = ref(0)
+const tabs = ['Media & play', 'Tools & design', 'First steps']
+const apps = [
+  { name: 'Field kit', note: 'Forms, graphics and tables', tint: '#90e3c4' },
+  { name: 'First light', note: 'Video, sound and captions', tint: '#9ac6ef' },
+  { name: 'Field radio', note: 'Stereo ambience and levels', tint: '#e9c688' },
+  { name: 'Media library', note: 'VFM, WAV and BMP files', tint: '#c4b8ff' },
+  { name: 'Landscapes', note: 'Zoom, rotate and pan', tint: '#e8a299' },
+  { name: 'Ink & paper', note: 'Brushes and shapes', tint: '#90e3c4' },
+  { name: 'Firefly ferry', note: 'A game on a Canvas', tint: '#e9c688' },
+  { name: 'Departures', note: 'An opening film and two tools', tint: '#9ac6ef' },
+  { name: 'Frame monitor', note: 'Live callback intervals', tint: '#90e3c4' },
+  { name: 'Form and time', note: 'Transitions and keyframes', tint: '#e9c688' },
+  { name: 'Orbit lab', note: 'SVG and orbital paths', tint: '#c4b8ff' },
+  { name: 'Daybook', note: 'Text editing and clipboard', tint: '#9ac6ef' },
+  { name: 'Flight plan', note: 'Validation and dialogs', tint: '#e8a299' },
+  { name: 'Shoreline trail', note: 'Tables and named slots', tint: '#90e3c4' },
+  { name: 'Axis', note: 'Graphics and pointer tuning', tint: '#c4b8ff' },
+  { name: 'Minimal', note: 'A form with no CSS', tint: '#9ac6ef' },
+  { name: 'Hello UEFI', note: 'Welcome and typing', tint: '#90e3c4' },
+  { name: 'Counter', note: 'Reactive state', tint: '#9ac6ef' },
+  { name: 'Dashboard', note: 'Clock and memory', tint: '#e8a299' },
+  { name: 'Calculator', note: 'An integer keypad', tint: '#e9c688' },
+  { name: 'File explorer', note: 'Directories and volumes', tint: '#c4b8ff' },
+  { name: 'Diagnostics', note: 'Firmware and display', tint: '#90e3c4' },
+  { name: 'Night Shift', note: 'A logic puzzle', tint: '#e9c688' },
+  { name: 'Boot menu', note: 'Launch other EFI tools', tint: '#9ac6ef' }
+]
+
+function open(index) {
+  if (index === 0) uefi.launch('/EFI/widgets.efi')
+  if (index === 1) uefi.launch('/EFI/cinema.efi')
+  if (index === 2) uefi.launch('/EFI/audio.efi')
+  if (index === 3) uefi.launch('/EFI/library.efi')
+  if (index === 4) uefi.launch('/EFI/viewer.efi')
+  if (index === 5) uefi.launch('/EFI/sketch.efi')
+  if (index === 6) uefi.launch('/EFI/lantern.efi')
+  if (index === 7) uefi.launch('/EFI/departure.efi')
+  if (index === 8) uefi.launch('/EFI/pulse.efi')
+  if (index === 9) uefi.launch('/EFI/motion.efi')
+  if (index === 10) uefi.launch('/EFI/orbits.efi')
+  if (index === 11) uefi.launch('/EFI/editor.efi')
+  if (index === 12) uefi.launch('/EFI/forms.efi')
+  if (index === 13) uefi.launch('/EFI/fieldbook.efi')
+  if (index === 14) uefi.launch('/EFI/setup.efi')
+  if (index === 15) uefi.launch('/EFI/minimal.efi')
+  if (index === 16) uefi.launch('/EFI/hello.efi')
+  if (index === 17) uefi.launch('/EFI/counter.efi')
+  if (index === 18) uefi.launch('/EFI/dashboard.efi')
+  if (index === 19) uefi.launch('/EFI/calculator.efi')
+  if (index === 20) uefi.launch('/EFI/explorer.efi')
+  if (index === 21) uefi.launch('/EFI/diagnostics.efi')
+  if (index === 22) uefi.launch('/EFI/game.efi')
+  if (index === 23) uefi.launch('/EFI/boot.efi')
+}
+
+function shortcut(key) {
+  if (key >= 49 && key <= 56) open(page.value * 8 + key - 49)
+}
+</script>
+
+<template>
+  <main
+    @keydown="shortcut($event.keyCode)"
+    @keydown.f1="page = 0"
+    @keydown.f2="page = 1"
+    @keydown.f3="page = 2"
+    @keydown.left.prevent="page = (page + 2) % 3"
+    @keydown.right.prevent="page = (page + 1) % 3"
+  >
+    <article>
+      <header>
+        <svg width="48" height="44" viewBox="0 0 48 44">
+          <path d="M1 4 H12 L24 25 L36 4 H47 L24 43 Z" fill="#90e3c4" />
+          <path d="M14 4 H21 L24 10 L27 4 H34 L24 21 Z" fill="#f1f6ff" />
+        </svg>
+        <h1>VueFI</h1>
+        <p>App gallery</p>
+        <div class="space" />
+        <p class="badge">24 APPS / UEFI x64</p>
+      </header>
+      <nav>
+        <button
+          v-for="(tab, i) in tabs"
+          :key="tab"
+          :id="'page' + i"
+          :class="{ active: page === i }"
+          @click="page = i"
+        >
+          F{{ i + 1 }} · {{ tab }}
+        </button>
+      </nav>
+      <section>
+        <button
+          class="entry"
+          v-for="i in 8"
+          :key="page * 8 + i"
+          :id="'app' + i"
+          @click="open(page * 8 + i - 1)"
+        >
+          <p class="index" :style="{ backgroundColor: apps[page * 8 + i - 1].tint }">{{ i }}</p>
+          <div class="info">
+            <h2>{{ apps[page * 8 + i - 1].name }}</h2>
+            <p>{{ apps[page * 8 + i - 1].note }}</p>
+          </div>
+          <p>→</p>
+        </button>
+      </section>
+      <footer>
+        <p>1–8 Open / ← → Pages / Esc Back</p>
+        <p>{{ uefi.status }}</p>
+      </footer>
+    </article>
+  </main>
+</template>
+
+<style>
+main {
+  background: #0e1420;
+  color: #f1f6ff;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+}
+article {
+  width: 716px;
+  gap: 20px;
+}
+header,
+footer,
+nav {
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+}
+.space,
+.info {
+  flex: 1;
+}
+h1 {
+  font-size: 34px;
+}
+h2 {
+  font-size: 19px;
+}
+p {
+  color: #acbbcd;
+  font-size: 15px;
+  font-weight: normal;
+}
+.badge {
+  color: #90e3c4;
+  font-weight: bold;
+  font-size: 14px;
+  letter-spacing: 1px;
+}
+nav {
+  gap: 8px;
+}
+button {
+  background: #1f2a3a;
+  color: #f1f6ff;
+  border-width: 0;
+  border-radius: 9px;
+  padding: 11px 16px;
+  outline-color: #9ac6ef;
+}
+nav button {
+  flex: 1;
+  font-weight: bold;
+}
+button:hover {
+  background: #314059;
+}
+.active {
+  background: #90e3c4;
+  color: #111d27;
+}
+.active:hover {
+  background: #b7f4df;
+}
+section {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.entry {
+  height: 74px;
+  flex-direction: row;
+  align-items: center;
+  gap: 14px;
+  text-align: left;
+}
+.info {
+  gap: 4px;
+}
+.info p {
+  font-size: 14px;
+}
+.index {
+  width: 36px;
+  height: 38px;
+  border-radius: 7px;
+  color: #101520;
+  padding: 8px 0;
+  text-align: center;
+  font-size: 18px;
+  font-weight: bold;
+}
+footer {
+  justify-content: space-between;
+}
+footer p {
+  font-size: 14px;
+}
+</style>

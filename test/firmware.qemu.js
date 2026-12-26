@@ -2,17 +2,14 @@
 // display pixels. The shipped EFI binaries have no test hooks or debug ports.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
-import { createInterface } from 'node:readline'
-import { once } from 'node:events'
+import { openVM, sameFrame, waitForFrame } from './ovmf.js'
 import { setTimeout as delay } from 'node:timers/promises'
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { PNG } from 'pngjs'
-import { machine, executable } from '../src/qemu.js'
+import { machine } from '../src/qemu.js'
 import { makeMedia } from '../src/media/convert.js'
 import { build, inspectEFI } from '../src/build.js'
-import { example, scratch, preview, simpleCounter } from './support.js'
+import { example, scratch, simpleCounter } from './support.js'
 import { gallery, buildGallery } from '../tools/gallery.js'
 import { makeFilm, film } from './film.js'
 import { makeTypeProject } from './typeface.js'
@@ -57,168 +54,9 @@ async function boot(t, name, background, media = 'folder', pointing = 'tablet') 
     for (let i = 0; i < 136; i++) await fs.writeFile(path.join(second, 'BONUS', 'file' + i + '.txt'), 'test')
     vm.args.push('-drive', `format=raw,file=fat:ro:${second.replaceAll(',', ',,')},readonly=on,if=virtio`)
   }
-  const recording = path.join(vm.temp, 'output.wav')
-  if (pointing === 'audio')
-    vm.args.push(
-      '-device',
-      'AC97,audiodev=out',
-      '-audiodev',
-      'wav,id=out,path=' + recording.replaceAll(',', ',,') + ',out.frequency=48000'
-    )
-  const index = vm.args.indexOf('usb-tablet')
-  assert.notEqual(index, -1)
-  if (pointing === 'mouse') vm.args[index] = 'usb-mouse'
-  if (pointing === 'unplugged') vm.args.splice(index - 1, 2)
-  const qemu = spawn(executable, vm.args, { stdio: ['pipe', 'pipe', 'pipe'] })
-  const done = once(qemu, 'exit')
-  let id = 0,
-    log = '',
-    ended = false
-  const responses = new Map()
-  qemu.stderr.on('data', (data) => {
-    log += data
-  })
-  const lines = createInterface({ input: qemu.stdout })
-  const greeting = once(lines, 'line')
-  lines.on('line', (line) => {
-    const msg = JSON.parse(line)
-    if (responses.has(msg.id)) responses.get(msg.id)(msg)
-  })
-  qemu.on('exit', () => {
-    ended = true
-  })
-  t.after(async () => {
-    if (!ended) qemu.kill('SIGTERM')
-    await done
-    vm.cleanup()
-  })
-  await Promise.race([
-    greeting,
-    done.then(() => {
-      throw new Error('QEMU startup failed. ' + log)
-    })
-  ])
-  function command(execute, args = {}) {
-    if (ended) throw new Error('QEMU exited early. ' + log)
-    const cid = ++id
-    return new Promise((resolve, reject) => {
-      const timeout = setTimeout(() => {
-        responses.delete(cid)
-        reject(new Error('QMP timeout. ' + log))
-      }, 10000)
-      responses.set(cid, (msg) => {
-        responses.delete(cid)
-        clearTimeout(timeout)
-        if (msg.error) reject(new Error(msg.error.desc))
-        else resolve(msg.return)
-      })
-      qemu.stdin.write(JSON.stringify({ execute, arguments: args, id: cid }) + '\n')
-    })
-  }
-  await command('qmp_capabilities')
-  async function input(line) {
-    await command('human-monitor-command', { 'command-line': line })
-    await delay(165)
-  }
-  async function keys(...names) {
-    for (const key of names) await input('sendkey ' + key + ' 70')
-  }
-  async function shot() {
-    const filename = path.join(vm.temp, 'frame.ppm')
-    await command('screendump', { filename })
-    const buffer = await fs.readFile(filename)
-    const header = /^P6\s+(\d+)\s+(\d+)\s+255\s/.exec(buffer.toString('ascii', 0, 64))
-    assert.ok(header)
-    const w = Number(header[1]),
-      h = Number(header[2])
-    const rgb = new Uint32Array(w * h)
-    let offset = header[0].length
-    assert.equal(buffer.length, offset + rgb.length * 3)
-    for (let i = 0; i < rgb.length; i++) {
-      rgb[i] = (buffer[offset] << 16) | (buffer[offset + 1] << 8) | buffer[offset + 2]
-      offset += 3
-    }
-    return { rgb, w, h }
-  }
-  async function until(predicate, description, retry) {
-    const deadline = Date.now() + 30000
-    do {
-      const frame = await shot()
-      if (predicate(frame)) return frame
-      if (retry) await retry()
-      await delay(250)
-    } while (Date.now() < deadline)
-    assert.fail('Timed out waiting for ' + description + '. ' + log)
-  }
-  async function capture(file, screen) {
-    if (!process.env.VUEFI_CAPTURE_DIR) return
-    const { rgb, w, h } = screen ?? (await shot())
-    const png = new PNG({ width: w, height: h })
-    for (let i = 0; i < rgb.length; i++) png.data.writeUInt32BE(rgb[i] * 256 + 255, i * 4)
-    await fs.mkdir(process.env.VUEFI_CAPTURE_DIR, { recursive: true })
-    await fs.writeFile(path.join(process.env.VUEFI_CAPTURE_DIR, file + '.png'), PNG.sync.write(png))
-  }
-  const screen = await until(
-    (frame) =>
-      frame.rgb[0] === background &&
-      (background === 0xffffff
-        ? frame.rgb.includes(0x767676) && frame.rgb.includes(0xefefef)
-        : [0xf1f6ff, 0x102b2b, 0xffffff].some((c) => frame.rgb.includes(c))),
-    name + ' startup'
-  )
-  await capture(media === 'folder' ? name : name + '-' + media, screen)
-  const ui = await preview(project, screen.w, screen.h)
-  async function move(x, y) {
-    const axis = (name, value, extent) => ({
-      type: 'abs',
-      data: { axis: name, value: Math.round((value * 32767) / (extent - 1)) }
-    })
-    await command('input-send-event', { events: [axis('x', x, screen.w), axis('y', y, screen.h)] })
-    await delay(165)
-  }
-  async function sound() {
-    await command('quit')
-    await done
-    return fs.readFile(recording)
-  }
-  return { ui, screen, shot, keys, input, move, until, capture, command, sound }
+  return openVM(t, vm, { name, background, media, project, pointing })
 }
 
-// Everything outside the native cursor must match the independent preview,
-// including pixels occupied by the cursor in previous frames.
-function sameFrame(screen, ui, cursor) {
-  assert.equal(screen.rgb.length, ui.rgb.length)
-  let different = 0
-  for (let i = 0; i < screen.rgb.length; i++) {
-    if (screen.rgb[i] === ui.rgb[i]) continue
-    const x = i % screen.w,
-      y = Math.floor(i / screen.w)
-    if (cursor && x >= cursor.x - 14 && x < cursor.x + 27 && y >= cursor.y - 14 && y < cursor.y + 27) continue
-    different++
-  }
-  assert.equal(different, 0, 'pixels outside the cursor differ from the expected rendering')
-  if (cursor) {
-    const index = cursor.y * screen.w + cursor.x + (cursor.offset ?? 0)
-    assert.notEqual(screen.rgb[index], ui.rgb[index], 'expected cursor at the hotspot')
-    if (cursor.fill !== undefined)
-      assert.equal(screen.rgb[index + 5 * screen.w], cursor.fill, 'expected cursor button state')
-  }
-}
-// QMP acknowledges input before the guest polls it. Compare the entire
-// expected frame, allowing a bounded time for a scanout to complete.
-async function waitForFrame(shot, ui, cursor) {
-  const end = Date.now() + 4000
-  for (;;) {
-    const frame = await shot()
-    try {
-      sameFrame(frame, ui, cursor)
-      return frame
-    } catch (error) {
-      if (!(error instanceof assert.AssertionError) || Date.now() >= end) throw error
-    }
-    await delay(65)
-  }
-}
 function testBoot(name, background, check) {
   test('OVMF · ' + name, { timeout: 90000 }, async (t) => check(await boot(t, name, background)))
 }
@@ -936,5 +774,103 @@ test(
     ui.app.key_event(122, 2, 0)
     assert.ok(ui.find('Redo'))
     await capture('sketch-undo', await waitForFrame(shot, ui, { x: 44, y: 40 }))
+  }
+)
+
+test(
+  'OVMF · firefly ferry scores a catch, freezes on pause and redraws its starting scene',
+  { timeout: 90000 },
+  async (t) => {
+    const { ui, screen, keys, until, shot, capture } = await boot(t, 'lantern', 0x0c1525, 'cdrom')
+    sameFrame(screen, ui)
+    await keys('spc')
+    ui.app.key(32)
+    ui.app.advance(200)
+    ui.app.advance(200)
+    ui.app.advance(200)
+    const { x, y, w, h } = ui.find('1 / 12')
+    await capture(
+      'lantern-first',
+      await until((f) => {
+        for (let j = y; j < y + h; j++) {
+          const start = j * f.w + x
+          for (let k = start; k < start + w; k++) if (f.rgb[k] !== ui.rgb[k]) return false
+        }
+        return true
+      }, 'first firefly caught')
+    )
+    await keys('spc')
+    const box = ui.id('lake')
+    const paused = await until((f) => {
+      const start = (box.y + 120) * f.w
+      return f.rgb.subarray(start, start + 50 * f.w).includes(0xffdb83)
+    }, 'pause overlay')
+    await delay(350)
+    sameFrame(await shot(), paused)
+    await keys('r')
+    ui.type('r')
+    await waitForFrame(shot, ui)
+  }
+)
+
+test('OVMF · monitor receives timer samples, draws bars and freezes them', { timeout: 90000 }, async (t) => {
+  const { ui, keys, until, shot, capture } = await boot(t, 'pulse', 0x081424, 'cdrom')
+  const box = ui.id('chart')
+  function region(f, n) {
+    const data = new Uint32Array(n.w * n.h)
+    for (let i = 0; i < n.h; i++) {
+      const start = (n.y + i) * f.w + n.x
+      data.set(f.rgb.subarray(start, start + n.w), i * n.w)
+    }
+    return data
+  }
+  await until((f) => region(f, box).filter((c) => c === 0xffb578).length >= 9 * 2 * 5, 'five time windows')
+  await keys('spc')
+  const frozen = await until((f) => region(f, ui.find('LIVE')).includes(0xffb578), 'frozen badge')
+  await delay(520)
+  assert.deepEqual(region(await shot(), box), region(frozen, box))
+  await capture('pulse-frozen', frozen)
+  await keys('r')
+  await until((f) => !region(f, box).includes(0xffb578), 'chart reset')
+  await keys('spc')
+  await until((f) => region(f, box).includes(0xffb578), 'new sample')
+})
+
+test(
+  'OVMF · intro finishes, chainloads two EFI utilities and replays after both returns',
+  { timeout: 120000 },
+  async (t) => {
+    const { ui, keys, until, capture, screen } = await boot(t, 'departure', 0x101b32, 'cdrom', 'audio')
+    ui.app.advance(4200)
+    const cabin = ui.id('cabin')
+    const board = (f) =>
+      f.rgb[0] === 0x101b32 && f.rgb[(cabin.y + 20) * f.w + cabin.x + cabin.w - 22] === 0xffd292
+    assert.ok(!board(screen), 'opening film')
+    await capture('departure-menu', await until(board, 'end of intro'))
+    await keys('ret')
+    await capture('departure-cabin', await until((f) => f.rgb[0] === 0x14283b, 'flight computer'))
+    await keys('ret')
+    await until(board, 'return from cabin')
+    await keys('tab', 'ret')
+    await capture(
+      'departure-screen',
+      await until((f) => f.rgb[0] === 0xffffff && f.rgb[Math.floor(f.w / 2)] === 0x00ff00, 'display bars')
+    )
+    await keys('right', 'right')
+    await until((f) => f.rgb[0] === 0xff0000, 'change display test page')
+    await keys('ret')
+    await until((f) => f.rgb[0] === 0x101b32, 'return from display')
+    await keys('f4')
+    const skip = ui.find('F4 Replay')
+    assert.ok(skip)
+    await capture(
+      'departure-replay',
+      await until(
+        (f) => f.rgb[0] === 0x101b32 && f.rgb[(cabin.y + 20) * f.w + cabin.x + 600] !== 0x223b5a && !board(f),
+        'restart film'
+      )
+    )
+    await keys('f4')
+    await until(board, 'skip film')
   }
 )

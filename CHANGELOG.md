@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.16.0 · One boot, 24 apps
+
+- Add [Firefly ferry](examples/lantern/App.vue), a playable Canvas game, [Frame monitor](examples/pulse/App.vue) for live timing samples, and [Departures](examples/departure/App.vue), a video launcher with two native utilities.
+- Build a single [showcase image](docs/examples.md) containing all 24 starters, their four companion EFI programs and three external media files. Keep the eight-app gallery available without FFmpeg.
+- Exercise the actual showcase ISO over emulated USB, returning from every app before publishing the build artifact. Share QMP and pixel checks across the firmware tests.
+
 ## 0.15.0 · Ink & paper
 
 - Add [interactive drawing](examples/sketch/App.vue), Canvas pixel buffers, nested path clips, erasing and painting behind existing strokes. Copy the current image from a video or image ref. Cache repeated video frames.

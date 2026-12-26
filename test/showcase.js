@@ -1,0 +1,86 @@
+// Run against the exact release artifact, including the files on its ESP.
+import assert from 'node:assert/strict'
+import fs from 'node:fs/promises'
+import path from 'node:path'
+import test from 'node:test'
+import { inspectEFI } from '../src/build.js'
+import { machine } from '../src/qemu.js'
+import { templates } from '../src/scaffold.js'
+import { showcase } from '../tools/gallery.js'
+import { openVM, sameFrame } from './ovmf.js'
+
+const apps = [
+  ['widgets', 0xe4e9e9],
+  ['cinema', 0x0e1625],
+  ['audio', 0x101515],
+  ['library', 0x10191f],
+  ['viewer', 0x191923],
+  ['sketch', 0xe8e7df],
+  ['lantern', 0x0c1525],
+  ['departure', 0x101b32],
+  ['pulse', 0x081424],
+  ['motion', 0xe6e8ed],
+  ['orbits', 0x091428],
+  ['editor', 0xe6e5de],
+  ['forms', 0xe9eff3],
+  ['fieldbook', 0xf5f2e9],
+  ['setup', 0x0c1525],
+  ['minimal', 0xffffff],
+  ['hello', 0xeef4f1],
+  ['counter', 0x0c101a],
+  ['dashboard', 0x101520],
+  ['calculator', 0x171922],
+  ['explorer', 0x0b1518],
+  ['diagnostics', 0x101520],
+  ['game', 0x19172a],
+  ['boot', 0x101725]
+]
+const dist = path.join(showcase, 'dist')
+const efi = path.join(dist, 'EFI')
+const background = 0x0e1420
+
+test('Showcase · every starter and companion is a native image', async () => {
+  assert.deepEqual(apps.map(([name]) => name).sort(), [...templates.keys()].sort())
+  for (const name of [...templates.keys(), 'Monitor', 'Signal', 'Cabin', 'Display'])
+    inspectEFI(await fs.readFile(path.join(efi, name + '.efi')))
+  inspectEFI(await fs.readFile(path.join(efi, 'BOOT', 'BOOTX64.EFI')))
+  const files = await fs.readdir(efi)
+  assert.ok(
+    files.includes('ISLE.BMP') && files.includes('TIDE.WAV') && files.some((n) => /^FLIGHT_\w+\.VFM$/.test(n))
+  )
+})
+
+test('OVMF · start and return from every app on the same USB image', { timeout: 300000 }, async (t) => {
+  const vm = machine(
+    path.join(dist, 'vuefi.iso'),
+    [
+      '-display',
+      'none',
+      '-qmp',
+      'stdio',
+      '-monitor',
+      'none',
+      '-device',
+      'AC97,audiodev=out',
+      '-audiodev',
+      'none,id=out'
+    ],
+    'usb'
+  )
+  const { ui, keys, until, capture, screen } = await openVM(t, vm, {
+    name: 'showcase',
+    background,
+    media: 'usb',
+    project: showcase
+  })
+  sameFrame(screen, ui)
+  for (const [index, [name, color]] of apps.entries()) {
+    if (index % 8 === 0) await keys('f' + (1 + Math.floor(index / 8)))
+    await keys(String(1 + (index % 8)))
+    const frame = await until((f) => f.rgb[0] === color, 'startup of ' + name)
+    await capture('app-' + name, frame)
+    await keys('esc')
+    await until((f) => f.rgb[0] === background, 'return from ' + name)
+    t.diagnostic('Opened and closed ' + name)
+  }
+})
