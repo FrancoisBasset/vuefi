@@ -39,7 +39,8 @@ async function boot(t, name, background, media = 'folder', pointing = 'tablet') 
       'tickets',
       'routes',
       'letter',
-      'sizing'
+      'sizing',
+      'parcel'
     ].includes(name)
   )
     await fs.copyFile(new URL(`./fixtures/${name}.vue`, import.meta.url), path.join(project, 'App.vue'))
@@ -1208,5 +1209,28 @@ test(
     assert.equal(result.rgb[(video.y + 9) * result.w + video.x + 20], 0)
     assert.equal(result.rgb[(video.y + 105) * result.w + video.x + 20], 0xff0000)
     await capture('fit-bottom', result)
+  }
+)
+
+test(
+  'OVMF · full-match patterns, validation hints, reserved numbers and submission on ISO',
+  { timeout: 90000 },
+  async (t) => {
+    const { ui, keys, shot, capture } = await boot(t, 'parcel', 0xffffff, 'cdrom')
+    const step = async (input, presses, label, save) => {
+      await keys(...input)
+      for (const code of presses) ui.app.key(code)
+      assert.ok(ui.find(label), ui.texts().join(', '))
+      const frame = await waitForFrame(shot, ui)
+      if (save) await capture('parcel-' + save, frame)
+    }
+    await waitForFrame(shot, ui)
+    await step(['ret'], [13], 'Fill in this field. / 1 / 0')
+    await step(['a', 'b', 'ret'], [97, 98, 13], 'Match the requested format. / 2 / 0', 'format')
+    await step(['1', '7', 'tab', 'tab', 'ret'], [49, 55, 9, 9, 13], 'Reserved code. / 3 / 0', 'reserved')
+    await step(['backspace', '9', 'ret'], [8, 57, 13], 'Sent / 3 / 1', 'sent')
+    assert.ok(ui.find('Ready to ship'))
+    await step(['tab', 'tab', 'tab', 'ret'], [9, 9, 9, 13], 'Waiting')
+    await step(['tab', 'ret'], [9, 13], 'Sent / 3 / 2')
   }
 )

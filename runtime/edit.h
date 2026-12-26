@@ -74,62 +74,7 @@ static int date_valid(Text s, int type) {
     if (day < 1 || day > month_days(year, month)) return 0;
     return type == FIELD_DATETIME_LOCAL ? len > 11 && s[10] == 'T' && time_valid(s + 11) : len == 10;
 }
-static int field_valid(Node *n) {
-    Field *f = &n->field;
-    int t = f->type;
-    if (n->disabled || n->hidden || f->readonly || !t) return 1;
-    if (t == FIELD_CHECKBOX || t == FIELD_RADIO) {
-        if (!f->required || f->checked) return 1;
-        if (t == FIELD_RADIO)
-            for (int i = 0; i < count; i++) {
-                Node *other = nodes + i;
-                if (other->field.type == t && other->field.checked &&
-                    ((n->name && equal(n->name, other->name)) || (f->text && f->text == other->field.text) ||
-                     (f->number && f->number == other->field.number)))
-                    return 1;
-            }
-        return 0;
-    }
-    if (t == FIELD_SELECT) return !f->required || (f->selected >= 0 && (f->numeric || *f->text));
-    Text s = f->text;
-    if (!s || !*s) return !f->required;
-    if (length(s) < f->min_length) return 0;
-    if (f->numeric) {
-        int value;
-        if (!parse_int(s, &value) || value < f->lo || value > f->hi || f->step <= 0) return 0;
-        int base = f->lo == -2147483647 ? 0 : f->lo;
-        return ((long long)value - base) % f->step == 0;
-    }
-    if (t == FIELD_COLOR) return parse_color(s) >= 0;
-    if (t >= FIELD_DATE && t <= FIELD_WEEK) {
-        return date_valid(s, t) && (!f->earliest || lex_compare(s, f->earliest) >= 0) &&
-               (!f->latest || lex_compare(s, f->latest) <= 0);
-    }
-    if (t == FIELD_EMAIL) {
-        int start = 0, at = -1;
-        for (int i = 0;; i++) {
-            if (!s[i] || (f->multiple && s[i] == ',')) {
-                if (at <= start || at + 1 >= i) return 0;
-                if (!s[i]) return 1;
-                at = -1;
-                start = i + 1;
-            } else if (s[i] == '@') {
-                if (at >= 0) return 0;
-                at = i;
-            } else if (s[i] <= ' ' || s[i] == ',')
-                return 0;
-        }
-    }
-    if (t == FIELD_URL) {
-        int colon = 0;
-        for (int i = 0; s[i]; i++) {
-            if (s[i] <= ' ') return 0;
-            if (s[i] == ':' && i > 0 && s[i + 1]) colon = 1;
-        }
-        return colon;
-    }
-    return 1;
-}
+#include "validation.h"
 static void reset_field(Node *n) {
     Field *f = &n->field;
     Control *s = n->state;
@@ -195,10 +140,6 @@ static void start_edit(Node *n) {
     s->editing = 1;
 }
 #include "textinput.h"
-static int in_group(Node *a, Node *b) {
-    return (a->name && equal(a->name, b->name)) || (a->field.text && a->field.text == b->field.text) ||
-           (a->field.number && a->field.number == b->field.number);
-}
 static void toggle_choice(Node *n) {
     Field *f = &n->field;
     if (f->type == FIELD_CHECKBOX) {

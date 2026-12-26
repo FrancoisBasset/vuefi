@@ -71,6 +71,9 @@ typedef struct {
     int number, initial_number, invalid, open, previous, ready, checked, selected, editing, caret, anchor,
         first_line, pan_x, changed;
     u16 text[TEXT_CAP], initial[TEXT_CAP];
+#if USE_CUSTOM_VALIDITY
+    u16 custom[256];
+#endif
 } Control;
 typedef struct {
     void *items;
@@ -79,8 +82,23 @@ typedef struct {
     void *storage, *initial;
     int size;
 } Selection;
+#if USE_PATTERNS
+typedef struct {
+    u16 first, end, accept;
+} PatternState;
+typedef struct {
+    u16 low, high, next;
+} PatternArc;
+typedef struct {
+    const PatternState *states;
+    const PatternArc *arcs;
+} Pattern;
+#endif
 typedef struct {
     Selection *selection;
+#if USE_PATTERNS
+    const Pattern *pattern;
+#endif
     int type, amount, lo, hi, step, limit, min_length, required, readonly, multiple, numeric;
     int trim, lazy, first, choices, selected, checked, indeterminate, low, high, optimum;
     int explicit_value;

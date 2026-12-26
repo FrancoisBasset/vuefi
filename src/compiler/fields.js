@@ -2,6 +2,7 @@ import { attributes, attrName } from './attributes.js'
 import { expr, expect, truth } from './expressions.js'
 import { choiceContent, choiceFaces, selectionButton } from './choice.js'
 import { alphabet } from './font.js'
+import { compilePattern } from './pattern.js'
 
 export const inputTypes =
   'text search password tel email url number range color radio checkbox date time datetime-local month week file hidden submit reset button image'.split(
@@ -87,6 +88,7 @@ function findList(el, id) {
 
 export function compileField(ctx, el, a, node, fonts, api) {
   const { build, source } = ctx
+  build.features.add('FIELDS')
   const type = inputType(ctx, el)
   if (el.tag === 'input') a.take('type')
   for (const key of fonts) for (const c of alphabet) build.fonts.get(key).add(c)
@@ -153,6 +155,12 @@ export function compileField(ctx, el, a, node, fonts, api) {
   if (type !== 'hidden') flag('required')
   if (!['checkbox', 'radio', 'select', 'range', 'hidden', 'file'].includes(type)) flag('readonly')
   if (type === 'select' || type === 'email') flag('multiple')
+  const pattern = a.find('pattern')
+  if (pattern) {
+    if (!['text', 'search', 'password', 'tel', 'email', 'url'].includes(type))
+      source.fail(pattern, 'Use pattern on text, search, password, tel, email or url fields.')
+    set('pattern', compilePattern(ctx, pattern, a.literal('pattern')))
+  }
   if (type === 'select') {
     if (raw) set('explicit_value', 1)
     const size = a.take('size')
@@ -250,7 +258,10 @@ export function compileRole(ctx, el, kind, a, node, api) {
     const type = inputType(ctx, el)
     a.take('type')
     if (type === 'reset') set('role', 'ROLE_RESET')
-    if (type === 'submit' || type === 'image') set('role', 'ROLE_SUBMIT')
+    if (type === 'submit' || type === 'image') {
+      set('role', 'ROLE_SUBMIT')
+      set('skip_validation', a.get('formnovalidate', 'boolean', '0'))
+    }
     if (el.tag === 'button') {
       const value = a.get('value')
       if (value) set('value', value)

@@ -31,6 +31,7 @@ static int element_focused(u64 key) {
     return key && focus_key == key;
 }
 static void set_focus(int i) {
+    if (i < 0 || nodes[i].key != report_key || !nodes[i].state || !nodes[i].state->invalid) report_key = 0;
     focus = i;
     focus_key = i >= 0 ? nodes[i].key : 0;
 }
@@ -209,7 +210,7 @@ static int cursor_kind(void) {
                                                                           : HAND;
 }
 static void render_tree(void) {
-#if HAS_DYNAMIC || USE_MEDIA
+#if HAS_DYNAMIC || USE_MEDIA || USE_VALIDITY
     int rounds = 0;
     int dirty;
     do {
@@ -231,6 +232,9 @@ static void render_tree(void) {
 #endif
 #endif
         frame(-1);
+#if USE_VALIDITY
+        if (!fault) dirty |= capture_validity();
+#endif
 #if USE_MEDIA
         if (!fault) media_detach();
         dirty |= revision != audio_revision;
@@ -241,7 +245,7 @@ static void render_tree(void) {
 #if HAS_DYNAMIC
         if (!fault) dirty |= app_sync();
 #endif
-#if HAS_DYNAMIC || USE_MEDIA
+#if HAS_DYNAMIC || USE_MEDIA || USE_VALIDITY
     } while (!fault && dirty);
 #endif
 }
@@ -306,6 +310,10 @@ static void refresh_tree(void) {
         place(root_modal, max_i(0, (sys.width - n->w) / 2), scroll + max_i(0, (sys.height - n->h) / 2));
     } else if (modal_key)
         modal_key = 0;
+    for (int i = 0; i < count; i++) {
+        Node *n = nodes + i;
+        if (n->field.type && n->state->invalid && field_valid(n)) n->state->invalid = 0;
+    }
     int next = lookup(focus_key);
     if (!can_focus(next)) {
         next = -1;
@@ -421,9 +429,42 @@ static void move_focus(int direction) {
     change_focus(ids[(pos + n + direction) % n]);
     reveal(focus);
 }
+// The invalid handler may replace or remove other controls. Save identities
+// and rebuild between events, then reveal only the first unhandled control.
+static int validate_controls(int id, int report) {
+    u64 invalid[MAX_NODES], first = 0;
+    int total = 0;
+    int is_form = nodes[id].role == ROLE_FORM;
+    int end = is_form ? nodes[id].end : id + 1;
+    for (int i = id + is_form; i < end; i++) {
+        Node *n = nodes + i;
+        if (!n->field.type || (is_form && form_owner(n) != id)) continue;
+        if (!field_valid(n)) invalid[total++] = n->key;
+    }
+    for (int i = 0; i < total && !fault; i++) {
+        int at = lookup(invalid[i]);
+        if (at < 0 || field_valid(nodes + at)) continue;
+        fire(at, EV_INVALID);
+        if (!report || ev.prevent) continue;
+        at = lookup(invalid[i]);
+        if (at < 0 || field_valid(nodes + at)) continue;
+        nodes[at].state->invalid = 1;
+        if (!first && can_focus(at)) first = invalid[i];
+    }
+    if (first && can_focus(lookup(first))) {
+        change_focus(lookup(first));
+        if (focus_key == first) {
+            reveal(focus);
+            report_key = first;
+        }
+    }
+    return total == 0;
+}
 static void form_action(int id, int reset) {
-    int form = ancestor(id, ROLE_FORM);
-    if (form < 0 || fault) return;
+    if (id < 0 || id >= count) return;
+    int skip = nodes[id].role == ROLE_SUBMIT && nodes[id].skip_validation;
+    int form = nodes[id].role == ROLE_FORM ? id : form_owner(nodes + id);
+    if (form < 0 || nodes[form].role != ROLE_FORM || fault) return;
     u64 key = nodes[form].key;
     finish_edit(focus);
     form = lookup(key);
@@ -434,21 +475,11 @@ static void form_action(int id, int reset) {
         form = lookup(key);
         if (form < 0) return;
         for (int i = form + 1; i < nodes[form].end; i++)
-            reset_field(nodes + i);
+            if (nodes[i].field.type && form_owner(nodes + i) == form) reset_field(nodes + i);
         refresh_tree();
         return;
     }
-    if (!nodes[form].skip_validation)
-        for (int i = form + 1; i < nodes[form].end; i++) {
-            if (!field_valid(nodes + i)) {
-                nodes[i].state->invalid = 1;
-                u64 invalid = nodes[i].key;
-                change_focus(i);
-                reveal(focus);
-                fire(lookup(invalid), EV_INVALID);
-                return;
-            }
-        }
+    if (!skip && !nodes[form].skip_validation && !validate_controls(form, 1)) return;
     fire(form, EV_SUBMIT);
 }
 static int popup_key(int k) {
@@ -658,6 +689,10 @@ static void apply_request(Request action) {
         break;
     case ACT_CLICK:
         activate(id, 0);
+        break;
+    case ACT_CHECK:
+    case ACT_REPORT:
+        validate_controls(id, action.kind == ACT_REPORT);
         break;
     case ACT_SUBMIT:
     case ACT_RESET:

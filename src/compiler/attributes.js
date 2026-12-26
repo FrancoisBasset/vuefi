@@ -1,6 +1,7 @@
 // Typed attribute consumption. Every attribute must have a consumer, even
 // on an element hidden by a condition. Attribute values never become C names.
 import { bool, expr, expect, num, str, truth } from './expressions.js'
+import { validationTarget } from './validity.js'
 import { attributeId } from './dataset.js'
 import { stringify } from './strings.js'
 import { alphabet } from './font.js'
@@ -101,6 +102,7 @@ export function eventObject() {
     )
   const target = {
     type: 'props',
+    validationKey: 'ev.target',
     fields: new Map([
       ['value', str('ev.value')],
       ['checked', bool('ev.checked')],
@@ -116,6 +118,7 @@ export function eventObject() {
   }
   const receiver = {
     type: 'props',
+    validationKey: 'event_receiver',
     fields: new Map([
       ['id', str('ev.receiver_id')],
       ['name', str('ev.receiver_name')],
@@ -286,6 +289,20 @@ export function common(ctx, el, node, kind, a) {
 }
 export function elementAction(ctx, object, member, args, at) {
   const name = !member.computed && member.property.name
+  if (name === 'setCustomValidity') {
+    validationTarget(ctx, object, at)
+    if (args.length !== 1)
+      ctx.source.fail(at, 'Pass a string to setCustomValidity(). Use an empty string to clear the error.')
+    ctx.build.features.add('CUSTOM_VALIDITY')
+    for (const c of alphabet) ctx.build.fonts.get(defaultFont).add(c)
+    const message = expect(ctx, args[0], expr(ctx, args[0]), 'string')
+    return `set_custom_validity(${object.code},${message});`
+  }
+  if (name === 'checkValidity' || name === 'reportValidity') {
+    validationTarget(ctx, object, at, true)
+    if (args.length) ctx.source.fail(at, 'Call ' + name + '() without arguments.')
+    return `request_action(${object.code},ACT_${name === 'checkValidity' ? 'CHECK' : 'REPORT'});`
+  }
   const actions = new Map(
     Object.entries({
       focus: 'FOCUS',

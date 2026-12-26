@@ -236,6 +236,8 @@ enum {
     ACT_CLOSE,
     ACT_RESET,
     ACT_SUBMIT,
+    ACT_REPORT,
+    ACT_CHECK,
     ACT_SELECT,
     ACT_RANGE,
     ACT_COPY,

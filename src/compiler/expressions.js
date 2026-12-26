@@ -1,3 +1,4 @@
+import { validationTarget, validityMember } from './validity.js'
 import { dataId } from './dataset.js'
 import { pureCall } from './script.js'
 import { builtin, templateString, stringify } from './strings.js'
@@ -129,6 +130,10 @@ function member(ctx, n) {
     const name = n.computed && n.property.type === 'StringLiteral' ? n.property.value : p
     if (!name) ctx.source.fail(n, 'Use dataset.name or a literal data key.')
     return str(`data_read(${object.code},${dataId(ctx, n, name)})`)
+  }
+  if (object.type === 'validity' || object.type === 'element' || object.validationKey) {
+    const value = validityMember(ctx, object, p, n)
+    if (value) return value
   }
   if (object.type === 'element') {
     if (p === 'dataset') return { type: 'dataset', code: object.code }
@@ -286,6 +291,13 @@ function lower(ctx, n) {
         ctx.build.features.add('HELD_KEYS')
         if (key.type === 'string') return bool(`held_named(${key.code})`)
         return bool(`key_held(${expect(ctx, n, key, 'number')})`)
+      }
+      if (n.callee.type === 'MemberExpression' && property(n.callee) === 'checkValidity') {
+        const object = expr(ctx, n.callee.object)
+        validationTarget(ctx, object, n, true)
+        if (n.arguments.length) source.fail(n, 'Call checkValidity() without arguments.')
+        ctx.build.features.add('VALIDITY')
+        return bool(`(!validity_of(${object.code}).errors)`)
       }
       const vector = vectorReturn(ctx, n)
       if (vector) return vector

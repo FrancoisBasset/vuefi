@@ -37,6 +37,18 @@ static int key_field(int key) {
     Node *n = nodes + focus;
     Field *f = &n->field;
     u64 key_id = n->key;
+    if (f->type == FIELD_RADIO && (key == KEY_LEFT || key == KEY_UP || key == KEY_RIGHT || key == KEY_DOWN)) {
+        int step = (key == KEY_LEFT || key == KEY_UP) ? -1 : 1;
+        int next = focus;
+        for (int i = 1; i < count; i++) {
+            next = (next + count + step) % count;
+            Node *other = nodes + next;
+            if (other->field.type != FIELD_RADIO || !can_focus(next) || !in_group(n, other)) continue;
+            activate(next, 0);
+            return 1;
+        }
+        return 0;
+    }
 #if USE_LISTBOX
     if (f->rows > 1) {
         int result = list_key(n, key, ev.modifiers & MOD_SHIFT);
@@ -191,6 +203,10 @@ static void key_down(int key, int modifiers, int repeat, int timeout) {
         entry = held_key(0);
     if (entry) *entry = (HeldKey){key, modifiers, timeout, receiver};
     int handled = fire(id, EV_KEYDOWN) && ev.prevent;
+    if (!handled && key == KEY_ESCAPE && report_key) {
+        report_key = 0;
+        handled = 1;
+    }
     if (!handled && !(modifiers & (MOD_CTRL | MOD_ALT | MOD_META)) && key >= 32 && key <= 65535)
         handled = fire(lookup(receiver), EV_KEYPRESS) && ev.prevent;
     if (!handled && key == KEY_ESCAPE && root_modal >= 0) {

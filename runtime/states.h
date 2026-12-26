@@ -19,7 +19,8 @@ enum {
     CSS_FIRST_OF_TYPE = 8192,
     CSS_LAST_OF_TYPE = 16384,
     CSS_ONLY_OF_TYPE = 32768,
-    CSS_EMPTY = 65536
+    CSS_EMPTY = 65536,
+    CSS_VALID = 131072
 };
 typedef struct {
     u64 key;
@@ -101,7 +102,8 @@ static int css_capture(void) {
         if (n->field.checked) flags |= CSS_CHECKED;
         if (n->field.required) flags |= CSS_REQUIRED;
         if (n->field.readonly) flags |= CSS_READ_ONLY;
-        if (!field_valid(n)) flags |= CSS_INVALID;
+        if (will_validate(n)) flags |= field_valid(n) ? CSS_VALID : CSS_INVALID;
+        if (n->role == ROLE_FORM) flags |= form_errors(i) ? CSS_INVALID : CSS_VALID;
         if (n->state && n->state->open) flags |= CSS_OPEN;
         if (n->end == i + 1 && (!n->font || !pool[n->start] || n->kind == INPUT)) flags |= CSS_EMPTY;
         CssState *s = css_state + i;

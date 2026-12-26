@@ -437,7 +437,28 @@ static void paint(void) {
     }
     reset_clip();
 #endif
-    if (!popup.type && hover >= 0 && hover < count && nodes[hover].title) {
+#if USE_FIELDS
+    if (!popup.type && report_key && focus >= 0 && nodes[focus].key == report_key &&
+        nodes[focus].state->invalid) {
+        Node *n = nodes + focus;
+        int errors = field_errors(n);
+        Text message = validation_message(errors, n->field.type, n->state);
+        Text hint = (errors & PATTERN_MISMATCH) && !(errors & CUSTOM_ERROR) ? n->title : 0;
+        Node run = {.font = fonts};
+        run.s.size = fonts->size;
+        int w = string_width(&run, message, 256);
+        if (hint && *hint) w = max_i(w, string_width(&run, hint, 256));
+        w = min_i(min_i(sys.width, 480), w + 18);
+        int lead = report_height(&run, message, w - 16), tail = report_height(&run, hint, w - 16);
+        int h = min_i(sys.height, lead + tail + 6);
+        int x = clamp(n->x, 0, sys.width - w), y = n->y + n->h - scroll + 4;
+        if (y + h > sys.height) y = max_i(0, n->y - scroll - h - 4);
+        rect(x, y, w, h, 3, 0xffffff, 1, 0x9a2c2a);
+        overlay_text(message, x + 8, y + 3, w - 16, lead, 0x701916);
+        if (tail) overlay_text(hint, x + 8, y + 3 + lead, w - 16, tail, 0x333333);
+    } else
+#endif
+        if (!popup.type && hover >= 0 && hover < count && nodes[hover].title) {
         Node run = {.font = fonts};
         Text title = nodes[hover].title;
         int w = min_i(sys.width, string_width(&run, title, 256) + 18);

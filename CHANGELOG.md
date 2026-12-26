@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.29.0 · Constraint validation and radio groups
+
+- Compile literal input patterns to bounded native tables. Check individual addresses in multiple email fields. Expose [validation flags, messages and control methods](docs/validation.md).
+- Report errors next to the first unhandled control. Support localized messages, reactive constraints, draft submissions, per-field invalid events and form-level CSS states.
+- Isolate radio groups in separate forms and embedded views. Check required groups consistently and cycle between enabled options with the arrow keys.
+- Exercise the same keyboard sequence on a bootable ISO and in the preview. Test an invalid handler that removes another field, lookups before binding, reset and submission.
+
 ## 0.28.0 · Box sizing, responsive dimensions and media framing
 
 - Implement explicit `box-sizing: content-box` and `border-box`. Count padding and independent edge widths once across flex, grid, input, image and positioned layout. Retain the previous defaults when no mode is specified.

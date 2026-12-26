@@ -18,6 +18,20 @@ static void overlay_text(Text label, int x, int y, int w, int h, u32 ink) {
     text.s.color = ink;
     draw_text(&text, 0);
 }
+#if USE_FIELDS
+static int report_height(Node *run, Text s, int width) {
+    if (!s || !*s) return 0;
+    int rows = 0;
+    do {
+        s += next_line(run, s, width);
+        if (*s == '\n') ++s;
+        while (*s == ' ')
+            ++s;
+        rows++;
+    } while (*s);
+    return rows * line_height(run) + 2;
+}
+#endif
 #include "picker.h"
 static int accepts_file(Text extensions, Text name) {
     if (!extensions || !*extensions) return 1;

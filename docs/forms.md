@@ -47,6 +47,8 @@ function save() {
 
 Dans un formulaire, `button` sans type déclenche la validation. Précisez `type="button"` pour une action indépendante. Un contrôle désactivé est ignoré lors de la navigation et de la validation. Un `fieldset` désactivé désactive ses descendants. `legend` fournit son titre. Un `label` peut contenir le champ ou cibler son `id` par `for`.
 
+[Valider les champs](validation.md) explique `pattern`, les indications près du champ, les messages personnalisés, `checkValidity()` et les soumissions de brouillons avec `formnovalidate`.
+
 ## Les 22 types d’input
 
 | Type | Valeur liée | Utilisation native |
@@ -57,7 +59,7 @@ Dans un formulaire, `button` sans type déclenche la validation. Précisez `type
 | `number` | entier | Saisie, flèches et boutons de pas. Les bornes sont contrôlées à la validation. |
 | `range` | entier | Glissez le curseur, cliquez sur la piste ou utilisez les flèches. Début et Fin rejoignent les bornes. |
 | `checkbox` | booléen | Espace, clic ou libellé associé. `checked` initialise une case sans modèle. |
-| `radio` | chaîne ou entier | Une valeur par option avec une même ref. Pour un groupe sans modèle, utilisez un `name` commun. |
+| `radio` | chaîne ou entier | Une valeur par option avec une même ref. Pour un groupe sans modèle, utilisez un `name` commun. Les flèches parcourent le groupe du formulaire. |
 | `color` | chaîne | Palette au clic ou avec Entrée. Page suivante ouvre le mélangeur RVB. Les valeurs sont au format `#rrggbb`. |
 | `date`, `month`, `datetime-local` | chaîne | Saisie ISO et calendrier. Entrée ou la flèche du champ ouvre le sélecteur. Page précédente et Page suivante changent de mois ou d’année. Le format date-heure inclut un `T`. |
 | `week`, `time` | chaîne | Formats `2026-W08`, `17:30` ou `17:30:45`. Haut et Bas modifient la partie sous le curseur. Entrée ouvre le panneau graphique. |

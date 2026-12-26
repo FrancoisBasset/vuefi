@@ -8,6 +8,16 @@ import { root, scratch, preview } from './support.js'
 // Interact with the source as published. An example can compile yet
 // still be unusable if focus, scrolling or value propagation regresses.
 const recipes = {
+  validation(ui) {
+    ui.type('VF')
+    ui.app.key(13)
+    assert.ok(ui.find('Deux lettres majuscules et deux chiffres'))
+    ui.type('42')
+    ui.app.key(13)
+    assert.ok(ui.find('Colis VF42') && ui.find('Code complet'))
+    ui.click('Effacer')
+    assert.ok(ui.find('Format AA00'))
+  },
   button(ui) {
     ui.click('Inclure les journaux')
     ui.click('Ajouter au rapport')
@@ -151,7 +161,7 @@ test('all documented Vue components compile, including the two-file example', as
     }
   }
   assert.deepEqual(tested, new Set(Object.keys(recipes)))
-  assert.ok(total >= 38, 'Documentation unexpectedly lost a component example')
+  assert.ok(total >= 39, 'Documentation unexpectedly lost a component example')
 })
 
 test('repository documentation has no missing relative links', async () => {

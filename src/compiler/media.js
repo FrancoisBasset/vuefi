@@ -69,7 +69,12 @@ export function templateRef(ctx, id) {
   const code = ctx.build.id('element')
   ctx.build.globals.push(`static u64 ${code};`)
   const context = found[0].tag === 'canvas' ? canvasContext(ctx, found[0]) : undefined
-  return { type: 'element', ref: true, code, tag: found[0].tag, context }
+  const tag = found[0].tag
+  const field =
+    ['select', 'textarea'].includes(tag) ||
+    (tag === 'input' &&
+      !['submit', 'reset', 'button', 'image'].includes(attr(found[0], 'type')?.value?.content))
+  return { type: 'element', ref: true, code, tag, context, field }
 }
 const captionFields = ['captionTrack', 'captionCount', 'captionLanguage', 'captionLabel', 'cueText']
 export function mediaValue(code, p, video = false) {

@@ -280,14 +280,12 @@ function test(item, desc) {
   }
   if (kind === 'attr') return attributeMatch(item, desc)
   if (name === 'root') return desc.parent ? '0' : '1'
-  if (name === 'enabled' || name === 'optional' || name === 'valid' || name === 'read-write')
+  if (name === 'enabled' || name === 'optional' || name === 'read-write')
     return not(
       test(
         {
           kind: 'state',
-          name: { enabled: 'disabled', optional: 'required', valid: 'invalid', 'read-write': 'read-only' }[
-            name
-          ]
+          name: { enabled: 'disabled', optional: 'required', 'read-write': 'read-only' }[name]
         },
         desc
       )

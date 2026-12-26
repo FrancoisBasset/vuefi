@@ -66,7 +66,7 @@ Les balises de structure créent des boîtes dans l’arbre de rendu. D’autres
 
 ## Champs
 
-La colonne de gauche désigne l’attribut `type` de `input`. Pour les contraintes, les raccourcis et les types de valeurs, voir [Formulaires](forms.md#les-22-types-dinput).
+La colonne de gauche désigne l’attribut `type` de `input`. Les champs texte reconnaissent un [sous-ensemble de `pattern`](validation.md#formats-reconnus-par-pattern). Pour les contraintes, les raccourcis et les types de valeurs, voir [Formulaires](forms.md#les-22-types-dinput).
 
 | Types | État | Valeur ou action |
 | --- | --- | --- |
@@ -179,7 +179,7 @@ Ajoutez le préfixe `@`. Les [gestes et raccourcis](input.md) dépendent du pilo
 | `contextmenu`, `wheel` | ⚠️ | Bouton secondaire et molette si le protocole remonte ces données. |
 | `focus`, `blur`, `select` | ✅ | Focus, départ du champ et sélection de texte. |
 | `input`, `change` | ✅ | Mise à jour et validation d’une valeur de contrôle. |
-| `submit`, `reset`, `invalid` | ✅ | Validation et traitement local du formulaire. |
+| `submit`, `reset`, `invalid` | ✅ | [Validation](validation.md) et traitement local du formulaire. |
 | `toggle`, `close`, `cancel` | ✅ | Ouverture de panneau, fermeture et annulation de dialogue. |
 | `keydown`, `keypress`, `keyup` | ⚠️ | Appui, caractère et relâchement. Relâchement estimé si le firmware transmet seulement les frappes. |
 | `mouseenter`, `mouseleave`, `mouseover`, `mouseout`, `mousemove`, `mousedown`, `mouseup` | ✅ | Survol, mouvement et boutons dans les coordonnées de l’écran ou du contrôle. |
