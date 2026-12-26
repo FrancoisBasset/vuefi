@@ -154,7 +154,11 @@ export function eventObject() {
 function listen(ctx, el, p, node) {
   const { build, source } = ctx,
     name = p.arg?.content
-  if (!p.arg?.isStatic || !supportedEvents.has(name)) source.fail(p, 'Unsupported event. See docs/syntax.md.')
+  if (
+    !p.arg?.isStatic ||
+    (!supportedEvents.has(name) && !(el.tag === 'img' && ['load', 'error'].includes(name)))
+  )
+    source.fail(p, 'Unsupported event. See docs/syntax.md.')
   const code = 'EV_' + name.toUpperCase()
   const conditions = [`action>=0&&${node}->key==event_receiver`, `event_kind==${code}`],
     effects = ['ev.handled=1;']
@@ -186,7 +190,10 @@ function listen(ctx, el, p, node) {
   if (p.modifiers.some((m) => m.content === 'exact')) conditions.push(`ev.modifiers==${mask}`)
   else if (mask) conditions.push(`(ev.modifiers&${mask})==${mask}`)
   if (p.modifiers.some((m) => m.content === 'once')) conditions.push(`event_once(${node}->key,${code})`)
-  const vars = new Map(ctx.vars).set('$event', eventObject())
+  const event = eventObject()
+  if (el.tag === 'img' && ['load', 'error'].includes(name))
+    event.fields.set('error', str(`picture_error(${node}->key)`))
+  const vars = new Map(ctx.vars).set('$event', event)
   if (p.exp?.content) {
     const expression = p.exp.content.includes(';')
       ? { ...source.js(p.exp.content, p.exp.loc.start).program, type: 'BlockStatement' }

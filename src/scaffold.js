@@ -18,6 +18,9 @@ export const defaultTemplate = 'minimal'
 export const templates = new Map([
   [defaultTemplate, 'A name field and a button, no CSS'],
   ...galleryTemplates,
+  ['library', 'Media library · stream files from a volume (requires FFmpeg)'],
+  ['viewer', 'Landscapes · zoom, rotate and open pictures from disk'],
+  ['audio', 'Field radio · stereo ambience, metering and playlists (requires FFmpeg)'],
   ['editor', 'Daybook · text selection, local clipboard and history'],
   ['widgets', 'Field kit · interactive native control gallery (requires FFmpeg)'],
   ['motion', 'Form and time · CSS easing, transitions and playback'],

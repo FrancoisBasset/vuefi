@@ -130,10 +130,11 @@ export function pictureChildren(ctx, el) {
 }
 export function imageNode(ctx, el, a, node, fonts, depth, siblings) {
   const { build, source } = ctx
+  const file = a.take('file')
   const src = a.take('src'),
     set = a.take('srcset'),
     alt = a.get('alt')
-  if (!set && !src) source.fail(el, 'Use a local image src or srcset.')
+  if (!set && !src && !file) source.fail(el, 'Use a local image src or srcset.')
   let image = src ? imageValue(ctx, src) : null
   if (set) image = srcset(ctx, set, null)
   for (const c of (el.alternatives || []).slice().reverse()) {
@@ -143,11 +144,24 @@ export function imageNode(ctx, el, a, node, fonts, depth, siblings) {
     const query = mediaQuery(args.literal('media', 'all'), (m) => source.fail(c, m))
     const path = args.take('srcset')
     const selected = path ? srcset(ctx, path) : imageValue(ctx, args.take('src'))
-    image = `((${query})?${selected}:${image})`
+    image = `((${query})?${selected}:${image || 0})`
     args.finish()
   }
   if (alt) build.view.push(`${node}->aria=${alt};`)
-  build.view.push(`${node}->image=${image};`)
+  const watched = el.props.some(
+    (p) => p.name === 'ref' || (p.name === 'on' && ['load', 'error'].includes(p.arg?.content))
+  )
+  if (file || watched) {
+    if (ctx.loop)
+      source.fail(el, 'Place a single image with a file binding, ref or load event outside v-for.')
+    if (file && file.type !== 7) source.fail(file, 'Bind a path from the picker with :file="path".')
+    if (file && build.bitmapCount >= 4) source.fail(file, 'Use at most four dynamic BMP files at a time.')
+    if (file) build.features.add('VOLUMES')
+    const path = file ? a.value(file, 'string') : '0'
+    const slot = build.pictureCount++,
+      id = file ? build.bitmapCount++ : -1
+    build.view.push(`if(action<0)picture_bind(${node},${slot},${id},${path},${image || 0});`)
+  } else build.view.push(`${node}->image=${image};`)
   dimensions(a, node, build)
   if (el.children.length) source.fail(el, 'This element cannot have children.')
   const map = a.literal('usemap')

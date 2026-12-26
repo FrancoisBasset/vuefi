@@ -84,12 +84,23 @@ async function linkProject(project, preview, onStage, storage) {
       ['LICENSE', 'THIRD_PARTY.md'].map((name) => fs.readFile(new URL('../' + name, import.meta.url), 'utf8'))
     )
     const metadata = `__attribute__((used,section(".vuefi"))) const u8 vuefi_notices[] = ${bytes(notices.join('\n'))};\n`
-    const { header: media, external } = await embedMedia(program.clips, cwd, onStage, storage, preview)
+    const { header: media, external } = await embedMedia(
+      program.clips,
+      cwd,
+      onStage,
+      storage,
+      preview,
+      program.attachments
+    )
     await fs.writeFile(path.join(cwd, 'assets.h'), program.assets + '\n' + media + (preview ? '' : metadata))
     onStage(preview ? 'Rendering preview' : 'Compiling x86-64 code')
     const flags = [
-      program.clips.size ? '-std=c23' : '-std=c11',
-      '-DUSE_STREAM=' + Number(program.stream || external.size > 0),
+      program.clips.size || (preview && external.size) ? '-std=c23' : '-std=c11',
+      '-DUSE_PACKAGED=' + Number(preview && (external.size > 0 || program.stream)),
+      '-DUSE_STREAM=' +
+        Number(
+          program.stream || (program.clips.size > 0 && [...external.values()].some((item) => item.media))
+        ),
       '-ffreestanding',
       '-fshort-wchar',
       '-fno-builtin',
@@ -196,7 +207,11 @@ export async function build(
     const children = []
     for (const { dir, name } of validateApps([...(await companions(project)), ...include])) {
       const { data, audio, external: files } = await linkProject(dir, false, onStage, mediaStorage)
-      for (const [name, file] of files) external.set(name, file)
+      for (const [name, file] of files) {
+        if (external.has(name) && !external.get(name).data.equals(file.data))
+          throw new Error('Multiple applications provide different attachments named ' + name)
+        external.set(name, file)
+      }
       main.audio ||= audio
       children.push({ name: name + '.efi', data })
     }

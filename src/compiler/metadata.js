@@ -83,6 +83,25 @@ export function prepareDocument(source, build) {
       })
     } else if (tag === 'link') {
       const { rel, href, type } = staticProps(source, el, ['href', 'rel', 'type'])
+      if (rel === 'attachment') {
+        if (!href || type) fail(el, 'Use a local <link rel="attachment" href="./asset.wav" />.')
+        const file = source.resolve(href, el, '')
+        const name = path.basename(file).toUpperCase()
+        if (!/^[A-Z0-9_]{1,25}\.(WAV|BMP|VFM)$/.test(name))
+          fail(
+            el,
+            'Attach WAV, BMP or VFM files with 1 to 25 ASCII letters, numbers or underscores in the name.'
+          )
+        const other = build.attachments.get(name)
+        if (other && other.file !== file) fail(el, 'Another attachment already uses ' + name)
+        if (!other) {
+          const size = fs.statSync(file).size
+          if (!size || size > 256 * 1024 * 1024) fail(el, 'Use a nonempty attachment up to 256 MiB.')
+          build.dependencies.add(file)
+          build.attachments.set(name, { file, id: build.id('attached'), size })
+        }
+        return true
+      }
       if (rel !== 'stylesheet' || !href || (type && type !== 'text/css'))
         fail(el, 'Link a local CSS file using rel="stylesheet".')
       const file = source.resolve(href, el, '.css')

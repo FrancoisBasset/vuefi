@@ -35,7 +35,7 @@ cd my-first-app
 npx vuefi dev
 ```
 
-Without Git, use `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master` or `npm install ./vuefi-0.13.0.tgz` at the installation step. For an existing app, run `npm install -D FrancoisBasset/vuefi` inside the project and check `npx vuefi --version`.
+Without Git, use `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master` or `npm install ./vuefi-0.14.0.tgz` at the installation step. For an existing app, run `npm install -D FrancoisBasset/vuefi` inside the project and check `npx vuefi --version`.
 
 Open the URL printed in your terminal. Type your name and watch the heading change. The default [minimal starter](examples/minimal/App.vue) has no CSS. Try adding `<style>h1 { color: #234567; }</style>` and save. Compatible style edits keep the name you typed. Stop the server with Ctrl+C, or open a second terminal in the app directory.
 
@@ -97,6 +97,8 @@ For [VirtualBox](docs/uefi.md#virtualbox), choose **EFI 64-bit**, **USB Tablet**
 **Edit text and drag a clip onto the page.** Try `npx vuefi new notes -t editor`. [Daybook](examples/editor/App.vue) keeps a scratchpad and undo history in RAM. See the [keyboard, clipboard, drag and pointer guide](docs/input.md).
 
 **Explore the control gallery.** With FFmpeg installed, run `npx vuefi new kit -t widgets`. [Field kit](examples/widgets/App.vue) has eight pages, 22 input types and a live table. Press F6 and try reordering rows with F10 while editing. See [reactive records, lists, effects and dynamic views](docs/reactivity.md).
+
+**Open media from a volume.** Run `npx vuefi new shelf -t library` with FFmpeg installed. [Media library](examples/library/App.vue) reads the boot image and other mounted drives. Try F2 for video, F3 for a picture and F4 for sound. Try the `viewer` starter for [zoom and rotation](docs/images.md) and `audio` for [playlists and stereo levels](docs/audio.md).
 
 **Compare easing curves.** Try `npx vuefi new race -t motion`. [Form and time](examples/motion/App.vue) animates native widgets and SVG on the same timeline. See [motion and filters](docs/motion.md) and [local fonts](docs/styles.md#polices-locales).
 

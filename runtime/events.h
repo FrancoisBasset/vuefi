@@ -82,6 +82,9 @@ static void frame(int action) {
     root_modal = -1;
     if (action < 0) {
         generation++;
+#if PICTURE_COUNT
+        picture_begin();
+#endif
 #if USE_MOTION
         motion_dirty = 0;
 #endif
@@ -90,6 +93,9 @@ static void frame(int action) {
 #endif
     }
     app_view(action);
+#if PICTURE_COUNT
+    if (action < 0) picture_end();
+#endif
 }
 static void dispatch(int id, int kind) {
     event_receiver = nodes[id].key;
@@ -180,8 +186,30 @@ static void render_tree(void) {
     } while (!fault && app_sync());
 #endif
 }
+static void describe_event(Node *target);
 static void refresh_tree(void) {
     render_tree();
+#if PICTURE_COUNT
+    for (int round = 0; !fault; round++) {
+        int i = 0;
+        while (i < PICTURE_COUNT && !pictures[i].signal)
+            i++;
+        if (i == PICTURE_COUNT) break;
+        if (round >= PICTURE_COUNT + 32) {
+            check(0, L"Repeated image event");
+            break;
+        }
+        int id = lookup(pictures[i].key);
+        int signal = pictures[i].signal;
+        pictures[i].signal = 0;
+        if (id >= 0) {
+            describe_event(nodes + id);
+            copy(ev.receiver_id, ev.id, TEXT_CAP);
+            dispatch(id, signal);
+            if (!fault) render_tree();
+        }
+    }
+#endif
 #if USE_MOTION
     while (!fault && signal_index < signal_count) {
         int k = signal_index++;

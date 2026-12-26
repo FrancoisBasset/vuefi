@@ -13,6 +13,8 @@ test('all documented Vue components compile, including the two-file example', as
     'docs/syntax.md',
     'docs/uefi.md',
     'docs/media.md',
+    'docs/images.md',
+    'docs/audio.md',
     'docs/forms.md',
     'docs/documents.md',
     'docs/graphics.md',
@@ -48,7 +50,7 @@ test('all documented Vue components compile, including the two-file example', as
       }
     }
   }
-  assert.equal(total, 19)
+  assert.equal(total, 21)
 })
 
 test('repository documentation has no missing relative links', async () => {

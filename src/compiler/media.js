@@ -67,6 +67,7 @@ export function mediaValue(code, p) {
   if (p === 'currentTime') return num(`(${code}.ms/1000)`)
   if (p === 'duration') return num(`((${code}.duration+999)/1000)`)
   if (p === 'paused') return bool(`(!${code}.playing)`)
+  if (p === 'peakLeft' || p === 'peakRight') return num(`player_peak(&${code},${Number(p === 'peakRight')})`)
   if (p === 'audioAvailable') return bool('sys.audio')
   if (p === 'error') return str(`media_error(&${code})`)
   if (['ended', 'muted', 'loop', 'playing', 'fullscreen'].includes(p)) return bool(`${code}.${p}`)
@@ -207,26 +208,28 @@ export function compileMedia(ctx, el, node, picture) {
     dynamicSrc = el.props.find((p) => p.name === 'bind' && p.arg?.content === 'src'),
     file = el.props.find((p) => p.name === 'bind' && p.arg?.content === 'file')
   if (!!staticSrc + !!dynamicSrc + !!sources.length + !!file !== 1)
-    source.fail(el, 'Provide one src or nested <source> alternatives. Use :file for a local .vfm path.')
+    source.fail(
+      el,
+      'Provide one src or nested <source> alternatives. Use :file for a VFM or a PCM WAV audio file.'
+    )
   let clipCode,
     fileCode = '0'
   if (file) {
-    if (store) source.fail(store, ':file reads a .vfm file directly. Omit storage.')
+    if (store) source.fail(store, ':file reads from the volume directly. Omit storage.')
     fileCode = expect(ctx, file, expr(ctx, source.expr(file.exp)), 'string')
     clipCode = '0'
     build.features.add('STREAM')
     build.features.add('VOLUMES')
     build.features.add('AUDIO')
   } else if (dynamicSrc) {
-    const value = source.expr(dynamicSrc.exp)
-    if (
-      value.type !== 'ConditionalExpression' ||
-      value.consequent.type !== 'StringLiteral' ||
-      value.alternate.type !== 'StringLiteral'
-    )
-      source.fail(dynamicSrc, "Use :src=\"active ? './a.mp4' : './b.mp4'\".")
-    const get = (n) => clip(ctx, { value: { content: n.value }, loc: dynamicSrc.loc }, video, storage)
-    clipCode = `(${expect(ctx, value.test, expr(ctx, value.test), 'boolean')}?&${get(value.consequent)}:&${get(value.alternate)})`
+    const choose = (n) => {
+      if (n.type === 'StringLiteral')
+        return '&' + clip(ctx, { value: { content: n.value }, loc: dynamicSrc.loc }, video, storage)
+      if (n.type !== 'ConditionalExpression')
+        source.fail(dynamicSrc, "Use :src=\"active ? './a.mp4' : './b.mp4'\".")
+      return `(${expect(ctx, n.test, expr(ctx, n.test), 'boolean')}?${choose(n.consequent)}:${choose(n.alternate)})`
+    }
+    clipCode = choose(source.expr(dynamicSrc.exp))
   } else {
     let id, reason
     for (const src of staticSrc ? [staticSrc] : sources) {

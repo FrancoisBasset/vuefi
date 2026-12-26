@@ -1,5 +1,7 @@
 # Vidéo et son dans une application EFI
 
+[Lecteur audio](audio.md) · [Images du disque](images.md) · [Médiathèque](../examples/library/App.vue)
+
 Le modèle [cinema](../examples/cinema/App.vue) lit un court métrage original avec une piste sonore, des sous-titres WebVTT et un effet sonore WAV indépendant. L’animation, le poster et les sons sont reproductibles avec [le générateur](../tools/make-film.js).
 
 ## Premier essai

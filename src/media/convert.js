@@ -257,11 +257,19 @@ function assetName(file, data) {
   return base + '_' + hash + '.VFM'
 }
 
-export async function embedMedia(clips, dir, stage, storage, preview) {
+export async function embedMedia(clips, dir, stage, storage, preview, attachments) {
   let header = '',
     embedded = 0,
     remaining = totalLimit
   const external = new Map()
+  for (const [name, { file, id, size }] of attachments) {
+    if (size > remaining) throw new Error('Attachments and media exceed 256 MiB per application.')
+    const data = await fs.promises.readFile(file)
+    if (data.length !== size) throw new Error('An attachment changed during the build. Retry after saving.')
+    remaining -= size
+    external.set(name, { name, data, id, location: `L"\\\\EFI\\\\${name}"` })
+    if (preview) await fs.promises.writeFile(path.join(dir, id + '.bin'), data)
+  }
   // Explicitly embedded resources take precedence over automatic placements.
   const mode = (item) => storage || item.storage
   const order = [...clips.values()].sort(
@@ -288,10 +296,13 @@ export async function embedMedia(clips, dir, stage, storage, preview) {
       const packed = packMedia(media, clip)
       const name = assetName(file, packed)
       const location = `L"\\\\EFI\\\\${name}"`
+      if (external.has(name) && !external.get(name).data.equals(packed))
+        media.fail('Another attachment already uses ' + name)
       if (!external.has(name)) {
         external.set(name, { name, data: packed, id, location })
         if (preview) await fs.promises.writeFile(path.join(dir, id + '.bin'), packed)
       }
+      external.get(name).media = true
       header += `static const Clip ${id} = { .path=${location} };\n`
       continue
     }
@@ -307,7 +318,7 @@ static const Clip ${id} = { ${id}_data, sizeof(${id}_data), ${id}_offsets, ${wid
   }
   if (preview) {
     const items = [...external.values()]
-    header += '#if USE_STREAM\n'
+    header += '#if USE_PACKAGED\n'
     for (const { id } of items) header += `static const u8 ${id}_vfm[] = {\n#embed "${id}.bin"\n};\n`
     header += 'static const Packaged packaged[] = {\n'
     for (const { id, location } of items) header += `{${location},${id}_vfm,sizeof(${id}_vfm)},\n`

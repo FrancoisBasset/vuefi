@@ -61,6 +61,14 @@ try {
   const { stdout } = await npm(root, 'pack', '--json', '--pack-destination', cwd)
   const [tarball] = JSON.parse(stdout)
   assert.ok(tarball.files.every((f) => !f.path.includes('dist/') && !f.path.includes('node_modules/')))
+  const paths = new Set(tarball.files.map((f) => f.path))
+  const base = path.join(root, 'examples')
+  for (const file of await fs.readdir(base, { recursive: true, withFileTypes: true })) {
+    if (!file.isFile()) continue
+    const name = path.relative(root, path.join(file.parentPath, file.name)).split(path.sep).join('/')
+    if (!/\/(dist|node_modules|\.vuefi)\//.test(name) && !file.name.startsWith('.'))
+      assert.ok(paths.has(name), 'Missing starter file ' + name)
+  }
   await npm(cwd, 'install', './' + tarball.filename, '--ignore-scripts', '--prefer-offline')
   await npm(cwd, 'exec', '--offline', '--', 'vuefi', 'new', 'orbit', '-t', 'dashboard', '-y')
   const child = path.join(cwd, 'orbit')

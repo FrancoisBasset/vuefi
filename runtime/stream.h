@@ -3,14 +3,17 @@
 // by the display and a short private PCM window for each active player.
 #define MAX_FRAME_BYTES (480 * 270 * 3 + 8)
 struct Stream {
-    void *handle;
-    u32 size, base, pcm_offset, pcm_bytes;
+    Reader source;
+    u32 base, pcm_offset, pcm_bytes;
+    u32 source_bytes, source_rate, channels, byte_width;
     Clip clip;
     u32 offsets[24 * 240];
     u8 pcm[65536];
 };
 static Stream *file_open(Player *p, Text path, int *error);
-static int file_read(Stream *s, u32 offset, u32 bytes, void *out);
+static int file_read(Stream *s, u32 offset, u32 bytes, void *out) {
+    return reader_read(&s->source, offset, bytes, out);
+}
 static void file_close(Stream *s);
 static int stream_dirty;
 static struct {
@@ -41,7 +44,7 @@ static void stream_error(Player *p, int code) {
 // Check the directory against the actual file size before exposing the clip.
 static int stream_header(Stream *s, int video) {
     u32 head[8];
-    if (s->size < sizeof(head) || !file_read(s, 0, sizeof(head), head)) return 0;
+    if (s->source.size < sizeof(head) || !file_read(s, 0, sizeof(head), head)) return 0;
     u32 bytes = head[1], width = head[2], height = head[3], fps = head[4], frames = head[5],
         samples = head[6], ms = head[7];
     if (head[0] != 0x314d4656u || !bytes || bytes > 256u * 1024 * 1024 || fps != 24 ||
@@ -52,7 +55,7 @@ static int stream_header(Stream *s, int video) {
         return 0;
     if (ms != (u32)max_i((samples + 47) / 48, (frames * 1000 + fps - 1) / fps)) return 0;
     s->base = sizeof(head) + frames * 4;
-    if (s->base + bytes != s->size) return 0;
+    if (s->base + bytes != s->source.size) return 0;
     if (frames) {
         if (!file_read(s, sizeof(head), frames * 4, s->offsets) || s->offsets[0] != samples * 4) return 0;
         for (u32 i = 0; i < frames; i++) {
@@ -61,53 +64,64 @@ static int stream_header(Stream *s, int video) {
         }
     }
     s->clip = (Clip){0, bytes, s->offsets, width, height, fps, frames, samples, ms, 0};
+    s->source_bytes = 4 * samples;
+    s->source_rate = 48000;
+    s->channels = s->byte_width = 2;
     return 1;
 }
-static int vfm_path(Text path) {
-    if (path[0] != '\\' && path_volume(&path) < 0) return 0;
-    int n = length(path);
-    if (n < 6 || n >= TEXT_CAP || path[0] != '\\' || path[n - 4] != '.' || (path[n - 3] | 32) != 'v' ||
-        (path[n - 2] | 32) != 'f' || (path[n - 1] | 32) != 'm')
-        return 0;
-    for (int i = 1; i < n; i++) {
-        if (path[i] == '/' || path[i] == ':' || path[i] < 32 ||
-            (path[i - 1] == '\\' &&
-             (path[i] == '\\' || (path[i] == '.' && (path[i + 1] == '\\' || path[i + 1] == '.')))))
-            return 0;
-    }
-    return 1;
-}
+#include "wave.h"
 static const Clip *stream_open(Player *p, Text path, int video) {
     static const Clip empty = {.width = 320, .height = 180};
     if (!path || !path[0]) return &empty;
     if (length(path) < TEXT_CAP) copy(p->file, path, TEXT_CAP);
     int error = BAD_PATH;
-    if (vfm_path(path)) {
+    int wave = !video && valid_file(path, L"wav");
+    if (wave || valid_file(path, L"vfm")) {
         error = FILE_MISSING;
         Stream *s = file_open(p, path, &error);
         if (s) {
-            if (stream_header(s, video)) {
+            if (wave ? wave_header(s) : stream_header(s, video)) {
                 p->stream = s;
                 return &s->clip;
             }
             file_close(s);
-            error = BAD_MEDIA;
+            error = wave ? BAD_WAVE : BAD_MEDIA;
         }
     }
     stream_error(p, error);
     return &empty;
 }
-static const u8 *stream_pcm(Player *p, u32 at) {
+static u32 stream_sample(Player *p, u32 t) {
     Stream *s = p->stream;
-    if (at < s->pcm_offset || at + 4 > s->pcm_offset + s->pcm_bytes) {
+    u32 at = t * s->channels * s->byte_width;
+    if (at >= s->source_bytes) return 0;
+    if (at < s->pcm_offset || at >= s->pcm_offset + s->pcm_bytes) {
         s->pcm_offset = at & ~4095u;
-        s->pcm_bytes = min_i(sizeof(s->pcm), 4 * s->clip.samples - s->pcm_offset);
+        s->pcm_bytes = min_i(sizeof(s->pcm), s->source_bytes - s->pcm_offset);
         if (!file_read(s, s->base + s->pcm_offset, s->pcm_bytes, s->pcm)) {
             stream_error(p, READ_FAILED);
             return 0;
         }
     }
-    return s->pcm + (at - s->pcm_offset);
+    const u8 *src = s->pcm + (at - s->pcm_offset);
+    u32 left = s->byte_width == 1 ? (src[0] ^ 128) << 8 : src[0] | (src[1] << 8);
+    if (s->channels == 1) return left | (left << 16);
+    src += s->byte_width;
+    u32 right = s->byte_width == 1 ? (src[0] ^ 128) << 8 : src[0] | (src[1] << 8);
+    return left | (right << 16);
+}
+static u32 stream_pair(Player *p, u32 sample) {
+    u32 rate = p->stream->source_rate;
+    if (rate == 48000) return stream_sample(p, sample);
+    u64 index = (u64)sample * rate;
+    u32 whole = index / 48000, frac = index % 48000;
+    u32 a = stream_sample(p, whole);
+    if (!frac || !p->playing) return a;
+    u32 b = stream_sample(p, whole + 1);
+    int f = (int)(frac * 32768 / 48000);
+    int left = (short)a * (32768 - f) + (short)b * f;
+    int right = (short)(a >> 16) * (32768 - f) + (short)(b >> 16) * f;
+    return (u16)(left >> 15) | ((u32)(right >> 15) << 16);
 }
 static const u8 *stream_frame(Stream *s, u32 at, u32 bytes) {
     if (packed.owner != s || at < packed.offset || at + bytes > packed.offset + packed.bytes) {

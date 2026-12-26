@@ -826,3 +826,82 @@ test(
     await until((f) => f.rgb.includes(0xccd35b), 'previous 128 entries')
   }
 )
+
+test(
+  'OVMF · Field radio changes audio tracks, pauses and captures stereo samples',
+  { timeout: 90000 },
+  async (t) => {
+    const { keys, until, screen, sound, capture } = await boot(t, 'audio', 0x101515, 'cdrom', 'audio')
+    const count = (frame, color) => frame.rgb.reduce((n, c) => n + (c === color), 0)
+    const idle = count(screen, 0xb2e8c2)
+    await keys('spc')
+    await until((f) => count(f, 0xb2e8c2) > idle + 100, 'meter activity')
+    await keys('n')
+    await capture('audio-coast', await until((f) => f.rgb.includes(0x97d4fa), 'coast scene'))
+    await keys('n')
+    await until((f) => f.rgb.includes(0xf5bc80), 'cabin scene')
+    await keys('spc')
+    const data = await sound()
+    const at = data.indexOf('data') + 8
+    let different = 0
+    for (let i = at; i + 3 < data.length; i += 4)
+      if (Math.abs(data.readInt16LE(i) - data.readInt16LE(i + 2)) > 100) different++
+    assert.ok(different > 1200, 'independent channels in captured PCM')
+  }
+)
+
+test('OVMF · zoom and rotate a picture on the viewer ISO', { timeout: 90000 }, async (t) => {
+  const { ui, keys, shot, capture, screen } = await boot(t, 'viewer', 0x191923, 'cdrom')
+  sameFrame(screen, ui)
+  for (const [key, code] of [
+    ['right', 65539],
+    ['r', 114],
+    ['z', 122],
+    ['left', 65538]
+  ]) {
+    await keys(key)
+    ui.app.key(code)
+    await capture('viewer-' + key, await waitForFrame(shot, ui))
+  }
+})
+
+test(
+  'OVMF · library opens BMP and WAV attachments from the ISO, converts mono to stereo and returns to video',
+  { timeout: 90000 },
+  async (t) => {
+    const { ui, keys, until, capture, sound, screen } = await boot(t, 'library', 0x10191f, 'cdrom', 'audio')
+    await keys('f3')
+    ui.app.key(65549)
+    const photo = await until((f) => f.rgb.includes(0xf6f1bc), 'BMP image')
+    await capture('library-photo', photo)
+    const box = ui.nodes().find((n) => n.w === 460 && n.h === 258)
+    assert.ok(box)
+    for (let y = box.y; y < box.y + box.h; y++) {
+      const start = y * screen.w + box.x
+      assert.deepEqual(photo.rgb.subarray(start, start + box.w), ui.rgb.subarray(start, start + box.w))
+    }
+    await keys('f4')
+    const wave = await until((f) => f.rgb.includes(0x0f1419) && !f.rgb.includes(0xf6f1bc), 'audio display')
+    await delay(800)
+    await capture('library-wave')
+    await keys('f2')
+    await until(
+      (f) =>
+        f.rgb[box.y * f.w + box.x + 100] === screen.rgb[box.y * f.w + box.x + 100] &&
+        f.rgb[box.y * f.w + box.x + 100] !== wave.rgb[box.y * f.w + box.x + 100],
+      'return to first video frame'
+    )
+    const data = await sound()
+    const at = data.indexOf('data') + 8
+    let active = 0,
+      stereo = 0
+    for (let i = at; i + 3 < data.length; i += 4) {
+      const l = data.readInt16LE(i),
+        r = data.readInt16LE(i + 2)
+      if (Math.abs(l) > 100) active++
+      if (l !== r) stereo++
+    }
+    assert.ok(active > 10000, 'recorded real PCM')
+    assert.equal(stereo, 0, 'mono to dual-mono')
+  }
+)

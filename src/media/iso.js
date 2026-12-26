@@ -78,7 +78,7 @@ function writeTree(image, extents, firstBlock, joliet) {
     // Level 2 identifiers are uppercase and limited to 31 bytes. Joliet
     // and VFAT preserve every original filename, including long app names.
     const upper = file.name.toUpperCase()
-    const base = /^[A-Z0-9_]{1,25}\.(EFI|VFM)$/.test(upper) ? upper : '_VF' + i + '.EFI'
+    const base = /^[A-Z0-9_]{1,25}\.(EFI|VFM|WAV|BMP)$/.test(upper) ? upper : '_VF' + i + '.EFI'
     return { ...file, id: encode(joliet ? file.name : base + ';1') }
   })
   root.children = [efi]

@@ -1,26 +1,52 @@
 #pragma once
 // Host simulator. It has no imports, and no access to the developer's filesystem.
 static u32 screen[1920 * 1200];
+#if BITMAP_COUNT
+static u8 *bitmap_alloc(int id, u32 bytes) {
+    static u8 room[BITMAP_COUNT][BITMAP_PIXELS * 4];
+    return room[id];
+}
+static void bitmap_free(const u8 *bytes) {}
+#endif
+static int same_name(Text a, Text b) {
+    for (; *a && *b; a++, b++) {
+        int p = *a, q = *b;
+        if (p >= 'a' && p <= 'z') p -= 32;
+        if (q >= 'a' && q <= 'z') q -= 32;
+        if (p != q) return 0;
+    }
+    return *a == *b;
+}
+static int reader_open(Reader *r, Text path) {
+#if USE_PACKAGED
+    if (path[0] != '\\' && path_volume(&path) != 0) return 0;
+    for (const Packaged *f = packaged; f->path; f++)
+        if (same_name(f->path, path)) {
+            r->handle = (void *)f->data;
+            r->size = f->size;
+            return 1;
+        }
+#endif
+    return 0;
+}
+static int reader_read(Reader *r, u32 offset, u32 bytes, void *out) {
+    if (offset > r->size || bytes > r->size - offset) return 0;
+    memcpy(out, (const u8 *)r->handle + offset, bytes);
+    return 1;
+}
+static void reader_close(Reader *r) {
+    r->handle = 0;
+}
 #if USE_STREAM
 static Stream *file_open(Player *p, Text path, int *error) {
     static Stream streams[PLAYER_COUNT];
-    for (const Packaged *f = packaged; f->path; f++)
-        if (equal(f->path, path)) {
-            Stream *s = &streams[p - players];
-            s->handle = (void *)f->data;
-            s->size = f->size;
-            s->pcm_bytes = s->pcm_offset = 0;
-            return s;
-        }
-    return 0;
-}
-static int file_read(Stream *s, u32 offset, u32 bytes, void *out) {
-    if (offset > s->size || bytes > s->size - offset) return 0;
-    memcpy(out, (const u8 *)s->handle + offset, bytes);
-    return 1;
+    Stream *s = &streams[p - players];
+    if (!reader_open(&s->source, path)) return 0;
+    s->pcm_bytes = s->pcm_offset = 0;
+    return s;
 }
 static void file_close(Stream *s) {
-    s->handle = 0;
+    reader_close(&s->source);
 }
 #endif
 static void scan_volumes(void) {
@@ -55,7 +81,7 @@ static void read_dir(void) {
         copy(sys.files[0].name, L"DEMO.EFI", TEXT_CAP);
         sys.files[0].directory = 0;
         sys.files[0].size = 98304;
-#if USE_STREAM
+#if USE_PACKAGED
         for (const Packaged *f = packaged; f->path && sys.file_count < FILE_CAP; f++) {
             FileEntry *e = sys.files + sys.file_count++;
             copy(e->name, f->path + 5, TEXT_CAP);
@@ -128,6 +154,10 @@ EXPORT(release_keys) void preview_release(void) {
 }
 EXPORT(unmount) void unmount(void) {
     if (!fault) app_unmount();
+#if PICTURE_COUNT
+    picture_begin();
+    picture_end();
+#endif
 #if USE_STREAM
     stream_close_all();
 #endif

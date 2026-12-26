@@ -83,3 +83,17 @@ static void page_files(int step) {
     sys.file_page += step;
     read_dir();
 }
+
+static int valid_file(Text path, Text extension) {
+    if (!path || length(path) >= TEXT_CAP || (path[0] != '\\' && path_volume(&path) < 0)) return 0;
+    int n = length(path);
+    if (n < 6 || path[n - 4] != '.' || (path[n - 3] | 32) != extension[0] ||
+        (path[n - 2] | 32) != extension[1] || (path[n - 1] | 32) != extension[2])
+        return 0;
+    for (int i = 1; i < n; i++)
+        if (path[i] == '/' || path[i] == ':' || path[i] < 32 ||
+            (path[i - 1] == '\\' &&
+             (path[i] == '\\' || (path[i] == '.' && (path[i + 1] == '\\' || path[i + 1] == '.')))))
+            return 0;
+    return 1;
+}

@@ -210,6 +210,7 @@ enum {
     EV_TOUCHSTART,
     EV_TOUCHMOVE,
     EV_TOUCHEND,
+    EV_LOAD,
     EV_POINTERCANCEL
 };
 #define LISTEN(e) (1ULL << (e))
@@ -272,4 +273,18 @@ static Text concat(Text left, Text right) {
     memcpy(s + a, right, (b + 1) * sizeof(u16));
     return s;
 }
+typedef struct {
+    void *handle;
+    u32 size;
+} Reader;
+static int reader_open(Reader *r, Text path);
+static int reader_read(Reader *r, u32 offset, u32 bytes, void *out);
+static void reader_close(Reader *r);
+#if USE_PACKAGED
+typedef struct {
+    Text path;
+    const u8 *data;
+    u32 size;
+} Packaged;
+#endif
 #include "volumes.h"

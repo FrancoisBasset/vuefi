@@ -1,6 +1,6 @@
 #pragma once
 // Shared timeline. All durations exposed to the clock are integer milliseconds.
-// Only the build host parses input containers, never the firmware.
+// External inputs are indexed VFM1 files or canonical PCM WAV streams.
 #if USE_MEDIA
 typedef struct {
     const u8 *data;
@@ -11,13 +11,6 @@ typedef struct {
 } Clip;
 #if USE_STREAM
 typedef struct Stream Stream;
-#ifdef PREVIEW
-typedef struct {
-    Text path;
-    const u8 *data;
-    u32 size;
-} Packaged;
-#endif
 #endif
 typedef struct {
     int start, end;
@@ -62,7 +55,7 @@ enum {
 static void media_event(Player *p, int kind) {
     p->pending |= 1u << kind;
 }
-enum { NO_AUDIO = 1, FILE_MISSING, BAD_MEDIA, READ_FAILED, BAD_PATH, NO_SPACE };
+enum { NO_AUDIO = 1, FILE_MISSING, BAD_MEDIA, READ_FAILED, BAD_PATH, NO_SPACE, BAD_WAVE };
 static Text media_error(Player *p) {
     switch (p->error) {
     case NO_AUDIO:
@@ -72,8 +65,10 @@ static Text media_error(Player *p) {
         return L"Media file missing";
     case BAD_MEDIA:
         return L"Invalid VFM media";
+    case BAD_WAVE:
+        return L"Use PCM WAV (8 or 16 bit)";
     case BAD_PATH:
-        return L"Use an absolute .vfm path";
+        return p->video ? L"Use an absolute .vfm path" : L"Use a .wav or .vfm path";
     case READ_FAILED:
         return L"Media read failed";
     case NO_SPACE:
@@ -215,6 +210,26 @@ static int media_signal(int *id, int *kind) {
     }
     return 0;
 }
+static u32 player_samples(Player *p, int sample) {
+    if ((u32)sample >= (u32)p->clip->samples) return 0;
+#if USE_STREAM
+    if (p->stream) return stream_pair(p, sample);
+#endif
+    const u8 *pcm = p->clip->data + 4 * sample;
+    return pcm[0] | (pcm[1] << 8) | (pcm[2] << 16) | ((u32)pcm[3] << 24);
+}
+// Peak of ten milliseconds of decoded audio, scaled by the player gain.
+// Independent of the physical output device, suitable for a VU display.
+static int player_peak(Player *p, int right) {
+    if (!p->playing || p->muted || !p->volume || !p->clip || !p->clip->samples) return 0;
+    int peak = 0, start = p->ms * 48, stop = min_i(p->clip->samples, start + 480);
+    for (int k = start; k < stop && p->playing; k++) {
+        u32 pair = player_samples(p, k);
+        int level = (short)(pair >> (right ? 16 : 0));
+        peak = max_i(peak, level < 0 ? -level : level);
+    }
+    return (peak * p->volume + 16384) / 32768;
+}
 #endif
 
 #if USE_AUDIO
@@ -240,17 +255,9 @@ static void audio_mix(short *out, int frames, int offset) {
                 sample %= 48 * p->duration;
                 if (sample < 0) sample += 48 * p->duration;
             }
-            if ((u32)sample >= (u32)p->clip->samples) continue;
-            const u8 *pcm = p->clip->data;
-#if USE_STREAM
-            if (p->stream) {
-                pcm = stream_pcm(p, 4u * sample);
-                if (!pcm) continue;
-            } else
-#endif
-                pcm += 4 * sample;
-            l += (short)(pcm[0] | (pcm[1] << 8)) * p->volume;
-            r += (short)(pcm[2] | (pcm[3] << 8)) * p->volume;
+            u32 pair = player_samples(p, sample);
+            l += (short)pair * p->volume;
+            r += (short)(pair >> 16) * p->volume;
         }
 #endif
         out[2 * k] = (short)clamp(l / 100, -32768, 32767);

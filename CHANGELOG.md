@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.14.0 · Media library
+
+- Read [PCM WAV](docs/audio.md) directly from a volume and convert mono, stereo, 8 and 16-bit streams to the native mixer rate. Expose both channel levels.
+- Open [BMP images](docs/images.md) at runtime. Observe intrinsic dimensions, completion and load errors. Package explicit local attachments on the boot media and in preview.
+- Add three starters for playlists, interactive picture viewing and the media browser. Test malformed files, attachment collisions, installer coverage, pixel comparisons and recorded audio in QEMU.
+
 ## 0.13.0 · Volumes
 
 - Browse up to 32 mounted filesystems in the native file picker and explorer, with volume labels, free space and qualified paths. Switch with F6 in the explorer.

@@ -56,6 +56,16 @@ static int elapsed_ms(void) {
 #endif
 
 #include "storage.h"
+#if BITMAP_COUNT
+static u8 *bitmap_alloc(int id, u32 bytes) {
+    void *room = 0;
+    if (bs->alloc(2, bytes, &room)) return 0;
+    return room;
+}
+static void bitmap_free(const u8 *bytes) {
+    bs->free((void *)bytes);
+}
+#endif
 static void refresh_clock(void) {
     Time t;
     if (st->runtime && !st->runtime->time(&t, 0))
@@ -270,6 +280,10 @@ Status efi_main(Handle handle, System *system) {
 #endif
     result = run();
     if (!fault) app_unmount();
+#if PICTURE_COUNT
+    picture_begin();
+    picture_end();
+#endif
 #if USE_STREAM
     stream_close_all();
 #endif

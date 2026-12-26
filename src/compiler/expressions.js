@@ -97,6 +97,12 @@ function member(ctx, n) {
     if (object.context && ['width', 'height'].includes(p)) return num(String(object.context[p]))
     if (p === 'selectionStart' || p === 'selectionEnd')
       return num(`element_selection(${object.code},${Number(p === 'selectionEnd')})`)
+    if (object.tag === 'img') {
+      if (p === 'error') return str(`picture_error(${object.code})`)
+      if (p === 'complete') return bool(`picture_info(${object.code},2)`)
+      if (p === 'naturalWidth' || p === 'naturalHeight')
+        return num(`picture_info(${object.code},${Number(p === 'naturalHeight')})`)
+    }
     if (p === 'open') return bool(`element_open(${object.code})`)
     if (p === 'focused') return bool(`element_focused(${object.code})`)
   }

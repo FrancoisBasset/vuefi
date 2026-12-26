@@ -178,10 +178,9 @@ static void launch(Text path) {
     pointers();
 }
 
-#if USE_STREAM
 // Firmware file positions are absolute. Seek to the end once to measure
 // the actual file, then reject all partial reads, including device removal.
-static Stream *file_open(Player *p, Text path, int *error) {
+static int reader_open(Reader *r, Text path) {
     Handle target = path_handle(&path);
     Volume *volume = target ? protocol(target, &volume_id) : 0;
     File *root = 0, *f = 0;
@@ -192,30 +191,40 @@ static Stream *file_open(Player *p, Text path, int *error) {
     u64 size = 0;
     if (!f->seek || !f->position || f->seek(f, ~0ULL) || f->position(f, &size) || size > 0xffffffffu) {
         f->close(f);
-        *error = BAD_MEDIA;
         return 0;
     }
+    r->handle = f;
+    r->size = (u32)size;
+    return 1;
+}
+static int reader_read(Reader *r, u32 offset, u32 bytes, void *out) {
+    File *f = r->handle;
+    u64 got = bytes;
+    return offset <= r->size && bytes <= r->size - offset && !f->seek(f, offset) && !f->read(f, &got, out) &&
+           got == bytes;
+}
+static void reader_close(Reader *r) {
+    File *f = r->handle;
+    f->close(f);
+    r->handle = 0;
+}
+#if USE_STREAM
+static Stream *file_open(Player *p, Text path, int *error) {
     void *buffer = 0;
     if (bs->alloc(2, sizeof(Stream), &buffer)) {
-        f->close(f);
         *error = NO_SPACE;
         return 0;
     }
     Stream *s = buffer;
-    s->handle = f;
-    s->size = (u32)size;
+    if (!reader_open(&s->source, path)) {
+        bs->free(buffer);
+        return 0;
+    }
     s->pcm_bytes = s->pcm_offset = 0;
     return s;
 }
-static int file_read(Stream *s, u32 offset, u32 bytes, void *out) {
-    File *f = s->handle;
-    u64 got = bytes;
-    return offset <= s->size && bytes <= s->size - offset && !f->seek(f, offset) && !f->read(f, &got, out) &&
-           got == bytes;
-}
 static void file_close(Stream *s) {
-    File *f = s->handle;
-    f->close(f);
+    reader_close(&s->source);
     bs->free(s);
 }
 #endif
