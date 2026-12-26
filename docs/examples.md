@@ -1,4 +1,14 @@
-# Huit applications pour apprendre
+# Applications pour apprendre
+
+## Autres modèles de départ
+
+| Modèle | À essayer |
+| --- | --- |
+| [fieldbook](../examples/fieldbook/App.vue) | **N** pour ajouter une étape, **R** pour réinitialiser. [Tableaux, texte et slots](documents.md). |
+| [forms](../examples/forms/App.vue) | Préparez un vol avec validation locale et [formulaires](forms.md). |
+| [cinema](../examples/cinema/App.vue) | Lancez un film sous-titré et un son. [FFmpeg et audio AC97](media.md). |
+
+## Galerie
 
 Pour partir d’une page sans CSS, utilisez `npx vuefi new mon-projet -t minimal`. Le [composant minimal](../examples/minimal/App.vue) affiche un titre réactif, un champ et un bouton. Les huit applications de la galerie ci-dessous définissent leur présentation dans leurs propres composants.
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.0 · Shoreline trail
+
+- Add a [trail log](examples/fieldbook/App.vue), inline formatting, lists, annotations, shared table columns, local anchors and image maps.
+- Compile template fragments, scoped and named slots, scalar event payloads and component models.
+- Resolve local documents, CSS, JSON metadata, image sources and embedded views on the host. See [semantics and limits](docs/documents.md).
+- Verify table updates and reset in firmware against the same preview frames.
+
 ## 0.5.0 · Flight plan
 
 - Add a [form starter](examples/forms/App.vue), 22 input types, select, option groups, datalist, multiline editing, meters, progress bars, details and dialogs. A file picker browses the application volume in read-only mode.

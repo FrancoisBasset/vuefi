@@ -469,6 +469,22 @@ testBoot('calculator', 0x171922, async ({ keys, shot, screen, ui }) => {
   sameFrame(await shot(), ui)
 })
 
+testBoot('fieldbook', 0xf5f2e9, async ({ keys, ui, screen, until, capture }) => {
+  sameFrame(screen, ui)
+  await keys('ret', 'n', 'n', 'n')
+  for (const key of [13, 110, 110, 110]) ui.app.key(key)
+  assert.ok(ui.find('16 km') && ui.find('250 min') && ui.id('next').disabled)
+  const complete = await until(
+    ({ rgb }) => !rgb.includes(0xf9d59e) && rgb.includes(0x1d4237),
+    'four logged stops'
+  )
+  sameFrame(complete, ui)
+  await capture('fieldbook-finished', complete)
+  await keys('r')
+  ui.app.key(114)
+  sameFrame(await until(({ rgb }) => rgb.includes(0xf9d59e), 'new walk'), ui)
+})
+
 testBoot('game', 0x19172a, async ({ keys, screen, ui, until }) => {
   sameFrame(screen, ui)
   await keys('ret', 'tab', 'tab', 'tab', 'tab', 'ret', 'tab', 'tab', 'tab', 'tab', 'ret')

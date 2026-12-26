@@ -1,7 +1,8 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { projectFile, readComponent } from './source.js'
-import { defaultFont, parseStyles } from './styles.js'
+import { prepareDocument } from './metadata.js'
+import { defaultFont } from './styles.js'
 import { instantiate } from './template.js'
 import { fonts } from './font.js'
 
@@ -22,6 +23,7 @@ export function compile(project, { check = false } = {}) {
   const sources = new Map()
   let counter = 0
   const build = {
+    root,
     id: (prefix) => prefix + ++counter,
     globals: [],
     init: [],
@@ -32,6 +34,7 @@ export function compile(project, { check = false } = {}) {
     dependencies: new Set(),
     players: 0,
     images: new Map(),
+    imageSize: 0,
     fonts: new Map([
       [defaultFont, new Set(' ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789/.:+-')]
     ]),
@@ -46,7 +49,7 @@ export function compile(project, { check = false } = {}) {
     load(file) {
       if (!sources.has(file)) {
         const source = readComponent(root, file)
-        source.rules = parseStyles(source)
+        prepareDocument(source, build)
         sources.set(file, source)
       }
       return sources.get(file)

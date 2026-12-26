@@ -1,6 +1,8 @@
 // Typed attribute consumption. Every attribute must have a consumer, even
 // on an element hidden by a condition. Attribute values never become C names.
 import { bool, expr, expect, num, str, truth } from './expressions.js'
+import { alphabet } from './font.js'
+import { defaultFont } from './styles.js'
 import { handler } from './script.js'
 import { mediaProp } from './media.js'
 
@@ -181,6 +183,7 @@ export function common(ctx, el, node, kind, a) {
   ]) {
     const value = a.get(name, type)
     if (value !== undefined) {
+      if (name === 'title') for (const c of alphabet) build.fonts.get(defaultFont).add(c)
       if (field === 'hidden' || field === 'disabled') build.view.push(`${node}->${field}|=!!(${value});`)
       else push(field, value)
       if (name === 'tabindex') push('interactive', '1')

@@ -1,6 +1,8 @@
 import './compiler.test.js'
 import './styles.test.js'
 import './fields.test.js'
+import './document.test.js'
+import './resources.test.js'
 import './pointer.test.js'
 import './media.test.js'
 import './multimedia.test.js'

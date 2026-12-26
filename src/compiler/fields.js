@@ -27,6 +27,20 @@ function optionList(ctx, children, node, fonts, type, api, group = '0', nested =
   const { source, build } = ctx
   for (const el of children) {
     if (el.type === 3 || (el.type === 2 && !el.content.trim())) continue
+    if (!nested && el.tag === 'button' && api.customSelect) {
+      const items = el.children.filter((c) => c.type !== 3 && (c.type !== 2 || c.content.trim()))
+      if (
+        el !== children.find((c) => c.type === 1) ||
+        el.props.length ||
+        items.length !== 1 ||
+        items[0].tag !== 'selectedcontent' ||
+        items[0].props.length ||
+        items[0].children.length
+      )
+        source.fail(el, 'Use <button><selectedcontent /></button> first to display the active option.')
+      // The native select already mirrors its selected option in the button face.
+      continue
+    }
     if (!['option', 'optgroup'].includes(el.tag) || (nested && el.tag === 'optgroup'))
       source.fail(el, 'Use <option> or <optgroup> in a select.')
     const a = attributes(ctx, el)
@@ -173,7 +187,7 @@ export function compileField(ctx, el, a, node, fonts, api) {
   if (list || type === 'select') {
     const choices = list ? findList(source.template, list) : el
     if (!choices) source.fail(el, `No datalist with id="${list}".`)
-    optionList(ctx, choices.children, node, fonts, expected, api)
+    optionList(ctx, choices.children, node, fonts, expected, { ...api, customSelect: type === 'select' })
   }
   let initial = type === 'color' ? 'L"#000000"' : type === 'checkbox' ? 'L"on"' : 'L""'
   if (type === 'textarea' && el.children.length) {

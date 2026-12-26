@@ -82,8 +82,20 @@ static int hit_test(void) {
         if (!in_dialog(i) || n->hidden || n->disabled) continue;
         if (!n->interactive && !n->listeners && !n->title) continue;
         if (pointer_x >= n->x && pointer_x < n->x + n->w && pointer_y + scroll >= n->y &&
-            pointer_y + scroll < n->y + n->h)
+            pointer_y + scroll < n->y + n->h && inside_region(n, pointer_x, pointer_y + scroll)) {
+            if (n->region) {
+                // First matching area wins when shapes overlap.
+                for (int j = n->parent + 1; j < i; j++) {
+                    Node *r = nodes + j;
+                    if (r->region && !r->hidden && !r->disabled &&
+                        (r->interactive || r->listeners || r->title) && pointer_x >= r->x &&
+                        pointer_x < r->x + r->w && pointer_y + scroll >= r->y &&
+                        pointer_y + scroll < r->y + r->h && inside_region(r, pointer_x, pointer_y + scroll))
+                        return j;
+                }
+            }
             return i;
+        }
     }
     return -1;
 }
@@ -158,8 +170,8 @@ static int fire(int id, int kind) {
     int size = 0;
     for (int i = id; i >= 0 && size < COUNT(route); i = nodes[i].parent) {
         if (nodes[i].listeners & LISTEN(kind)) route[size++] = nodes[i].key;
-        if (kind == EV_BLUR || kind == EV_FOCUS || kind == EV_MOUSEENTER || kind == EV_MOUSELEAVE ||
-            kind == EV_POINTERENTER || kind == EV_POINTERLEAVE || kind == EV_INVALID)
+        if (nodes[i].role == ROLE_FRAME || kind == EV_BLUR || kind == EV_FOCUS || kind == EV_MOUSEENTER ||
+            kind == EV_MOUSELEAVE || kind == EV_POINTERENTER || kind == EV_POINTERLEAVE || kind == EV_INVALID)
             break;
     }
     if (!size) return 0;
@@ -350,6 +362,26 @@ static void activate(int id, int mouse) {
         return;
     }
 #endif
+    if (role == ROLE_LINK) {
+#if USE_STORAGE
+        if (n->value) {
+            launch(n->value);
+            return;
+        }
+#endif
+        int dest = n->target && *n->target ? by_id(n->target) : 0;
+        if (dest >= 0 && !nodes[dest].hidden) {
+            scroll = clamp(nodes[dest].y, 0, content_height - sys.height);
+            for (int j = dest; j < nodes[dest].end; j++)
+                if (can_focus(j)) {
+                    change_focus(j);
+                    break;
+                }
+            fire(0, EV_SCROLL);
+        } else
+            check(0, L"Link target not found");
+        return;
+    }
     if (role == ROLE_SUMMARY) {
         int details = ancestor(id, ROLE_DETAILS);
         if (details >= 0) {
@@ -585,7 +617,7 @@ static void keyboard(int key) {
     redraw();
 }
 static int hover_feedback(int i) {
-    return i >= 0 && i < count && !fault && nodes[i].s.hover_bg != TRANSPARENT;
+    return i >= 0 && i < count && !fault && (nodes[i].title || nodes[i].s.hover_bg != TRANSPARENT);
 }
 static int popup_pointer(int x, int y, int pressed, int wheel) {
     int i = lookup(popup.key);

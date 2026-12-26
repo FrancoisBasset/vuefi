@@ -35,7 +35,7 @@ cd my-first-app
 npx vuefi dev
 ```
 
-Without Git, use `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master` or `npm install ./vuefi-0.5.0.tgz` at the installation step. For an existing app, run `npm install -D FrancoisBasset/vuefi` inside the project and check `npx vuefi --version`.
+Without Git, use `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master` or `npm install ./vuefi-0.6.0.tgz` at the installation step. For an existing app, run `npm install -D FrancoisBasset/vuefi` inside the project and check `npx vuefi --version`.
 
 Open the URL printed in your terminal. Type your name and watch the heading change. The default [minimal starter](examples/minimal/App.vue) has no CSS. Try adding `<style>h1 { color: #234567; }</style>` and save. Compatible style edits keep the name you typed. Stop the server with Ctrl+C, or open a second terminal in the app directory.
 
@@ -91,6 +91,8 @@ For [VirtualBox](docs/uefi.md#virtualbox), choose **EFI 64-bit**, **USB Tablet**
 
 ## Pick a starter
 
+**Compose a trail log.** Run `npx vuefi new hike -t fieldbook`. The [Shoreline trail](examples/fieldbook/App.vue) starter uses a scoped slot, styled inline text and a table with reactive rows. See [documents, links, images and embedded views](docs/documents.md).
+
 **Build a native form.** Run `npx vuefi new airfield -t forms`. Try the [flight plan](examples/forms/App.vue) with local validation, a select, a range, a color picker and a modal dialog. See the [control and event reference](docs/forms.md).
 
 Use `npx vuefi new my-app -t counter` for the styled counter. Every gallery starter defines its own appearance in its `.vue` files.
@@ -109,7 +111,7 @@ All eight images are firmware captures. Try `npx vuefi new arcade -t game` or `n
 
 ## Scope of 0.3
 
-- Local components, typed props, payload-free emits, refs, computed expressions, integer math, strings, events, conditions, loops, inputs, PNGs and a small flex-style layout engine.
+- Local components, typed props, scoped slots, component models, scalar event payloads, refs, computed expressions, integer math, strings, events, conditions, loops, form controls, local images, tables and a native layout engine.
 - Firmware clock, graphics dimensions, available memory at startup, read-only directory listing on the app volume and launching a named EFI through firmware image services.
 - x64 only, unsigned, GOP required. Tested with OVMF in virtual machines. Physical hardware and other host platforms remain unverified.
 - No DOM, virtual DOM, general-purpose JavaScript, runtime npm packages or full CSS. The [reference](docs/syntax.md) lists the supported grammar and limits.

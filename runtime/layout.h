@@ -15,7 +15,22 @@ enum {
     ROLE_DETAILS,
     ROLE_DIALOG,
     ROLE_SUMMARY,
-    ROLE_LINK
+    ROLE_LINK,
+    ROLE_FRAME,
+    ROLE_ORDERED,
+    ROLE_LIST,
+    ROLE_ITEM,
+    ROLE_BREAK,
+    ROLE_SOFT_BREAK,
+    ROLE_RUBY,
+    ROLE_ANNOTATION,
+    ROLE_TABLE,
+    ROLE_ROWS,
+    ROLE_ROW,
+    ROLE_CELL,
+    ROLE_CAPTION,
+    ROLE_COL,
+    ROLE_COLUMNS
 };
 enum {
     FIELD_NONE,
@@ -54,23 +69,35 @@ typedef struct {
     Text accept, earliest, latest;
 } Field;
 enum { START, CENTER, END, STRETCH, BETWEEN, AUTO_ALIGN };
+enum { LAY_DEFAULT, LAY_FLEX, LAY_INLINE };
+typedef struct {
+    int number, custom, format, reversed;
+    u16 marker[24];
+} List;
+typedef struct {
+    int rows, cols, col, row, border;
+} Cell;
 typedef struct {
     int width, height, max_width, px, py, gap, radius, border;
     int row, align, justify, text_align, grow, size, bold, spacing;
-    int outline_width;
+    int outline_width, mono, italic, decoration, shift, line_height, rtl, preserve, layout;
     u32 color, bg, stroke, outline_color, hover_bg;
 } Style;
 typedef struct {
     int kind, end, x, y, w, h, start, interactive;
     u64 key, listeners;
     int role, parent, hidden, disabled, tab_index, autofocus, skip_validation;
-    Text id, name, title, aria, aria_role, value, target;
+    Text id, name, title, aria, aria_role, value, target, lang;
+    int fx, fy;
+    List list;
+    Cell cell;
     Control *state;
     Field field;
     Style s;
     u16 *model;
     Text placeholder;
     const Image *image;
+    const int *region;
 #if USE_MEDIA
     Player *player;
 #endif
@@ -131,6 +158,7 @@ static Node *begin_node(int kind, Node *parent, int site, u64 path) {
                    .key = node_key(path, site),
                    .parent = parent ? (int)(parent - nodes) : -1,
                    .placeholder = L"",
+                   .cell = {.rows = 1, .cols = 1},
                    .field = {.selected = -1}};
     Style *s = &node->s;
     if (parent) {
@@ -140,6 +168,13 @@ static Node *begin_node(int kind, Node *parent, int site, u64 path) {
         s->bold = parent->s.bold;
         s->color = parent->s.color;
         s->spacing = parent->s.spacing;
+        s->line_height = parent->s.line_height;
+        s->rtl = parent->s.rtl;
+        s->preserve = parent->s.preserve;
+        s->italic = parent->s.italic;
+        s->mono = parent->s.mono;
+        s->decoration = parent->s.decoration;
+        node->lang = parent->lang;
         s->text_align = parent->s.text_align;
     }
     s->align = AUTO_ALIGN;
@@ -172,25 +207,29 @@ static const Glyph *glyph(const Font *font, u16 c) {
         if (extra_chars[i] == c) return &font->glyph[224 + i];
     return &font->glyph['?' - 32];
 }
+static int advance_width(Node *n, u16 c) {
+    return n->s.mono ? (n->s.size * 4 + 2) / 5 : glyph(n->font, c)->advance;
+}
 static int string_width(Node *n, Text str, int len) {
     int w = 0;
     for (int i = 0; str[i] && i < len; ++i) {
         if (i) w += n->s.spacing;
-        w += glyph(n->font, str[i])->advance;
+        w += advance_width(n, str[i]);
     }
     return w;
 }
 static int line_height(Node *n) {
-    return (n->s.size * 5 + 3) / 4;
+    return n->s.line_height ? n->s.line_height : (n->s.size * 5 + 3) / 4;
 }
 static int next_line(Node *n, Text str, int limit) {
     int w = 0, space = 0;
     for (int i = 0;; ++i) {
         if (!str[i]) return i;
         if (str[i] == ' ') space = i;
-        w += glyph(n->font, str[i])->advance + (i ? n->s.spacing : 0);
+        w += advance_width(n, str[i]) + (i ? n->s.spacing : 0);
         if (str[i] == '\n') return i;
-        if (i && w > limit && (n->kind != INPUT || n->field.type == FIELD_TEXTAREA)) return space ? space : i;
+        if (i && n->s.preserve < 2 && w > limit && (n->kind != INPUT || n->field.type == FIELD_TEXTAREA))
+            return space ? space : i;
     }
 }
 
@@ -207,6 +246,7 @@ static void measure(int i) {
     Node *n = &nodes[i];
     Style *s = &n->s;
     int w = 0, h = 0;
+    int row = s->row || s->layout == LAY_INLINE || n->role == ROLE_ROW;
     if (n->font) {
         w = string_width(n, pool + n->start, COUNT(pool));
         if (n->kind == INPUT) w = 200;
@@ -232,8 +272,8 @@ static void measure(int i) {
             Node *child = &nodes[c];
             int gap = first ? 0 : s->gap;
             first = 0;
-            w = s->row ? w + gap + child->w : max_i(w, child->w);
-            h = s->row ? max_i(h, child->h) : h + gap + child->h;
+            w = row ? w + gap + child->w : max_i(w, child->w);
+            h = row ? max_i(h, child->h) : h + gap + child->h;
         }
     }
     n->w = s->width > 0 ? s->width : w + 2 * s->px;
@@ -241,11 +281,29 @@ static void measure(int i) {
     n->h = s->height > 0 ? s->height : h + 2 * s->py;
 }
 
+#include "document.h"
+#include "regions.h"
 // Resolve widths before vertical placement so wrapping can change row height.
 static void size_children(int i, int fixed_height) {
     Node *n = &nodes[i];
     Style *s = &n->s;
     int w = max_i(0, n->w - 2 * s->px), h = max_i(0, n->h - 2 * s->py);
+    if (n->image && n->end > i + 1) {
+        size_regions(i);
+        return;
+    }
+    if (n->role == ROLE_LIST || n->role == ROLE_ORDERED) {
+        number_items(i);
+        w = max_i(0, n->w - 2 * s->px);
+    }
+    if (n->role == ROLE_TABLE) {
+        size_table(i, w, fixed_height);
+        return;
+    }
+    if (n->role == ROLE_RUBY || s->layout == LAY_INLINE) {
+        size_inline(i, w, fixed_height);
+        return;
+    }
     if (n->field.type == FIELD_RADIO || n->field.type == FIELD_CHECKBOX || n->field.type == FIELD_RANGE)
         return;
     if (n->font && !s->height && !fixed_height) {
@@ -254,7 +312,7 @@ static void size_children(int i, int fixed_height) {
         do {
             str += next_line(n, str, w);
             if (*str == '\n') ++str;
-            while (*str == ' ')
+            while (!s->preserve && *str == ' ')
                 ++str;
             ++lines;
         } while (*str);
@@ -331,6 +389,13 @@ static void place(int i, int x, int y) {
     n->x = x;
     n->y = y;
     int w = n->w - s->px * 2, h = n->h - s->py * 2;
+    if (n->image || n->role == ROLE_TABLE || n->role == ROLE_ROWS || n->role == ROLE_ROW ||
+        n->role == ROLE_COLUMNS || n->role == ROLE_RUBY || s->layout == LAY_INLINE) {
+        CHILDREN(i, c) {
+            place(c, x + s->px + nodes[c].fx, y + s->py + nodes[c].fy);
+        }
+        return;
+    }
     int rest = s->row ? w : h, items = 0;
     CHILDREN(i, c) {
         rest -= (s->row ? nodes[c].w : nodes[c].h) + (items ? s->gap : 0);

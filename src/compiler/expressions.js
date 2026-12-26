@@ -21,6 +21,8 @@ export function truth(ctx, node, value = expr(ctx, node)) {
 function firmware(ctx, n, field) {
   const { features } = ctx.build
   switch (field) {
+    case 'document':
+      return ctx.source.document
     case 'clock':
     case 'date':
       features.add('TIME')
@@ -75,7 +77,10 @@ function member(ctx, n) {
     const index = expect(ctx, n.property, expr(ctx, n.property), 'number')
     return { type: object.item, code: `${object.code}[index_of(${index}, ${object.length})]` }
   }
-  if (object.type === 'props' && object.fields.has(p)) return object.fields.get(p)
+  if (object.type === 'props') {
+    const name = n.computed && n.property.type === 'StringLiteral' ? n.property.value : p
+    if (object.fields.has(name)) return object.fields.get(name)
+  }
   if (object.type === 'file') {
     if (p === 'name') return str(object.code + '.name')
     if (p === 'size') return num(object.code + '.size')

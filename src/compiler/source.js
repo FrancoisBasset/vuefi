@@ -26,6 +26,8 @@ export function projectFile(root, filename) {
 }
 
 export function readComponent(root, filename) {
+  let base = path.dirname(filename)
+  const html = /\.html?$/i.test(filename)
   const file = path.relative(root, filename)
   const code = fs.readFileSync(filename, 'utf8')
   function fail(node, message) {
@@ -59,10 +61,39 @@ export function readComponent(root, filename) {
     // Only numeric escapes cross the source-to-C boundary.
     return 'L"' + Array.from(value, (c) => '\\x' + c.charCodeAt(0).toString(16)).join('') + '"'
   }
-  function resolve(specifier, at, ext) {
-    if (!specifier.startsWith('.') || !specifier.endsWith(ext)) fail(at, `Use a local relative ${ext} path.`)
+  function setBase(specifier, at) {
+    if (
+      !/^(?:\.\.?\/|[\w -])/.test(specifier) ||
+      specifier.includes(':') ||
+      path.isAbsolute(specifier) ||
+      !specifier.endsWith('/')
+    )
+      fail(at, 'Use a relative local folder ending in /.')
     try {
-      return projectFile(root, path.resolve(path.dirname(filename), specifier))
+      const dir = fs.realpathSync(path.resolve(path.dirname(filename), specifier)),
+        rel = path.relative(root, dir)
+      if (
+        rel === '..' ||
+        rel.startsWith('..' + path.sep) ||
+        path.isAbsolute(rel) ||
+        !fs.statSync(dir).isDirectory()
+      )
+        throw new Error()
+      base = dir
+    } catch {
+      fail(at, 'Use an existing folder inside the project.')
+    }
+  }
+  function resolve(specifier, at, ext, fromImport = false) {
+    if (
+      !specifier ||
+      (fromImport && !specifier.startsWith('.')) ||
+      /^(?:[a-z][\w+.-]*:|[\\/])/i.test(specifier) ||
+      !specifier.toLowerCase().endsWith(ext.toLowerCase())
+    )
+      fail(at, `Use a local relative ${ext} path.`)
+    try {
+      return projectFile(root, path.resolve(fromImport ? path.dirname(filename) : base, specifier))
     } catch (error) {
       fail(
         at,
@@ -71,10 +102,27 @@ export function readComponent(root, filename) {
     }
   }
   const ast = parseVue(code, {
-    parseMode: 'sfc',
+    parseMode: html ? 'html' : 'sfc',
     onError: (e) => fail(e, e.message),
     onWarn: (e) => fail(e, e.message)
   })
+  if (html) {
+    const children = ast.children.filter((c) => c.type !== 3 && (c.type !== 2 || c.content.trim()))
+    if (children.length !== 1 || children[0].type !== 1) fail(null, 'Use one root in a local HTML document.')
+    return {
+      file,
+      filename,
+      fail,
+      js,
+      expr,
+      literal,
+      resolve,
+      setBase,
+      program: { body: [] },
+      script: '',
+      template: children[0]
+    }
+  }
   const blocks = new Map()
   for (const node of ast.children) {
     if (node.type === 3 || (node.type === 2 && !node.content.trim())) continue
@@ -105,6 +153,7 @@ export function readComponent(root, filename) {
     expr,
     literal,
     resolve,
+    setBase,
     program,
     script: script?.source ?? '',
     template: children[0],

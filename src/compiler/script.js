@@ -50,7 +50,7 @@ function initial(ctx, init, id) {
     if (arg.type !== 'ArrayExpression' || ctx.events) source.fail(init, "Use defineEmits(['change']) once.")
     ctx.events = new Set()
     for (const e of arg.elements) {
-      if (e?.type !== 'StringLiteral' || !/^[a-z][\w-]*$/.test(e.value))
+      if (e?.type !== 'StringLiteral' || !/^[a-z][\w-]*(?::[a-zA-Z][\w-]*)?$/.test(e.value))
         source.fail(arg, 'Use literal event names.')
       if (ctx.events.has(e.value)) source.fail(e, 'Declare each event only once.')
       ctx.events.add(e.value)
@@ -140,7 +140,7 @@ export function setup(source, build, props, listeners, loop) {
         if (n.specifiers.length !== 1 || s.type !== 'ImportDefaultSpecifier' || !/^[A-Z]/.test(s.local.name))
           source.fail(n, "Import a local component with import Card from './Card.vue'.")
         checkName(ctx, s.local)
-        ctx.imports.set(s.local.name, source.resolve(n.source.value, n, '.vue'))
+        ctx.imports.set(s.local.name, source.resolve(n.source.value, n, '.vue', true))
       }
     } else if (n.type === 'VariableDeclaration' && n.kind === 'const') {
       for (const d of n.declarations) {
@@ -262,12 +262,24 @@ function effect(ctx, n) {
       if (object.type === 'player') return mediaAction(ctx, object, n.callee, n.arguments, n)
     }
     if (ctx.emitter && named(n.callee, ctx.emitter)) {
-      const [event] = n.arguments
-      if (event?.type !== 'StringLiteral' || !ctx.events.has(event.value) || n.arguments.length !== 1)
-        source.fail(n, "Use emit('name') with an event declared by defineEmits. Payloads are unsupported.")
+      const [event, payload] = n.arguments
+      if (event?.type !== 'StringLiteral' || !ctx.events.has(event.value) || n.arguments.length > 2)
+        source.fail(n, "Use emit('name', value) with a declared event and at most one scalar value.")
+      const v = payload ? expr(ctx, payload) : null
+      if (v && !scalar(v)) source.fail(payload, 'Use a scalar event value.')
       const target = ctx.listeners.get(event.value)
-      if (target) target.used = true
-      return target ? handler(target.ctx, target.node) : ''
+      if (!target) return ''
+      target.used = true
+      if (target.model) {
+        if (!v) source.fail(event, 'Provide the new value for component v-model.')
+        const code = expect(ctx, payload, v, target.model.type)
+        return v.type === 'string'
+          ? `copy(${target.model.code},${code},TEXT_CAP);`
+          : `${target.model.code}=${code};`
+      }
+      const vars = new Map(target.ctx.vars)
+      if (v) vars.set('$event', v)
+      return handler({ ...target.ctx, vars }, target.node)
     }
     if (n.callee.type === 'Identifier')
       return call(

@@ -64,20 +64,26 @@ static void draw_text(Node *n, int focused) {
         if (n->model && !*n->model && focused && x == left) x += 3;
         if (focused && n->state && n->state->all && n->model && *n->model)
             rect(left, y, min_i(width, w), line, 0, 0xa7c8f8, 0, 0);
+        if (s->decoration) {
+            int pos = s->decoration == 1 ? baseline + 2 : s->decoration == 2 ? baseline - s->size / 3 : y + 1;
+            rect(x, pos, min_i(w, width), max_i(1, s->size / 16), 0, color, 0, 0);
+        }
         for (int k = 0; k < len; ++k) {
-            const Glyph *g = glyph(n->font, str[k]);
+            u16 ch = str[s->rtl ? len - k - 1 : k];
+            const Glyph *g = glyph(n->font, ch);
+            int adv = advance_width(n, ch);
             const u8 *mask = n->font->alpha + g->start;
             for (int row = 0; row < g->height; ++row) {
                 int py = baseline + g->y + row;
                 if (py < n->y - scroll || py >= n->y - scroll + n->h) continue;
                 for (int col = 0; col < g->width; ++col) {
-                    int px = x + g->x + col;
+                    int px = x + g->x + col + (adv - g->advance) / 2 + (s->italic ? (baseline - py) / 5 : 0);
                     if (px < n->x || px >= n->x + n->w) continue;
                     if (n->model && (px < left || px >= left + w)) continue;
                     dot(px, py, color, mask[row * g->width + col]);
                 }
             }
-            x += g->advance + s->spacing;
+            x += adv + s->spacing;
         }
         if (focused && n->model && w >= 2 && position >= 0 && position <= len && !n->field.readonly) {
             int top = max_i(y, n->y - scroll + s->border);
@@ -87,7 +93,7 @@ static void draw_text(Node *n, int focused) {
         }
         str += len;
         if (*str == '\n') ++str;
-        while (!multiline && *str == ' ')
+        while (!multiline && !s->preserve && *str == ' ')
             ++str;
         y += line;
     } while (*str && y < sys.height && y < n->y - scroll + n->h);
@@ -164,6 +170,12 @@ static void paint(void) {
                 gauge(n, y);
             else if (n->font)
                 draw_text(n, i == focus);
+            if (n->role == ROLE_ITEM && *n->list.marker) {
+                Node run = {.font = fonts};
+                int width = string_width(&run, n->list.marker, 24);
+                overlay_text(n->list.marker, n->x - width - 7, y + n->s.py, width + 2, line_height(n),
+                             s->color);
+            }
             if (n->role == ROLE_SUMMARY) draw_summary(n, y);
 #if USE_MEDIA
             if (n->player)
@@ -178,6 +190,15 @@ static void paint(void) {
                         dot(k, j, 0xffffff, 115);
             if (i == focus && n->interactive) draw_focus(n, y);
         }
+    }
+    if (!popup.type && hover >= 0 && hover < count && nodes[hover].title) {
+        Node run = {.font = fonts};
+        Text title = nodes[hover].title;
+        int w = min_i(sys.width, string_width(&run, title, 256) + 18);
+        int x = clamp(nodes[hover].x, 0, sys.width - w), y = nodes[hover].y + nodes[hover].h - scroll + 4;
+        if (y + 28 > sys.height) y = max_i(0, nodes[hover].y - scroll - 32);
+        rect(x, y, w, 28, 2, 0xffffef, 1, 0x555555);
+        overlay_text(title, x + 8, y + 2, w - 16, 24, 0x202020);
     }
     if (popup.type)
         for (int i = 0; i < count; i++)

@@ -138,7 +138,9 @@ async function main() {
           log(`  ${mint('✓')}  Preview ${state.revision}  ${dim(state.ms + ' ms')}`)
       }
     })
-    log(`\n${badge}     ${mint(server.url)}\n  ${dim('Watching .vue and .png files · Ctrl+C to stop')}\n`)
+    log(
+      `\n${badge}     ${mint(server.url)}\n  ${dim('Watching components, styles and local assets · Ctrl+C to stop')}\n`
+    )
     for (const sig of ['SIGINT', 'SIGTERM'])
       process.once(sig, () => {
         void server.close()

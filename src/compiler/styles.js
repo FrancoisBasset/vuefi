@@ -11,11 +11,35 @@ function defaults(kind, root, tag, type) {
   if (root && kind !== 'MEDIA' && kind !== 'PICTURE' && kind !== 'BUTTON' && kind !== 'INPUT') {
     Object.assign(fields, { px: 8, py: 8, gap: 8 })
   }
-  if (kind === 'TITLE' || kind === 'SUBTITLE') {
-    Object.assign(fields, { size: kind === 'TITLE' ? 32 : 24, bold: 1 })
-  }
-  if (kind === 'BUTTON' || kind === 'INPUT') {
-    const button = kind === 'BUTTON'
+  if (/^h[1-6]$/.test(tag))
+    Object.assign(fields, { size: [0, 32, 24, 20, 16, 14, 12][Number(tag[1])], bold: 1 })
+  if (['b', 'strong', 'dt', 'th', 'caption'].includes(tag)) fields.bold = 1
+  if (['em', 'i', 'var', 'dfn', 'address', 'cite'].includes(tag)) fields.italic = 1
+  if (['code', 'samp', 'kbd', 'pre'].includes(tag)) fields.mono = 1
+  if (tag === 'mark') Object.assign(fields, { bg: 0xffff00, color: 0 })
+  if (tag === 'a') Object.assign(fields, { color: 0x0000ee, decoration: 1, outline_width: 1 })
+  if (['u', 'ins'].includes(tag)) fields.decoration = 1
+  if (['s', 'del'].includes(tag)) fields.decoration = 2
+  if (['small', 'sup', 'sub', 'rt', 'figcaption'].includes(tag)) fields.size = tag === 'rt' ? 10 : 13
+  if (tag === 'sup' || tag === 'sub') fields.shift = tag === 'sup' ? -4 : 4
+  if (['ol', 'ul', 'menu'].includes(tag)) Object.assign(fields, { px: 32, gap: 4 })
+  if (['blockquote', 'dd'].includes(tag)) fields.px = 24
+  if (tag === 'hr') Object.assign(fields, { height: 1, bg: 0x888888 })
+  if (tag === 'kbd')
+    Object.assign(fields, {
+      px: 4,
+      py: 2,
+      border: 1,
+      radius: 3,
+      stroke: 0xaaaaaa,
+      bg: 0xf5f5f5,
+      color: 0x222222
+    })
+  if (tag === 'th' || tag === 'td') Object.assign(fields, { px: 6, py: 4 })
+  if (tag === 'th' || tag === 'caption' || tag === 'rt') fields.text_align = 1
+  if (tag === 'caption') fields.py = 6
+  if (kind === 'BUTTON' || kind === 'INPUT' || tag === 'button') {
+    const button = kind === 'BUTTON' || tag === 'button'
     Object.assign(fields, {
       px: button ? 10 : 5,
       py: 4,
@@ -107,6 +131,17 @@ function declaration(prop, raw, fail) {
       return { spacing: px(value, 24) }
     case 'font-size':
       return { size: px(value, 96, 10) }
+    case 'font-family':
+      return { mono: oneOf({ monospace: 1, 'sans-serif': 0, inter: 0, 'system-ui': 0 }) }
+    case 'font-style':
+      return { italic: oneOf({ normal: 0, italic: 1, oblique: 1 }) }
+    case 'text-decoration':
+    case 'text-decoration-line':
+      return { decoration: oneOf({ none: 0, underline: 1, 'line-through': 2, overline: 3 }) }
+    case 'white-space':
+      return { preserve: oneOf({ normal: 0, 'pre-wrap': 1, pre: 2, nowrap: 3 }) }
+    case 'line-height':
+      return { line_height: px(value, 512, 1) }
     case 'font-weight':
       return { bold: oneOf({ normal: 0, 400: 0, bold: 1, 700: 1 }) }
     case 'padding': {
@@ -122,14 +157,13 @@ function declaration(prop, raw, fail) {
     case 'max-width':
       return { max_width: px(value, 8192, 1) }
     case 'display':
-      oneOf({ flex: 1 })
-      return {}
+      return { layout: oneOf({ flex: 1, block: 1, inline: 2, 'inline-block': 2 }) }
     case 'flex':
     case 'flex-grow':
       if (!/^[0-9]$/.test(value)) invalid('a weight from 0 to 9')
       return { grow: Number(value) }
     case 'flex-direction':
-      return { row: oneOf({ row: 1, column: 0 }) }
+      return { layout: 1, row: oneOf({ row: 1, column: 0 }) }
     case 'align-items':
       return { align: oneOf({ ...align, stretch: 3 }) }
     case 'justify-content':

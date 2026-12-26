@@ -1,4 +1,4 @@
-# Référence du langage VueFI 0.3
+# Référence du langage VueFI
 
 [Guide de démarrage](guide.md) · [API du firmware](uefi.md) · [Exemples complets](examples.md)
 
@@ -8,7 +8,7 @@ VueFI réutilise la syntaxe des composants Vue 3 et compile un sous-ensemble fer
 
 - `App.vue` est le point d’entrée. Chaque composant contient exactement un `<template>`, au plus un `<script setup>` et au plus un `<style>` ou `<style scoped>`.
 - Le template a un seul élément racine stable. Placez les conditions et les boucles à l’intérieur de cette racine.
-- Les chemins des composants locaux et des PNG sont relatifs au composant qui les importe et restent dans le dossier du projet. Les imports de composants commencent par une majuscule.
+- Les chemins des composants locaux et des ressources sont relatifs au composant qui les importe et restent dans le dossier du projet. Les imports de composants commencent par une majuscule.
 - Les styles sont locaux, même sans `scoped`. Une règle de la page parente ne cible pas directement les éléments du composant enfant. La couleur, la taille et la graisse du texte, son espacement et son alignement sont hérités par défaut.
 - Le script accepte des déclarations `const`, des imports, des fonctions nommées et `onTick(handler)`. Les assistants `ref`, `computed`, `defineProps`, `defineEmits`, `uefi` et `onTick` sont intégrés. Vous pouvez écrire `import { ref, computed } from 'vue'` sans installer Vue. Aucun module tiers n’est exécuté.
 
@@ -62,7 +62,7 @@ Les comparaisons `=== !== == !=` exigent des types identiques et comparent les c
 
 ## Composants et événements
 
-Dans `CounterCard.vue`, déclarez les propriétés obligatoires avec `String`, `Number` et `Boolean`. Les événements déclarés n’ont pas de charge utile. Le compilateur signale une propriété fournie deux fois, un événement déclaré deux fois ou un écouteur pour lequel l’enfant n’émet jamais l’événement.
+Dans `CounterCard.vue`, déclarez les propriétés obligatoires avec `String`, `Number` et `Boolean`. Chaque événement accepte une valeur scalaire facultative. Le compilateur signale une propriété fournie deux fois, un événement déclaré deux fois ou un écouteur pour lequel l’enfant n’émet jamais l’événement.
 
 ```vue
 <script setup>
@@ -101,21 +101,21 @@ main { gap: 16px; padding: 32px; }
 </style>
 ```
 
-Chaque emplacement statique crée une instance distincte. Un composant masqué par `v-if` garde ses références et ses ticks. Dans `v-for`, utilisez un composant sans `ref` interne ni `onTick`. Remontez l’état au parent. Les slots, les composants dynamiques et les références DOM sont hors du sous-ensemble.
+Chaque emplacement statique crée une instance distincte. Un composant masqué par `v-if` garde ses références et ses ticks. Dans `v-for`, utilisez un composant sans `ref` interne ni `onTick`. Remontez l’état au parent. Le compilateur développe les [emplacements nommés, les paramètres de slot et les liaisons v-model](documents.md#composants-et-emplacements).
 
 ## Templates et saisie
 
 | Forme | Rôle |
 | --- | --- |
-| `main div section header footer nav` | Conteneurs. Une boîte avec du texte seul devient un élément de texte. Évitez de mélanger texte et éléments enfants. |
-| `h1 h2 p span label` | Texte et interpolations `{{ expression }}`. Chaque élément prend sa place dans le flux. |
+| `main div section header footer nav` | Conteneurs. Une boîte avec du texte seul devient un élément de texte. Les paragraphes peuvent mélanger texte et éléments enfants. Voir [structure, listes et tableaux](documents.md). |
+| `h1 … h6 p span label` | Texte et interpolations `{{ expression }}`. Chaque élément prend sa place dans le flux. |
 | `<button @click="add">+1</button>` | Activation au clavier ou au pointeur. Le gestionnaire peut être un nom, un appel, un incrément ou une affectation. |
 | `input`, `textarea`, `select`, `option`, `optgroup`, `datalist` | Saisie, choix et 22 types de champs. [Types, validation et exemples](forms.md). |
 | `form`, `label`, `fieldset`, `legend`, `output`, `progress`, `meter` | Formulaires locaux, résultats et mesures. |
 | `details`, `summary`, `dialog` | Panneau dépliable, boîte de dialogue et focus modal. |
 | `v-show`, `v-text` | Masquer un sous-arbre en conservant son état ou remplacer le contenu d’un texte par une expression. |
 | `<audio>`, `<video>`, `<source>`, `<track>` | Lecteurs locaux, contrôles et sous-titres. Voir [vidéo et son](media.md) pour les attributs, références, événements et limites. |
-| `<img src="./logo.png" />` | PNG local, transparence incluse. Maximum 1024 × 1024 pixels et 4 Mio compressés. Redimensionnement au plus proche voisin. |
+| `<img src="./logo.png" />` | [Images locales et cartes cliquables](documents.md#images-et-navigation), transparence incluse. Redimensionnement au plus proche voisin. |
 | `v-if`, `v-else-if`, `v-else` | Branches adjacentes. Placez les boucles et les conditions sur des éléments distincts. |
 | `<p v-pre>{{ brut }}</p>` | Affiche les accolades et leur contenu comme du texte littéral. Les balises restent limitées aux éléments natifs pris en charge. |
 | `v-for="n in 4"` | Valeurs de 1 à 4. Le second alias facultatif donne l’indice à partir de zéro. |
@@ -148,7 +148,7 @@ Chaque conteneur utilise une disposition flexible en colonne par défaut. Les ta
 | Propriété | Valeurs prises en charge |
 | --- | --- |
 | `background`, `background-color`, `color` | `#rgb`, `#rrggbb` et noms ci-dessous. `transparent` est réservé au fond. |
-| `display`, `flex-direction` | `flex`, puis `row` ou `column`. |
+| `display`, `flex-direction` | `flex`, `block` (colonne), `inline` ou `inline-block` (contenu en ligne), puis `row` ou `column` pour le mode flexible. |
 | `flex` ou `flex-grow` | Poids entier de 0 à 9 pour partager l’espace restant sur l’axe principal. |
 | `align-items` | `start`, `center`, `end`, `stretch`. |
 | `justify-content` | `start`, `center`, `end`, `space-between`. Les alias `flex-start` et `flex-end` sont compris. |
