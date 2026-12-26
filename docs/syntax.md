@@ -1,4 +1,4 @@
-# Référence du langage VueFI 0.2
+# Référence du langage VueFI 0.3
 
 [Guide de démarrage](guide.md) · [API du firmware](uefi.md) · [Exemples complets](examples.md)
 
@@ -124,9 +124,22 @@ La saisie de texte et l’effacement d’un champ actif ont priorité. En l’ab
 
 ## Styles
 
+Un composant sans `<style>` fonctionne tel quel. Le [modèle minimal](../examples/minimal/App.vue) utilise uniquement les valeurs ci-dessous. Elles s’appliquent avant vos règles, propriété par propriété. Ajouter une couleur ne modifie donc pas la taille du texte ou la disposition.
+
+| Élément | Sans règle de l’application |
+| --- | --- |
+| Écran et texte | Fond blanc, texte noir, Inter 16 px normal. Les conteneurs ont un fond transparent. |
+| Conteneur racine | Colonne sur tout l’écran, 8 px de padding et 8 px entre ses enfants. Un conteneur imbriqué commence à 0 pour ces deux valeurs. |
+| `h1`, `h2` | 32 et 24 px en gras. |
+| `button` | Taille du libellé, padding de 4 px sur 10 px, texte noir centré, fond gris clair `#efefef`. Le fond passe à `#e4e4e4` au survol uniquement en l’absence de fond explicite. |
+| `input` | Zone de texte de 200 px avant padding, limitée à l’espace disponible. Padding de 4 px sur 5 px, texte noir sur fond blanc. Un texte long défile dans le champ. |
+| Boutons et champs | Coins droits, bordure grise de 1 px et contour de focus clair et sombre pour rester visible au clavier. |
+
+**Migration depuis la version 0.2.** Si votre application reposait sur le fond sombre ou le texte clair du moteur, définissez ces couleurs dans votre composant. Le [compteur](../examples/counter/App.vue) montre comment retrouver le thème précédent. Pour supprimer l’espace initial, utilisez `main { padding: 0; gap: 0; }`. Pour étirer les contrôles d’une colonne, utilisez `align-items: stretch` sur leur conteneur ou `width: 100%` sur les contrôles.
+
 VueFI traite les règles de balise et de classe simple, ainsi que les listes séparées par une virgule. Les classes passent après les balises. À spécificité égale, la dernière déclaration gagne. Les sélecteurs imbriqués, les pseudo-classes, les variables CSS, les styles en ligne et `!important` ne sont pas pris en charge.
 
-Chaque conteneur utilise une disposition flexible en colonne par défaut. Les tailles incluent le padding. La racine remplit l’écran, sauf dimension explicite. Pour centrer un panneau, donnez à la racine `align-items: center` et `justify-content: center`, puis au panneau `width: 100%` et `max-width: 640px`.
+Chaque conteneur utilise une disposition flexible en colonne par défaut. Les tailles incluent le padding. Un texte, une image ou un contrôle utilisé seul à la racine garde sa hauteur naturelle. Pour centrer un panneau, donnez au conteneur racine `align-items: center` et `justify-content: center`, puis au panneau `width: 100%` et `max-width: 640px`.
 
 | Propriété | Valeurs prises en charge |
 | --- | --- |
@@ -139,6 +152,7 @@ Chaque conteneur utilise une disposition flexible en colonne par défaut. Les ta
 | `max-width` | 1 à 8192 px. |
 | `padding`, `gap` | 0 à 4096 px. Padding accepte une valeur ou deux dans l’ordre vertical puis horizontal. |
 | `border-radius`, `border-width`, `border-color` | Rayon de 0 à 512 px, trait de 0 à 16 px, couleur unie. |
+| `outline-width`, `outline-color` | Contour de focus des boutons et champs, de 0 à 16 px, couleur unie. Il ne modifie pas les dimensions. Gardez un repère visible au clavier. |
 | `font-size`, `font-weight` | De 10 à 96 px. `400` ou `normal`, `700` ou `bold`. |
 | `text-align`, `letter-spacing` | `left`, `center`, `right` et espacement de 0 à 24 px. |
 

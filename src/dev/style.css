@@ -92,10 +92,8 @@ canvas {
   display: block;
   max-width: calc(100vw - 48px);
   max-height: calc(100dvh - 184px);
-  background: #0b111c;
-  border-radius: 6px;
+  background: white;
   outline: 1px solid #394150;
-  box-shadow: 0 14px 40px #03060d99;
   touch-action: none;
 }
 canvas:focus-visible {

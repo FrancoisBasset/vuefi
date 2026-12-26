@@ -3,7 +3,7 @@ import { parseArgs } from 'node:util'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
-import { templates, scaffold } from '../src/scaffold.js'
+import { defaultTemplate, templates, scaffold } from '../src/scaffold.js'
 
 const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url)))
 const tty = process.stdout.isTTY && !process.env.CI
@@ -26,7 +26,7 @@ ${badge}     From a Vue component to bare metal.
   ${mint('vuefi help')}                             Show this guide
 
   -t, --template   ${[...templates.keys()].join(', ')}
-  -y, --yes        Skip questions (defaults to my-first-app and counter)
+  -y, --yes        Skip questions (defaults to my-first-app and ${defaultTemplate})
   --no-iso         Build only the EFI files, leaving an existing ISO untouched
   --media          Boot the ISO as usb (default) or cdrom, or use folder to expose dist
   -h, --help       Show help             -v, --version   Show version

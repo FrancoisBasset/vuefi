@@ -133,7 +133,10 @@ async function boot(t, name, background, media = 'folder', pointing = 'tablet') 
   }
   const screen = await until(
     (frame) =>
-      frame.rgb[0] === background && [0xf1f6ff, 0x102b2b, 0xffffff].some((c) => frame.rgb.includes(c)),
+      frame.rgb[0] === background &&
+      (background === 0xffffff
+        ? frame.rgb.includes(0x767676) && frame.rgb.includes(0xefefef)
+        : [0xf1f6ff, 0x102b2b, 0xffffff].some((c) => frame.rgb.includes(c))),
     name + ' startup'
   )
   await capture(media === 'folder' ? name : name + '-' + media, screen)
@@ -171,6 +174,25 @@ function testBoot(name, background, check) {
   test('OVMF · ' + name, { timeout: 90000 }, async (t) => check(await boot(t, name, background)))
 }
 
+testBoot('minimal', 0xffffff, async ({ keys, shot, screen, ui, capture }) => {
+  sameFrame(screen, ui)
+  assert.ok(screen.rgb.includes(0))
+  assert.ok(
+    screen.rgb.every((c) => c % 0x010101 === 0),
+    'neutral controls and text'
+  )
+  await keys('a', 'b', 'tab')
+  for (const key of [97, 98, 9]) ui.app.key(key)
+  assert.ok(ui.find('Hello, ab!'))
+  const typed = await shot()
+  sameFrame(typed, ui)
+  await capture('minimal-typed', typed)
+  await keys('ret')
+  ui.app.key(13)
+  assert.ok(ui.find('Hello, UEFI!'))
+  sameFrame(await shot(), ui)
+})
+
 testBoot('simple-counter', 0x121212, async ({ keys, shot, screen, ui, capture }) => {
   sameFrame(screen, ui)
   assert.ok(ui.find('You clicked 0 times.'))
@@ -206,7 +228,7 @@ testBoot('counter', 0x0c101a, async ({ keys, shot, screen, ui, input, move, capt
   ui.click('+ Add one')
   const down = await shot()
   sameFrame(down, ui, { x: mx, y: my })
-  assert.equal(down.rgb[(my + 5) * screen.w + mx], 0x7ef1c7)
+  assert.equal(down.rgb[(my + 5) * screen.w + mx], 0xc0c0c0)
   await capture('counter-pressed', down)
   await move(mx + 3, my + 2)
   ui.app.pointer(mx + 3, my + 2, 0)
@@ -234,17 +256,16 @@ testBoot('counter', 0x0c101a, async ({ keys, shot, screen, ui, input, move, capt
 test('OVMF · relative USB mouse and button release', { timeout: 90000 }, async (t) => {
   const { ui, screen, input, shot } = await boot(t, 'counter', 0x0c101a, 'folder', 'mouse')
   const button = ui.find('+ Add one')
-  const mx = Math.floor(button.x + button.w / 2),
-    my = Math.floor(button.y + button.h / 2)
-  let dx = mx - Math.floor(screen.w / 2),
-    dy = my - Math.floor(screen.h / 2)
-  while (dx || dy) {
-    const x = Math.max(-100, Math.min(100, dx)),
-      y = Math.max(-100, Math.min(100, dy))
-    await input('mouse_move ' + x + ' ' + y)
-    dx -= x
-    dy -= y
-  }
+  const cx = Math.floor(screen.w / 2),
+    cy = Math.floor(screen.h / 2)
+  // One quick movement, followed by a precise one-pixel adjustment.
+  const gain = Math.max(1.5, Math.min(4, Math.max(screen.w, screen.h) / 640))
+  const dx = Math.round((button.x + button.w / 2 - cx) / gain),
+    dy = Math.round((button.y + button.h / 2 - cy) / gain)
+  await input('mouse_move ' + dx + ' ' + dy)
+  await input('mouse_move 1 -1')
+  const mx = cx + Math.trunc(dx * gain) + 1,
+    my = cy + Math.trunc(dy * gain) - 1
   for (const count of ['1', '2']) {
     await input('mouse_button 1')
     await input('mouse_button 0')

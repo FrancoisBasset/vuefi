@@ -88,7 +88,11 @@ static void keyboard(int key) {
     hover = hit_test();
     paint();
 }
-// Moving across the same target changes only the cursor overlay.
+// When only the cursor shape changes, the small overlay is enough. Avoid
+// repainting the full screen on every crossing of a custom-styled control.
+static int hover_feedback(int i) {
+    return can_focus(i) && nodes[i].s.hover_bg != TRANSPARENT;
+}
 static int pointer_event(int x, int y, int pressed, int wheel) {
     if (fault) return 0;
     pointer_x = x;
@@ -98,7 +102,7 @@ static int pointer_event(int x, int y, int pressed, int wheel) {
     hover = hit_test();
     if (pressed && hover >= 0)
         activate(hover);
-    else if (hover != previous || scroll != top)
+    else if (scroll != top || (hover != previous && (hover_feedback(previous) || hover_feedback(hover))))
         paint();
     else
         return 0;

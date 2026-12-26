@@ -4,11 +4,12 @@
 #define MAX_NODES 512
 #define TRANSPARENT 0x1000000u
 enum { BOX, LABEL, TITLE, SUBTITLE, BUTTON, INPUT, PICTURE };
-enum { START, CENTER, END, STRETCH, BETWEEN };
+enum { START, CENTER, END, STRETCH, BETWEEN, AUTO_ALIGN };
 typedef struct {
     int width, height, max_width, px, py, gap, radius, border;
     int row, align, justify, text_align, grow, size, bold, spacing;
-    u32 color, bg, stroke;
+    int outline_width;
+    u32 color, bg, stroke, outline_color, hover_bg;
 } Style;
 typedef struct {
     int kind, end, x, y, w, h, start, interactive;
@@ -59,33 +60,16 @@ static Node *begin_node(int kind, Node *parent) {
     check(count <= MAX_NODES, L"More than 512 elements");
     *node = (Node){.kind = kind, .start = used};
     Style *s = &node->s;
-    s->size = parent ? parent->s.size : 18;
-    s->bold = parent ? parent->s.bold : 0;
-    s->color = parent ? parent->s.color : 0xf1f6ff;
-    s->spacing = parent ? parent->s.spacing : 0;
-    s->text_align = parent ? parent->s.text_align : START;
-    s->align = STRETCH;
-    s->bg = TRANSPARENT;
-    s->stroke = 0x384657;
-    if (kind == TITLE || kind == SUBTITLE) {
-        s->size = kind == TITLE ? 36 : 24;
-        s->bold = 1;
+    if (parent) {
+        s->size = parent->s.size;
+        s->bold = parent->s.bold;
+        s->color = parent->s.color;
+        s->spacing = parent->s.spacing;
+        s->text_align = parent->s.text_align;
     }
-    if (kind == BUTTON || kind == INPUT) {
-        node->interactive = 1;
-        s->px = 18;
-        s->py = 11;
-        s->radius = 10;
-        if (kind == BUTTON) {
-            s->bg = 0x5be5b0;
-            s->color = 0x092922;
-            s->text_align = CENTER;
-            s->bold = 1;
-        } else {
-            s->bg = 0x192331;
-            s->border = 1;
-        }
-    }
+    s->align = AUTO_ALIGN;
+    s->bg = s->hover_bg = s->outline_color = TRANSPARENT;
+    node->interactive = kind == BUTTON || kind == INPUT;
     return node;
 }
 static void end_node(Node *node) {
@@ -143,7 +127,7 @@ static void measure(int i) {
     int w = 0, h = 0;
     if (n->font) {
         w = string_width(n, pool + n->start, COUNT(pool));
-        if (n->kind == INPUT) w = max_i(w, 200);
+        if (n->kind == INPUT) w = 200;
         h = line_height(n);
     } else if (n->image) {
         w = n->image->width;
@@ -183,7 +167,9 @@ static void size_children(int i, int fixed_height) {
     int grow = 0, rest = s->row ? w : h;
     CHILDREN(i, c) {
         Node *a = &nodes[c];
-        int fill = !s->row && s->align == STRETCH && !a->image;
+        // Controls use their intrinsic width until the author requests stretch.
+        int stretch = s->align == STRETCH || (s->align == AUTO_ALIGN && (!a->interactive || a->s.grow));
+        int fill = !s->row && stretch && !a->image;
         a->w = dimension(a->s.width, w, fill ? w : min_i(w, a->w));
         if (a->s.max_width) a->w = min_i(a->w, a->s.max_width);
         a->h = dimension(a->s.height, h, a->h);
@@ -209,7 +195,7 @@ static void size_children(int i, int fixed_height) {
     if (n->kind == BOX) {
         if (!s->height && i != 0 && !fixed_height) n->h = total + 2 * s->py;
         if (!i) n->h = max_i(n->h, total + 2 * s->py);
-        if (s->row && s->align == STRETCH) {
+        if (s->row && (s->align == STRETCH || s->align == AUTO_ALIGN)) {
             CHILDREN(i, c) {
                 Node *a = &nodes[c];
                 if (!a->s.height && a->kind != PICTURE) a->h = max_i(0, n->h - 2 * s->py);
@@ -243,11 +229,12 @@ static void arrange(void) {
     if (!count || count > MAX_NODES || fault) return;
     measure(0);
     Node *root = nodes;
-    root->w = dimension(root->s.width, sys.width, sys.width);
+    int natural = root->interactive || root->image;
+    root->w = dimension(root->s.width, sys.width, natural ? min_i(root->w, sys.width) : sys.width);
     if (root->s.max_width) root->w = min_i(root->w, root->s.max_width);
-    root->h = dimension(root->s.height, sys.height, sys.height);
+    root->h = dimension(root->s.height, sys.height, root->kind == BOX ? sys.height : root->h);
     size_children(0, 0);
     content_height = root->h;
     scroll = clamp(scroll, 0, content_height - sys.height);
-    place(0, (sys.width - root->w) / 2, 0);
+    place(0, natural && !root->s.width ? 0 : (sys.width - root->w) / 2, 0);
 }

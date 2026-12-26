@@ -106,16 +106,34 @@ function typeKey(key) {
 </template>
 
 <style>
-main { align-items: center; justify-content: center; background: #171922; gap: 18px; }
+main {
+  align-items: center;
+  justify-content: center;
+  background: #171922;
+  color: #f1f6ff;
+  padding: 0;
+  gap: 18px;
+}
 section { width: 424px; background: #262937; padding: 26px; border-radius: 24px; gap: 16px; }
 header { flex-direction: row; justify-content: space-between; color: #b6c1dc; font-size: 15px; }
-h1, h2 { height: 70px; text-align: right; }
+h1, h2 { height: 70px; text-align: right; font-weight: bold; }
 h1 { font-size: 50px; }
-h2 { color: #ffa8ad; }
+h2 { color: #ffa8ad; font-size: 24px; }
 .row { flex-direction: row; gap: 12px; }
 .keys { flex: 3; gap: 12px; }
 .ops { width: 84px; gap: 12px; }
-button { width: 84px; height: 62px; font-size: 23px; color: white; background: #383d52; border-radius: 16px; }
+button {
+  width: 84px;
+  height: 62px;
+  font-size: 23px;
+  font-weight: bold;
+  color: white;
+  background: #383d52;
+  padding: 11px 18px;
+  border-width: 0;
+  outline-color: #8dbdff;
+  border-radius: 16px;
+}
 .operator { background: #6759bb; }
 .clear { background: #663849; color: #ffc1c8; font-size: 18px; }
 .equals { background: #72e6c1; color: #15332a; }

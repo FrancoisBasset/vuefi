@@ -34,6 +34,8 @@ function lower() {
 <style>
 main {
   background: #0c101a;
+  color: #f1f6ff;
+  font-size: 18px;
   align-items: center;
   justify-content: center;
   padding: 24px;
@@ -54,13 +56,23 @@ header { justify-content: space-between; align-items: center; }
 .badge, .muted { font-size: 13px; font-weight: bold; letter-spacing: 2px; }
 .badge { color: #68edba; }
 .muted, .hint { color: #9daac5; }
-h1 { font-size: 84px; text-align: center; }
+h1 { font-size: 84px; font-weight: bold; text-align: center; }
 .meter { gap: 6px; }
 .on, .off { flex: 1; height: 10px; border-radius: 5px; }
 .on { background: #68edba; }
 .off { background: #323c55; }
 .caption { color: #c6d1ed; text-align: center; }
-button { flex: 1; padding: 14px 6px; font-size: 16px; }
+button {
+  flex: 1;
+  padding: 14px 6px;
+  font-size: 16px;
+  font-weight: bold;
+  background: #5be5b0;
+  color: #092922;
+  border-width: 0;
+  outline-color: #8dbdff;
+  border-radius: 10px;
+}
 .secondary { background: #303954; color: white; }
 .hint { font-size: 14px; }
 </style>

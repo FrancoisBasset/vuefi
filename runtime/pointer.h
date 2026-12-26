@@ -28,11 +28,12 @@ static int absolute_sample(const AbsoluteMode *mode, Position p, Sample *s) {
 typedef struct {
     u64 resolution;
     long long remainder;
+    int extra;
 } RelativeAxis;
 
 // Simple Pointer reports counts per mm. EDK II's console can turn one USB
-// count at 8 counts/mm into 8192 at 65536 counts/mm. Keep up to 8 px/mm,
-// carrying signed fractions so slow movement and reversals stay accurate.
+// count at 8 counts/mm into 8192 at 65536 counts/mm. Normalize to at most
+// 8 counts/mm before applying the same sensitivity as a raw USB mouse.
 static int relative_axis(RelativeAxis *axis, int delta, u64 resolution) {
     if (axis->resolution != resolution) *axis = (RelativeAxis){.resolution = resolution};
     // Zero denotes an unsupported axis. Leave room for 8 * INT32 + remainder.
@@ -45,6 +46,37 @@ static int relative_axis(RelativeAxis *axis, int delta, u64 resolution) {
 typedef struct {
     RelativeAxis x, y, wheel;
 } RelativeMotion;
+
+// Keep the first two counts at 1:1 for precise aiming. From 2 to 8 counts
+// ramp up to a gain of one display length per 640 counts, bounded to 1.5–4x.
+// Use one gain for both axes to preserve direction, including at the cap.
+enum { TRAVEL = 640, RAMP = 6, GAIN_SCALE = TRAVEL * RAMP };
+static int boosted_axis(RelativeAxis *axis, int delta, int boost) {
+    // Keep fractional gain separate so a reversal by one pixel always works.
+    int extra = delta * boost + axis->extra;
+    axis->extra = extra % GAIN_SCALE;
+    return delta + extra / GAIN_SCALE;
+}
+static void relative_speed(RelativeMotion *motion, Sample *s) {
+    // Widen before negating so even INT32_MIN is safe.
+    long long x = s->x, y = s->y;
+    long long ax = x < 0 ? -x : x, ay = y < 0 ? -y : y;
+    long long distance = ax > ay ? ax : ay;
+    if (distance <= 2) return;
+    int span = clamp(max_i(sys.width, sys.height), TRAVEL * 3 / 2, TRAVEL * 4);
+    int boost = (span - TRAVEL) * (distance >= 8 ? RAMP : (int)distance - 2);
+    // Never let one bad report jump across the screen. The remaining deltas
+    // are at most 2048 counts on the largest supported display.
+    int limit = max_i(1, min_i(sys.width, sys.height) / 4);
+    if (distance * (GAIN_SCALE + boost) >= (long long)limit * GAIN_SCALE) {
+        s->x = (int)(x * limit / distance);
+        s->y = (int)(y * limit / distance);
+        motion->x.extra = motion->y.extra = 0;
+        return;
+    }
+    s->x = boosted_axis(&motion->x, s->x, boost);
+    s->y = boosted_axis(&motion->y, s->y, boost);
+}
 typedef struct {
     Handle handle;
     const Guid *type;
@@ -143,8 +175,9 @@ typedef struct {
     int x, y, visible, down, pressed, wheel;
 } Cursor;
 static int update_cursor(Cursor *c, PointDevice *device, Sample s) {
-    int x = s.absolute ? s.x : c->x + clamp(s.x, -sys.width, sys.width);
-    int y = s.absolute ? s.y : c->y + clamp(s.y, -sys.height, sys.height);
+    if (!s.absolute) relative_speed(&device->motion, &s);
+    int x = s.absolute ? s.x : c->x + s.x;
+    int y = s.absolute ? s.y : c->y + s.y;
     x = clamp(x, 0, sys.width - 1);
     y = clamp(y, 0, sys.height - 1);
     if (c->x == x && c->y == y && s.left == device->down && !s.wheel && (c->visible || !s.absolute)) return 0;

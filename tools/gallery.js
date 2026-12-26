@@ -2,14 +2,14 @@
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import { build, companions } from '../src/build.js'
-import { templates } from '../src/scaffold.js'
+import { galleryTemplates } from '../src/scaffold.js'
 import { run } from '../src/qemu.js'
 
 export const gallery = fileURLToPath(new URL('./gallery/', import.meta.url))
 const example = (name) => fileURLToPath(new URL('../examples/' + name, import.meta.url))
 
 export async function buildGallery(root = gallery) {
-  const include = [...templates.keys()].map((name) => ({ name, dir: example(name) }))
+  const include = [...galleryTemplates.keys()].map((name) => ({ name, dir: example(name) }))
   for (const app of [...include]) include.push(...(await companions(app.dir)))
   return build(root, { include })
 }

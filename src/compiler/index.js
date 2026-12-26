@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { projectFile, readComponent } from './source.js'
-import { parseStyles } from './styles.js'
+import { defaultFont, parseStyles } from './styles.js'
 import { instantiate } from './template.js'
 import { fonts } from './font.js'
 
@@ -31,7 +31,7 @@ export function compile(project, { check = false } = {}) {
     assets: [],
     images: new Map(),
     fonts: new Map([
-      ['18/0', new Set(' ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789/.:+-')]
+      [defaultFont, new Set(' ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789/.:+-')]
     ]),
     features: new Set(),
     stack: [],

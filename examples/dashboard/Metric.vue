@@ -18,5 +18,5 @@ section {
   padding: 22px;
 }
 p { color: #afbdd7; font-size: 15px; }
-h2 { font-size: 28px; }
+h2 { font-size: 28px; font-weight: bold; }
 </style>

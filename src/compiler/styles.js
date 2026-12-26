@@ -1,5 +1,34 @@
 import postcss from 'postcss'
 
+// Low-priority defaults, shared by font collection and native code generation.
+// Inherited values are supplied by the parent node unless overridden here.
+const baseSize = 16
+export const defaultFont = `${baseSize}/0`
+
+function defaults(kind, root) {
+  const fields = root ? { size: baseSize } : {}
+  if (root && kind !== 'PICTURE' && kind !== 'BUTTON' && kind !== 'INPUT') {
+    Object.assign(fields, { px: 8, py: 8, gap: 8 })
+  }
+  if (kind === 'TITLE' || kind === 'SUBTITLE') {
+    Object.assign(fields, { size: kind === 'TITLE' ? 32 : 24, bold: 1 })
+  }
+  if (kind === 'BUTTON' || kind === 'INPUT') {
+    const button = kind === 'BUTTON'
+    Object.assign(fields, {
+      px: button ? 10 : 5,
+      py: 4,
+      bg: button ? 0xefefef : 0xffffff,
+      color: 0,
+      border: 1,
+      stroke: 0x767676,
+      outline_width: 2
+    })
+    if (button) fields.text_align = 1
+  }
+  return fields
+}
+
 const colors = new Map(
   Object.entries({
     white: 0xffffff,
@@ -46,6 +75,10 @@ function declaration(prop, raw, fail) {
       return { color: color() }
     case 'border-color':
       return { stroke: color() }
+    case 'outline-color':
+      return { outline_color: color() }
+    case 'outline-width':
+      return { outline_width: px(value, 16) }
     case 'border-width':
       return { border: px(value, 16) }
     case 'border-radius':
@@ -125,7 +158,7 @@ export function parseStyles(source) {
   return rules.sort((a, b) => Number(a.selector.startsWith('.')) - Number(b.selector.startsWith('.')))
 }
 
-export function styleFor(rules, tag, classes) {
+export function styleFor(rules, tag, classes, kind, root) {
   const names = new Set(
     classes
       .trim()
@@ -136,5 +169,6 @@ export function styleFor(rules, tag, classes) {
   const fields = {}
   for (const { selector, fields: values } of rules)
     if (selector === tag || names.has(selector)) Object.assign(fields, values)
-  return fields
+  if (kind === 'BUTTON' && fields.bg === undefined) fields.hover_bg = 0xe4e4e4
+  return { ...defaults(kind, root), ...fields }
 }

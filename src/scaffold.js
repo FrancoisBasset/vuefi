@@ -4,7 +4,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createInterface } from 'node:readline/promises'
 
-export const templates = new Map([
+export const galleryTemplates = new Map([
   ['counter', 'Click, count, reset'],
   ['hello', 'Hello UEFI and a name field'],
   ['dashboard', 'Live clock and system cards'],
@@ -13,6 +13,11 @@ export const templates = new Map([
   ['diagnostics', 'Firmware report'],
   ['game', 'Night Shift · four puzzles'],
   ['boot', 'Custom EFI launcher']
+])
+export const defaultTemplate = 'minimal'
+export const templates = new Map([
+  [defaultTemplate, 'A name field and a button, no CSS'],
+  ...galleryTemplates
 ])
 const examples = fileURLToPath(new URL('../examples/', import.meta.url))
 const names = [...templates.keys()]
@@ -41,7 +46,7 @@ export async function scaffold(name, template, { yes = false, log = console.log 
         names.forEach((key, index) => log(`     ${index + 1}  ${key.padEnd(14)} ${templates.get(key)}`))
         log('')
         while (!template) {
-          const answer = await ask('Template name or number', 'counter')
+          const answer = await ask('Template name or number', defaultTemplate)
           const choice = names[Number(answer) - 1] ?? answer
           if (templates.has(choice)) template = choice
           else log(`     Choose a name from the list or a number from 1 to ${names.length}.`)
@@ -52,7 +57,7 @@ export async function scaffold(name, template, { yes = false, log = console.log 
     }
   }
   name ??= 'my-first-app'
-  template ??= 'counter'
+  template ??= defaultTemplate
   if (!templates.has(template)) throw new Error('Pick a template from ' + names.join(', ') + '.')
   const dir = path.resolve(name)
   try {

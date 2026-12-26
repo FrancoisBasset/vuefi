@@ -60,6 +60,7 @@ main {
   align-items: center;
   justify-content: center;
   background: #101623;
+  color: #f1f6ff;
   padding: 26px;
 }
 .frame {
@@ -108,6 +109,7 @@ section {
 }
 h1 {
   font-size: 44px;
+  font-weight: bold;
 }
 .island {
   width: 82%;
@@ -119,12 +121,18 @@ h1 {
 nav {
   flex: 1;
   gap: 10px;
+  align-items: stretch;
 }
 button {
   text-align: left;
+  font-size: 18px;
+  font-weight: bold;
   background: #202c41;
   color: #ecf4ff;
   padding: 12px 22px;
+  border-width: 0;
+  border-radius: 10px;
+  outline-color: #8dbdff;
 }
 footer {
   color: #a4b7ce;

@@ -1,5 +1,7 @@
 # Huit applications pour apprendre
 
+Pour partir d’une page sans CSS, utilisez `npx vuefi new mon-projet -t minimal`. Le [composant minimal](../examples/minimal/App.vue) affiche un titre réactif, un champ et un bouton. Les huit applications de la galerie ci-dessous définissent leur présentation dans leurs propres composants.
+
 Les noms de modèles sont ceux de `npx vuefi new mon-projet -t modèle`. Dans un clone du dépôt, partez de `npm ci` puis utilisez directement `node bin/vuefi.js dev examples/dashboard` ou `node bin/vuefi.js run examples/dashboard`. Les illustrations proviennent des tests sous QEMU et OVMF.
 
 ## Les huit dans une seule machine virtuelle

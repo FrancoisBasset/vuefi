@@ -15,7 +15,15 @@
 </template>
 
 <style>
-main { align-items: center; justify-content: center; gap: 24px; background: black; }
+main {
+  align-items: center;
+  justify-content: center;
+  background: black;
+  color: #f1f6ff;
+  font-size: 18px;
+  padding: 0;
+  gap: 24px;
+}
 section { width: 100%; height: 60%; flex-direction: row; }
 div { flex: 1; }
 .white { background: #fff; }
@@ -25,4 +33,13 @@ div { flex: 1; }
 .pink { background: #f0f; }
 .red { background: #f00; }
 .blue { background: #00f; }
+button {
+  background: #5be5b0;
+  color: #092922;
+  font-weight: bold;
+  padding: 11px 18px;
+  border-width: 0;
+  outline-color: #8dbdff;
+  border-radius: 10px;
+}
 </style>

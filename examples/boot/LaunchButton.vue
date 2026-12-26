@@ -12,7 +12,10 @@ button {
   background: #263c4a;
   color: #9af9d3;
   text-align: left;
+  font-weight: bold;
   padding: 20px;
+  border-width: 0;
+  outline-color: #8dbdff;
   border-radius: 12px;
 }
 </style>

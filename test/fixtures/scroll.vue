@@ -8,7 +8,7 @@ const count = ref(0)
   </main>
 </template>
 <style>
-main { padding: 18px; background: #0c101a; }
+main { padding: 18px; background: #0c101a; color: white; }
 p { height: 64px; }
 button { height: 48px; }
 </style>

@@ -44,14 +44,21 @@ static void draw_text(Node *n, int focused) {
     Text str = pool + n->start;
     int left = n->x + s->px, w = n->w - 2 * s->px;
     int line = line_height(n), y = n->y + s->py - scroll;
-    u32 color = n->model && !*n->model ? blend(s->color, 0x536377, 154) : s->color;
+    if (n->model && w <= 0) return;
+    u32 color = s->color;
+    if (n->model && !*n->model) color = blend(color, s->bg == TRANSPARENT ? 0x808080 : s->bg, 92);
     if (n->h > line + 2 * s->py && string_width(n, str, COUNT(pool)) <= w) y += (n->h - line - 2 * s->py) / 2;
     do {
         int len = next_line(n, str, w);
         int width = string_width(n, str, len);
         int x = left + offset(s->text_align, w - width);
         int baseline = y + (line + (s->size * 73 / 100)) / 2;
-        if (n->model && width >= w) x = left + w - width - 2;
+        if (n->model) {
+            if (!*n->model) {
+                if (focused && x == left) x += 3;
+            } else if (width + 2 > w)
+                x = left + w - width - 2;
+        }
         for (int k = 0; k < len; ++k) {
             const Glyph *g = glyph(n->font, str[k]);
             const u8 *mask = n->font->alpha + g->start;
@@ -61,12 +68,14 @@ static void draw_text(Node *n, int focused) {
                 for (int col = 0; col < g->width; ++col) {
                     int px = x + g->x + col;
                     if (px < n->x || px >= n->x + n->w) continue;
+                    if (n->model && (px < left || px >= left + w)) continue;
                     dot(px, py, color, mask[row * g->width + col]);
                 }
             }
             x += g->advance + s->spacing;
         }
-        if (focused && n->model) rect(*n->model ? x : left, y, 2, line, 0, s->color, 0, 0);
+        if (focused && n->model && w >= 2)
+            rect(*n->model ? min_i(x, left + w - 2) : left, y, 2, line, 0, s->color, 0, 0);
         str += len;
         while (*str == ' ')
             ++str;
@@ -84,12 +93,28 @@ static void draw_picture(Node *n) {
         }
     }
 }
+static void draw_focus(Node *n, int y) {
+    Style *s = &n->s;
+    int width = s->outline_width;
+    if (!width) return;
+    int pad = width + 2, radius = s->radius ? s->radius + pad : 0;
+    // Two neutral strokes keep keyboard focus visible on light and dark surfaces.
+    u32 ink = s->outline_color;
+    if (ink == TRANSPARENT) {
+        ink = 0x333333;
+        if (width > 1) {
+            rect(n->x - pad, y - pad, n->w + 2 * pad, n->h + 2 * pad, radius, TRANSPARENT, width, 0xffffff);
+            --width;
+        }
+    }
+    rect(n->x - pad, y - pad, n->w + 2 * pad, n->h + 2 * pad, radius, TRANSPARENT, width, ink);
+}
 static void paint(void) {
     for (int i = 0; i < sys.width * sys.height; ++i)
-        pixels[i] = 0x0b111c;
+        pixels[i] = 0xffffff;
     if (fault) {
         Node message = {.font = fonts, .x = 24, .w = sys.width - 48, .y = 24, .h = 80};
-        message.s.color = 0xff917c;
+        message.s.color = 0x991b1b;
         message.s.size = fonts->size;
         used = scroll = 0;
         append_str(L"VueFI  /  ");
@@ -102,17 +127,15 @@ static void paint(void) {
         Style *s = &n->s;
         int y = n->y - scroll;
         if (y + n->h <= 0 || y >= sys.height) continue;
-        u32 bg = s->bg;
-        if (hover == i && n->interactive && bg != TRANSPARENT) bg = blend(bg, 0xffffff, 26);
+        u32 bg = hover == i && s->hover_bg != TRANSPARENT ? s->hover_bg : s->bg;
         rect(n->x, y, n->w, n->h, s->radius, bg, s->border, s->stroke);
         if (n->font) draw_text(n, i == focus);
         if (n->image) draw_picture(n);
-        if (i == focus && n->interactive)
-            rect(n->x - 4, y - 4, n->w + 8, n->h + 8, s->radius + 4, TRANSPARENT, 2, 0x8dbdff);
+        if (i == focus && n->interactive) draw_focus(n, y);
     }
     if (content_height > sys.height) {
         int bar = max_i(12, sys.height * sys.height / content_height);
         int top = (int)((long long)scroll * (sys.height - bar) / (content_height - sys.height));
-        rect(sys.width - 5, top, 4, bar, 2, 0x90a4bf, 0, 0);
+        rect(sys.width - 5, top, 4, bar, 0, 0x808080, 0, 0);
     }
 }

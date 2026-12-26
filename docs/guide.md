@@ -18,9 +18,9 @@ npm install FrancoisBasset/vuefi
 npx vuefi doctor
 ```
 
-La commande courte utilise Git. Sans Git, remplacez la ligne d’installation par `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master`. Si vous avez déjà l’archive, utilisez `npm install ./vuefi-0.2.2.tgz`, en adaptant son chemin. Avec un clone Git, utilisez `npm ci` à la racine du dépôt puis `npm run dev` pour ouvrir le serveur de l’exemple compteur, ou `node bin/vuefi.js help` pour voir toutes les commandes.
+La commande courte utilise Git. Sans Git, remplacez la ligne d’installation par `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master`. Si vous avez déjà l’archive, utilisez `npm install ./vuefi-0.3.0.tgz`, en adaptant son chemin. Avec un clone Git, utilisez `npm ci` à la racine du dépôt puis `npm run dev` pour ouvrir le serveur de l’exemple compteur, ou `node bin/vuefi.js help` pour voir toutes les commandes.
 
-**Projet existant.** Dans le dossier de votre `App.vue`, exécutez `npm install -D FrancoisBasset/vuefi` puis `npx vuefi --version`. La création d’ISO nécessite la version 0.2.0 ou ultérieure. Pour le [correctif des déplacements de souris](uefi.md#souris-et-pavé-tactile), vérifiez que la version est au moins 0.2.2 puis relancez `npx vuefi build`. Vous pouvez garder vos composants.
+**Projet existant.** Dans le dossier de votre `App.vue`, exécutez `npm install -D FrancoisBasset/vuefi` puis `npx vuefi --version`. La version 0.3.0 apporte la [sensibilité adaptative de la souris](uefi.md#souris-et-pavé-tactile) et modifie les [styles par défaut](syntax.md#styles). Vérifiez l’aperçu, en particulier le contraste des textes sur les fonds sombres, puis relancez `npx vuefi build`.
 
 Le paquet de compilation déclare des binaires x64 et arm64 pour Linux, macOS et Windows. La configuration vérifiée localement est Linux x64. **La cible produite est toujours UEFI x86-64**, indépendamment du processeur du poste de développement.
 
@@ -30,10 +30,10 @@ Le paquet de compilation déclare des binaires x64 et arm64 pour Linux, macOS et
 npx vuefi new
 ```
 
-Donnez un nom au projet puis saisissez le numéro ou le nom du modèle. Choisissez `counter` pour commencer. Pour retrouver exactement le même projet dans un script, lancez directement la commande suivante.
+Donnez un nom au projet puis saisissez le numéro ou le nom du modèle. Entrée choisit [`minimal`](../examples/minimal/App.vue), une application sans bloc `<style>`. Pour un exemple déjà mis en forme, choisissez `counter` ou un autre modèle de la [galerie](examples.md). Vous pouvez aussi créer directement le projet minimal.
 
 ```sh
-npx vuefi new my-first-app --template counter --yes
+npx vuefi new my-first-app --yes
 cd my-first-app
 npx vuefi dev
 ```
@@ -42,7 +42,13 @@ La CLI refuse d’écraser un répertoire existant. Le nom accepte 1 à 64 lettr
 
 ## 3. Faire sa première modification
 
-Ouvrez l’adresse locale affichée, habituellement `http://127.0.0.1:5173`. Appuyez trois fois sur Entrée. Dans `App.vue`, changez la couleur du panneau de `#191f30` en `#492669`. Enregistrez. Le compteur doit toujours indiquer 3, avec la nouvelle couleur.
+Ouvrez l’adresse locale affichée, habituellement `http://127.0.0.1:5173`. Tapez votre prénom dans le champ. Le titre se met à jour. Ajoutez ce bloc à la fin de `App.vue` et enregistrez. Le titre conserve votre prénom et prend la couleur choisie.
+
+```html
+<style>
+h1 { color: #234567; }
+</style>
+```
 
 La CLI surveille les fichiers `.vue` et `.png`. Le navigateur exécute une version WebAssembly du rendu natif. Le bouton **Restart** réinitialise l’état. Le menu des résolutions fait varier la taille de l’écran virtuel. Placez le focus dans l’aperçu pour taper, utilisez Maj+Tab pour revenir aux commandes du navigateur.
 
@@ -80,6 +86,7 @@ function toggle() {
 <style>
 main {
   background: #101520;
+  color: white;
   align-items: center;
   justify-content: center;
   gap: 24px;
@@ -118,7 +125,7 @@ Installez les outils facultatifs [QEMU et OVMF](uefi.md), puis utilisez `npx vue
 
 | Commande | Comportement |
 | --- | --- |
-| `new [nom] [-t modèle] [-y]` | Assistant interactif. `--template` choisit le modèle. `--yes` ou une entrée non interactive utilise `my-first-app` et `counter` par défaut. |
+| `new [nom] [-t modèle] [-y]` | Assistant interactif. `--template` choisit le modèle. `--yes` ou une entrée non interactive utilise `my-first-app` et `minimal` par défaut. |
 | `dev [dossier] [--port 5173]` | Aperçu local. Sans option, le serveur essaie les ports 5173 à 5183. Une valeur explicite, entre 1 et 65535, impose le port. |
 | `check [dossier]` | Analyse les composants, styles et ressources des applications sans appeler le compilateur natif. |
 | `build [dossier] [--no-iso]` | Produit les EFI et l’ISO. `--no-iso` produit seulement les EFI et laisse toute ISO existante inchangée. |

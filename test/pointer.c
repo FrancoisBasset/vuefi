@@ -43,6 +43,11 @@ static void relative_positions(void) {
     assert(read_mouse(&c) && c.x == 639 && c.y == 402 && c.wheel == -1);
     report = (Motion){8192, -16384, 8192};
     assert(read_mouse(&c) && c.x == 640 && c.y == 400 && c.wheel == 1);
+    // Apply gain after normalizing the console's counts, never to the wheel.
+    report = (Motion){-77 * 8192, 52 * 8192, 8 * 8192};
+    assert(read_mouse(&c) && c.x == 486 && c.y == 504 && c.wheel == 8);
+    report = (Motion){77 * 8192, -52 * 8192};
+    assert(read_mouse(&c) && c.x == 640 && c.y == 400);
 
     // Both signs accumulate independently, even across a protocol notification.
     report = (Motion){2048, -2048};
@@ -86,6 +91,40 @@ static void relative_limits(void) {
     assert(relative_axis(&x, -2147483647 - 1, ~0ULL) == 0);
 }
 
+static void sensitivity(void) {
+    PointDevice device = {0};
+    Cursor c = {.x = 640, .y = 400};
+    // Half a pixel of gain is carried over, independently for both signs.
+    assert(update_cursor(&c, &device, (Sample){3, -3}) && c.x == 643 && c.y == 397);
+    assert(update_cursor(&c, &device, (Sample){-1, 1}) && c.x == 642 && c.y == 398);
+    assert(update_cursor(&c, &device, (Sample){3, -3}) && c.x == 646 && c.y == 394);
+    assert(update_cursor(&c, &device, (Sample){-6, 6}) && c.x == 636 && c.y == 404);
+    assert(update_cursor(&c, &device, (Sample){8, -1}) && c.x == 652 && c.y == 402);
+    // Even an extreme report can only move 1/4 of the short side.
+    assert(update_cursor(&c, &device, (Sample){-2147483647 - 1, 1073741824}));
+    assert(c.x == 452 && c.y == 502);
+    assert(update_cursor(&c, &device, (Sample){2147483647, -2147483647}));
+    assert(c.x == 652 && c.y == 302);
+    assert(update_cursor(&c, &device, (Sample){.x = 1279, .y = 799, .absolute = 1}));
+    assert(c.x == 1279 && c.y == 799);
+    assert(!update_cursor(&c, &device, (Sample){100, 100}));
+    assert(update_cursor(&c, &device, (Sample){-1, -1}) && c.x == 1278 && c.y == 798);
+
+    const int screens[][3] = {
+        {800, 600, 15}, {1280, 800, 20}, {1920, 1080, 30}, {1080, 1920, 30}, {3840, 2160, 40}};
+    for (int i = 0; i < COUNT(screens); ++i) {
+        sys.width = screens[i][0];
+        sys.height = screens[i][1];
+        c = (Cursor){.x = 100, .y = 100};
+        assert(update_cursor(&c, &device, (Sample){10, -10}));
+        assert(c.x == 100 + screens[i][2] && c.y == 100 - screens[i][2]);
+        assert(update_cursor(&c, &device, (Sample){-10, 10}) && c.x == 100 && c.y == 100);
+        assert(update_cursor(&c, &device, (Sample){1, -2}) && c.x == 101 && c.y == 98);
+    }
+    sys.width = 1280;
+    sys.height = 800;
+}
+
 static void absolute_positions(void) {
     Sample s;
     AbsoluteMode mode = {.min_x = 50, .min_y = 100, .max_x = 1050, .max_y = 600};
@@ -105,7 +144,7 @@ static void buttons(void) {
     PointDevice device = {0};
     Cursor c = {.x = 640, .y = 400};
     assert(!update_cursor(&c, &device, (Sample){0}));
-    assert(update_cursor(&c, &device, (Sample){-154, 104, 0, 1, 0}));
+    assert(update_cursor(&c, &device, (Sample){-77, 52, 0, 1, 0}));
     assert(c.visible && c.x == 486 && c.y == 504 && c.pressed && c.down);
     assert(!update_cursor(&c, &device, (Sample){.left = 1}));
     assert(update_cursor(&c, &device, (Sample){6, 3, 0, 1, 0}));
@@ -115,7 +154,7 @@ static void buttons(void) {
     assert(update_cursor(&c, &device, (Sample){.left = 1, .absolute = 1}));
     assert(c.x == 0 && c.y == 0 && c.pressed);
     assert(update_cursor(&c, &device, (Sample){2147483647, -2147483647, -1, 0, 0}));
-    assert(c.x == 1279 && c.y == 0 && c.wheel == -1);
+    assert(c.x == 200 && c.y == 0 && c.wheel == -1);
 }
 
 static void mouse_descriptor(void) {
@@ -136,6 +175,10 @@ static void mouse_descriptor(void) {
     assert(!hid_sample(&layout, packet, 5, &s));
     assert(hid_sample(&layout, packet, 6, &s));
     assert(s.left && s.x == -154 && s.y == 104 && !s.absolute && s.wheel == -1);
+    PointDevice device = {0};
+    Cursor c = {.x = 640, .y = 400};
+    assert(update_cursor(&c, &device, s));
+    assert(c.x == 440 && c.y == 535 && c.wheel == -1 && c.pressed);
     packet[0] = 2;
     assert(!hid_sample(&layout, packet, 6, &s));
 }
@@ -165,6 +208,7 @@ int main(void) {
     sys.height = 800;
     relative_positions();
     relative_limits();
+    sensitivity();
     absolute_positions();
     buttons();
     mouse_descriptor();

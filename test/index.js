@@ -1,4 +1,5 @@
 import './compiler.test.js'
+import './styles.test.js'
 import './pointer.test.js'
 import './media.test.js'
 import './examples.test.js'

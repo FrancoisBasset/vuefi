@@ -57,16 +57,33 @@ function next() {
 </template>
 
 <style>
-main { background: #0b1518; padding: 28px; align-items: center; justify-content: center; }
+main {
+  background: #0b1518;
+  color: #f1f6ff;
+  font-size: 18px;
+  padding: 28px;
+  align-items: center;
+  justify-content: center;
+}
 section { max-width: 760px; width: 100%; gap: 18px; }
 header, footer, .info { flex-direction: row; align-items: center; gap: 14px; }
 header, .info { justify-content: space-between; }
 .badge { color: #7be8bd; background: #173c36; padding: 8px 14px; border-radius: 18px; font-size: 14px; }
-h2 { font-size: 19px; color: #a3cec8; }
-.entries { gap: 8px; }
+h1 { font-size: 36px; font-weight: bold; }
+h2 { font-size: 19px; font-weight: bold; color: #a3cec8; }
+.entries { gap: 8px; align-items: stretch; }
+button {
+  background: #5be5b0;
+  color: #092922;
+  font-size: 16px;
+  font-weight: bold;
+  padding: 11px 18px;
+  border-width: 0;
+  border-radius: 10px;
+  outline-color: #8dbdff;
+}
 .folder, .file { background: #182b31; text-align: left; font-size: 17px; }
 .folder { color: #86f2ca; }
 .file { color: #e2ebf4; font-weight: normal; }
 .note, .info { color: #9cbbbe; font-size: 15px; }
-button { font-size: 16px; }
 </style>

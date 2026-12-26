@@ -30,14 +30,14 @@ mkdir vuefi-lab
 cd vuefi-lab
 npm init -y
 npm install FrancoisBasset/vuefi
-npx vuefi new my-first-app --template counter
+npx vuefi new my-first-app --yes
 cd my-first-app
 npx vuefi dev
 ```
 
-Without Git, use `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master` or `npm install ./vuefi-0.2.2.tgz` at the installation step. For an existing app, run `npm install -D FrancoisBasset/vuefi` inside the project and check `npx vuefi --version`. ISO support starts with 0.2.0.
+Without Git, use `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master` or `npm install ./vuefi-0.3.0.tgz` at the installation step. For an existing app, run `npm install -D FrancoisBasset/vuefi` inside the project and check `npx vuefi --version`.
 
-Open the URL printed in your terminal. Press **Enter**, then change the color in `App.vue` and save. Compatible edits keep your counter. Stop the server with Ctrl+C, or open a second terminal in the app directory.
+Open the URL printed in your terminal. Type your name and watch the heading change. The default [minimal starter](examples/minimal/App.vue) has no CSS. Try adding `<style>h1 { color: #234567; }</style>` and save. Compatible style edits keep the name you typed. Stop the server with Ctrl+C, or open a second terminal in the app directory.
 
 ```sh
 npx vuefi build
@@ -57,7 +57,7 @@ Each build produces two ways to boot the same app.
 
 ## Your whole app
 
-Replace `App.vue` with this component.
+Replace `App.vue` with this counter. The [built-in styles](docs/syntax.md#styles) use black text on a white page and compact, neutral controls. Add a `<style>` block to customize individual elements.
 
 ```vue
 <script setup>
@@ -71,18 +71,6 @@ const count = ref(0)
     <button @click="count++">Click me!</button>
   </main>
 </template>
-
-<style>
-main {
-  background: #101520;
-  color: white;
-  padding: 24px;
-  gap: 18px;
-  align-items: center;
-  justify-content: center;
-}
-button { background: #66efbc; border-radius: 12px; padding: 12px 20px; }
-</style>
 ```
 
 ## CLI
@@ -99,9 +87,11 @@ button { background: #66efbc; border-radius: 12px; padding: 12px 20px; }
 
 Tab or the arrows move focus. Enter or Space activates a button. Esc returns to the caller. Move the pointer over a button to see a hand, or over an input to see a text cursor. Use the wheel to scroll long views. The preview simulates firmware data and never boots another program.
 
-For [VirtualBox](docs/uefi.md#virtualbox), choose **EFI 64-bit**, **USB Tablet** and **USB 3.0 (xHCI)** before booting the ISO. `vuefi run` configures an absolute USB tablet in QEMU automatically. On physical PCs, support depends on firmware pointer protocols or access to a compatible USB HID mouse. If the cursor jumps between screen edges, rebuild your image with VueFI 0.2.2 or later and replace the copy on your test media.
+For [VirtualBox](docs/uefi.md#virtualbox), choose **EFI 64-bit**, **USB Tablet** and **USB 3.0 (xHCI)** before booting the ISO. `vuefi run` configures an absolute USB tablet in QEMU automatically. On physical PCs, support depends on firmware pointer protocols or access to a compatible USB HID mouse. Rebuild with VueFI 0.3.0 or later for faster relative mouse movement on larger screens.
 
 ## Pick a starter
+
+Use `npx vuefi new my-app -t counter` for the styled counter. Every gallery starter defines its own appearance in its `.vue` files.
 
 | [Hello](examples/hello) | [Counter](examples/counter) | [Dashboard](examples/dashboard) | [Calculator](examples/calculator) |
 |:---:|:---:|:---:|:---:|
@@ -113,7 +103,7 @@ All eight images are firmware captures. Try `npx vuefi new arcade -t game` or `n
 
 **Try them all in a single boot.** From a checkout, run `npm ci` and `npm run gallery -- --run` with QEMU and OVMF installed. The [gallery](tools/gallery/App.vue) is itself a VueFI application. Type 1–8 to launch an example, then press Esc to return. `npm run gallery` alone builds `tools/gallery/dist/vuefi.iso` and its EFI files.
 
-## Scope of 0.2
+## Scope of 0.3
 
 - Local components, typed props, payload-free emits, refs, computed expressions, integer math, strings, events, conditions, loops, inputs, PNGs and a small flex-style layout engine.
 - Firmware clock, graphics dimensions, available memory at startup, read-only directory listing on the app volume and launching a named EFI through firmware image services.

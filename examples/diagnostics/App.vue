@@ -41,13 +41,30 @@ function inspect() {
 </template>
 
 <style>
-main { padding: 32px; align-items: center; justify-content: center; background: #101520; }
+main {
+  padding: 32px;
+  align-items: center;
+  justify-content: center;
+  background: #101520;
+  color: #f1f6ff;
+  font-size: 18px;
+}
 section { width: 100%; max-width: 740px; gap: 22px; }
+h1 { font-size: 36px; font-weight: bold; }
 .label { color: #98a7cb; font-size: 14px; font-weight: bold; letter-spacing: 2px; }
 .panel { background: #1c2435; border-radius: 18px; padding: 22px 26px; gap: 24px; }
 .line, footer { flex-direction: row; align-items: center; gap: 16px; }
 .line { justify-content: space-between; color: #c4cfea; }
 .result, .warn { color: #74efbd; font-weight: bold; }
 .warn { color: #ffc687; }
+button {
+  background: #5be5b0;
+  color: #092922;
+  font-weight: bold;
+  padding: 11px 18px;
+  border-width: 0;
+  border-radius: 10px;
+  outline-color: #8dbdff;
+}
 .quiet { color: white; background: #313e59; }
 </style>

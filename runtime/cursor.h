@@ -86,22 +86,15 @@ static Status present(const Cursor *c, int full) {
 
     // The backing buffer always holds clean application pixels between frames.
     // Composite the small overlay for the duration of a single firmware Blt.
-    u32 ink = c->down ? 0x7ef1c7 : 0xffffff;
+    u32 ink = c->down ? 0xc0c0c0 : 0xffffff;
     for (int y = y0; y < y1; ++y)
         for (int x = x0; x < x1; ++x) {
             int i = (y - top) * side + x - left;
             Coverage p = s->mask[i];
             u32 *pixel = &pixels[y * sys.width + x];
             saved[i] = *pixel;
-            if (y - top >= 2 * scale) {
-                int j = i - 2 * scale * side;
-                int shadow = 2 * s->mask[j].outline;
-                if (x - left >= scale) shadow += s->mask[j - scale].outline;
-                if (x - left + scale < side) shadow += s->mask[j + scale].outline;
-                *pixel = blend(*pixel, 0x030615, shadow);
-            }
             if (p.outline) {
-                u32 color = blend(0x101524, ink, 256 * p.fill / p.outline);
+                u32 color = blend(0x111111, ink, 256 * p.fill / p.outline);
                 *pixel = blend(*pixel, color, 16 * p.outline);
             }
         }

@@ -54,7 +54,11 @@ Chaque mode recompile le projet et présente un seul support en lecture seule à
 
 ## Souris et pavé tactile
 
-À partir de VueFI 0.2.1, le pointeur apparaît au premier mouvement ou clic. La flèche devient une main au-dessus d’une commande et un curseur de texte dans un champ. L’appui gauche déclenche une seule activation, même si vous déplacez ensuite la souris sans relâcher le bouton. La molette fait défiler les vues plus hautes que l’écran quand le périphérique fournit cet axe.
+Le pointeur apparaît au premier mouvement ou clic. La flèche devient une main au-dessus d’une commande et un curseur de texte dans un champ. L’appui gauche déclenche une seule activation, même si vous déplacez ensuite la souris sans relâcher le bouton. La molette fait défiler les vues plus hautes que l’écran quand le périphérique fournit cet axe.
+
+Depuis la version 0.3.0, les petits déplacements relatifs permettent de viser au pixel près. Les mouvements plus amples sont accélérés selon les dimensions de l’écran. Sous QEMU avec un pilote de test, une même série de 16 déplacements de 8 unités a parcouru 256 pixels en 1280 × 800, 384 en 1920 × 1080 et 512 en 2560 × 1600. Le résultat sur PC dépend aussi du capteur et de la fréquence des données fournies par le firmware.
+
+Les tablettes USB virtuelles transmettent une position absolue. Le pointeur atteint donc la position indiquée par la machine hôte sans accélération supplémentaire. Dans `vuefi dev`, le navigateur garde la sensibilité de votre bureau.
 
 Pour un test rapide, ouvrez le compteur et cliquez deux fois sur **+ Add one**, puis une fois sur **− Subtract**. Le résultat doit être `1`. Si vous venez de mettre VueFI à jour, vérifiez `npx vuefi --version` et relancez `npx vuefi build`. Chaque EFI contient sa propre version du pilote. Remplacez aussi les anciennes copies sur les supports de test.
 
@@ -65,7 +69,7 @@ Pour un test rapide, ouvrez le compteur et cliquez deux fois sur **+ Add one**, 
 3. Sous **USB**, activez le contrôleur **USB 3.0 (xHCI)**. La tablette est virtuelle. Laissez votre souris physique connectée à l’hôte, sans filtre USB.
 4. Sous **Stockage**, insérez `dist/vuefi.iso` dans le lecteur optique et démarrez la VM. Après une recompilation, éjectez puis réinsérez l’ISO si VirtualBox garde la version précédente.
 
-Nous avons vérifié le survol et les clics sous VirtualBox 7.2 avec ces réglages. Sur la configuration testée, le firmware n’exposait pas la tablette avec les contrôleurs OHCI et EHCI. Le message *No bootable medium found* en mode BIOS invite à vérifier l’option EFI. Voir les [paramètres de la carte mère dans le manuel VirtualBox](https://docs.oracle.com/en/virtualization/virtualbox/7.2/user/working-with-vms.html).
+Avec ces réglages, nous avons testé la saisie, le survol et le clic dans le modèle `minimal` sous VirtualBox 7.2 à 1024 × 768. Sur la configuration testée, le firmware n’exposait pas la tablette avec les contrôleurs OHCI et EHCI. Le message *No bootable medium found* en mode BIOS invite à vérifier l’option EFI. Voir les [paramètres de la carte mère dans le manuel VirtualBox](https://docs.oracle.com/en/virtualization/virtualbox/7.2/user/working-with-vms.html).
 
 ### PC physique
 

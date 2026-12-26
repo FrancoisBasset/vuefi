@@ -51,19 +51,22 @@ onTick(tick)
 <style>
 main {
   background: #19172a;
+  color: #f1f6ff;
   align-items: center;
   justify-content: center;
   padding: 18px;
   gap: 14px;
 }
 .label { color: #b6a2f9; letter-spacing: 3px; font-size: 13px; font-weight: bold; }
-h1 { font-size: 44px; }
+h1 { font-size: 44px; font-weight: bold; }
+h2 { font-size: 24px; font-weight: bold; }
 p { color: #c9c4df; font-size: 16px; }
 section { padding: 14px; background: #28233c; border-radius: 20px; gap: 12px; }
 .row { flex-direction: row; gap: 12px; }
+button { font-weight: bold; border-width: 0; outline-color: #8dbdff; }
 .on, .off { width: 76px; height: 76px; border-radius: 12px; font-size: 38px; padding: 0; }
 .on { background: #ffce7e; color: #fff9ca; }
 .off { background: #403954; color: #403954; }
 .score, .win { color: #ffcf82; font-weight: bold; }
-.reset { color: white; background: #544774; padding: 11px 22px; font-size: 16px; }
+.reset { color: white; background: #544774; padding: 11px 22px; font-size: 16px; border-radius: 10px; }
 </style>

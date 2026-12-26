@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0 · Neutral controls and faster mouse travel
+
+- `vuefi new` now starts with `minimal`, a working application without CSS. Use `-t counter` for the previous starter. The eight gallery applications define their own themes in their Vue components.
+- **Visual change for existing projects.** Unstyled pages use black 16 px text on white, modest spacing and compact rectangular controls. Controls with custom backgrounds keep their colors on hover. Use `outline-color` and `outline-width` to style focus. See the [migration notes](docs/syntax.md#styles).
+- Accelerate larger relative movements according to screen dimensions while preserving fine motion, wheel speed and absolute tablet coordinates. Limit unusually large reports and avoid full-screen repaints when only the cursor changes.
+- Rebuild the EFI or ISO and replace the image on your test media.
+
 ## 0.2.2 · Relative mouse movement
 
 - Fix the cursor jumping between screen edges on UEFI systems that report high-resolution relative motion. Scale each axis using the device's resolution and keep fractional movement between reports.

@@ -25,14 +25,22 @@ function greet() {
 main {
   background-color: #eef4f1;
   color: #102b2b;
+  font-size: 18px;
   justify-content: center;
   align-items: center;
   padding: 40px;
   gap: 22px;
 }
-h1 { font-size: 48px; text-align: center; }
+h1 { font-size: 48px; font-weight: bold; text-align: center; }
 p { color: #496760; }
-section { width: 320px; gap: 16px; }
-input { background: white; border-color: #b6ccc3; padding: 16px; }
-button { background-color: #112d2b; color: #74f1b6; padding: 16px 22px; }
+section { width: 320px; gap: 16px; align-items: stretch; }
+input, button { border-radius: 10px; outline-color: #8dbdff; }
+input { background: white; color: #102b2b; border-color: #b6ccc3; border-width: 1px; padding: 16px; }
+button {
+  background-color: #112d2b;
+  color: #74f1b6;
+  padding: 16px 22px;
+  font-weight: bold;
+  border-width: 0;
+}
 </style>

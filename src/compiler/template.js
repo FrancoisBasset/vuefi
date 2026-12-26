@@ -3,7 +3,7 @@ import { PNG } from 'pngjs'
 import { alphabet, bytes } from './font.js'
 import { expr, num, scalar, str, truth } from './expressions.js'
 import { handler, setup } from './script.js'
-import { styleFor } from './styles.js'
+import { defaultFont, styleFor } from './styles.js'
 
 const tags = new Map(
   Object.entries({
@@ -104,19 +104,14 @@ function loop(ctx, p) {
   return { ...ctx, vars, loop: true }
 }
 
-function styles(ctx, el, node, kind, inherited, classes, dynamic) {
+function styles(ctx, el, node, kind, inherited, classes, dynamic, root) {
   const { source, build } = ctx
   const result = new Map()
   function apply(extra) {
-    const fields = styleFor(source.rules, el.tag, classes + ' ' + extra)
+    const fields = styleFor(source.rules, el.tag, classes + ' ' + extra, kind, root)
     for (const [k, v] of Object.entries(fields)) build.view.push(`${node}->s.${k} = ${v};`)
     for (const pair of inherited) {
-      let [size, bold] = pair.split('/').map(Number)
-      if (kind === 'TITLE' || kind === 'SUBTITLE') {
-        size = kind === 'TITLE' ? 36 : 24
-        bold = 1
-      }
-      if (kind === 'BUTTON') bold = 1
+      const [size, bold] = pair.split('/')
       const key = `${fields.size ?? size}/${fields.bold ?? bold}`
       result.set(key, true)
       if (kind !== 'BOX' && kind !== 'PICTURE' && !build.fonts.has(key)) build.fonts.set(key, new Set())
@@ -229,7 +224,7 @@ function element(ctx, el, parent, inherited, depth) {
   if (kind === 'INPUT' && !model) source.fail(el, 'Bind this input to a string ref with v-model.')
   const node = build.id('node')
   build.view.push(`{ Node *${node} = begin_node(${kind}, ${parent || '0'}); if (fault) return;`)
-  const fonts = [...styles(ctx, el, node, kind, inherited, classes, dynamic)]
+  const fonts = [...styles(ctx, el, node, kind, inherited, classes, dynamic, !parent)]
   if (click) build.view.push(`if (action == count-1) { ${handler(ctx, expression(ctx, click))} return; }`)
   if (model) {
     includeChars(build, fonts, alphabet)
@@ -286,7 +281,7 @@ export function instantiate(
   listeners = new Map(),
   inLoop = false,
   parent = null,
-  fonts = ['18/0'],
+  fonts = [defaultFont],
   depth = 0
 ) {
   const source = build.load(filename)
