@@ -38,6 +38,9 @@ async function runNative(t, name) {
   )
   await run(exe, [], { cwd: dir })
 }
+test('HD Audio checks idle controllers, rate conversion, wraparound, stalls and DMA release', (t) =>
+  runNative(t, 'audio'))
+
 test('native pointer scaling, button transitions and USB HID reports', (t) => runNative(t, 'pointer'))
 test('GOP damage matches every pixel, clips cursors and tolerates low memory', (t) => runNative(t, 'display'))
 

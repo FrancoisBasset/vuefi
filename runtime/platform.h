@@ -21,11 +21,7 @@ static void set_clock(int year, int month, int day, int hour, int minute, int se
 #include "efi.h"
 #include "pointer.h"
 #if USE_AUDIO
-#include "ac97.h"
-static void open_audio(void) {
-    sys.audio = dac_open();
-    sys.audio_device = sys.audio ? L"AC97" : L"Unavailable";
-}
+#include "output.h"
 #endif
 
 #if USE_MEDIA || USE_ANIMATION
@@ -154,7 +150,7 @@ static Status run(void) {
     clock_begin();
 #if USE_AUDIO && USE_MEDIA
     int revision = audio_revision;
-    if (!fault && audio_active()) dac_pump();
+    if (!fault && audio_active()) pump_audio();
 #endif
 #endif
     while (!result && !sys.exit_requested) {
@@ -176,7 +172,7 @@ static Status run(void) {
 #if USE_MEDIA || USE_ANIMATION
         int elapsed = which ? 0 : elapsed_ms();
 #if USE_AUDIO && USE_MEDIA
-        if (!which) elapsed = dac_elapsed(elapsed);
+        if (!which) elapsed = device_elapsed(elapsed);
 #endif
         changed |= animate(elapsed);
 #endif
@@ -214,12 +210,12 @@ static Status run(void) {
                                      c.wheel, c.absolute, 0);
 #if USE_AUDIO && USE_MEDIA
         if (revision != audio_revision || fault || !audio_active()) {
-            dac_stop();
+            stop_audio();
             revision = audio_revision;
         }
-        if (!fault && audio_active()) dac_pump();
-        if (dac.error) {
-            dac_close();
+        if (!fault && audio_active()) pump_audio();
+        if (dac.error || hd.error) {
+            close_audio();
             sys.audio = 0;
             sys.audio_device = L"Unavailable";
             redraw();
@@ -302,7 +298,7 @@ Status efi_main(Handle handle, System *system) {
     stream_close_all();
 #endif
 #if USE_AUDIO
-    dac_close();
+    close_audio();
 #endif
 #if USE_COMPOSITE
     bs->free(layer_data);

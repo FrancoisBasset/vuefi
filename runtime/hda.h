@@ -1,0 +1,267 @@
+#pragma once
+#include "pci.h"
+// Intel HD Audio 1.0a. Poll one output stream on an idle controller.
+// Command DMA and stream DMA share one mapped, page-aligned buffer.
+enum {
+    HD_CAP = 0,
+    HD_GCTL = 8,
+    HD_STATE = 14,
+    HD_INT = 32,
+    HD_CORB = 0x4c,
+    HD_RIRB = 0x5c,
+    HD_POS = 0x70,
+    HD_SD = 0x80,
+    HD_STRIDE = 32,
+    SD_POS = 4,
+    SD_LENGTH = 8,
+    SD_LAST = 12,
+    SD_FORMAT = 18,
+    SD_LOW = 24,
+    SD_HIGH = 28,
+    HD_SLOTS = 32,
+    HD_FRAMES = AUDIO_PERIOD * HD_SLOTS
+};
+typedef struct {
+    struct {
+        u64 address;
+        u32 bytes, flags;
+    } entries[HD_SLOTS];
+    volatile u32 commands[256];
+    volatile u64 responses[256];
+    short samples[HD_SLOTS][2 * AUDIO_PERIOD];
+} HdRing;
+_Static_assert(__builtin_offsetof(HdRing, samples) % 128 == 0 && AUDIO_PERIOD * 4 % 128 == 0,
+               "HD Audio BDL alignment");
+#define HD_PAGES ((sizeof(HdRing) + 4095) / 4096)
+typedef struct {
+    int pin, dac, group, codec, kind, score, format;
+    u32 pin_caps, widget_caps, dac_caps;
+} Route;
+static struct {
+    Route route;
+    PciIo *io;
+    Handle handle;
+    HdRing *ring;
+    void *mapping;
+    u64 address, attributes;
+    u32 original, undo[24], scheduled;
+    int commands, slot, response_count, format, period, activated, old_format, old_last;
+    int changed, mapped, awake, prepared, running, stream, codec, undo_count, next, stalled, error;
+} hd;
+static u32 hd_read(int reg, int width) {
+    u32 value = 0;
+    if (hd.io->mem_read(hd.io, width, 0, reg, 1, &value)) hd.error = 1;
+    return value;
+}
+static void hd_write(int reg, int width, u32 value) {
+    if (hd.io->mem_write(hd.io, width, 0, reg, 1, &value)) hd.error = 1;
+}
+static int hd_wait(int reg, int width, u32 mask, u32 target) {
+    for (int i = 0; i < 200; i++) {
+        if ((hd_read(reg, width) & mask) == target) return 1;
+        bs->stall(10);
+    }
+    hd.error = 1;
+    return 0;
+}
+#include "hdaverbs.h"
+#include "hdacodec.h"
+
+static int hd_idle(void) {
+    u32 cap = hd_read(HD_CAP, 1);
+    int in = (cap >> 8) & 15, out = cap >> 12, both = (cap >> 3) & 31;
+    if (!out || in + out + both > 30 || hd.error) return 0;
+    if ((hd_read(HD_CORB, 0) & 2) || (hd_read(HD_RIRB, 0) & 2) || hd_read(HD_INT, 2) ||
+        (hd_read(HD_POS, 2) & 1))
+        return 0;
+    for (int i = 0; i < in + out + both; i++)
+        if (hd_read(HD_SD + i * HD_STRIDE, 0) & 2) return 0;
+    hd.stream = HD_SD + in * HD_STRIDE;
+    // Leave configured streams and active command engines completely alone.
+    if ((hd_read(hd.stream, 2) & 0xffffff) || hd_read(hd.stream + SD_LOW, 2) ||
+        hd_read(hd.stream + SD_HIGH, 2) || hd_read(hd.stream + SD_LENGTH, 2))
+        return 0;
+    return !hd.error;
+}
+static void hd_stop(void) {
+    if (!hd.running) return;
+    hd_write(hd.stream, 0, 0);
+    hd_wait(hd.stream, 0, 2, 0);
+    hd.running = hd.stalled = 0;
+}
+static void hd_reset_stream(void) {
+    hd_write(hd.stream, 0, 1);
+    hd_wait(hd.stream, 0, 1, 1);
+    bs->stall(50);
+    hd_write(hd.stream, 0, 0);
+    hd_wait(hd.stream, 0, 1, 0);
+    hd_write(hd.stream + 3, 0, 0x1c);
+}
+static void hd_close(void) {
+    PciIo *io = hd.io;
+    if (!io) return;
+    int checked = hd.commands;
+    if (hd.activated) {
+        hd_stop();
+        hd_reset_stream();
+        hd_write(hd.stream + SD_LOW, 2, 0);
+        hd_write(hd.stream + SD_HIGH, 2, 0);
+        hd_write(hd.stream + SD_LENGTH, 2, 0);
+        hd_write(hd.stream + SD_LAST, 1, hd.old_last);
+        hd_write(hd.stream + SD_FORMAT, 1, hd.old_format);
+        hd_write(hd.stream + 2, 0, 0);
+    }
+    if (hd.undo_count) {
+        hd.error = 0;
+        while (hd.undo_count)
+            hd_command(hd.undo[--hd.undo_count]);
+    }
+    hd_halt_commands();
+    int idle = 1;
+    if (checked) {
+        hd.error = 0;
+        idle = !(hd_read(HD_CORB, 0) & 2) && !(hd_read(HD_RIRB, 0) & 2) && !(hd_read(hd.stream, 0) & 2) &&
+               !hd.error;
+    }
+    if (hd.awake) {
+        hd_write(HD_GCTL, 2, hd.original);
+        hd_wait(HD_GCTL, 2, 1, 0);
+    }
+    release_audio_dma(io, hd.handle, hd.changed, hd.attributes, idle, hd.mapped, hd.mapping, HD_PAGES,
+                      hd.ring);
+    memset(&hd, 0, sizeof(hd));
+}
+static int hd_claim(Handle handle) {
+    PciIo *io = protocol(handle, &pci_io_id);
+    u32 id = 0, class = 0;
+    if (!io || io->config(io, 2, 0, 1, &id) || (id & 65535) != 0x8086 || io->config(io, 2, 8, 1, &class) ||
+        (class >> 8) != 0x040300)
+        return 0;
+    if (bs->open_protocol(handle, &pci_io_id, (void **)&io, image_handle, handle, 0x10)) return 0;
+    hd.io = io;
+    hd.handle = handle;
+    if (io->attrs(io, 0, 0, &hd.attributes) || io->attrs(io, 2, 0x200, 0)) return 0;
+    hd.changed = 1;
+    hd.original = hd_read(HD_GCTL, 2);
+    if (hd.error || (hd.original & ~1u)) return 0;
+    if (!(hd.original & 1)) {
+        bs->stall(110);
+        hd.awake = 1;
+        hd_write(HD_GCTL, 2, 1);
+        if (!hd_wait(HD_GCTL, 2, 1, 1)) return 0;
+        bs->stall(1000);
+    }
+    if (!hd_idle()) return 0;
+    u32 present = hd_read(HD_STATE, 1);
+    if (!present || hd.error) return 0;
+    if (io->alloc(io, 0, 4, HD_PAGES, (void **)&hd.ring, 0)) return 0;
+    u64 size = sizeof(HdRing);
+    if (io->map(io, 2, hd.ring, &size, &hd.address, &hd.mapping)) return 0;
+    hd.mapped = 1;
+    if (size < sizeof(HdRing) || hd.address > 0x100000000ULL - size || (hd.address & 127)) return 0;
+    memset(hd.ring, 0, sizeof(HdRing));
+    if (io->attrs(io, 2, 0x400, 0) || !hd_commands()) return 0;
+    Route route = hd_route(present);
+    if (!route.pin || hd.error) return 0;
+    hd.format = route.format;
+    hd.period = hd.format & 0x4000 ? 882 : AUDIO_PERIOD;
+    for (int i = 0; i < HD_SLOTS; i++) {
+        hd.ring->entries[i].address =
+            hd.address + __builtin_offsetof(HdRing, samples) + i * sizeof(hd.ring->samples[0]);
+        hd.ring->entries[i].bytes = hd.period * 4;
+    }
+    hd.old_last = hd_read(hd.stream + SD_LAST, 1);
+    hd.old_format = hd_read(hd.stream + SD_FORMAT, 1);
+    if (hd.error) return 0;
+    hd.route = route;
+    hd.prepared = 1;
+    return 1;
+}
+static int hd_open(void) {
+    Handle *handles = 0;
+    u64 n = 0;
+    if (bs->handles(2, &pci_io_id, 0, &n, &handles)) return 0;
+    for (u64 i = 0; i < n; i++) {
+        if (hd_claim(handles[i])) break;
+        hd_close();
+    }
+    bs->free(handles);
+    return hd.prepared;
+}
+#if USE_MEDIA
+static int hd_queued(void) {
+    u32 pos = hd_read(hd.stream + SD_POS, 2);
+    if (pos > (u32)hd.period * HD_SLOTS * 4 || (hd_read(hd.stream + 3, 0) & 0x18)) {
+        hd.error = 1;
+        return 0;
+    }
+    int frames = (int)(pos / 4) * AUDIO_PERIOD / hd.period;
+    return (hd.next * AUDIO_PERIOD + HD_FRAMES - frames) % HD_FRAMES;
+}
+static int hd_elapsed(int wall) {
+    if (!hd.running) return wall;
+    int queued = hd_queued();
+    if (queued > AUDIO_QUEUE * AUDIO_PERIOD || wall >= HD_FRAMES / 48) {
+        // The cyclic reader caught up during a long synchronous operation.
+        hd_stop();
+        return wall;
+    }
+    int played = (int)(hd.scheduled - audio_clock) - queued;
+    if (played >= 48 && played <= AUDIO_QUEUE * AUDIO_PERIOD + 48) {
+        hd.stalled = 0;
+        return played / 48;
+    }
+    if ((hd.stalled += wall) < 300) return 0;
+    hd.error = 1;
+    return wall;
+}
+static void hd_pump(void) {
+    if (!hd.prepared || hd.error) return;
+    if (!hd.activated) {
+        hd_connect(hd.route);
+        if (hd.error) return;
+        hd.activated = 1;
+    }
+    int queued = hd.running ? hd_queued() : 0;
+    if (hd.error || queued > AUDIO_PERIOD * AUDIO_QUEUE) return;
+    if (!hd.running) {
+        hd_reset_stream();
+        int sd = hd.stream;
+        hd_write(sd + SD_LOW, 2, (u32)hd.address);
+        hd_write(sd + SD_HIGH, 2, 0);
+        hd_write(sd + SD_LENGTH, 2, hd.period * HD_SLOTS * 4);
+        hd_write(sd + SD_LAST, 1, HD_SLOTS - 1);
+        hd_write(sd + SD_FORMAT, 1, hd.format);
+        hd_write(sd + 2, 0, HD_TAG << 4);
+        hd.scheduled = audio_clock;
+        hd.next = 0;
+        if (hd.error) return;
+    }
+    // Leave half the hardware ring free. The first empty period is silent
+    // even if a slow disk read briefly starves the producer.
+    while (queued <= (AUDIO_QUEUE - 1) * AUDIO_PERIOD) {
+        short *stereo = hd.ring->samples[hd.next];
+        audio_mix(stereo, AUDIO_PERIOD, (int)(hd.scheduled - audio_clock));
+        // A 20 ms period has exactly 960 frames at 48 kHz or 882 at
+        // 44.1 kHz. Compact it in place, keeping the mixer in one timebase.
+        if (hd.period != AUDIO_PERIOD)
+            for (int j = 0; j < hd.period; j++) {
+                int whole = j * 160 / 147, rem = j * 160 % 147;
+                for (int c = 0; c < 2; c++) {
+                    int a = stereo[whole * 2 + c], b = stereo[whole * 2 + c + 2];
+                    stereo[j * 2 + c] = (short)((a * (147 - rem) + b * rem) / 147);
+                }
+            }
+        hd.scheduled += AUDIO_PERIOD;
+        hd.next = (hd.next + 1) % HD_SLOTS;
+        queued += AUDIO_PERIOD;
+    }
+    memset(hd.ring->samples[hd.next], 0, sizeof(hd.ring->samples[0]));
+    __asm__ volatile("" ::: "memory");
+    if (!hd.running) {
+        hd.running = 1;
+        hd_write(hd.stream, 0, 2);
+        hd_wait(hd.stream, 0, 2, 2);
+    }
+}
+#endif

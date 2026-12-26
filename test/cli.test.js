@@ -6,6 +6,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { root, scratch } from './support.js'
 import { inspectEFI } from '../src/build.js'
+import { audioDevices } from '../src/qemu.js'
 import { templates } from '../src/scaffold.js'
 
 const exec = promisify(execFile)
@@ -27,6 +28,12 @@ test('help, version, diagnostics and invalid options work without a project', as
   await assert.rejects(() => cli(dir, 'build', '--port', '9999'), /Option unavailable/)
   await assert.rejects(() => cli(dir, 'build', '--media', 'usb'), /Option unavailable/)
   await assert.rejects(() => cli(dir, 'run', '--media', 'net'), /usb, cdrom or folder/)
+  await assert.rejects(() => cli(dir, 'run', '--audio', 'host'), /ac97, hda or none/)
+  await assert.rejects(() => cli(dir, 'build', '--audio', 'hda'), /Option unavailable/)
+  assert.deepEqual(audioDevices(false), [])
+  assert.deepEqual(audioDevices(true), ['AC97'])
+  assert.deepEqual(audioDevices(true, 'none'), [])
+  assert.deepEqual(audioDevices(true, 'hda'), ['intel-hda', 'hda-output'])
   await assert.rejects(() => cli(dir, 'dev', '--no-iso'), /Option unavailable/)
   await assert.rejects(() => cli(dir, 'dev', '--port', '70000'), /65535/)
   await assert.rejects(() => cli(dir, 'buid'), /Unknown command/)

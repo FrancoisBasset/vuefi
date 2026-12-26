@@ -96,11 +96,18 @@ export function machine(source, extra = [], media = 'folder') {
   }
 }
 
-export async function run(source, media = 'folder', audio = false) {
+export function audioDevices(audio, controller = 'auto') {
+  if (controller === 'auto') controller = audio ? 'ac97' : 'none'
+  if (controller === 'none') return []
+  if (controller === 'hda') return ['intel-hda', 'hda-output']
+  if (controller === 'ac97') return ['AC97']
+  throw new Error('Choose --audio auto, ac97, hda or none.')
+}
+export async function run(source, media = 'folder', audio = false, controller = 'auto') {
   if (!qemuReady())
     throw new Error('Install qemu-system-x86_64 to run the EFI, or use vuefi dev for the preview.')
   const extra = ['-monitor', 'none', '-name', 'VueFI']
-  if (audio) extra.push('-device', 'AC97')
+  for (const device of audioDevices(audio, controller)) extra.push('-device', device)
   const vm = machine(source, extra, media)
   try {
     const child = spawn(executable, vm.args, { stdio: 'inherit' })

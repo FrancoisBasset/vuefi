@@ -31,6 +31,7 @@ ${badge}     From a Vue component to bare metal.
   --no-iso         Write EFI files and sidecars, leaving an existing ISO untouched
   --media-storage  Override video and audio placement for build/run (auto, embedded or external)
   --media          Boot the ISO as usb (default) or cdrom, or use folder to expose dist
+  --audio          Choose a QEMU sound card for run (auto, ac97, hda or none)
   -h, --help       Show help             -v, --version   Show version
 
   ${dim('Try it')}
@@ -100,6 +101,7 @@ async function main() {
       port: { type: 'string' },
       'no-iso': { type: 'boolean' },
       media: { type: 'string' },
+      audio: { type: 'string' },
       'media-storage': { type: 'string' },
       help: { type: 'boolean', short: 'h' },
       version: { type: 'boolean', short: 'v' }
@@ -114,7 +116,7 @@ async function main() {
     (command !== 'new' && (values.yes || values.template !== undefined)) ||
     (command !== 'dev' && values.port !== undefined) ||
     (command !== 'build' && values['no-iso']) ||
-    (command !== 'run' && values.media !== undefined) ||
+    (command !== 'run' && (values.media !== undefined || values.audio !== undefined)) ||
     (!['run', 'build'].includes(command) && values['media-storage'] !== undefined)
   )
     throw new Error('Option unavailable for ' + command + '. See vuefi help.')
@@ -166,6 +168,8 @@ async function main() {
   }
   if (!['build', 'run'].includes(command)) throw new Error(`Unknown command "${command}". Try vuefi help.`)
   const media = values.media ?? 'usb'
+  const { audioDevices, run } = await import('../src/qemu.js')
+  if (command === 'run') audioDevices(false, values.audio)
   if (!['usb', 'cdrom', 'folder'].includes(media)) throw new Error('Choose --media usb, cdrom or folder.')
   const { build } = await import('../src/build.js')
   const spinner = progress()
@@ -191,9 +195,8 @@ async function main() {
     )
   }
   if (command === 'run') {
-    const { run } = await import('../src/qemu.js')
     log(`  Starting QEMU · ${media} · read-only · no network`)
-    await run(media === 'folder' ? path.join(root, 'dist') : result.iso, media, result.audio)
+    await run(media === 'folder' ? path.join(root, 'dist') : result.iso, media, result.audio, values.audio)
   }
 }
 

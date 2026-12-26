@@ -62,3 +62,26 @@ const fail=ref(false)
 <button @click="volume=20">Quiet</button>
 </main></template>
 <style>.fail{background:#ff6611}.paused{background:#bbeedd}</style>`
+
+// Some emulators leave RIFF lengths open at VM shutdown. Read the
+// actual PCM payload, ignoring any leading/trailing silence.
+export function measuredTone(wav, channel = 0) {
+  const offset = wav.indexOf('data') + 8
+  if (
+    wav.toString('ascii', 0, 4) !== 'RIFF' ||
+    offset < 44 ||
+    wav.readUInt16LE(22) !== 2 ||
+    wav.readUInt16LE(34) !== 16
+  )
+    throw new Error('Expected a 16-bit stereo RIFF capture')
+  const rate = wav.readUInt32LE(24)
+  const crossings = []
+  let prev = 0
+  for (let i = offset; i + 3 < wav.length; i += 4) {
+    const sample = wav.readInt16LE(i + 2 * channel)
+    if (prev <= 0 && sample > 0) crossings.push((i - offset) / 4)
+    prev = sample
+  }
+  if (crossings.length < 420) throw new Error('Too few stereo samples to measure the test tone.')
+  return (rate * 360) / (crossings[380] - crossings[20])
+}

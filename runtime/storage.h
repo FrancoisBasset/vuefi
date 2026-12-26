@@ -163,7 +163,7 @@ static void launch(Text path) {
     }
     u32 mode = display->mode->index;
 #if USE_AUDIO
-    dac_close();
+    close_audio();
 #endif
     // A child owns the screen until it returns. Drop the retained frame
     // and force a full presentation even if the child used the same mode.

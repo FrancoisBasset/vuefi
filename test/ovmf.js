@@ -13,10 +13,14 @@ import { preview } from './support.js'
 
 export async function openVM(t, vm, { name, background, media, project, pointing }) {
   const recording = path.join(vm.temp, 'output.wav')
-  if (pointing === 'audio')
+  const adapters = {
+    audio: ['AC97,audiodev=out'],
+    hda: ['intel-hda', 'hda-output,audiodev=out'],
+    ich9: ['ich9-intel-hda', 'hda-duplex,audiodev=out']
+  }
+  if (adapters[pointing])
     vm.args.push(
-      '-device',
-      'AC97,audiodev=out',
+      ...adapters[pointing].flatMap((device) => ['-device', device]),
       '-audiodev',
       'wav,id=out,path=' + recording.replaceAll(',', ',,') + ',out.frequency=48000'
     )

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.18.0 · Intel HD Audio
+
+- Add a second native [audio driver](docs/audio.md) for available Intel HD Audio controllers and direct analog stereo outputs, with 48 kHz and 44.1 kHz playback. Keep AC97 support and silent playback without a compatible device.
+- Defer codec output settings until playback. Check the stream and command engines before releasing DMA memory.
+- Select a QEMU device with `vuefi run --audio hda`, `ac97`, `auto` or `none`. Run `npm run test:virtualbox` to capture both stereo channels in a second emulator.
+- Verify Intel ICH6 and ICH9 in QEMU and the emulated STAC9221 and AC97 in VirtualBox. Physical hardware remains unverified.
+
 ## 0.17.0 · Display and memory
 
 - Retain the previous frame when memory allows. Send changed bands to GOP, restore the cursor and invalidate the screen after launching another EFI. Keep a single-buffer fallback.

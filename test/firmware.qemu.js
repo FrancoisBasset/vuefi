@@ -11,7 +11,7 @@ import { makeMedia } from '../src/media/convert.js'
 import { build, inspectEFI } from '../src/build.js'
 import { example, scratch, simpleCounter } from './support.js'
 import { gallery, buildGallery } from '../tools/gallery.js'
-import { makeFilm, film } from './film.js'
+import { makeFilm, film, measuredTone } from './film.js'
 import { makeTypeProject } from './typeface.js'
 
 async function boot(t, name, background, media = 'folder', pointing = 'tablet') {
@@ -61,14 +61,22 @@ function testBoot(name, background, check) {
   test('OVMF · ' + name, { timeout: 90000 }, async (t) => check(await boot(t, name, background)))
 }
 
-for (const source of ['film', 'stream'])
+for (const [source, adapter] of [
+  ['film', 'audio'],
+  ['stream', 'audio'],
+  ['film', 'hda'],
+  ['stream', 'ich9']
+])
   test(
-    'OVMF · synchronized video + 600 Hz PCM through AC97, replay and fullscreen · ' + source,
+    'OVMF · synchronized video + 600 Hz PCM through ' +
+      (adapter === 'audio' ? 'AC97' : adapter) +
+      ', replay and fullscreen · ' +
+      source,
     { timeout: 90000 },
     async (t) => {
-      const { screen, keys, until, shot, sound } = await boot(t, source, 0xffffff, 'cdrom', 'audio')
+      const { screen, keys, until, shot, sound } = await boot(t, source, 0xffffff, 'cdrom', adapter)
       const color = (frame) => frame.rgb[frame.w * 110 + 120]
-      assert.ok(!screen.rgb.includes(0xff6611), 'AC97 not available')
+      assert.ok(!screen.rgb.includes(0xff6611), adapter + ' not available')
       assert.equal(color(screen), 0xff0000)
       await keys('spc')
       await until((f) => color(f) === 0x0000ff, 'second video frame')
@@ -97,19 +105,10 @@ for (const source of ['film', 'stream'])
       assert.equal(wav.toString('ascii', 0, 4), 'RIFF')
       assert.equal(wav.readUInt16LE(22), 2)
       assert.equal(wav.readUInt32LE(24), 48000)
-      // Some QEMU versions leave RIFF lengths open. Inspect the captured
-      // PCM directly and exclude any silence at VM startup/shutdown.
-      const data = wav.indexOf('data') + 8
-      const crossings = []
-      let prev = 0
-      for (let i = data; i + 3 < wav.length; i += 4) {
-        const sample = wav.readInt16LE(i)
-        if (prev <= 0 && sample > 0) crossings.push((i - data) / 4)
-        prev = sample
+      for (const channel of [0, 1]) {
+        const hz = measuredTone(wav, channel)
+        assert.ok(Math.abs(hz - 600) < 4, 'frequency was ' + hz)
       }
-      assert.ok(crossings.length > 420, 'expected real stereo audio')
-      const hz = (48000 * 360) / (crossings[380] - crossings[20])
-      assert.ok(Math.abs(hz - 600) < 4, 'frequency was ' + hz)
     }
   )
 

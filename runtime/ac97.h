@@ -1,27 +1,8 @@
 #pragma once
 // Intel 82801AA AC'97 PCM out, 48 kHz stereo. No legacy port assumptions:
 // firmware owns the BARs, DMA address translation and PCI attributes.
-typedef struct PciIo PciIo;
-typedef Status (*PciAccess)(PciIo *, u32, u8, u64, u64, void *);
-struct PciIo {
-    void *poll[2], *mem[2];
-    PciAccess read, write;
-    Status (*config)(PciIo *, u32, u32, u64, void *);
-    void *set_config, *copy_mem;
-    Status (*map)(PciIo *, u32, void *, u64 *, u64 *, void **);
-    Status (*unmap)(PciIo *, void *);
-    Status (*alloc)(PciIo *, u32, u32, u64, void **, u64);
-    Status (*free)(PciIo *, u64, void *);
-    void *flush, *location;
-    Status (*attrs)(PciIo *, u32, u64, u64 *);
-};
-_Static_assert(__builtin_offsetof(PciIo, attrs) == 15 * 8, "PCI I/O ABI");
-static const Guid pci_io_id = {0x4cf5b200, 0x68b8, 0x4ca5, {0x9e, 0xec, 0xb2, 0x3e, 0x3f, 0x50, 0x02, 0x9a}};
+#include "pci.h"
 enum {
-    AUDIO_PERIOD = 960,
-    // Reserve half the ring. At 48 kHz this covers 320 ms of slow
-    // synchronous file I/O or GOP blits. Control changes flush this queue.
-    AUDIO_QUEUE = 16,
     DAC_BASE = 0x10,
     DAC_CURRENT = 0x14,
     DAC_LAST = 0x15,
@@ -45,7 +26,7 @@ static struct {
     u32 mix[2], old_base;
     u32 next_sample;
     int stalled;
-    int changed, mapped, owned, running, error, last;
+    int changed, mapped, owned, activated, running, error, last;
 } dac;
 static u32 dac_read(int bar, int offset, int width) {
     u32 value = 0;
@@ -67,16 +48,17 @@ static void dac_stop(void) {
 static void dac_close(void) {
     PciIo *io = dac.io;
     if (!io) return;
-    if (dac.owned) {
+    int idle = 1;
+    if (dac.activated) {
         dac_stop();
+        dac.error = 0;
+        idle = !(dac_read(1, DAC_CONTROL, 0) & 1) && !dac.error;
         dac_write(1, DAC_BASE, 2, dac.old_base);
         dac_write(0, 0x18, 1, dac.mix[1]);
         dac_write(0, 0x02, 1, dac.mix[0]);
     }
-    if (dac.changed) io->attrs(io, 1, dac.previous, 0);
-    if (dac.mapped) io->unmap(io, dac.mapping);
-    if (dac.ring) io->free(io, AUDIO_PAGES, dac.ring);
-    if (dac.handle) bs->close_protocol(dac.handle, &pci_io_id, image_handle, dac.handle);
+    release_audio_dma(io, dac.handle, dac.changed, dac.previous, idle, dac.mapped, dac.mapping, AUDIO_PAGES,
+                      dac.ring);
     memset(&dac, 0, sizeof(dac));
 }
 static int dac_claim(Handle handle) {
@@ -104,10 +86,7 @@ static int dac_claim(Handle handle) {
     }
     if (io->attrs(io, 2, 0x400, 0)) return 0;
     dac.owned = 1;
-    dac_write(1, DAC_CONTROL, 0, 2);
-    dac_write(0, 0x02, 1, 0x0808);
-    dac_write(0, 0x18, 1, 0x0808);
-    return !dac.error;
+    return 1;
 }
 static int dac_open(void) {
     Handle *handles = 0;
@@ -145,7 +124,14 @@ static int dac_elapsed(int wall) {
     return wall;
 }
 static void dac_pump(void) {
-    if (!dac.owned) return;
+    if (!dac.owned || dac.error) return;
+    if (!dac.activated) {
+        dac.activated = 1;
+        dac_write(1, DAC_CONTROL, 0, 2);
+        dac_write(0, 0x02, 1, 0x0808);
+        dac_write(0, 0x18, 1, 0x0808);
+        if (dac.error) return;
+    }
     int delay = 0, pending = 0;
     if (dac.running) {
         delay = dac_delay(&pending);
@@ -154,7 +140,7 @@ static void dac_pump(void) {
         dac_write(1, DAC_BASE, 2, (u32)dac.address);
         dac.last = 31;
     }
-    if (pending == AUDIO_QUEUE) return;
+    if (dac.error || pending == AUDIO_QUEUE) return;
     // Keep successive blocks sample-contiguous. The frame clock is in whole
     // milliseconds and GOP transfer time varies from one refresh to another.
     if (!dac.running) dac.next_sample = audio_clock + delay;
@@ -165,7 +151,7 @@ static void dac_pump(void) {
     }
     __asm__ volatile("" ::: "memory");
     dac_write(1, DAC_LAST, 0, dac.last);
-    if (!dac.running) {
+    if (!dac.running && !dac.error) {
         dac.running = 1;
         dac_write(1, DAC_CONTROL, 0, 1);
     }

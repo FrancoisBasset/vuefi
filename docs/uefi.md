@@ -64,7 +64,7 @@ Pour un test rapide, ouvrez le compteur et cliquez deux fois sur **+ Add one**, 
 
 ### VirtualBox
 
-Pour lire un clip avec sa bande-son, choisissez le contrôleur **ICH AC97** et activez la sortie audio. Lisez le [guide des médias](media.md) pour les contrôles et la compatibilité des PC physiques.
+Pour lire un clip avec sa bande-son, choisissez **Intel HD Audio** ou **ICH AC97** et activez la sortie audio. Lisez le [guide des médias](media.md) pour les contrôles et la compatibilité des PC physiques.
 
 1. Éteignez la VM de test, puis ouvrez sa configuration. Utilisez une machine x86-64.
 2. Sous **Système → Carte mère**, activez **EFI** et choisissez **Tablette USB** comme périphérique de pointage.

@@ -1,0 +1,203 @@
+// Optional, for a host with VirtualBox 7.2, hardware virtualization and FFmpeg.
+// Never enumerate existing VMs or attach host disks. The guest has no NIC,
+// host audio input or audible output. Read the virtual sound card's WAV dump.
+import assert from 'node:assert/strict'
+import { execFile } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
+import fs from 'node:fs/promises'
+import path from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
+import { promisify } from 'node:util'
+import test from 'node:test'
+import { PNG } from 'pngjs'
+import { build } from '../src/build.js'
+import { makeFilm, measuredTone } from './film.js'
+import { scratch } from './support.js'
+
+const exec = promisify(execFile)
+
+async function virtualMachine(dir, iso, adapter, home) {
+  const audio = path.join(dir, 'audio')
+  await fs.mkdir(dir)
+  await fs.mkdir(audio)
+  const env = { ...process.env, VBOX_USER_HOME: home }
+  const name = 'VueFI-' + randomUUID()
+  const run = async (...args) => (await exec('VBoxManage', args, { env, timeout: 30000 })).stdout
+  const control = (...args) => run('controlvm', name, ...args)
+  const filename = path.join(dir, 'frame.png')
+  async function screen() {
+    await control('screenshotpng', filename)
+    return PNG.sync.read(await fs.readFile(filename))
+  }
+  async function waitFor(test, description, timeout = 5000) {
+    const end = Date.now() + timeout
+    do {
+      const image = await screen().catch((error) => {
+        if (!/resolution for screen shot: 0x0/.test(error.message)) throw error
+      })
+      if (image && image.width > 120 && image.height > 110 && test(image)) return image
+      await delay(65)
+    } while (Date.now() < end)
+    assert.fail('Timed out waiting for ' + description)
+  }
+  const key = (...codes) => control('keyboardputscancode', ...codes)
+  let owned = false,
+    running = false
+  async function close() {
+    if (!owned) return
+    if (running) {
+      await control('poweroff')
+      running = false
+      await delay(500)
+    }
+    await run('unregistervm', name)
+    owned = false
+  }
+  try {
+    await run('createvm', '--name', name, '--ostype', 'Other_64', '--basefolder', dir, '--register')
+    const info = await run('showvminfo', name, '--machinereadable')
+    const location = info.match(/^CfgFile="(.+)"$/m)?.[1]
+    assert.ok(location && path.dirname(path.dirname(location)) === dir, 'expected an isolated guest')
+    owned = true
+    await run(
+      'modifyvm',
+      name,
+      '--firmware',
+      'efi64',
+      '--memory',
+      '384',
+      '--vram',
+      '32',
+      '--graphicscontroller',
+      'vmsvga',
+      '--nic1',
+      'none',
+      '--usb-xhci',
+      'on',
+      '--mouse',
+      'usbtablet',
+      '--boot1',
+      'dvd',
+      '--boot2',
+      'none',
+      '--boot3',
+      'none',
+      '--boot4',
+      'none',
+      '--audio-controller',
+      adapter,
+      '--audio-codec',
+      adapter === 'ac97' ? 'stac9700' : 'stac9221',
+      '--audio-driver',
+      'null',
+      '--audio-enabled',
+      'on',
+      '--audio-in',
+      'off',
+      '--audio-out',
+      'on'
+    )
+    await run('setextradata', name, 'VBoxInternal2/Audio/Debug/Enabled', '1')
+    await run('setextradata', name, 'VBoxInternal2/Audio/Debug/PathOut', audio)
+    await run('storagectl', name, '--name', 'IDE', '--add', 'ide')
+    await run(
+      'storageattach',
+      name,
+      '--storagectl',
+      'IDE',
+      '--type',
+      'dvddrive',
+      '--port',
+      '0',
+      '--device',
+      '0',
+      '--medium',
+      iso
+    )
+    // Some Linux desktops launch the VirtualBox frontend through the
+    // logged-in user's systemd session. Only use that path on explicit request.
+    if (process.env.VUEFI_VBOX_LAUNCHER === 'systemd') {
+      await exec(
+        'systemd-run',
+        [
+          '--user',
+          '--collect',
+          '--service-type=exec',
+          '--setenv=VBOX_USER_HOME=' + home,
+          '--description=VueFI temporary isolated audio test',
+          'VBoxHeadless',
+          '--startvm',
+          name,
+          '--vrde',
+          'off'
+        ],
+        { env, timeout: 30000 }
+      )
+      const until = Date.now() + 15000
+      do {
+        await delay(250)
+        if ((await run('showvminfo', name, '--machinereadable')).includes('VMState="running"')) {
+          running = true
+          break
+        }
+      } while (Date.now() < until)
+      assert.ok(running, 'VirtualBox did not reach running state')
+    } else {
+      await run('startvm', name, '--type', 'headless')
+      running = true
+    }
+    return { key, screen, waitFor, close, audio }
+  } catch (error) {
+    await close()
+    throw error
+  }
+}
+
+function pixel(frame, x, y) {
+  return frame.data.readUInt32BE((y * frame.width + x) * 4) >>> 8
+}
+
+test('VirtualBox · video playback and stereo capture', { timeout: 180000 }, async (t) => {
+  // A single profile must outlive both guests. VBoxSVC may remain alive
+  // between two invocations of VBoxManage.
+  const dir = await scratch(t)
+  const profile = path.join(dir, 'profile')
+  await fs.mkdir(profile)
+  await makeFilm(dir)
+  const { iso } = await build(dir, { mediaStorage: 'external' })
+  for (const adapter of ['hda', 'ac97'])
+    await t.test(adapter, async (t) => {
+      const vm = await virtualMachine(path.join(dir, adapter), iso, adapter, profile)
+      const { key, screen, waitFor } = vm
+      const color = (frame) => pixel(frame, 120, 110)
+      try {
+        const first = await waitFor((f) => color(f) === 0xff0000, 'EFI video', 30000)
+        assert.equal(first.data.indexOf(Buffer.from([255, 102, 17, 255])), -1, 'device unavailable')
+        await key('39', 'b9')
+        await waitFor((f) => color(f) === 0xff, 'the second video frame')
+        await key('39', 'b9')
+        await delay(250)
+        const paused = await screen()
+        assert.equal(color(paused), 0xff)
+        await delay(450)
+        assert.ok((await screen()).data.equals(paused.data), 'paused frame changed')
+        await key('1f', '9f')
+        await waitFor((f) => color(f) === 0xff0000, 'stop and rewind')
+        await key('21', 'a1')
+        await waitFor((f) => pixel(f, f.width >> 1, f.height >> 1) === 0xff0000, 'full screen')
+      } finally {
+        await vm.close()
+      }
+      const tracks = (await fs.readdir(vm.audio)).filter((name) => /^DrvAudioPlay.*\.wav$/.test(name))
+      assert.ok(tracks.length, 'no audio driver capture')
+      const recordings = await Promise.all(tracks.map((name) => fs.readFile(path.join(vm.audio, name))))
+      const wav = recordings.sort((a, b) => b.length - a.length)[0]
+      for (const channel of [0, 1]) {
+        const hz = measuredTone(wav, channel)
+        assert.ok(Math.abs(hz - 600) < 4, 'frequency was ' + hz)
+        t.diagnostic(
+          `${adapter} channel ${channel + 1} · ${wav.readUInt32LE(24)} samples/s · ${hz.toFixed(2)} Hz`
+        )
+      }
+    })
+})

@@ -24,7 +24,7 @@ Dans [le menu](../tools/showcase/App.vue), choisissez un onglet avec **F1**, **F
 | [sketch](../examples/sketch/App.vue) | **B** choisit le pinceau, **E** la gomme, **Ctrl Z** échange le dessin avec la dernière sauvegarde en mémoire. [Canvas et pixels](canvas.md). |
 | [fieldbook](../examples/fieldbook/App.vue) | **N** pour ajouter une étape, **R** pour réinitialiser. [Tableaux, texte et slots](documents.md). |
 | [forms](../examples/forms/App.vue) | Préparez un vol avec validation locale et [formulaires](forms.md). |
-| [cinema](../examples/cinema/App.vue) | Lancez un film sous-titré et un son. [FFmpeg et audio AC97](media.md). |
+| [cinema](../examples/cinema/App.vue) | Lancez un film sous-titré et un son. [FFmpeg et audio stéréo](media.md). |
 | [audio](../examples/audio/App.vue) | **N** change de paysage sonore, **L** agit sur la boucle. [Lire et mixer du son](audio.md). FFmpeg requis. |
 | [viewer](../examples/viewer/App.vue) | **Z** agrandit, **R** tourne, **S** lance le diaporama. [Ouvrir une photo](images.md). |
 | [library](../examples/library/App.vue) | **F2**, **F3** et **F4** ouvrent respectivement la vidéo, la photo et le son du disque. **F5** actualise les entrées, **F6** change de volume. FFmpeg requis. |
