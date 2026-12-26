@@ -118,6 +118,11 @@ function boundDeclaration(ctx, prop, value, when, entries) {
     put({ [side + 'stroke']: `style_rgb(${code})`, [side + 'stroke_alpha']: 255 })
     return
   }
+  if (prop === 'accent-color') {
+    const code = expect(ctx, value, expr(ctx, value), 'string')
+    put({ accent_color: `style_rgb(${code})` })
+    return
+  }
   if (['color', 'background', 'background-color', 'border-color'].includes(prop)) {
     const code = expect(ctx, value, expr(ctx, value), 'string')
     const key = prop === 'color' ? 'color' : prop === 'border-color' ? 'stroke' : 'bg'

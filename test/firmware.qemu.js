@@ -12,6 +12,7 @@ import { build, inspectEFI } from '../src/build.js'
 import { example, scratch, simpleCounter } from './support.js'
 import { gallery, buildGallery } from '../tools/gallery.js'
 import { makeFilm, makeHD, film, measuredTone } from './film.js'
+import { makeLoop } from './loops.js'
 import { makeFraming } from './framing.js'
 import { makeTypeProject } from './typeface.js'
 import { makePhrases, pixels as phrasePixels } from './phrases.js'
@@ -24,6 +25,7 @@ async function boot(t, name, background, media = 'folder', pointing = 'tablet') 
       await fs.writeFile(path.join(project, 'App.vue'), film.replace('<video ', '<video storage="external" '))
   } else if (name === 'hd') await makeHD(project)
   else if (name === 'phrases') await makePhrases(project)
+  else if (name === 'loop') await makeLoop(project)
   else if (name === 'fill') await makeFraming(project)
   else if (name === 'typeface') await makeTypeProject(project)
   else if (name === 'simple-counter') await fs.copyFile(simpleCounter, path.join(project, 'App.vue'))
@@ -1232,5 +1234,45 @@ test(
     assert.ok(ui.find('Ready to ship'))
     await step(['tab', 'tab', 'tab', 'ret'], [9, 9, 9, 13], 'Waiting')
     await step(['tab', 'ret'], [9, 13], 'Sent / 3 / 2')
+  }
+)
+
+test(
+  'OVMF · an 80-frame WAV loop retains its 600 Hz period on an HD Audio ISO',
+  { timeout: 90000 },
+  async (t) => {
+    const { ui, keys, shot, sound } = await boot(t, 'loop', 0xffffff, 'cdrom', 'hda')
+    assert.ok(ui.find('Playing at 100'))
+    await waitForFrame(shot, ui)
+    await delay(1200)
+    await keys('ret')
+    ui.app.key(13)
+    assert.ok(ui.find('Paused at 100'))
+    await waitForFrame(shot, ui)
+    await keys('ret', 'tab', 'tab', 'tab', 'tab', 'tab', 'tab', 'ret')
+    for (const key of [13, 9, 9, 9, 9, 9, 9, 13]) ui.app.key(key)
+    assert.ok(ui.find('Balance -100 / -100'))
+    await waitForFrame(shot, ui)
+    await delay(350)
+    await keys('tab', 'ret')
+    ui.app.key(9)
+    ui.app.key(13)
+    assert.ok(ui.find('Balance 100 / 100'))
+    await waitForFrame(shot, ui)
+    await delay(350)
+    const pcm = await sound()
+    let left = 0,
+      right = 0
+    for (let i = pcm.indexOf('data') + 8; i + 3 < pcm.length; i += 4) {
+      const l = pcm.readInt16LE(i),
+        r = pcm.readInt16LE(i + 2)
+      if (!l && r) right++
+      if (!r && l) left++
+    }
+    assert.ok(left > 5000 && right > 5000, 'isolated channel counts ' + left + ' / ' + right)
+    for (const channel of [0, 1]) {
+      const hz = measuredTone(pcm, channel)
+      assert.ok(Math.abs(hz - 600) < 4, 'frequency was ' + hz)
+    }
   }
 )

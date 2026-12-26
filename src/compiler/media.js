@@ -32,6 +32,7 @@ const options = new Set([
   'width',
   'height',
   'volume',
+  'balance',
   'playback-rate',
   'caption-track',
   'preload',
@@ -44,7 +45,9 @@ export function mediaProp(p) {
   if (p.name === 'bind')
     return (
       flags.has(p.arg.content) ||
-      ['volume', 'playback-rate', 'current-time', 'caption-track', 'src', 'file'].includes(p.arg.content)
+      ['balance', 'volume', 'playback-rate', 'current-time', 'caption-track', 'src', 'file'].includes(
+        p.arg.content
+      )
     )
   return p.name === 'on' && mediaEvents.has(p.arg.content)
 }
@@ -94,7 +97,7 @@ export function mediaValue(code, p, video = false) {
   if (p === 'audioAvailable') return bool('sys.audio')
   if (p === 'error') return str(`media_error(&${code})`)
   if (['ended', 'muted', 'loop', 'playing', 'fullscreen'].includes(p)) return bool(`${code}.${p}`)
-  if (['volume', 'durationMs', 'currentTimeMs', 'playbackRate'].includes(p))
+  if (['balance', 'volume', 'durationMs', 'currentTimeMs', 'playbackRate'].includes(p))
     return num(`${code}.${{ durationMs: 'duration', currentTimeMs: 'ms', playbackRate: 'rate' }[p] || p}`)
 }
 const commands = new Map(
@@ -107,6 +110,7 @@ const commands = new Map(
     seek: ['SEEK', 'number'],
     seekMs: ['SEEK_MS', 'number'],
     setVolume: ['VOLUME', 'number'],
+    setBalance: ['BALANCE', 'number'],
     setMuted: ['MUTE', 'boolean'],
     setLoop: ['LOOP', 'boolean'],
     setPlaybackRate: ['RATE', 'number'],
@@ -133,13 +137,14 @@ export function mediaAssignment(ctx, object, n) {
     currentTimeMs: 'seekMs',
     muted: 'setMuted',
     volume: 'setVolume',
+    balance: 'setBalance',
     loop: 'setLoop',
     playbackRate: 'setPlaybackRate'
   }[property(n.left)]
   if (!method || n.operator !== '=')
     ctx.source.fail(
       n,
-      'Assign currentTime, currentTimeMs, volume, muted, loop, captionTrack or playbackRate with =.'
+      'Assign currentTime, currentTimeMs, volume, balance, muted, loop, captionTrack or playbackRate with =.'
     )
   return mediaAction(ctx, object, { property: { type: 'Identifier', name: method } }, [n.right], n)
 }
@@ -254,6 +259,7 @@ export function compileMedia(ctx, el, node, picture) {
     loop: '0',
     muted: '0',
     volume: '100',
+    balance: '0',
     'playback-rate': '100',
     'current-time': '0',
     'caption-track': '-1'
@@ -277,6 +283,9 @@ export function compileMedia(ctx, el, node, picture) {
           'muted',
           'paused',
           'volume',
+          'balance',
+          'playbackRate',
+          'playing',
           'error',
           'ended',
           ...(video ? captionFields : [])
@@ -304,10 +313,18 @@ export function compileMedia(ctx, el, node, picture) {
         source.fail(p, 'Use -1 for no captions or a zero-based track number.')
       values[name] = String(Number(value))
       bound.add(name)
-    } else if (['volume', 'playback-rate', 'width', 'height'].includes(name)) {
+    } else if (['balance', 'volume', 'playback-rate', 'width', 'height'].includes(name)) {
       const n = Number(p.value?.content)
-      const [min, max] = name === 'volume' ? [0, 100] : name === 'playback-rate' ? [25, 400] : [1, 8192]
-      if (!Number.isInteger(n) || n < min || n > max) source.fail(p, `Use ${name} between ${min} and ${max}.`)
+      const [min, max] =
+        name === 'balance'
+          ? [-100, 100]
+          : name === 'volume'
+            ? [0, 100]
+            : name === 'playback-rate'
+              ? [25, 400]
+              : [1, 8192]
+      if (!p.value?.content.trim() || !Number.isInteger(n) || n < min || n > max)
+        source.fail(p, `Use ${name} between ${min} and ${max}.`)
       if (name === 'width' || name === 'height')
         build.view.push(`if(!${node}->s.${name}) ${node}->s.${name}=${n};`)
       else values[name] = String(n)
@@ -319,13 +336,18 @@ export function compileMedia(ctx, el, node, picture) {
   if (poster && !video) source.fail(poster, 'A poster is only available on a video.')
   const image = poster ? '&' + picture(ctx, poster) : '0'
   const cues = captions(ctx, tracks)
-  const flagsCode = ['loop', 'muted', 'volume', 'playback-rate', 'current-time', 'caption-track'].reduce(
-    (mask, k, i) => mask | (bound.has(k) ? 1 << i : 0),
-    0
-  )
+  const flagsCode = [
+    'loop',
+    'muted',
+    'volume',
+    'playback-rate',
+    'current-time',
+    'caption-track',
+    'balance'
+  ].reduce((mask, k, i) => mask | (bound.has(k) ? 1 << i : 0), 0)
   build.view.push(
     ...events,
-    `if (action<0) { media_bind(${node}, &${v}, ${clipCode}, ${fileCode}, ${video ? 1 : 0}, ${image}, ${cues}, ${values.controls}, ${values.autoplay}, ${values.loop}, ${values.muted}, ${values.volume}, ${values['playback-rate']}, ${values['current-time']}, ${values['caption-track']}, ${flagsCode});`,
+    `if (action<0) { media_bind(${node}, &${v}, ${clipCode}, ${fileCode}, ${video ? 1 : 0}, ${image}, ${cues}, ${values.controls}, ${values.autoplay}, ${values.loop}, ${values.muted}, ${values.volume}, ${values['playback-rate']}, ${values['current-time']}, ${values['caption-track']}, ${values.balance}, ${flagsCode});`,
     `${v}.pending &= (${listeners.join('|') || 0}); }`
   )
 }

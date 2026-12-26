@@ -111,6 +111,7 @@ La référence des [styles](styles.md) donne les valeurs admises, les unités et
 | `list-style`, `list-style-type` | 🟡 | Marqueurs géométriques, lettres, nombres, chiffres romains ou aucun. |
 | `border-spacing`, `border-collapse`, `vertical-align` | 🟡 | Espacements des cellules et alignement haut, centre ou bas. `collapse` annule l’espacement. |
 | `color`, `background-color` | ✅ | Hexadécimal, noms usuels, RGB, HSL et canal alpha. |
+| `accent-color` | 🟡 | Couleur opaque ou `auto` pour les cases, radios, curseurs, jauges et lecteurs. |
 | `background`, `background-image` | 🟡 | Couleur ou une seule couche, image, dégradé linéaire ou radial centré. |
 | `background-size`, `object-fit` | ✅ | `fill`, `contain`, `cover`, `scale-down` ou `none`. |
 | `object-position`, `background-position` | 🟡 | Mots-clés et pourcentages, sans décalages en pixels. |

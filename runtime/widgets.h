@@ -10,7 +10,7 @@ static void field_arrow(int x, int y, int up, u32 ink) {
 static void gauge(Node *n, int y) {
     Field *f = &n->field;
     int x = n->x, w = n->w, h = n->h, r = min_i(n->s.radius, h / 2);
-    u32 ink = n->s.color;
+    u32 ink = n->s.accent_color == TRANSPARENT ? n->s.color : n->s.accent_color;
     if (n->role == ROLE_METER) {
         if (f->low < f->high) {
             int zone = f->amount < f->low ? -1 : f->amount > f->high;
@@ -39,6 +39,7 @@ static void draw_control(Node *n, int y, int focused) {
     }
 #endif
     if (f->type == FIELD_CHECKBOX || f->type == FIELD_RADIO) {
+        if (n->s.accent_color != TRANSPARENT) ink = n->s.accent_color;
         int size = min_i(w, h);
         if (f->checked) {
             if (f->type == FIELD_RADIO) {
@@ -55,6 +56,7 @@ static void draw_control(Node *n, int y, int focused) {
         return;
     }
     if (f->type == FIELD_RANGE) {
+        if (n->s.accent_color != TRANSPARENT) ink = n->s.accent_color;
         int radius = min_i(7, min_i(w, h) / 2);
         int track = w - 2 * radius;
         int pos = scaled_value(*f->number, f->lo, f->hi, track);

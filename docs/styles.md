@@ -86,6 +86,8 @@ Les pourcentages CSS fractionnaires utilisent le centième de point. Les longueu
 
 ## Couleurs, images et texte
 
+Avec `accent-color: #106589`, colorez les coches, les boutons radio actifs, les curseurs, les barres de progression et de volume. La propriété s’hérite et accepte les couleurs opaques ou `auto`. Les seuils de risque de `meter` restent prioritaires. Pour une couleur réactive, utilisez par exemple `:style="{accentColor: teinte}"` avec une chaîne hexadécimale. Voir [le lecteur audio](audio.md).
+
 | Propriétés | Valeurs et comportement |
 | --- | --- |
 | `color`, `background-color`, `border-color` | Noms [connus du compilateur](../src/compiler/colors.js), hexadécimal court ou long avec alpha optionnel, `rgb()`, `rgba()`, `hsl()`, `hsla()` et `transparent`. |

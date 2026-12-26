@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.30.0 · Stereo balance and precise playback
+
+- Keep fractional sample positions through speed changes, seeks and short loops. Read raw WAV samples at the source rate and interpolate across the loop boundary. Keep the decoded video frame and exposed frame number on the same clock.
+- Add [stereo balance](docs/audio.md#balance-et-boucles) to audio and video. Try the slider in Field radio. Meter each channel after gain and update the native controls with inherited or reactive `accent-color`.
+- Size nested controls with a fixed, inflexible basis before spacing the row. Keep the reset button inside the player when its caption changes.
+- Capture an 80-frame WAV on an ISO, test both channels in QEMU and VirtualBox and check channel isolation in QEMU. Compare mixed samples against their exact expected values in the preview.
+
 ## 0.29.0 · Constraint validation and radio groups
 
 - Compile literal input patterns to bounded native tables. Check individual addresses in multiple email fields. Expose [validation flags, messages and control methods](docs/validation.md).

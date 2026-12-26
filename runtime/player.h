@@ -6,7 +6,7 @@ static Player *cached_player;
 static u32 cached_offset;
 static void media_bind(Node *n, Player *p, const Clip *clip, Text file, int video, const Image *poster,
                        const CaptionList *tracks, int controls, int autoplay, int loop, int muted, int volume,
-                       int rate, int seconds, int track, int mask) {
+                       int rate, int seconds, int track, int balance, int mask) {
 #if USE_STREAM
     Text path = clip ? clip->path : file;
     if (path && length(path) >= TEXT_CAP) path = L"?";
@@ -35,8 +35,10 @@ static void media_bind(Node *n, Player *p, const Clip *clip, Text file, int vide
         p->loop = !!loop;
         p->muted = !!muted;
         p->volume = clamp(volume, 0, 100);
+        p->balance = clamp(balance, -100, 100);
         p->rate = clamp(rate, 25, 400);
-        p->ms = min_i(clip->duration, clamp(seconds, 0, 241) * 1000);
+        p->period = media_period(p);
+        media_position(p, clamp(seconds, 0, 241) * 1000);
         p->autoplay = autoplay;
         if (p->ms) p->started = 1;
         p->bounds = (Image){video ? clip->width : 320, video ? clip->height : 36, 0};
@@ -48,8 +50,8 @@ static void media_bind(Node *n, Player *p, const Clip *clip, Text file, int vide
 #endif
     }
     clip = p->clip;
-    int values[] = {loop, muted, volume, rate, seconds, track};
-    int cmds[] = {MEDIA_LOOP, MEDIA_MUTE, MEDIA_VOLUME, MEDIA_RATE, MEDIA_SEEK, MEDIA_TRACK};
+    int values[] = {loop, muted, volume, rate, seconds, track, balance};
+    int cmds[] = {MEDIA_LOOP, MEDIA_MUTE, MEDIA_VOLUME, MEDIA_RATE, MEDIA_SEEK, MEDIA_TRACK, MEDIA_BALANCE};
     for (int i = 0; i < COUNT(values); i++) {
         if (!fresh && (mask & (1 << i)) && values[i] != p->bound[i]) media_command(p, cmds[i], values[i]);
         p->bound[i] = values[i];
@@ -119,8 +121,7 @@ static int read_frame(Player *p, int frame) {
 }
 static int current_frame(Player *p) {
     if (!p->clip || !p->video || p->error > NO_AUDIO || !p->clip->frames) return 0;
-    const Clip *clip = p->clip;
-    int frame = min_i(clip->frames - 1, p->ms * clip->fps / 1000);
+    int frame = media_frame(p);
     if (frame < 0 || !read_frame(p, frame)) {
 #if USE_STREAM
         if (p->stream) {
@@ -269,10 +270,11 @@ static void format_seconds(u16 *to, int seconds) {
     to[2] = '0' + seconds % 60 / 10;
     to[3] = '0' + seconds % 10;
 }
-static void draw_controls(Player *p, Bar bar) {
+static void draw_controls(Player *p, Bar bar, u32 accent) {
     int x = bar.x, y = bar.y, w = bar.w, h = bar.h, cy = y + h / 2;
     if (h < 18 || w < 32) return;
     const u32 white = 0xf5f5f5, gray = 0x8c8c8c;
+    if (accent == TRANSPARENT) accent = white;
     rect(x, y, w, h, 0, 0x242424, 0, 0);
     if (p->playing) {
         rect(x + 10, cy - 7, 4, 14, 0, white, 0, 0);
@@ -299,8 +301,8 @@ static void draw_controls(Player *p, Bar bar) {
     if (track > 4) {
         int played = (int)((u64)track * p->ms / p->duration);
         rect(bar.track, cy - 2, track, 4, 2, gray, 0, 0);
-        rect(bar.track, cy - 2, played, 4, 2, white, 0, 0);
-        rect(bar.track + played - 4, cy - 4, 8, 8, 4, white, 0, 0);
+        rect(bar.track, cy - 2, played, 4, 2, accent, 0, 0);
+        rect(bar.track + played - 4, cy - 4, 8, 8, 4, accent, 0, 0);
     }
     if (bar.volume) {
         int vx = bar.end + 16;
@@ -319,7 +321,7 @@ static void draw_controls(Player *p, Bar bar) {
         }
         if (bar.volume > 32) {
             rect(vx + 28, cy - 2, 48, 4, 2, gray, 0, 0);
-            rect(vx + 28, cy - 2, p->volume * 48 / 100, 4, 2, white, 0, 0);
+            rect(vx + 28, cy - 2, p->volume * 48 / 100, 4, 2, accent, 0, 0);
         }
     }
 #if USE_CAPTIONS
@@ -369,10 +371,17 @@ static void draw_media(Node *n) {
 #endif
     }
 #endif
-    if (p->controls) draw_controls(p, bar);
+    if (p->controls) draw_controls(p, bar, n->s.accent_color);
 }
 static Node media_full(void) {
-    return (Node){.player = fullscreen, .s.fit = 1, .y = scroll, .w = sys.width, .h = sys.height};
+    u32 accent =
+        fullscreen && fullscreen->node < count ? nodes[fullscreen->node].s.accent_color : TRANSPARENT;
+    return (Node){.player = fullscreen,
+                  .s.fit = 1,
+                  .s.accent_color = accent,
+                  .y = scroll,
+                  .w = sys.width,
+                  .h = sys.height};
 }
 static int media_drag;
 static void media_pointer(Node *node, int x, int y, int held) {

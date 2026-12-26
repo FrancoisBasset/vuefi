@@ -163,7 +163,7 @@ typedef struct {
 #endif
     int row, align, justify, text_align, grow, size, bold, spacing, family;
     int outline_width, mono, italic, decoration, shift, line_height, rtl, preserve, layout;
-    u32 color, bg, stroke, outline_color, hover_bg;
+    u32 color, bg, stroke, outline_color, hover_bg, accent_color;
 } Style;
 typedef struct {
     int kind, end, x, y, w, h, start, interactive;
@@ -328,6 +328,7 @@ static Node *begin_node(int kind, Node *parent, int site, u64 path) {
         s->text_align = parent->s.text_align;
     }
     s->align = AUTO_ALIGN;
+    s->accent_color = parent ? parent->s.accent_color : TRANSPARENT;
     s->bg = s->hover_bg = s->outline_color = TRANSPARENT;
     node->interactive = kind == BUTTON || kind == INPUT;
     return node;
@@ -526,6 +527,17 @@ static void measure(int i) {
             Node *child = &nodes[c];
             int gap = first ? 0 : s->gap;
             int cw = child->w + margin_x(&child->s), ch = child->h + margin_y(&child->s);
+            // An unshrinkable fixed flex basis contributes to the size
+            // of an auto container, even when its label is much shorter.
+            if ((s->layout == LAY_FLEX || s->layout == LAY_DEFAULT) && !child->s.shrink && !child->s.grow &&
+                child->s.basis > 0) {
+                int basis = declared_size(child, row, child->s.basis, 0, 0);
+                int contribution = bound_size(child, row, basis, 0, 1);
+                if (row)
+                    cw = contribution + margin_x(&child->s);
+                else
+                    ch = contribution + margin_y(&child->s);
+            }
             first = 0;
             w = row ? min_i(16777216, w + gap + cw) : max_i(w, cw);
             h = row ? max_i(h, ch) : min_i(16777216, h + gap + ch);

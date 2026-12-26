@@ -112,7 +112,9 @@ static u32 stream_sample(Player *p, u32 t) {
     u32 at = t * s->channels * s->byte_width;
     if (at >= s->source_bytes) return 0;
     if (at < s->pcm_offset || at >= s->pcm_offset + s->pcm_bytes) {
-        s->pcm_offset = at & ~4095u;
+        // Keep the preceding sample even when interpolation crosses a
+        // page boundary and the next output needs the same two samples.
+        s->pcm_offset = at < 4096 ? 0 : (at - 4096) & ~4095u;
         s->pcm_bytes = min_i(sizeof(s->pcm), s->source_bytes - s->pcm_offset);
         if (!file_read(s, s->base + s->pcm_offset, s->pcm_bytes, s->pcm)) {
             stream_error(p, READ_FAILED);
@@ -126,15 +128,19 @@ static u32 stream_sample(Player *p, u32 t) {
     u32 right = s->byte_width == 1 ? (src[0] ^ 128) << 8 : src[0] | (src[1] << 8);
     return left | (right << 16);
 }
-static u32 stream_pair(Player *p, u32 sample) {
-    u32 rate = p->stream->source_rate;
-    if (rate == 48000) return stream_sample(p, sample);
-    u64 index = (u64)sample * rate;
-    u32 whole = index / 48000, frac = index % 48000;
+static u32 stream_pair(Player *p, u32 phase) {
+    Stream *s = p->stream;
+    u64 index = (u64)phase * s->source_rate;
+    u32 whole = index / MEDIA_TICKS_SECOND, frac = index % MEDIA_TICKS_SECOND;
     u32 a = stream_sample(p, whole);
     if (!frac || !p->playing) return a;
-    u32 b = stream_sample(p, whole + 1);
-    int f = (int)(frac * 32768 / 48000);
+    u32 next = whole + 1;
+    if (next * s->channels * s->byte_width >= s->source_bytes) {
+        if (!p->loop) return a;
+        next = 0;
+    }
+    u32 b = stream_sample(p, next);
+    int f = (int)((u64)frac * 32768 / MEDIA_TICKS_SECOND);
     int left = (short)a * (32768 - f) + (short)b * f;
     int right = (short)(a >> 16) * (32768 - f) + (short)(b >> 16) * f;
     return (u16)(left >> 15) | ((u32)(right >> 15) << 16);

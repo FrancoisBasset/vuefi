@@ -102,6 +102,7 @@ Utilisez un `src` direct ou une liste de `<source>`. Si vous proposez plusieurs 
 | `controls` | Barre de lecture native. Sans cet attribut, pilotez le lecteur par sa référence. Un lecteur audio sans commandes ne dessine rien. |
 | `autoplay`, `loop`, `muted` | Présence de l’attribut ou liaison booléenne. Le démarrage automatique se décide au chargement du clip. |
 | `volume`, `playback-rate` | Entiers en pourcentage. Volume de 0 à 100 et vitesse de 25 à 400. La vitesse modifie aussi la hauteur du son. |
+| `balance` | Position stéréo de −100 à 100. Le centre vaut zéro. [Régler chaque canal](audio.md#balance-et-boucles). |
 | `width`, `height` | Pixels, les propriétés CSS ont priorité. La vidéo conserve ses proportions et utilise des bandes noires. |
 | `poster` | PNG local affiché avant le démarrage ou après `stop()`. |
 | `preload="auto"`, `playsinline` | Les métadonnées sont lues à la création du lecteur. La lecture commence dans la page. |
@@ -136,6 +137,7 @@ Sur une référence vidéo, `captionCount` donne le nombre de pistes et `caption
 Dans le script, utilisez `film.value.play()`. Dans le template, `film.play()` est également accepté.
 
 - `play()`, `pause()`, `toggle()`, `stop()`, `load()`, `requestFullscreen()`, `exitFullscreen()`.
+- `setBalance(n)` ou `film.value.balance = n` ajuste la balance. `@volumechange` transmet la valeur retenue. La propriété CSS `accent-color` personnalise les barres de lecture et de volume.
 - `seek(s)` et `seekMs(ms)` déplacent la tête de lecture. `currentTime` est en secondes entières et `duration` est arrondie à la seconde supérieure. Utilisez `currentTimeMs` et `durationMs` pour la précision.
 - `volume`, `muted`, `loop`, `playbackRate`, `currentTime` et `currentTimeMs` sont modifiables. Les quatre premiers disposent aussi de `setVolume(n)`, `setMuted(bool)`, `setLoop(bool)` et `setPlaybackRate(n)`.
 - `videoWidth`, `videoHeight`, `frameRate` et `frameCount` décrivent les images du média converti. `currentFrame` est l’indice courant, à partir de zéro. Ces propriétés en lecture seule renvoient zéro en l’absence de vidéo chargée.

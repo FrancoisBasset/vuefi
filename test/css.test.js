@@ -513,3 +513,46 @@ test('three bordered tiles in the published CSS example fit one flex row exactly
     ]
   )
 })
+
+test('unshrinkable bases contribute to nested auto rows and columns, including box edges', async (t) => {
+  const ui = await sheet(
+    t,
+    `<section id="row"><button id="a">+</button><button id="b">-</button></section>
+  <div id="column"><button id="c">X</button></div>`,
+    `main{align-items:flex-start}
+  section {display:flex;gap:8px}
+  button {flex:0 0 64px}
+  #a{max-width:60px}
+  #b{box-sizing:content-box;padding:0 4px;border:1px solid black}
+  #c{min-height:80px}`
+  )
+  assert.equal(ui.id('row').w, 60 + 8 + 74)
+  assert.equal(ui.id('b').w, 74)
+  assert.equal(ui.id('column').h, 80)
+})
+
+test('inherited accent colors paint choice marks, ranges and gauges, with a per-field reset', async (t) => {
+  const ui = await sheet(
+    t,
+    `<input type="checkbox" checked id="check"/>
+    <input type="radio" checked id="radio"/>
+    <input type="range" id="amount"/>
+    <progress id="progress" max="2" value="1"/>
+    <meter value="80" max="100" id="level"/>
+    <input id="local" type="range" />
+    <input type="range" id="bound" :style="{accentColor: tint}"/>
+    <button @click="tint='#f06e4c'">Change</button>`,
+    `main{accent-color:#435dec}#local{accent-color:auto;color:#1c5f6b}`,
+    "const tint=ref('#591ccc')"
+  )
+  function has(id, color) {
+    const box = ui.id(id)
+    for (let i = 0; i < box.h; i++) for (let j = 0; j < box.w; j++) if (ui.at(id, j, i) === color) return true
+    return false
+  }
+  for (const id of ['check', 'radio', 'amount', 'progress', 'level']) assert.ok(has(id, 0x435dec), id)
+  assert.ok(has('local', 0x1c5f6b) && !has('local', 0x435dec))
+  assert.ok(has('bound', 0x591ccc))
+  ui.click('Change')
+  assert.ok(has('bound', 0xf06e4c))
+})

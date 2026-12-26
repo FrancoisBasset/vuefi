@@ -3,6 +3,7 @@ const player = ref(null)
 const track = ref(0)
 const loop = ref(true)
 const resume = ref(false)
+const balance = ref(0)
 const channels = ['L', 'R']
 const tracks = [
   { title: 'After rain', place: 'GREENHOUSE', tint: '#b2e8c2' },
@@ -27,7 +28,7 @@ function finish() {
 <template>
   <main @keydown.n="finish" @keydown.l="loop = !loop"
     @keydown.space.prevent="player.value.toggle()" @keydown.m.prevent="player.value.muted = !player.value.muted">
-    <article>
+    <article :style="{accentColor: tracks[track].tint}">
       <header>
         <svg width="35" height="26" viewBox="0 0 35 26">
           <g v-for="i in 5" :key="i">
@@ -64,7 +65,7 @@ function finish() {
         </aside>
       </section>
 
-      <audio ref="player" id="sound" controls :loop="loop" :autoplay="resume"
+      <audio ref="player" id="sound" controls :loop="loop" :autoplay="resume" :balance="balance"
         :src="track === 0 ? './rain.ogg' : track === 1 ? './coast.ogg' : './cabin.ogg'"
         @ended="finish"/>
       <nav>
@@ -77,6 +78,12 @@ function finish() {
         <p>N   Next</p>
         <p>L   Repeat</p>
         <p>M   Mute</p>
+        <div class="stereo">
+          <label for="pan">L</label>
+          <input id="pan" type="range" min="-100" max="100" step="5" v-model="balance" aria-label="Stereo balance"/>
+          <p>R</p>
+          <button @click="balance = 0">{{ balance === 0 ? 'Center' : '' + balance }}</button>
+        </div>
       </footer>
     </article>
   </main>
@@ -91,7 +98,7 @@ main {
   justify-content: center;
 }
 article { width: 650px; gap: 20px; }
-header, footer, section, nav, .level { flex-direction: row; align-items: center; gap: 12px; }
+header, footer, section, nav, .level, .stereo { flex-direction: row; align-items: center; gap: 12px; }
 header { padding: 0 0 8px; }
 h1 { font-size: 24px; color: white; }
 h2 { font-size: 44px; }
@@ -116,4 +123,7 @@ button {
 button:hover { background-color: #374640; }
 .active, .active:hover { color: #101515; background: #b2e8c2; font-weight: bold; }
 footer { justify-content: space-between; }
+.stereo { gap: 6px; color: #a4b4af; font-size: 15px; }
+.stereo input { width: 108px; height: 24px; }
+.stereo button { flex: 0 0 64px; padding: 6px 4px; font-size: 14px; }
 </style>

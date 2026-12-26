@@ -41,8 +41,8 @@ typedef struct {
     int track;
     Image bounds;
     int visible, node, video, controls, autoplay, playing, ended, started;
-    int loop, muted, volume, rate, ms, duration, fraction, fullscreen, error;
-    int bound[6];
+    int loop, muted, volume, rate, ms, duration, phase, period, fullscreen, error;
+    int balance, bound[7];
     u32 pending;
 } Player;
 static Player players[PLAYER_COUNT];
@@ -59,6 +59,7 @@ enum {
     MEDIA_SEEK,
     MEDIA_SEEK_MS,
     MEDIA_VOLUME,
+    MEDIA_BALANCE,
     MEDIA_MUTE,
     MEDIA_LOOP,
     MEDIA_RATE,
@@ -96,9 +97,34 @@ static Text media_error(Player *p) {
         return L"";
     }
 }
+// The public API counts milliseconds. Internally a tick is 1/100 of a
+// stereo sample at 48 kHz, so even a fractional playback rate is exact.
+// 240 seconds and 5 seconds at 400 percent fit in a signed 32-bit value.
+#define MEDIA_TICKS_MS 4800
+#define MEDIA_TICKS_SECOND 4800000
 #if USE_STREAM
 #include "stream.h"
 #endif
+static int media_period(Player *p) {
+    const Clip *clip = p->clip;
+#if USE_STREAM
+    if (p->stream && p->stream->source_rate != 48000) {
+        Stream *s = p->stream;
+        int frames = s->source_bytes / (s->channels * s->byte_width);
+        return (int)(((u64)frames * MEDIA_TICKS_SECOND + s->source_rate - 1) / s->source_rate);
+    }
+#endif
+    int film = clip->frames ? (int)(((u64)clip->frames * MEDIA_TICKS_SECOND + clip->fps - 1) / clip->fps) : 0;
+    return max_i(clip->samples * 100, film);
+}
+static void media_position(Player *p, int ms) {
+    p->ms = clamp(ms, 0, p->duration);
+    p->phase = min_i(p->period, p->ms * MEDIA_TICKS_MS);
+}
+static int media_frame(Player *p) {
+    if (!p->clip || !p->clip->frames) return 0;
+    return min_i(p->clip->frames - 1, (int)((u64)p->phase * p->clip->fps / MEDIA_TICKS_SECOND));
+}
 static void media_command(Player *p, int command, int value) {
 #if USE_STREAM
     if (command == MEDIA_LOAD && p->file[0]) {
@@ -112,7 +138,7 @@ static void media_command(Player *p, int command, int value) {
     switch (command) {
     case MEDIA_PLAY:
         if (p->playing) return;
-        if (p->ended || p->ms >= p->duration) p->ms = 0;
+        if (p->ended || p->ms >= p->duration) media_position(p, 0);
         p->started = p->playing = 1;
         p->ended = 0;
         media_event(p, EV_PLAY);
@@ -123,7 +149,8 @@ static void media_command(Player *p, int command, int value) {
         if (p->playing) media_event(p, EV_PAUSE);
         p->playing = 0;
         if (command != MEDIA_PAUSE) {
-            p->started = p->ms = p->ended = p->fraction = 0;
+            p->started = p->ended = 0;
+            media_position(p, 0);
             media_event(p, EV_TIMEUPDATE);
         }
         if (command == MEDIA_LOAD) media_event(p, EV_LOADEDMETADATA);
@@ -131,8 +158,7 @@ static void media_command(Player *p, int command, int value) {
     case MEDIA_SEEK:
     case MEDIA_SEEK_MS:
         if (command == MEDIA_SEEK) value = 1000 * clamp(value, 0, 241);
-        p->ms = clamp(value, 0, p->duration);
-        p->fraction = 0;
+        media_position(p, value);
         p->started = 1;
         p->ended = p->ms == p->duration;
         media_event(p, EV_SEEKING);
@@ -142,6 +168,11 @@ static void media_command(Player *p, int command, int value) {
     case MEDIA_VOLUME:
         if (p->volume == clamp(value, 0, 100)) return;
         p->volume = clamp(value, 0, 100);
+        media_event(p, EV_VOLUMECHANGE);
+        break;
+    case MEDIA_BALANCE:
+        if (p->balance == clamp(value, -100, 100)) return;
+        p->balance = clamp(value, -100, 100);
         media_event(p, EV_VOLUMECHANGE);
         break;
     case MEDIA_MUTE:
@@ -194,26 +225,27 @@ static int media_step(int delta) {
     for (int i = 0; i < PLAYER_COUNT; ++i) {
         Player *p = players + i;
         if (!p->playing || !p->visible) continue;
-        int previous = p->ms;
-        p->fraction += delta * p->rate;
-        p->ms += p->fraction / 100;
-        p->fraction %= 100;
-        if (p->ms >= p->duration) {
-            if (p->loop)
-                p->ms %= p->duration;
-            else {
-                p->ms = p->duration;
+        int previous = p->ms, frame = p->video ? media_frame(p) : 0;
+        if (!p->period) continue;
+        p->phase += delta * 48 * p->rate;
+        if (p->phase >= p->period) {
+            if (p->loop) {
+                p->phase %= p->period;
+                p->ended = 0;
+            } else {
+                p->phase = p->period;
                 p->playing = 0;
                 p->ended = 1;
                 media_event(p, EV_ENDED);
             }
             dirty = 1;
         }
+        p->ms = p->ended ? p->duration : p->phase / MEDIA_TICKS_MS;
         if (p->ms / 250 != previous / 250 || p->ended) {
             media_event(p, EV_TIMEUPDATE);
             dirty = 1;
         }
-        if (p->video && p->ms * p->clip->fps / 1000 != previous * p->clip->fps / 1000) dirty = 1;
+        if (p->video && media_frame(p) != frame) dirty = 1;
 #if USE_CAPTIONS
         dirty |= caption_update(p);
 #endif
@@ -251,22 +283,27 @@ static int media_signal(int *id, int *kind) {
 static u32 player_samples(Player *p, int sample) {
     if ((u32)sample >= (u32)p->clip->samples) return 0;
 #if USE_STREAM
-    if (p->stream) return stream_pair(p, sample);
+    if (p->stream)
+        return p->stream->source_rate == 48000 ? stream_sample(p, sample) : stream_pair(p, sample * 100);
 #endif
     const u8 *pcm = p->clip->data + 4 * sample;
     return pcm[0] | (pcm[1] << 8) | (pcm[2] << 16) | ((u32)pcm[3] << 24);
+}
+// Attenuate the opposite channel without boosting either channel.
+static int channel_gain(Player *p, int right) {
+    return p->volume * (100 - max_i(0, right ? -p->balance : p->balance));
 }
 // Peak of ten milliseconds of decoded audio, scaled by the player gain.
 // Independent of the physical output device, suitable for a VU display.
 static int player_peak(Player *p, int right) {
     if (!p->playing || p->muted || !p->volume || !p->clip || !p->clip->samples) return 0;
-    int peak = 0, start = p->ms * 48, stop = min_i(p->clip->samples, start + 480);
+    int peak = 0, start = p->phase / 100, stop = min_i(p->clip->samples, start + 480);
     for (int k = start; k < stop && p->playing; k++) {
         u32 pair = player_samples(p, k);
         int level = (short)(pair >> (right ? 16 : 0));
         peak = max_i(peak, level < 0 ? -level : level);
     }
-    return (peak * p->volume + 16384) / 32768;
+    return (peak * channel_gain(p, right) + 1638400) / 3276800;
 }
 #endif
 
@@ -281,21 +318,59 @@ static int audio_active(void) {
     return 0;
 }
 static void audio_mix(short *out, int frames, int offset) {
-    // Limit accumulation to 16 players and saturate just once at the output.
+    // Normalize only once per block. The queued device offset can start
+    // slightly before this update, or several loop lengths in the future.
+#if USE_MEDIA
+    Player *active[PLAYER_COUNT];
+    int phase[PLAYER_COUNT], voices = 0;
+    int gain_left[PLAYER_COUNT], gain_right[PLAYER_COUNT];
+    for (int i = 0; i < PLAYER_COUNT; i++) {
+        Player *p = players + i;
+        if (!p->visible || !p->playing || p->muted || !p->volume || !p->clip->samples || !p->period) continue;
+        long long start = p->phase + (long long)offset * p->rate;
+        if (p->loop) {
+            start %= p->period;
+            if (start < 0) start += p->period;
+        } else if (start >= p->period || start + (long long)frames * p->rate <= 0)
+            continue;
+        phase[voices] = (int)start;
+        gain_left[voices] = channel_gain(p, 0);
+        gain_right[voices] = channel_gain(p, 1);
+        active[voices++] = p;
+    }
+#endif
+    // Keep headroom for 16 voices. Saturate only the combined output.
     for (int k = 0; k < frames; k++) {
         int l = 0, r = 0;
 #if USE_MEDIA
-        for (int i = 0; i < PLAYER_COUNT; ++i) {
-            Player *p = players + i;
-            if (!p->visible || !p->playing || p->muted || !p->volume || !p->clip->samples) continue;
-            int sample = 48 * p->ms + (offset + k) * p->rate / 100;
-            if (p->loop) {
-                sample %= 48 * p->duration;
-                if (sample < 0) sample += 48 * p->duration;
+        for (int i = 0; i < voices; ++i) {
+            Player *p = active[i];
+            int t = phase[i], next = t + p->rate;
+            if (p->loop && next >= p->period) next %= p->period;
+            phase[i] = next;
+            if (!p->playing || t < 0 || t >= p->period) continue;
+#if USE_STREAM
+            // A raw WAV may have its own rate. Interpolate directly in
+            // source coordinates, not through an intermediate 48 kHz pair.
+            if (p->stream && p->stream->source_rate != 48000) {
+                u32 pair = stream_pair(p, t);
+                l += (short)pair * gain_left[i] / 100;
+                r += (short)(pair >> 16) * gain_right[i] / 100;
+                continue;
             }
+#endif
+            int sample = t / 100, fraction = t % 100;
             u32 pair = player_samples(p, sample);
-            l += (short)pair * p->volume;
-            r += (short)(pair >> 16) * p->volume;
+            int left = (short)pair, right = (short)(pair >> 16);
+            if (fraction && p->playing) {
+                int neighbor = sample + 1;
+                if (neighbor * 100 >= p->period) neighbor = p->loop ? 0 : sample;
+                u32 b = player_samples(p, neighbor);
+                left = (left * (100 - fraction) + (short)b * fraction) / 100;
+                right = (right * (100 - fraction) + (short)(b >> 16) * fraction) / 100;
+            }
+            l += left * gain_left[i] / 100;
+            r += right * gain_right[i] / 100;
         }
 #endif
         out[2 * k] = (short)clamp(l / 100, -32768, 32767);

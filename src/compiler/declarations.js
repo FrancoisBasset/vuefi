@@ -156,6 +156,12 @@ export function declaration(prop, raw, fail) {
       return color('bg')
     case 'color':
       return color('color')
+    case 'accent-color': {
+      if (value === 'auto') return { accent_color: 'TRANSPARENT' }
+      const rgb = parseColor(value, fail)
+      if (rgb >>> 24 !== 255) invalid('an opaque color or auto')
+      return { accent_color: rgb & 0xffffff }
+    }
     case 'outline-color': {
       if (value === 'transparent') return { outline_width: 0 }
       const rgb = parseColor(value, fail)

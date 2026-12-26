@@ -116,7 +116,7 @@ test('each supported CSS property has a working example value and a compatibilit
   check('square', 'list-style list-style-type')
   check('collapse', 'border-collapse')
   check('middle', 'vertical-align')
-  check('#567', 'color background-color outline-color')
+  check('#567', 'color background-color outline-color accent-color')
   check('linear-gradient(red,blue)', 'background background-image')
   check('contain', 'object-fit background-size')
   check('0.4', 'opacity')

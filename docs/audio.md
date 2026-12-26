@@ -10,29 +10,41 @@ Cette application lit directement depuis le disque, sans étape de conversion et
 <script setup>
 const file = ref('')
 const sound = ref(null)
+const balance = ref(0)
 </script>
 <template>
   <main>
     <h1>Écoute</h1>
     <input type="file" accept=".wav" v-model="file" />
-    <audio ref="sound" :file="file" autoplay controls />
+    <audio ref="sound" :file="file" :balance="balance" autoplay controls />
+    <label for="pan">Balance {{ balance }}</label>
+    <input id="pan" type="range" min="-100" max="100" step="5" v-model="balance" />
     <p v-if="sound.error">{{ sound.error }}</p>
     <p v-else>{{ sound.currentTime }} / {{ sound.duration }} s</p>
     <progress :value="sound.peakLeft" max="100" />
+    <progress :value="sound.peakRight" max="100" />
     <button @click="sound.value.stop()">Arrêter</button>
     <p v-if="!uefi.audio">Aucune sortie compatible</p>
   </main>
 </template>
 <style>
-main { padding: 20px; gap: 12px; }
+main { padding: 20px; gap: 12px; accent-color: #106589; }
 audio { width: 460px; }
 </style>
 ```
 
 - `:file` accepte les chemins absolus vers un WAV RIFF PCM ou un VFM contenant du son. Pour le [PCM](https://learn.microsoft.com/en-us/windows/win32/api/mmreg/ns-mmreg-waveformatex), choisissez un ou deux canaux, 8 bits non signés ou 16 bits signés, entre 8 et 96 kHz et une durée maximale de 240 secondes. Le lecteur accepte aussi l’en-tête extensible avec ce sous-format. Il ignore les blocs de métadonnées inconnus dans la limite de 256 blocs examinés.
 - Le lecteur lit par blocs, rééchantillonne à 48 kHz par interpolation linéaire et duplique un canal mono sur les deux sorties. Pour de la musique ou un taux non entier, privilégiez la conversion au build pour bénéficier du rééchantillonneur de FFmpeg.
-- `peakLeft` et `peakRight` renvoient le pic de chaque canal sur 10 ms autour de la position de lecture, en pourcentage après application du volume. Ce sont les données décodées du lecteur. Une absence de sortie matérielle reste signalée par `uefi.audio` et `@error`.
+- `peakLeft` et `peakRight` renvoient le pic de chaque canal sur 10 ms autour de la position de lecture, en pourcentage après application du volume et de la balance. Ce sont les données décodées du lecteur. Une absence de sortie matérielle reste signalée par `uefi.audio` et `@error`.
 - `play()`, `stop()`, `pause()`, `seekMs()`, `setVolume()`, la vitesse, les raccourcis et les événements sont identiques à ceux du [lecteur vidéo](media.md#programmer-les-commandes). Le volume est un entier entre 0 et 100.
+
+## Balance et boucles
+
+Glissez le curseur vers la gauche ou la droite. Dans le modèle Field radio, le bouton qui affiche la position rétablit le centre. La balance varie de −100 (gauche) à 100 (droite). Au centre, les deux canaux conservent leur niveau. À 50, le canal gauche passe à la moitié de son amplitude et le droit reste intact. Les indicateurs et le mixeur utilisent les mêmes gains.
+
+Vous pouvez aussi écrire `sound.value.balance = -60` ou appeler `sound.value.setBalance(-60)`. `@volumechange` fournit `$event.balance`, `$event.volume` et `$event.muted`. Les valeurs dynamiques sont bornées.
+
+Le mixeur suit la durée en centièmes d’échantillon à 48 kHz. Un son de 80 échantillons par canal se répète toutes les 1,667 ms environ. Son affichage `durationMs` est arrondi à 2 ms. Aucun silence ne complète cette boucle jusqu’à 2 ms. L’interpolation tient compte de la vitesse, y compris au retour au début du son. Si le média comprend aussi de la vidéo, la piste la plus longue détermine la durée. Préparez des extrémités compatibles pour éviter un clic entre deux valeurs d’amplitudes très différentes.
 
 ## Un son embarqué
 

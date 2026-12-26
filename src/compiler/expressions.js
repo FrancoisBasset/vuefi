@@ -115,7 +115,7 @@ function member(ctx, n) {
       const player = object.code
       const value =
         p === 'currentFrame'
-          ? `min_i(${player}.clip->frames-1,${player}.ms*${player}.clip->fps/1000)`
+          ? `media_frame(&${player})`
           : `${player}.clip->${p === 'frameRate' ? 'fps' : 'frames'}`
       return num(`(${player}.duration ? ${value} : 0)`)
     }

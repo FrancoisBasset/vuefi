@@ -11,6 +11,7 @@ import { promisify } from 'node:util'
 import test from 'node:test'
 import { PNG } from 'pngjs'
 import { build } from '../src/build.js'
+import { makeLoop } from './loops.js'
 import { makeHD, measuredTone } from './film.js'
 import { scratch } from './support.js'
 
@@ -157,6 +158,20 @@ function pixel(frame, x, y) {
   return frame.data.readUInt32BE((y * frame.width + x) * 4) >>> 8
 }
 
+async function verifySignal(t, vm, adapter) {
+  const tracks = (await fs.readdir(vm.audio)).filter((name) => /^DrvAudioPlay.*\.wav$/.test(name))
+  assert.ok(tracks.length, 'no audio driver capture')
+  const recordings = await Promise.all(tracks.map((name) => fs.readFile(path.join(vm.audio, name))))
+  const wav = recordings.sort((a, b) => b.length - a.length)[0]
+  for (const channel of [0, 1]) {
+    const hz = measuredTone(wav, channel)
+    assert.ok(Math.abs(hz - 600) < 4, 'frequency was ' + hz)
+    t.diagnostic(
+      `${adapter} channel ${channel + 1} · ${wav.readUInt32LE(24)} samples/s · ${hz.toFixed(2)} Hz`
+    )
+  }
+}
+
 test('VirtualBox · HD video, seeking and stereo capture', { timeout: 180000 }, async (t) => {
   // A single profile must outlive both guests. VBoxSVC may remain alive
   // between two invocations of VBoxManage.
@@ -215,16 +230,23 @@ test('VirtualBox · HD video, seeking and stereo capture', { timeout: 180000 }, 
       } finally {
         await vm.close()
       }
-      const tracks = (await fs.readdir(vm.audio)).filter((name) => /^DrvAudioPlay.*\.wav$/.test(name))
-      assert.ok(tracks.length, 'no audio driver capture')
-      const recordings = await Promise.all(tracks.map((name) => fs.readFile(path.join(vm.audio, name))))
-      const wav = recordings.sort((a, b) => b.length - a.length)[0]
-      for (const channel of [0, 1]) {
-        const hz = measuredTone(wav, channel)
-        assert.ok(Math.abs(hz - 600) < 4, 'frequency was ' + hz)
-        t.diagnostic(
-          `${adapter} channel ${channel + 1} · ${wav.readUInt32LE(24)} samples/s · ${hz.toFixed(2)} Hz`
-        )
-      }
+      await verifySignal(t, vm, adapter)
     })
+
+  await t.test('short loop on a 44.1 kHz output', async (t) => {
+    const project = path.join(dir, 'loop')
+    await fs.mkdir(project)
+    await makeLoop(project)
+    const { iso } = await build(project)
+    const vm = await virtualMachine(path.join(dir, 'loop-hda'), iso, 'hda', profile)
+    try {
+      await vm.waitFor((f) => f.data.includes(Buffer.from([180, 237, 207, 255])), 'start PCM loop', 30000)
+      await delay(1450)
+      await vm.key('1c', '9c')
+      await vm.waitFor((f) => f.data.includes(Buffer.from([186, 174, 206, 255])), 'pause PCM loop')
+    } finally {
+      await vm.close()
+    }
+    await verifySignal(t, vm, 'hda')
+  })
 })

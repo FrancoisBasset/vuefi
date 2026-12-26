@@ -270,6 +270,14 @@ test('Field radio plays a stereo playlist, meters real samples and advances afte
   const peak = (ch) =>
     Math.round((Math.max(...samples.filter((s, i) => i % 2 === ch).map(Math.abs)) * 100) / 32768) * 3
   assert.deepEqual(meter(), [300, peak(0), 300, peak(1)])
+  ui.tap('pan', 0.99)
+  assert.ok(meter()[1] === 0 && meter()[3] > 0)
+  ui.tap('pan', 0.01)
+  assert.ok(meter()[1] > 0 && meter()[3] === 0)
+  const reset = ui.find('-100')
+  assert.ok(reset.x + reset.w <= ui.id('sound').x + ui.id('sound').w)
+  ui.click('-100')
+  assert.ok(meter()[1] > 0 && meter()[3] > 0)
   ui.click('High tide')
   assert.ok(ui.find('02 / SHORELINE'))
   app.key(109)
