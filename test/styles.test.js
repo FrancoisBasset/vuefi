@@ -1,3 +1,6 @@
+import fs from 'node:fs/promises'
+import path from 'node:path'
+import { PNG } from 'pngjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { example, preview, scratch } from './support.js'
@@ -84,4 +87,86 @@ test('standalone elements use their natural height and explicit stretch fills co
     200
   )
   assert.equal(full.find('Exit').w, 304)
+})
+
+test('removing a conditional sibling preserves the focused input and loop key', async (t) => {
+  const ui = await preview(
+    await scratch(
+      t,
+      `
+    <script setup>
+    const first = ref('')
+    const last = ref('')
+    const active = ref(3)
+    const result = ref(0)
+    </script><template>
+    <main @keydown.left="active--">
+      <p v-if="!first.length">Name required</p>
+      <input v-model="first" placeholder="First" />
+      <input v-model="last" placeholder="Last" />
+      <button v-for="i in active" :key="active - i" @click="result = active - i">{{ active - i }}</button>
+      <p>Selected {{ result }}</p>
+    </main></template>`
+    )
+  )
+  for (const c of 'ana') ui.app.key(c.charCodeAt(0))
+  assert.ok(ui.find('ana') && ui.find('Last'))
+  ui.click('1')
+  ui.app.key(65538)
+  ui.app.key(13)
+  assert.ok(ui.find('Selected 1'))
+})
+
+test('an offscreen first control is revealed only on navigation', async (t) => {
+  const ui = await preview(
+    await scratch(
+      t,
+      `<template><main><p>Title</p>
+    <p v-for="n in 25">{{ n }}</p><button @click="uefi.exit()">Exit</button></main></template>`
+    ),
+    480,
+    240
+  )
+  assert.equal(ui.find('Title').y, 8)
+  ui.app.key(9)
+  assert.ok(ui.find('Exit').y >= 0 && ui.find('Exit').y + ui.find('Exit').h <= 240)
+})
+
+test('flex items yield capped space and the caret stays inside a short input', async (t) => {
+  const ui = await preview(
+    await scratch(
+      t,
+      `<script setup>const s=ref('')</script>
+    <template><main><input v-model="s" placeholder="Name"/><div><p class="cap">A</p><p>B</p><p>C</p></div></main></template>
+    <style>input{height:12px} div{flex-direction:row;width:400px} p{flex:1} .cap{max-width:80px}</style>`
+    ),
+    480,
+    240
+  )
+  assert.deepEqual(
+    ['A', 'B', 'C'].map((text) => ui.find(text).w),
+    [80, 160, 160]
+  )
+  const input = ui.find('Name')
+  assert.equal(ui.rgb[(input.y + input.h + 6) * 480 + input.x + 5], 0xffffff)
+})
+
+test('opaque PNG respects rounded corners, border, padding and intrinsic aspect ratio', async (t) => {
+  const dir = await scratch(
+    t,
+    `<template><img src="./red.png" /></template>
+    <style>img{width:72px;border-width:4px;border-color:blue;background:green;padding:8px;border-radius:20px}</style>`
+  )
+  const png = new PNG({ width: 8, height: 4 })
+  for (let i = 0; i < 32; i++) png.data.writeUInt32BE(0xff0000ff, i * 4)
+  await fs.writeFile(path.join(dir, 'red.png'), PNG.sync.write(png))
+  const ui = await preview(dir, 160, 120)
+  const { x, y, h } = ui.nodes()[0]
+  assert.equal(h, 48)
+  const at = (i, j) => ui.rgb[(y + j) * 160 + x + i]
+  assert.equal(at(0, 0), 0xffffff)
+  assert.equal(at(36, 0), 0xff)
+  assert.equal(at(36, 10), 0x8000)
+  assert.equal(at(12, 12), 0x8000)
+  assert.equal(at(36, 18), 0xff0000)
 })

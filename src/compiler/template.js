@@ -101,7 +101,7 @@ function loop(ctx, p) {
   if (parsed.key) alias(parsed.key, num(id))
   const count = list.type === 'array' ? list.length : `loop_count(${list.code})`
   build.view.push(`for (int ${id}=0, ${end}=${count}; ${id}<${end} && !fault; ++${id}) {`)
-  return { ...ctx, vars, loop: true }
+  return { ...ctx, vars, loop: build.id('iteration'), index: id }
 }
 
 function styles(ctx, el, node, kind, inherited, classes, dynamic, root) {
@@ -165,8 +165,7 @@ function element(ctx, el, parent, inherited, depth) {
   const { source, build } = ctx
   if (depth > 40 || ++build.elements > 2048) source.fail(el, 'Too many nested or expanded elements.')
   const key = el.props.find((p) => p.rawName === ':key')
-  if (key && (!directive(el, 'for') || !scalar(expr(ctx, expression(ctx, key)))))
-    source.fail(key, 'Use a scalar :key on the element with v-for.')
+  if (key && !directive(el, 'for')) source.fail(key, 'Use a scalar :key on the element with v-for.')
   if (ctx.imports.has(el.tag)) return component(ctx, el, parent, inherited, depth)
   let kind = tags.get(el.tag)
   if (!kind) source.fail(el, `Unsupported <${el.tag}>. Use a native tag or import a .vue component.`)
@@ -223,7 +222,9 @@ function element(ctx, el, parent, inherited, depth) {
   if (kind === 'BUTTON' && !click) source.fail(el, 'Add @click to this button.')
   if (kind === 'INPUT' && !model) source.fail(el, 'Bind this input to a string ref with v-model.')
   const node = build.id('node')
-  build.view.push(`{ Node *${node} = begin_node(${kind}, ${parent || '0'}); if (fault) return;`)
+  build.view.push(
+    `{ Node *${node} = begin_node(${kind}, ${parent || '0'}, ${build.elements}, ${ctx.loop || 0}); if (fault) return;`
+  )
   const fonts = [...styles(ctx, el, node, kind, inherited, classes, dynamic, !parent)]
   if (click) build.view.push(`if (action == count-1) { ${handler(ctx, expression(ctx, click))} return; }`)
   if (model) {
@@ -269,6 +270,13 @@ function siblings(ctx, children, parent, fonts, depth) {
     }
     previous = b?.name
     const scope = forProp ? loop(ctx, forProp) : ctx
+    if (forProp) {
+      const key = el.props.find((p) => p.rawName === ':key')
+      const value = key ? expr(scope, expression(scope, key)) : num(scope.index)
+      if (!scalar(value)) ctx.source.fail(key, 'Use a scalar :key on the element with v-for.')
+      const code = value.type === 'string' ? `text_key(${value.code})` : `(u32)(${value.code})`
+      ctx.build.view.push(`u64 ${scope.loop} = node_key(${ctx.loop || 0}, ${code});`)
+    }
     element(scope, el, parent, fonts, depth)
     if (forProp || b) ctx.build.view.push('}')
   }

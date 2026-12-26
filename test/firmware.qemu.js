@@ -17,8 +17,8 @@ import { gallery, buildGallery } from '../tools/gallery.js'
 async function boot(t, name, background, media = 'folder', pointing = 'tablet') {
   const project = await scratch(t)
   if (name === 'simple-counter') await fs.copyFile(simpleCounter, path.join(project, 'App.vue'))
-  else if (name === 'scroll')
-    await fs.copyFile(new URL('./fixtures/scroll.vue', import.meta.url), path.join(project, 'App.vue'))
+  else if (name === 'scroll' || name === 'focus')
+    await fs.copyFile(new URL(`./fixtures/${name}.vue`, import.meta.url), path.join(project, 'App.vue'))
   else
     await fs.cp(name === 'gallery' ? gallery : example(name), project, {
       recursive: true,
@@ -173,6 +173,14 @@ function sameFrame(screen, ui, cursor) {
 function testBoot(name, background, check) {
   test('OVMF · ' + name, { timeout: 90000 }, async (t) => check(await boot(t, name, background)))
 }
+
+testBoot('focus', 0xffffff, async ({ keys, shot, screen, ui }) => {
+  sameFrame(screen, ui)
+  await keys('a', 'n', 'a', 'tab', 'b')
+  for (const key of [97, 110, 97, 9, 98]) ui.app.key(key)
+  assert.ok(ui.find('First: ana / Last: b'))
+  sameFrame(await shot(), ui)
+})
 
 testBoot('minimal', 0xffffff, async ({ keys, shot, screen, ui, capture }) => {
   sameFrame(screen, ui)

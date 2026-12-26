@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.1 · Layout and focus
+
+- Keep keyboard focus when conditional elements disappear or keyed lists change order. Start long pages at the top until the user navigates.
+- Redistribute space in rows with capped flex items. Respect the border, padding, corner radius and natural proportions of PNGs. Clip the caret inside short fields.
+
 ## 0.3.0 · Neutral controls and faster mouse travel
 
 - `vuefi new` now starts with `minimal`, a working application without CSS. Use `-t counter` for the previous starter. The eight gallery applications define their own themes in their Vue components.

@@ -74,8 +74,11 @@ static void draw_text(Node *n, int focused) {
             }
             x += g->advance + s->spacing;
         }
-        if (focused && n->model && w >= 2)
-            rect(*n->model ? min_i(x, left + w - 2) : left, y, 2, line, 0, s->color, 0, 0);
+        if (focused && n->model && w >= 2) {
+            int top = max_i(y, n->y - scroll + s->border);
+            int bottom = min_i(y + line, n->y + n->h - scroll - s->border);
+            rect(*n->model ? min_i(x, left + w - 2) : left, top, 2, bottom - top, 0, s->color, 0, 0);
+        }
         str += len;
         while (*str == ' ')
             ++str;
@@ -84,12 +87,15 @@ static void draw_text(Node *n, int focused) {
 }
 static void draw_picture(Node *n) {
     const Image *im = n->image;
-    int y = n->y - scroll;
-    for (int j = max_i(0, -y); j < min_i(n->h, sys.height - y); ++j) {
-        for (int i = max_i(0, -n->x); i < min_i(n->w, sys.width - n->x); ++i) {
-            int u = i * im->width / n->w, v = j * im->height / n->h;
+    int px = n->s.px + n->s.border, py = n->s.py + n->s.border;
+    int x = n->x + px, y = n->y - scroll + py;
+    int w = n->w - 2 * px, h = n->h - 2 * py;
+    int r = clamp(n->s.radius - min_i(px, py), 0, max_i(0, min_i(w, h) / 2));
+    for (int j = max_i(0, -y); j < min_i(h, sys.height - y); ++j) {
+        for (int i = max_i(0, -x); i < min_i(w, sys.width - x); ++i) {
+            int u = i * im->width / w, v = j * im->height / h;
             const u8 *p = im->rgba + 4 * (v * im->width + u);
-            dot(n->x + i, y + j, (u32)(p[0] << 16 | p[1] << 8 | p[2]), p[3]);
+            dot(x + i, y + j, (u32)(p[0] << 16 | p[1] << 8 | p[2]), p[3] * coverage(i, j, w, h, r) / 255);
         }
     }
 }

@@ -13,6 +13,7 @@ typedef struct {
 } Style;
 typedef struct {
     int kind, end, x, y, w, h, start, interactive;
+    u64 key;
     Style s;
     u16 *model;
     Text placeholder;
@@ -54,11 +55,22 @@ static int loop_count(int n) {
     check(n >= 0 && n <= MAX_NODES, L"Loop count outside 0..512");
     return clamp(n, 0, MAX_NODES);
 }
-static Node *begin_node(int kind, Node *parent) {
+// A template site is stable even if a conditional sibling disappears. Include
+// the whole loop path to distinguish multiple instances of the same site.
+static u64 node_key(u64 path, u64 value) {
+    return (path * 1099511628211ULL) ^ (value + 1);
+}
+static u64 text_key(Text text) {
+    u64 key = 0;
+    while (*text)
+        key = node_key(key, *text++);
+    return key;
+}
+static Node *begin_node(int kind, Node *parent, int site, u64 path) {
     Node *node = &nodes[min_i(count, MAX_NODES)];
     ++count;
     check(count <= MAX_NODES, L"More than 512 elements");
-    *node = (Node){.kind = kind, .start = used};
+    *node = (Node){.kind = kind, .start = used, .key = node_key(path, site)};
     Style *s = &node->s;
     if (parent) {
         s->size = parent->s.size;
@@ -130,8 +142,8 @@ static void measure(int i) {
         if (n->kind == INPUT) w = 200;
         h = line_height(n);
     } else if (n->image) {
-        w = n->image->width;
-        h = n->image->height;
+        w = n->image->width + 2 * s->border;
+        h = n->image->height + 2 * s->border;
     } else {
         CHILDREN(i, c) {
             measure(c);
@@ -177,18 +189,38 @@ static void size_children(int i, int fixed_height) {
         grow += a->s.grow;
         if (!a->s.grow) rest -= s->row ? a->w : a->h;
     }
+    // Freeze capped columns before redistributing unused space to their peers.
+    if (s->row && grow) {
+        int again;
+        do {
+            again = 0;
+            CHILDREN(i, c) {
+                Node *a = &nodes[c];
+                int cap = a->s.max_width, weight = a->s.grow;
+                if (!weight || !cap || (long long)rest * weight <= (long long)cap * grow) continue;
+                a->w = cap;
+                a->s.grow = 0;
+                rest -= cap;
+                grow -= weight;
+                again = 1;
+            }
+        } while (again && grow);
+    }
     int total = 0;
     CHILDREN(i, c) {
         Node *a = &nodes[c];
         if (a->s.grow && grow) {
-            int amount = max_i(rest, 0) * a->s.grow / grow;
+            int amount = (int)((long long)max_i(rest, 0) * a->s.grow / grow);
             if (s->row)
                 a->w = amount;
             else
                 a->h = amount;
         }
         int grows_vertically = !s->row && a->s.grow;
-        if (a->image && !a->s.height && !grows_vertically) a->h = a->w * a->image->height / a->image->width;
+        if (a->image && !a->s.height && !grows_vertically) {
+            int inner = max_i(0, a->w - 2 * (a->s.px + a->s.border));
+            a->h = inner * a->image->height / a->image->width + 2 * (a->s.py + a->s.border);
+        }
         size_children(c, grows_vertically);
         total = s->row ? max_i(total, a->h) : total + a->h + (c == i + 1 ? 0 : s->gap);
     }
@@ -233,6 +265,10 @@ static void arrange(void) {
     root->w = dimension(root->s.width, sys.width, natural ? min_i(root->w, sys.width) : sys.width);
     if (root->s.max_width) root->w = min_i(root->w, root->s.max_width);
     root->h = dimension(root->s.height, sys.height, root->kind == BOX ? sys.height : root->h);
+    if (root->image && !root->s.height) {
+        int inner = max_i(0, root->w - 2 * (root->s.px + root->s.border));
+        root->h = inner * root->image->height / root->image->width + 2 * (root->s.py + root->s.border);
+    }
     size_children(0, 0);
     content_height = root->h;
     scroll = clamp(scroll, 0, content_height - sys.height);

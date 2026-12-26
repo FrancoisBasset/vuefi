@@ -2,10 +2,16 @@
 static int can_focus(int i) {
     return !fault && i >= 0 && i < count && nodes[i].interactive;
 }
+static u64 focus_key;
+static void set_focus(int i) {
+    focus = i;
+    focus_key = i >= 0 ? nodes[i].key : 0;
+}
 static void move_focus(int direction) {
     for (int k = 0; k < count; ++k) {
         focus = (focus + count + direction) % count;
         if (can_focus(focus)) {
+            set_focus(focus);
             Node *n = &nodes[focus];
             if (n->y < scroll + 6) scroll = max_i(0, n->y - 6);
             if (n->y + n->h > scroll + sys.height - 6) scroll = n->y + n->h + 6 - sys.height;
@@ -13,7 +19,7 @@ static void move_focus(int direction) {
             return;
         }
     }
-    focus = -1;
+    set_focus(-1);
 }
 static void frame(int action) {
     used = count = next_string = 0;
@@ -38,16 +44,24 @@ static int cursor_kind(void) {
 static void redraw(void) {
     if (!fault) frame(-1);
     arrange();
-    if (!fault && !can_focus(focus)) {
-        focus = -1;
-        move_focus(1);
+    if (!fault) {
+        int next = -1;
+        for (int i = 0; i < count; ++i) {
+            if (!can_focus(i)) continue;
+            if (focus >= 0 && nodes[i].key == focus_key) {
+                next = i;
+                break;
+            }
+            if (next < 0 && nodes[i].y >= scroll && nodes[i].y < scroll + sys.height) next = i;
+        }
+        set_focus(next);
     }
     hover = hit_test();
     paint();
 }
 static void activate(int id) {
     if (!can_focus(id)) return;
-    focus = id;
+    set_focus(id);
     if (nodes[id].kind != INPUT) frame(id);
     redraw();
 }

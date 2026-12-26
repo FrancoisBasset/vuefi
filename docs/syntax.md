@@ -115,7 +115,7 @@ Chaque emplacement statique crée une instance distincte. Un composant masqué p
 | `v-if`, `v-else-if`, `v-else` | Branches adjacentes. Placez les boucles et les conditions sur des éléments distincts. |
 | `<p v-pre>{{ brut }}</p>` | Affiche les accolades et leur contenu comme du texte littéral. Les balises restent limitées aux éléments natifs pris en charge. |
 | `v-for="n in 4"` | Valeurs de 1 à 4. Le second alias facultatif donne l’indice à partir de zéro. |
-| `v-for="(item, i) in items"` | Tableau ou `uefi.files`. La liaison facultative `:key` est vérifiée comme expression scalaire. Le rendu reconstruit la liste dans l’ordre sans réconciliation des instances. |
+| `v-for="(item, i) in items"` | Tableau ou `uefi.files`. Une clé scalaire `:key` unique et stable conserve le focus quand les éléments changent de position. Sans clé, le focus suit l’indice. Le rendu reconstruit la liste dans l’ordre. |
 | `class="panel"` et `:class="ok ? 'on' : 'off'"` | Une ou plusieurs classes statiques, plus une condition à deux chaînes littérales. |
 
 Les directives d’événements utilisent les formes courtes `@click` et `@keydown`. Sur la racine de l’application, `@keydown.left`, `.right`, `.up`, `.down`, `.enter`, `.space` et `.backspace` interceptent la touche correspondante. Pour les caractères imprimables hors espace, utilisez `@keydown="typeKey($event.key)"`. Le paramètre reçu est une chaîne d’un caractère. Voir la [calculatrice](../examples/calculator/App.vue).
