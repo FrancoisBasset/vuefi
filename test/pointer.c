@@ -4,6 +4,88 @@
 #include "efi.h"
 #include "pointer.h"
 
+static Motion report;
+static int split_reads, direct_connected;
+static Pointer splitter, mouse;
+
+static Status read_report(Pointer *device, Motion *m) {
+    if (device == &splitter) ++split_reads;
+    *m = report;
+    return 0;
+}
+static Status get_interface(Handle h, const Guid *type, void **iface) {
+    assert(type == &pointer_id);
+    if (h == &mouse && !direct_connected) return 1;
+    *iface = h;
+    return 0;
+}
+static Status list_mice(u32 search, const Guid *type, void *key, u64 *total, Handle **list) {
+    static Handle handles[] = {&splitter, &mouse};
+    if (type != &pointer_id) return 1;
+    *total = direct_connected ? 2 : 1;
+    *list = handles;
+    return 0;
+}
+static Status free_list(void *list) {
+    return 0;
+}
+static void relative_positions(void) {
+    static PointerMode scaled = {65536, 65536, 65536, 1, 1}, native = {8, 4, 0, 1, 1};
+    static Boot boot = {.protocol = get_interface, .handles = list_mice, .free = free_list};
+    static System system = {.input_handle = &splitter};
+    bs = &boot;
+    st = &system;
+    splitter = (Pointer){.read = read_report, .mode = &scaled};
+    mouse = (Pointer){.read = read_report, .mode = &native};
+    Cursor c = {.x = 640, .y = 400};
+    pointers();
+    report = (Motion){-8192, 16384, -8192};
+    assert(read_mouse(&c) && c.x == 639 && c.y == 402 && c.wheel == -1);
+    report = (Motion){8192, -16384, 8192};
+    assert(read_mouse(&c) && c.x == 640 && c.y == 400 && c.wheel == 1);
+
+    // Both signs accumulate independently, even across a protocol notification.
+    report = (Motion){2048, -2048};
+    assert(!read_mouse(&c));
+    pointers();
+    assert(!read_mouse(&c));
+    assert(!read_mouse(&c));
+    assert(read_mouse(&c) && c.x == 641 && c.y == 399);
+    report = (Motion){-4096, 4096};
+    assert(!read_mouse(&c));
+    report = (Motion){4096, -4096, 0, 1};
+    assert(read_mouse(&c) && c.pressed && c.down && c.x == 641 && c.y == 399);
+    assert(!read_mouse(&c));
+    report = (Motion){0};
+    assert(read_mouse(&c) && !c.pressed && !c.down);
+
+    // A direct device and its console relay must not alternate on each read.
+    direct_connected = 1;
+    pointers();
+    split_reads = 0;
+    report = (Motion){-1, 1, 4, 1};
+    assert(read_mouse(&c) && c.x == 640 && c.y == 400 && !c.wheel && c.pressed);
+    assert(read_mouse(&c) && c.x == 639 && c.y == 401 && !c.pressed && c.down);
+    direct_connected = 0;
+    assert(read_mouse(&c) && !c.down && !split_reads);
+    report = (Motion){8192, -8192};
+    assert(read_mouse(&c) && c.x == 640 && c.y == 400 && split_reads == 1);
+}
+
+static void relative_limits(void) {
+    RelativeAxis x = {0}, y = {0};
+    assert(relative_axis(&x, 1, 16) == 0);
+    assert(relative_axis(&y, 1, 16) == 0);
+    assert(relative_axis(&x, -1, 16) == 0);
+    assert(relative_axis(&y, 1, 16) == 1);
+    assert(relative_axis(&x, 1, 16) == 0);
+    assert(relative_axis(&x, 3, 32) == 0); // discard stale fractions on mode changes
+    assert(relative_axis(&x, 2147483647, 0) == 0);
+    assert(relative_axis(&x, 2147483647, 65536) == 262143);
+    assert(relative_axis(&x, -2147483647 - 1, 65536) == -262143);
+    assert(relative_axis(&x, -2147483647 - 1, ~0ULL) == 0);
+}
+
 static void absolute_positions(void) {
     Sample s;
     AbsoluteMode mode = {.min_x = 50, .min_y = 100, .max_x = 1050, .max_y = 600};
@@ -81,6 +163,8 @@ static void tablet_descriptor(void) {
 int main(void) {
     sys.width = 1280;
     sys.height = 800;
+    relative_positions();
+    relative_limits();
     absolute_positions();
     buttons();
     mouse_descriptor();

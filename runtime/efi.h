@@ -101,12 +101,16 @@ typedef struct {
     int dx, dy, dz;
     u8 left, right;
 } Motion;
+typedef struct {
+    u64 resolution_x, resolution_y, resolution_z;
+    u8 left, right;
+} PointerMode;
 typedef struct Pointer Pointer;
 struct Pointer {
     Status (*reset)(Pointer *, u8);
     Status (*read)(Pointer *, Motion *);
     Handle ready;
-    void *mode;
+    PointerMode *mode;
 };
 typedef struct {
     u64 min_x, min_y, min_z, max_x, max_y, max_z;
@@ -155,6 +159,7 @@ typedef struct {
 } MemoryRange;
 
 _Static_assert(__builtin_offsetof(System, boot) == 96, "System table ABI");
+_Static_assert(__builtin_offsetof(PointerMode, left) == 24, "Simple pointer mode ABI");
 _Static_assert(__builtin_offsetof(Boot, locate) == 24 + 37 * 8, "Boot services ABI");
 _Static_assert(__builtin_offsetof(Boot, notify) == 24 + 18 * 8, "Protocol notification ABI");
 _Static_assert(__builtin_offsetof(Boot, load) == 24 + 22 * 8, "LoadImage ABI");

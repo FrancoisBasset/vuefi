@@ -4,7 +4,7 @@ typedef struct {
 } Sample;
 
 // Scale the full inclusive range into the visible pixels without overflowing
-// on a 64-bit EFI_ABSOLUTE_POINTER_MODE. Relative motion needs no rescaling.
+// on a 64-bit EFI_ABSOLUTE_POINTER_MODE.
 static int absolute_pixel(u64 value, u64 span, int extent) {
     if (!span || extent <= 1) return 0;
     if (value >= span) return extent - 1;
@@ -26,9 +26,30 @@ static int absolute_sample(const AbsoluteMode *mode, Position p, Sample *s) {
 
 #include "usb.h"
 typedef struct {
+    u64 resolution;
+    long long remainder;
+} RelativeAxis;
+
+// Simple Pointer reports counts per mm. EDK II's console can turn one USB
+// count at 8 counts/mm into 8192 at 65536 counts/mm. Keep up to 8 px/mm,
+// carrying signed fractions so slow movement and reversals stay accurate.
+static int relative_axis(RelativeAxis *axis, int delta, u64 resolution) {
+    if (axis->resolution != resolution) *axis = (RelativeAxis){.resolution = resolution};
+    // Zero denotes an unsupported axis. Leave room for 8 * INT32 + remainder.
+    if (!resolution || resolution > (1ULL << 62)) return 0;
+    if (resolution <= 8) return delta;
+    long long units = 8LL * delta + axis->remainder;
+    axis->remainder = units % (long long)resolution;
+    return (int)(units / (long long)resolution);
+}
+typedef struct {
+    RelativeAxis x, y, wheel;
+} RelativeMotion;
+typedef struct {
     Handle handle;
     const Guid *type;
     UsbMouse usb;
+    RelativeMotion motion;
     int down;
 } PointDevice;
 static PointDevice devices[12];
@@ -47,8 +68,7 @@ static Handle watch_pointers(void) {
     return event;
 }
 
-// A console proxy can exist without any connected mouse. Try all handles,
-// including the device-specific ones, and let an idle proxy return NOT_READY.
+// Keep the console proxy available if the last physical mouse disappears.
 static void pointers(void) {
     PointDevice found[COUNT(devices)];
     int n = 0;
@@ -65,8 +85,12 @@ static void pointers(void) {
             if (type == &usb_id &&
                 (protocol(h, &pointer_id) || protocol(h, &absolute_id) || !usb_mouse(iface, &d.usb)))
                 continue;
-            for (int j = 0; j < device_count; ++j)
-                if (devices[j].handle == h && devices[j].type == type) d.down = devices[j].down;
+            for (int j = 0; j < device_count; ++j) {
+                if (devices[j].handle != h || devices[j].type != type) continue;
+                d.down = devices[j].down;
+                d.motion = devices[j].motion;
+                break;
+            }
             found[n++] = d;
         }
         bs->free(list);
@@ -76,10 +100,19 @@ static void pointers(void) {
     next_device = 0;
     sys.pointer = device_count != 0;
 }
+// A console splitter drains the same event queues as the individual mice.
+// Alternating between them can separate a press from its release.
+static int has_direct_mouse(void) {
+    for (int i = 0; i < device_count; ++i)
+        if (devices[i].type == &pointer_id && devices[i].handle && devices[i].handle != st->input_handle)
+            return 1;
+    return 0;
+}
 static int device_sample(PointDevice *d, Sample *s) {
     // Look up the current interface before dereferencing it. USB devices can
     // disappear while the app runs or while a child owns the console.
     if (!d->handle) return 0;
+    if (d->type == &pointer_id && d->handle == st->input_handle && has_direct_mouse()) return 0;
     void *iface = protocol(d->handle, d->type);
     if (!iface) {
         d->handle = 0;
@@ -96,7 +129,11 @@ static int device_sample(PointDevice *d, Sample *s) {
         Pointer *p = iface;
         Motion m = {0};
         if (p->read(p, &m)) return 0;
-        *s = (Sample){m.dx, m.dy, m.dz, !!m.left, 0};
+        const PointerMode *mode = p->mode;
+        *s = (Sample){.x = relative_axis(&d->motion.x, m.dx, mode ? mode->resolution_x : 8),
+                      .y = relative_axis(&d->motion.y, m.dy, mode ? mode->resolution_y : 8),
+                      .wheel = relative_axis(&d->motion.wheel, m.dz, mode ? mode->resolution_z : 8),
+                      .left = !!m.left};
         return 1;
     }
     return usb_sample(iface, &d->usb, s);

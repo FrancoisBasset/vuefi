@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.2 · Relative mouse movement
+
+- Fix the cursor jumping between screen edges on UEFI systems that report high-resolution relative motion. Scale each axis using the device's resolution and keep fractional movement between reports.
+- Prefer direct Simple Pointer devices when the console also relays their events. This keeps button presses and releases together.
+- Rebuild the EFI or ISO and replace the old image on your test media.
+
 ## 0.2.1 · Pointer input
 
 - Use an absolute USB tablet in QEMU. Document the EFI, USB Tablet and xHCI settings tested with VirtualBox.
