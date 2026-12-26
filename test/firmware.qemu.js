@@ -11,7 +11,7 @@ import { makeMedia } from '../src/media/convert.js'
 import { build, inspectEFI } from '../src/build.js'
 import { example, scratch, simpleCounter } from './support.js'
 import { gallery, buildGallery } from '../tools/gallery.js'
-import { makeFilm, film, measuredTone } from './film.js'
+import { makeFilm, makeHD, film, measuredTone } from './film.js'
 import { makeTypeProject } from './typeface.js'
 
 async function boot(t, name, background, media = 'folder', pointing = 'tablet') {
@@ -20,7 +20,8 @@ async function boot(t, name, background, media = 'folder', pointing = 'tablet') 
     await makeFilm(project)
     if (name !== 'film')
       await fs.writeFile(path.join(project, 'App.vue'), film.replace('<video ', '<video storage="external" '))
-  } else if (name === 'typeface') await makeTypeProject(project)
+  } else if (name === 'hd') await makeHD(project)
+  else if (name === 'typeface') await makeTypeProject(project)
   else if (name === 'simple-counter') await fs.copyFile(simpleCounter, path.join(project, 'App.vue'))
   else if (['scroll', 'focus', 'drawing', 'volumes', 'grid', 'ports', 'palette'].includes(name))
     await fs.copyFile(new URL(`./fixtures/${name}.vue`, import.meta.url), path.join(project, 'App.vue'))
@@ -971,5 +972,29 @@ test(
       'selected data attribute'
     )
     sameFrame(picked, ui)
+  }
+)
+
+test(
+  'OVMF · HD media on ISO uses indexed 30 fps images with matching seek and moving overlay',
+  { timeout: 90000 },
+  async (t) => {
+    const { ui, screen, keys, shot, capture } = await boot(t, 'hd', 0xffffff, 'cdrom', 'hda')
+    assert.ok(ui.find('Cinema 1280 × 720 · 30 fps'), ui.texts())
+    sameFrame(screen, ui)
+    const get = (frame, x, y) => frame.rgb[frame.w * y + x]
+    assert.equal(get(screen, 28, 380), 0xffffff)
+    await keys('b')
+    ui.app.key(98)
+    const middle = await waitForFrame(shot, ui)
+    assert.equal(get(middle, 28, 380), 0xff0000)
+    assert.equal(get(middle, 190, 380), 0xffffff)
+    await keys('k')
+    ui.app.key(107)
+    const next = await waitForFrame(shot, ui)
+    assert.ok(ui.texts().some((s) => s.startsWith('Frame 40/90 plays')))
+    assert.equal(get(next, 190, 380), 0xff)
+    assert.equal(get(next, 340, 380), 0xffffff)
+    await capture('cinema-hd', next)
   }
 )

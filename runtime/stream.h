@@ -1,13 +1,13 @@
 #pragma once
 // A VFM reader only needs the directory, one window of packed images shared
 // by the display and a short private PCM window for each active player.
-#define MAX_FRAME_BYTES (480 * 270 * 3 + 8)
+#define MAX_FRAME_BYTES (VIDEO_CAPACITY * 3 + 8)
 struct Stream {
     Reader source;
     u32 base, pcm_offset, pcm_bytes;
     u32 source_bytes, source_rate, channels, byte_width;
     Clip clip;
-    u32 offsets[24 * 240];
+    u32 offsets[VIDEO_MAX_FPS * MEDIA_SECONDS];
     u8 pcm[65536];
 };
 static Stream *file_open(Player *p, Text path, int *error);
@@ -51,9 +51,10 @@ static int stream_header(Stream *s, int video) {
     if (s->source.size < sizeof(head) || !file_read(s, 0, sizeof(head), head)) return 0;
     u32 bytes = head[1], width = head[2], height = head[3], fps = head[4], frames = head[5],
         samples = head[6], ms = head[7];
-    if (head[0] != 0x314d4656u || !bytes || bytes > 256u * 1024 * 1024 || fps != 24 ||
-        frames > COUNT(s->offsets) || samples > 48000 * 240 || !ms || ms > 240000 ||
-        (video ? !frames : !samples) || width > 480 || height > 270 ||
+    if (head[0] != 0x314d4656u || !bytes || bytes > 256u * 1024 * 1024 || !fps || fps > VIDEO_MAX_FPS ||
+        frames > fps * MEDIA_SECONDS || samples > 48000 * MEDIA_SECONDS || !ms || ms > 1000 * MEDIA_SECONDS ||
+        (video ? !frames : !samples) || width > VIDEO_MAX_EDGE || height > VIDEO_MAX_EDGE ||
+        width * height > VIDEO_MAX_PIXELS || (video && width * height > VIDEO_CAPACITY) ||
         (frames ? !width || !height : width || height) || samples * 4 > bytes ||
         (!frames && bytes != samples * 4))
         return 0;
@@ -64,7 +65,7 @@ static int stream_header(Stream *s, int video) {
         if (!file_read(s, sizeof(head), frames * 4, s->offsets) || s->offsets[0] != samples * 4) return 0;
         for (u32 i = 0; i < frames; i++) {
             u32 here = s->offsets[i], next = i + 1 < frames ? s->offsets[i + 1] : bytes;
-            if (here >= bytes || (here & 1) || next < here || next - here > MAX_FRAME_BYTES) return 0;
+            if (here >= bytes || (here & 1) || next < here || next - here > width * height * 3 + 8) return 0;
         }
     }
     s->clip = (Clip){0, bytes, s->offsets, width, height, fps, frames, samples, ms, 0};

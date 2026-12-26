@@ -188,7 +188,7 @@ static int media_step(int delta) {
     }
     return dirty;
 }
-static int media_signal(int *id, int *kind) {
+static void media_detach(void) {
     for (int i = 0; i < PLAYER_COUNT; ++i) {
         Player *p = players + i;
         if (!p->visible && p->clip) {
@@ -199,6 +199,11 @@ static int media_signal(int *id, int *kind) {
             *p = (Player){0};
             ++audio_revision;
         }
+    }
+}
+static int media_signal(int *id, int *kind) {
+    for (int i = 0; i < PLAYER_COUNT; ++i) {
+        Player *p = players + i;
         if (!p->pending) continue;
         for (int e = EV_LOADEDMETADATA; e <= EV_RATECHANGE; e++)
             if (p->pending & (1u << e)) {

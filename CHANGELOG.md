@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.23.0 · Video profiles and synchronization
+
+- Set a [video conversion size and frame rate](docs/media.md#choisir-la-qualité) in the template or in `vuefi media`. Keep the 480 × 270, 24 fps default and add profiles up to 1280 × 720, with a portrait orientation for vertical sources.
+- Correct non-square pixels, honor rotation metadata and preserve audio and video track start offsets. Index a delayed video over a single shared black frame.
+- Size the shared decode buffer to the actual video dimensions. Keep support for earlier VFM files. Expose `frameRate`, `frameCount` and `currentFrame` on video refs. Synchronize metadata even when a label precedes the player.
+- Compare 30 fps HD material with the preview after seeking in QEMU. Test seeking, playback, pause, looping and both stereo channels under VirtualBox on HDA and AC97. Measure video frame changes separately from UI callbacks in the benchmark.
+
 ## 0.22.0 · Component reference and navigation
 
 - Publish [compatibility tables](docs/compatibility.md) for HTML, all 22 input types, CSS, Vue, events, SVG, MathML, formats and hardware. Check the tables against compiler registries and parse a sample for every documented CSS property.

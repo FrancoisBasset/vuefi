@@ -5,8 +5,9 @@ Lancez `npm run benchmark` dans un clone après `npm ci`, avec FFmpeg, QEMU et O
 ## Ce que mesure le test
 
 - Le premier écran simule un petit compteur animé. Le second ajoute le film de `cinema` affiché sur 800 × 450 pixels, sans sortie audio.
-- Après 500 ms de démarrage, l’application compte ses appels à `onFrame` pendant au moins 4 secondes. Elle cumule les millisecondes réellement écoulées et mémorise le plus grand intervalle observé. Les barres de résultat indiquent le nombre d’appels, les centièmes de seconde, le plus long intervalle en millisecondes et les Mio de pages conventionnelles libres. Le test [lit ces mesures à l’écran](../test/performance.js) via QMP.
-- Le nombre d’appels par seconde inclut la reconstruction de l’interface, le dessin et l’attente du firmware. La minuterie demande un réveil toutes les 20 ms. Le clip est converti à 24 images par seconde. L’interface peut recevoir plusieurs appels pendant la durée d’une même image vidéo.
+- Pour un essai HD, utilisez `VUEFI_BENCH_HD=1 npm run benchmark`. Le test prépare un carré mobile sur deux aplats de couleur, encodé en 1280 × 720 à 30 images par seconde et lu depuis un fichier VFM externe. L’affichage reste de 800 × 450 pixels.
+- Après 500 ms de démarrage, l’application compte ses appels à `onFrame` pendant au moins 4 secondes. Elle cumule les millisecondes réellement écoulées et mémorise le plus grand intervalle observé. Les barres de résultat indiquent le nombre d’appels, les centièmes de seconde, le plus long intervalle en millisecondes et les Mio de pages conventionnelles libres et le nombre de changements d’indice d’image vidéo augmenté de un. Le test [lit ces mesures à l’écran](../test/performance.js) via QMP.
+- Le nombre d’appels par seconde inclut la reconstruction de l’interface, le dessin et l’attente du firmware. La minuterie demande un réveil toutes les 20 ms. Le clip standard est converti à 24 images par seconde. Le compteur séparé de changements d’indice relève la propriété `currentFrame` à chaque appel et compte au maximum un changement par appel. Il ne mesure pas directement le signal envoyé à un écran physique. L’interface peut recevoir plusieurs appels pendant la durée d’une même image vidéo.
 - Pour l’aperçu, le test mesure 180 appels au même code compilé en WebAssembly avec un pas de 20 ms après 30 appels de chauffe. Ce temps inclut la génération des pixels. Le transfert final sur le Canvas du navigateur est mesuré séparément si vous utilisez les outils du navigateur.
 - Le poids du fichier EFI et le champ PE `SizeOfImage` distinguent les données distribuées de l’espace réservé pour le code et les données en mémoire. Les tampons de l’écran, les fichiers et le pilote audio demandent des allocations supplémentaires.
 
@@ -25,6 +26,20 @@ Médianes de trois passages alternés par version sur le même poste Linux x64, 
 | `SizeOfImage` du modèle `counter` | 999 424 octets | 548 864 octets |
 
 Les extrêmes légèrement au-dessus de 50 appels/s proviennent de la granularité de l’horloge et de la barre des centièmes de seconde. Pour reproduire la comparaison, utilisez le même fichier de test et le même composant de mesure dans les deux copies du dépôt.
+
+## Lecture HD depuis une ISO
+
+Trois passages alternés sur le même poste Linux x64, QEMU TCG, OVMF, 256 Mio, surface GOP de 1280 × 800. La seule différence entre les deux exécutables de test était le traitement des blocs de pixels du [décodeur](../runtime/frames.h). Les appels de l’interface et les changements de l’indice vidéo sont comptés séparément. Voici les médianes de ces essais.
+
+| Mesure pendant la lecture | Boucle scalaire | Blocs SSE2 de 32 pixels |
+| --- | ---: | ---: |
+| Appels de l’interface par seconde | 37,2 | 44,4 |
+| Changements d’indice vidéo par seconde | 30,0 | 29,9 |
+| Plus long intervalle entre deux appels | 35 ms | 26 ms |
+| Mémoire conventionnelle libre au démarrage | 192 Mio | 192 Mio |
+| Espace réservé par le PE | 5 111 808 octets | 5 111 808 octets |
+
+Le test utilise une animation synthétique de trois secondes en boucle, sans sortie audio. Ses grands aplats favorisent la compression. Un plan photographique complexe demande plus de lectures sur le disque. La mesure de mémoire au démarrage inclut les réserves du programme et de l’affichage. Elle précède l’ouverture du flux. Les [tampons supplémentaires](media.md#pourquoi-cette-architecture) restent bornés indépendamment de la durée du film.
 
 ## Coûts du rendu
 

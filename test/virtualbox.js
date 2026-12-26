@@ -11,7 +11,7 @@ import { promisify } from 'node:util'
 import test from 'node:test'
 import { PNG } from 'pngjs'
 import { build } from '../src/build.js'
-import { makeFilm, measuredTone } from './film.js'
+import { makeHD, measuredTone } from './film.js'
 import { scratch } from './support.js'
 
 const exec = promisify(execFile)
@@ -157,13 +157,13 @@ function pixel(frame, x, y) {
   return frame.data.readUInt32BE((y * frame.width + x) * 4) >>> 8
 }
 
-test('VirtualBox · video playback and stereo capture', { timeout: 180000 }, async (t) => {
+test('VirtualBox · HD video, seeking and stereo capture', { timeout: 180000 }, async (t) => {
   // A single profile must outlive both guests. VBoxSVC may remain alive
   // between two invocations of VBoxManage.
   const dir = await scratch(t)
   const profile = path.join(dir, 'profile')
   await fs.mkdir(profile)
-  await makeFilm(dir)
+  await makeHD(dir)
   const { iso } = await build(dir, { mediaStorage: 'external' })
   for (const adapter of ['hda', 'ac97'])
     await t.test(adapter, async (t) => {
@@ -173,14 +173,30 @@ test('VirtualBox · video playback and stereo capture', { timeout: 180000 }, asy
       try {
         const first = await waitFor((f) => color(f) === 0xff0000, 'EFI video', 30000)
         assert.equal(first.data.indexOf(Buffer.from([255, 102, 17, 255])), -1, 'device unavailable')
+        // Seek forwards and back while paused. Check the moving square
+        // inside the film as well as the background color of the frame.
+        await key('25', 'a5')
+        await waitFor((f) => color(f) === 0xff && pixel(f, 340, 380) === 0xffffff, 'seek to 1350ms')
+        await key('30', 'b0')
+        await waitFor((f) => color(f) === 0xff0000 && pixel(f, 190, 380) === 0xffffff, 'seek to 650ms')
+        await key('1f', '9f')
+        await waitFor((f) => color(f) === 0xff0000 && pixel(f, 28, 380) === 0xffffff, 'first video frame')
+        const start = Date.now()
         await key('39', 'b9')
-        await waitFor((f) => color(f) === 0xff, 'the second video frame')
+        await waitFor((f) => color(f) === 0xff, 'the second video scene')
+        const elapsed = Date.now() - start
+        assert.ok(elapsed >= 800 && elapsed < 2500, 'one-second scene took ' + elapsed + ' ms')
+        t.diagnostic('One-second scene observed after ' + elapsed + ' ms including capture')
         await key('39', 'b9')
         await delay(250)
         const paused = await screen()
         assert.equal(color(paused), 0xff)
         await delay(450)
         assert.ok((await screen()).data.equals(paused.data), 'paused frame changed')
+        await key('26', 'a6')
+        await key('39', 'b9')
+        await waitFor((f) => color(f) === 0xff0000, 'loop back to the first scene')
+        await waitFor((f) => color(f) === 0xff, 'loop reaches the second scene')
         await key('1f', '9f')
         await waitFor((f) => color(f) === 0xff0000, 'stop and rewind')
         await key('21', 'a1')

@@ -205,10 +205,12 @@ static int cursor_kind(void) {
                                                                           : HAND;
 }
 static void render_tree(void) {
-#if HAS_DYNAMIC
+#if HAS_DYNAMIC || USE_MEDIA
     int rounds = 0;
+    int dirty;
     do {
         check(++rounds <= 16, L"Dynamic component cycle");
+        dirty = 0;
 #endif
         if (fault) return;
 #if HAS_WATCHERS
@@ -216,9 +218,21 @@ static void render_tree(void) {
             check(pass < 15, L"Reactive update cycle");
         if (fault) return;
 #endif
+        // A label can read a player reference before that player binds its
+        // source. Revisit those reads only when binding changed the player.
+#if USE_MEDIA
+        int revision = audio_revision;
+#endif
         frame(-1);
+#if USE_MEDIA
+        if (!fault) media_detach();
+        dirty |= revision != audio_revision;
+#endif
 #if HAS_DYNAMIC
-    } while (!fault && app_sync());
+        if (!fault) dirty |= app_sync();
+#endif
+#if HAS_DYNAMIC || USE_MEDIA
+    } while (!fault && dirty);
 #endif
 }
 static void describe_event(Node *target);

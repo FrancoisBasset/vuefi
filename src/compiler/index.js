@@ -6,6 +6,7 @@ import { defaultFont } from './styles.js'
 import { instantiate } from './template.js'
 import { motionKeys } from './motion.js'
 import { fonts } from './font.js'
+import { maxEdge, maxFps, maxPixels, timeLimit } from '../media/profile.js'
 
 // Pick one text ABI before allocating refs, records or watcher snapshots.
 // Larger edit buffers cost nothing in applications without long textareas.
@@ -149,6 +150,12 @@ export function compile(project, { check = false } = {}) {
   // Reserve two generations for control identity. The hash table requires a
   // power of two. Dynamic loop bounds keep the normal 512-element ceiling.
   const limit = Math.min(512, 2 ** Math.ceil(Math.log2(Math.max(32, 2 * build.nodes))))
+  // A file picker can open any supported resolution. Otherwise size the
+  // shared frame to the largest decoded asset, including conditional sources.
+  const clips = [...build.clips.values()]
+  const capacity = build.features.has('FILE_VIDEO')
+    ? maxPixels
+    : Math.max(1, ...clips.map((c) => c.width * c.height))
   const body =
     [
       ...flags,
@@ -165,6 +172,11 @@ export function compile(project, { check = false } = {}) {
       '#define HAS_MOUNT ' + Number(build.mount.length > 0),
       '#define HAS_DYNAMIC ' + Number(build.arrive.length > 0),
       '#define PLAYER_COUNT ' + build.players,
+      '#define VIDEO_CAPACITY ' + capacity,
+      '#define VIDEO_MAX_EDGE ' + maxEdge,
+      '#define VIDEO_MAX_PIXELS ' + maxPixels,
+      '#define VIDEO_MAX_FPS ' + maxFps,
+      '#define MEDIA_SECONDS ' + timeLimit,
       '#define PICTURE_COUNT ' + build.pictureCount,
       '#define BITMAP_COUNT ' + build.bitmapCount,
       '#include "base.h"',

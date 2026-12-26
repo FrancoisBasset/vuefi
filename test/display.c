@@ -3,6 +3,7 @@
 #include "base.h"
 #include "efi.h"
 #include "scanout.h"
+#include "frames.h"
 enum { CAP = 1920 * 1080 };
 static u32 buffer[2][CAP], output[CAP];
 static int calls, area, fail;
@@ -84,7 +85,40 @@ static void exercise(int width, int height) {
     compare((Region){0});
     assert(area == count && calls == 1);
 }
+static void check_frames(void) {
+    u8 packet[256];
+    u16 result[128];
+    for (int n = 1; n < 100; n++) {
+        for (int align = 0; align < 16; align++) {
+            u8 *start = packet + align;
+            u16 *out = result + align + 1;
+            out[-1] = out[n] = 0x1745;
+            start[0] = n;
+            start[1] = 0x80;
+            start[2] = 0x42;
+            start[3] = 0xbe;
+            assert(frame_decode(out, n, start, 4));
+            for (int i = 0; i < n; i++)
+                assert(out[i] == 0xbe42);
+            assert(!frame_decode(out, n - 1, start, 4));
+            assert(!frame_decode(out, n, start, 3));
+            assert(out[-1] == 0x1745 && out[n] == 0x1745);
+            start[1] = 0;
+            for (int i = 0; i < n; i++) {
+                start[2 + 2 * i] = i;
+                start[3 + 2 * i] = 0xff - i;
+            }
+            assert(frame_decode(out, n, start, 2 + 2 * n));
+            for (int i = 0; i < n; i++)
+                assert(out[i] == i + 256 * (255 - i));
+            assert(!frame_decode(out, n, start, 1 + 2 * n));
+            assert(!frame_decode(out, n, start, 3 + 2 * n));
+            assert(out[-1] == 0x1745 && out[n] == 0x1745);
+        }
+    }
+}
 int main(void) {
+    check_frames();
     Graphics g = {.blit = transfer};
     display = &g;
     exercise(1, 1);

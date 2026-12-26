@@ -110,6 +110,14 @@ function member(ctx, n) {
       return num(
         `(${object.code}.duration ? ${object.code}.bounds.${p === 'naturalWidth' ? 'width' : 'height'} : 0)`
       )
+    if (object.tag === 'video' && ['frameRate', 'currentFrame', 'frameCount'].includes(p)) {
+      const player = object.code
+      const value =
+        p === 'currentFrame'
+          ? `min_i(${player}.clip->frames-1,${player}.ms*${player}.clip->fps/1000)`
+          : `${player}.clip->${p === 'frameRate' ? 'fps' : 'frames'}`
+      return num(`(${player}.duration ? ${value} : 0)`)
+    }
     if (object.tag === 'video' && (p === 'videoWidth' || p === 'videoHeight'))
       return num(
         `(${object.code}.duration ? ${object.code}.bounds.${p === 'videoWidth' ? 'width' : 'height'} : 0)`

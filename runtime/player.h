@@ -69,7 +69,8 @@ static void media_bind(Node *n, Player *p, const Clip *clip, Text file, int vide
     }
 }
 #if USE_VIDEO
-static u16 video_frame[480 * 270];
+static u16 video_frame[VIDEO_CAPACITY];
+#include "frames.h"
 static int read_frame(Player *p, int frame) {
     const Clip *clip = p->clip;
     u32 start = clip->offsets[frame];
@@ -87,28 +88,8 @@ static int read_frame(Player *p, int frame) {
     } else
 #endif
         ptr = clip->data + start;
-    const u8 *end = ptr + length;
-    int total = clip->width * clip->height, i = 0;
-    if (total > COUNT(video_frame)) return 0;
-    while (i < total) {
-        if (end - ptr < 4) return 0;
-        u32 code = ptr[0] | (ptr[1] << 8);
-        ptr += 2;
-        int n = (int)(code & 32767);
-        if (!n || n > total - i) return 0;
-        if (code & 0x8000) {
-            u16 color = (u16)(ptr[0] | (ptr[1] << 8));
-            ptr += 2;
-            for (int j = 0; j < n; ++j)
-                video_frame[i++] = color;
-        } else {
-            if (end - ptr < 2 * n) return 0;
-            memcpy(video_frame + i, ptr, 2 * n);
-            ptr += 2 * n;
-            i += n;
-        }
-    }
-    if (ptr != end) return 0;
+    int total = clip->width * clip->height;
+    if (total > COUNT(video_frame) || !frame_decode(video_frame, total, ptr, length)) return 0;
     cached_player = p;
     cached_offset = start;
     return 1;

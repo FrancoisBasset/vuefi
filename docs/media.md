@@ -17,6 +17,28 @@ npx vuefi dev
 
 Cliquez sur **Play film** dans l’aperçu. Le navigateur a besoin d’une interaction pour autoriser le son. Testez ensuite avec `npx vuefi run` ou créez l’ISO et l’EFI avec `npx vuefi build`. Dans ce modèle, les fichiers vidéo, audio et les sous-titres sont intégrés dans l’EFI. Il suffit de déplacer cet exécutable. Aucune installation de codec sur la machine cible.
 
+## Choisir la qualité
+
+`width` et `height` dimensionnent le lecteur à l’écran. `quality` et `fps` règlent la conversion du fichier source pendant le build.
+
+```html
+<video src="./intro.mp4" quality="high" fps="30"
+  width="800" height="450" autoplay controls loop muted />
+```
+
+| `quality` | Taille maximale en paysage | Usage |
+| --- | --- | --- |
+| `compact` | 320 × 180 | Petites vignettes, support lent ou budget limité. |
+| `standard` | 480 × 270 | Réglage par défaut. |
+| `high` | 800 × 450 | Interface avec une zone vidéo importante. |
+| `hd` | 1280 × 720 | Séquences courtes et détaillées, sur une machine suffisamment rapide. |
+
+La conversion conserve les proportions, tient compte des pixels non carrés et des rotations par quarts de tour. Les deux limites sont inversées pour le portrait. Les petites images à pixels carrés ne sont pas agrandies pendant la conversion. Un profil haut ne crée aucun détail absent de l’original.
+
+`fps` est un entier de 1 à 50, avec 24 par défaut. Ce nombre précise la cadence des images stockées. Le lecteur suit son horloge et saute les images en retard si le processeur, l’accès au support ou le transfert vidéo ne suit pas. Commencez par le réglage standard. Pour une scène qui ne se compresse presque pas, prévoyez environ 6 Mio/s en standard à 24 images/s et 53 Mio/s en HD à 30 images/s. Le poids réel varie selon le contenu. Les aplats et les images répétées coûtent beaucoup moins.
+
+Pour préparer une ressource à ouvrir plus tard, exécutez `npx vuefi media intro.mp4 --quality hd --fps 30`. Les attributs du template s’utilisent avec `src` ou `source`. Les fichiers lus par `:file` ont déjà leur résolution et leur cadence. Recompilez les applications plus anciennes avant d’ouvrir un fichier préparé avec les nouveaux réglages.
+
 ## Distribuer les médias
 
 | Choix dans le template | Effet du build |
@@ -58,7 +80,7 @@ const level = ref(70)
 </template>
 ```
 
-Un `src` direct remplace la liste des `<source>`. Si vous proposez plusieurs fichiers, le compilateur utilise la première source locale reconnue par ffprobe. `:src="intro ? './intro.mp4' : './loop.mp4'"` prépare les deux. Un lecteur est lié à un seul emplacement du template. Placez-le hors d’une boucle `v-for`. Un `v-if` qui le retire arrête la lecture et libère son état.
+Utilisez un `src` direct ou une liste de `<source>`. Si vous proposez plusieurs fichiers, le compilateur utilise la première source locale reconnue par ffprobe. `:src="intro ? './intro.mp4' : './loop.mp4'"` prépare les deux. Un lecteur est lié à un seul emplacement du template. Placez-le hors d’une boucle `v-for`. Un `v-if` qui le retire arrête la lecture et libère son état.
 
 | Attribut | Comportement |
 | --- | --- |
@@ -79,6 +101,7 @@ Dans le script, utilisez `film.value.play()`. Dans le template, `film.play()` es
 - `play()`, `pause()`, `toggle()`, `stop()`, `load()`, `requestFullscreen()`, `exitFullscreen()`.
 - `seek(s)` et `seekMs(ms)` déplacent la tête de lecture. `currentTime` est en secondes entières et `duration` est arrondie à la seconde supérieure. Utilisez `currentTimeMs` et `durationMs` pour la précision.
 - `volume`, `muted`, `loop`, `playbackRate`, `currentTime` et `currentTimeMs` sont modifiables. Les quatre premiers disposent aussi de `setVolume(n)`, `setMuted(bool)`, `setLoop(bool)` et `setPlaybackRate(n)`.
+- `videoWidth`, `videoHeight`, `frameRate` et `frameCount` décrivent les images du média converti. `currentFrame` est l’indice courant, à partir de zéro. Ces propriétés en lecture seule renvoient zéro en l’absence de vidéo chargée.
 - `playing`, `paused`, `ended`, `fullscreen`, `duration`, `durationMs`, `audioAvailable` et `error` sont en lecture seule.
 - Événements disponibles `@loadedmetadata`, `@play`, `@pause`, `@ended`, `@timeupdate`, `@seeking`, `@seeked`, `@volumechange`, `@ratechange` et `@error`. Par exemple, `@timeupdate="ms = $event.currentTimeMs"` met à jour une ref environ quatre fois par seconde. Les événements identiques sont regroupés par rendu. En boucle, la lecture repart sans événement de fin.
 
@@ -89,13 +112,13 @@ Dans le script, utilisez `film.value.play()`. Dans le template, `film.play()` es
 - **PC physique** reste à valider. Le pilote accepte Intel AC’97 `8086:2415` ou un contrôleur Intel HD Audio libre doté d’une sortie analogique compatible. Les chemins nécessitant un DSP, un mélangeur intermédiaire ou une configuration propriétaire, les sorties HDMI et les casques USB restent hors périmètre. Sans périphérique compatible, la vidéo avance, l’icône du son est barrée et `@error` permet d’afficher un message. `uefi.audio` signale la disponibilité du périphérique et `uefi.audioDevice` son nom. [Tester et diagnostiquer le son](audio.md).
 - **Aperçu**. Le même décodeur et le même mixeur sont compilés en WebAssembly. Web Audio transmet les échantillons au navigateur après interaction. Le matériel du poste de développement est indépendant du contrôleur disponible au démarrage.
 - Les conteneurs MP4, MOV, WebM, MKV, AVI, GIF, Ogg, WAV, FLAC, AAC, M4A, Opus et MP3 passent par les codecs installés sur le poste de développement. Première piste vidéo et première piste audio, sans flux réseau, listes de lecture, DRM ou capture micro. Chaque fichier source est limité à 256 Mio et 240 secondes, avec un maximum de 16 lecteurs. Le poids total des médias convertis par application est limité à 256 Mio, dont 48 Mio maximum intégrés. Une scène photographique détaillée peut occuper environ 6 Mio par seconde. Réduisez sa taille ou sa durée. Les projets sans médias restent indépendants de FFmpeg.
-- Le compilateur produit au maximum 480 × 270 pixels à 24 images par seconde et du PCM stéréo 16 bits à 48 kHz. Une image RGB565 compressée par répétitions est accessible directement par son indice. La fluidité réelle dépend de la vitesse du GOP et du processeur. Les vidéos doivent être orientées correctement avant import. En cas de cadence insuffisante, réduisez les dimensions affichées.
+- Le compilateur prépare des [images à la résolution choisie](#choisir-la-qualité) et du PCM stéréo 16 bits à 48 kHz. Une image RGB565 compressée par répétitions est accessible directement par son indice. La fluidité réelle dépend de la vitesse du GOP et du processeur. En cas de cadence insuffisante, réduisez les dimensions affichées ou le profil de conversion.
 
 ## Pourquoi cette architecture
 
-[La conversion](../src/media/convert.js) et l’indexation ont lieu pendant le build. Le compilateur C fourni lit les octets avec `#embed`. Pour une chaîne système, utilisez une version de Clang qui gère C23 et cette directive. [Le lecteur](../runtime/player.h) ne conserve qu’une image de travail. [Le mixeur](../runtime/media.h) additionne les pistes puis sature la sortie sur 16 bits.
+[La conversion](../src/media/convert.js) et l’indexation ont lieu pendant le build. Le build applique [l’orientation de la source](https://ffmpeg.org/ffmpeg.html#Video-Options) et [convertit la cadence](https://ffmpeg.org/ffmpeg-filters.html#fps-1). La position initiale de chaque piste est lue avec ffprobe. Le convertisseur rétablit le délai relatif par du silence ou des images noires avant la première image. La précision est d’un échantillon pour le son et d’une image pour la vidéo. Le compilateur C fourni lit les octets avec `#embed`. Pour une chaîne système, utilisez une version de Clang qui gère C23 et cette directive. [Le lecteur](../runtime/player.h) ne conserve qu’une image de travail. [Le mixeur](../runtime/media.h) additionne les pistes puis sature la sortie sur 16 bits.
 
-Pour les médias séparés, [le lecteur VFM](../runtime/stream.h) vérifie la taille, les dimensions, les horodatages et les positions avant décodage. Il conserve un tampon partagé de 380 Kio environ pour les paquets vidéo et un tampon PCM de 64 Kio plus un index de 23 Kio au maximum par lecteur ouvert. Les accès utilisent [EFI_FILE_PROTOCOL](https://uefi.org/specs/UEFI/2.11/13_Protocols_Media_Access.html) en lecture seule. La mémoire du build et de l’aperçu inclut les octets compressés complets.
+Pour les médias séparés, [le lecteur VFM](../runtime/stream.h) vérifie la taille, les dimensions, les horodatages et les positions avant décodage. Pour les images, le moteur réserve 2 octets par pixel pour le décodage et jusqu’à 3 octets par pixel plus 8 octets pour la lecture par paquets. Ces tampons sont partagés par les lecteurs et dimensionnés sur la plus grande image du projet. Un `<video :file>` réserve la capacité HD, environ 4,4 Mio pour les deux tampons. Chaque flux ouvert ajoute 64 Kio de PCM et environ 47 Kio d’index. Un Canvas qui utilise `drawImage` depuis une vidéo demande aussi une copie RGBA partagée. Les accès utilisent [EFI_FILE_PROTOCOL](https://uefi.org/specs/UEFI/2.11/13_Protocols_Media_Access.html) en lecture seule. La mémoire du build et de l’aperçu inclut les octets compressés complets.
 
 [Le pilote AC’97](../runtime/ac97.h) utilise [PCI I/O](https://uefi.org/specs/UEFI/2.10/14_Protocols_PCI_Bus_Support.html) pour réserver et mapper la mémoire DMA. La tête de lecture audio cadence le changement d’image quand le contrôleur est actif. Le pilote arrête la lecture et restitue les ressources à la sortie et avant de lancer une autre application. Les structures et registres ont été vérifiés avec [EDK II](https://github.com/tianocore/edk2/blob/master/MdePkg/Include/Protocol/PciIo.h) et [l’émulation AC’97 de QEMU](https://github.com/qemu/qemu/blob/master/hw/audio/ac97.c).
 

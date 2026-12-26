@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import { canvasContext } from './canvas.js'
 import { identify } from '../media/convert.js'
+import { profile } from '../media/profile.js'
 import { expect, expr, property, bool, num, str } from './expressions.js'
 import { handler } from './script.js'
 import { defaultFont } from './styles.js'
@@ -23,6 +24,8 @@ const attr = (el, name) => el.props.find((p) => p.type === 6 && p.name === name)
 const options = new Set([
   'src',
   'poster',
+  'quality',
+  'fps',
   'storage',
   'ref',
   'width',
@@ -115,17 +118,17 @@ export function mediaAssignment(ctx, object, n) {
   return mediaAction(ctx, object, { property: { type: 'Identifier', name: method } }, [n.right], n)
 }
 
-function clip(ctx, src, video, storage) {
+function clip(ctx, src, video, storage, options) {
   const { source, build } = ctx
   if (!src?.value) source.fail(src, 'Provide a local src="./media.mp4" or a <source> element.')
   if (!src.value.content.startsWith('.'))
     source.fail(src, 'Use a local relative media path inside the project.')
   const file = source.resolve(src.value.content, src, '')
-  const key = storage + ':' + (video ? 'video:' : 'audio:') + file
+  const key = storage + ':' + (video ? `video:${options.quality}:${options.fps}:` : 'audio:') + file
   if (build.clips.has(key)) return build.clips.get(key).id
   const fail = (message) => source.fail(src, message)
   try {
-    const info = identify(file, video)
+    const info = identify(file, video, options)
     const id = build.id('clip')
     if (!video && !info.audio) fail('This file has no audio stream.')
     if (info.audio) build.features.add('AUDIO')
@@ -215,6 +218,22 @@ export function compileMedia(ctx, el, node, picture) {
       el,
       'Provide one src or nested <source> alternatives. Use :file for a VFM or a PCM WAV audio file.'
     )
+  const quality = attr(el, 'quality'),
+    rate = attr(el, 'fps')
+  let options
+  if (quality || rate) {
+    if (!video || file)
+      source.fail(quality || rate, 'Use quality and fps on a video with a local source, before conversion.')
+    if ((quality && !quality.value) || (rate && !rate.value))
+      source.fail(quality || rate, 'Set quality and fps to literal values.')
+  }
+  if (video) {
+    try {
+      options = profile({ quality: quality?.value.content, fps: rate?.value.content })
+    } catch (e) {
+      source.fail(rate || quality || el, e.message)
+    }
+  }
   let clipCode,
     fileCode = '0'
   if (file) {
@@ -222,12 +241,13 @@ export function compileMedia(ctx, el, node, picture) {
     fileCode = expect(ctx, file, expr(ctx, source.expr(file.exp)), 'string')
     clipCode = '0'
     build.features.add('STREAM')
+    if (video) build.features.add('FILE_VIDEO')
     build.features.add('VOLUMES')
     build.features.add('AUDIO')
   } else if (dynamicSrc) {
     const choose = (n) => {
       if (n.type === 'StringLiteral')
-        return '&' + clip(ctx, { value: { content: n.value }, loc: dynamicSrc.loc }, video, storage)
+        return '&' + clip(ctx, { value: { content: n.value }, loc: dynamicSrc.loc }, video, storage, options)
       if (n.type !== 'ConditionalExpression')
         source.fail(dynamicSrc, "Use :src=\"active ? './a.mp4' : './b.mp4'\".")
       return `(${expect(ctx, n.test, expr(ctx, n.test), 'boolean')}?${choose(n.consequent)}:${choose(n.alternate)})`
@@ -237,7 +257,7 @@ export function compileMedia(ctx, el, node, picture) {
     let id, reason
     for (const src of staticSrc ? [staticSrc] : sources) {
       try {
-        id = clip(ctx, src, video, storage)
+        id = clip(ctx, src, video, storage, options)
         break
       } catch (e) {
         reason = e

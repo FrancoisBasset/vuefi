@@ -30,6 +30,8 @@ ${badge}     From a Vue component to bare metal.
   -y, --yes        Skip questions (defaults to my-first-app and ${defaultTemplate})
   --no-iso         Write EFI files and sidecars, leaving an existing ISO untouched
   --media-storage  Override video and audio placement for build/run (auto, embedded or external)
+  --quality        Video size for media (compact, standard, high or hd)
+  --fps            Frame rate for media (1 to 50, default 24)
   --media          Boot the ISO as usb (default) or cdrom, or use folder to expose dist
   --audio          Choose a QEMU sound card for run (auto, ac97, hda or none)
   -h, --help       Show help             -v, --version   Show version
@@ -102,6 +104,8 @@ async function main() {
       'no-iso': { type: 'boolean' },
       media: { type: 'string' },
       audio: { type: 'string' },
+      quality: { type: 'string' },
+      fps: { type: 'string' },
       'media-storage': { type: 'string' },
       help: { type: 'boolean', short: 'h' },
       version: { type: 'boolean', short: 'v' }
@@ -116,6 +120,7 @@ async function main() {
     (command !== 'new' && (values.yes || values.template !== undefined)) ||
     (command !== 'dev' && values.port !== undefined) ||
     (command !== 'build' && values['no-iso']) ||
+    (command !== 'media' && (values.quality !== undefined || values.fps !== undefined)) ||
     (command !== 'run' && (values.media !== undefined || values.audio !== undefined)) ||
     (!['run', 'build'].includes(command) && values['media-storage'] !== undefined)
   )
@@ -124,7 +129,7 @@ async function main() {
   if (command === 'media') {
     if (!arg) throw new Error('Choose a local file, e.g. vuefi media sunrise.mp4.')
     const { makeMedia } = await import('../src/media/convert.js')
-    const file = await makeMedia(arg)
+    const file = await makeMedia(arg, { quality: values.quality, fps: values.fps })
     return log(`  ${mint('✓')}  ${path.relative(process.cwd(), file)}`)
   }
   if (command === 'new') {

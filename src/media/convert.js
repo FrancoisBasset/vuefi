@@ -4,6 +4,7 @@ import { spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
+import { profile, videoSize, streamLead, timeLimit } from './profile.js'
 
 export const formats = new Map(
   Object.entries({
@@ -28,7 +29,6 @@ export const formats = new Map(
 const limit = 48 * 1024 * 1024
 const totalLimit = 256 * 1024 * 1024
 const autoLimit = 16 * 1024 * 1024
-const timeLimit = 240
 const env = { ...process.env, AV_LOG_FORCE_NOCOLOR: '1' }
 const common = ['-v', 'error', '-protocol_whitelist', 'file', '-threads', '1']
 function toolError(tool, error) {
@@ -36,7 +36,8 @@ function toolError(tool, error) {
     ? `${tool} is required for this asset. Install FFmpeg with ffprobe or set VUEFI_FFMPEG and VUEFI_FFPROBE.`
     : `${tool} failed. ${error?.message || 'Check the media file.'}`
 }
-export function identify(filename, video) {
+export function identify(filename, video, options = {}) {
+  const { quality, fps } = profile(options)
   const format = formats.get(path.extname(filename).toLowerCase())
   if (!format)
     throw new Error('Use a local MP4, MOV, WebM, AVI, MKV, GIF, Ogg, WAV, FLAC, AAC or MP3 source.')
@@ -44,7 +45,13 @@ export function identify(filename, video) {
   const input = [...common, '-f', format, '-i', filename]
   const probe = spawnSync(
     process.env.VUEFI_FFPROBE || 'ffprobe',
-    [...input, '-show_entries', 'stream=codec_type,width,height,duration:format=duration', '-of', 'json'],
+    [
+      ...input,
+      '-show_entries',
+      'stream=codec_type,width,height,duration,start_time,sample_aspect_ratio:stream_side_data=rotation:stream_tags=rotate:format=duration',
+      '-of',
+      'json'
+    ],
     {
       stdio: ['ignore', 'pipe', 'pipe'],
       encoding: 'utf8',
@@ -69,20 +76,16 @@ export function identify(filename, video) {
     throw new Error(video ? 'No video stream in this file.' : 'No audio stream in this file.')
   if (Number(info.format?.duration) > timeLimit)
     throw new Error(`Media duration exceeds ${timeLimit} seconds. Use a shorter clip.`)
-  let width = 0,
-    height = 0
-  if (film) {
-    if (!film.width || !film.height || film.width * film.height > 4096 * 2304)
-      throw new Error('Use video up to 4096 × 2304.')
-    const ratio = Math.min(1, 480 / film.width, 270 / film.height)
-    width = Math.max(1, Math.round(film.width * ratio))
-    height = Math.max(1, Math.round(film.height * ratio))
-  }
+  if (!film && (options.quality !== undefined || options.fps !== undefined))
+    throw new Error('Use quality and fps only with a video source.')
+  const { width, height } = film ? videoSize(film, quality) : { width: 0, height: 0 }
+  const { audioLead, videoLead } = streamLead(film, sound, fps)
   // Some codecs (notably Theora) omit identical trailing frames. The
   // stream's presentation duration still includes that final held image.
-  const videoFrames = film && Number(film.duration) > 0 ? Math.round(Number(film.duration) * 24) : 0
-  if (videoFrames > 24 * timeLimit) throw new Error('Video duration exceeds 240 seconds.')
-  return { input, width, height, audio, audioSamples, fps: 24, videoFrames }
+  const videoFrames =
+    film && Number(film.duration) > 0 ? Math.round(Number(film.duration) * fps) + videoLead : 0
+  if (videoFrames > fps * timeLimit) throw new Error('Video duration exceeds 240 seconds.')
+  return { input, width, height, audio, audioSamples, fps, videoFrames, audioLead, videoLead }
 }
 
 // PackBits-style words. The high bit selects a run, the low 15 bits are
@@ -125,7 +128,7 @@ export function encodeFrame(rgb) {
 async function decode(input, args, accept) {
   const proc = spawn(
     process.env.VUEFI_FFMPEG || 'ffmpeg',
-    ['-nostdin', '-xerror', '-noautorotate', ...input, '-t', String(timeLimit + 1), ...args, 'pipe:1'],
+    ['-nostdin', '-xerror', ...input, '-t', String(timeLimit + 1), ...args, 'pipe:1'],
     { env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true }
   )
   let error = '',
@@ -182,23 +185,30 @@ export async function convert(media, remaining = limit, max = limit) {
     chunks.push(data)
   }
   if (audio) {
+    if (media.audioLead) add(Buffer.alloc(media.audioLead * 4))
     const trim = media.audioSamples ? ['-af', `aresample=48000,atrim=end_sample=${media.audioSamples}`] : []
     await decode(input, ['-map', '0:a:0', ...trim, '-ac', '2', '-ar', '48000', '-f', 's16le'], add)
     samples = size / 4
-    if (!samples || !Number.isInteger(samples) || samples > 48000 * timeLimit)
+    if (samples <= (media.audioLead || 0) || !Number.isInteger(samples) || samples > 48000 * timeLimit)
       throw new Error('Invalid or overlong audio stream.')
   }
   if (width) {
     const frame = Buffer.alloc(width * height * 3)
     let used = 0,
       last
+    if (media.videoLead) {
+      // A black opening uses one packed frame, however long the gap.
+      last = encodeFrame(frame)
+      for (let i = 0; i < media.videoLead; i++) offsets.push(size)
+      add(last)
+    }
     await decode(
       input,
       [
         '-map',
         '0:v:0',
         '-vf',
-        `fps=${fps}:round=near:eof_action=pass,scale=${width}:${height}:flags=bilinear`,
+        `setpts=PTS-STARTPTS,fps=${fps}:round=near:eof_action=pass,scale=${width}:${height}:flags=bilinear,setsar=1`,
         '-threads',
         '1',
         '-pix_fmt',
@@ -227,7 +237,8 @@ export async function convert(media, remaining = limit, max = limit) {
         }
       }
     )
-    if (used || !offsets.length) throw new Error('The video contains no complete frames.')
+    if (used || offsets.length <= (media.videoLead || 0))
+      throw new Error('The video contains no complete frames.')
     while (offsets.length < media.videoFrames) offsets.push(offsets.at(-1))
   }
   const duration = Math.max(Math.ceil(samples / 48), Math.ceil((offsets.length * 1000) / fps))
@@ -329,13 +340,14 @@ static const Clip ${id} = { ${id}_data, sizeof(${id}_data), ${id}_offsets, ${wid
 
 // For media selected from the firmware at run time, with no known source
 // at link time. Never overwrite an earlier conversion or follow a target link.
-export async function makeMedia(name) {
+export async function makeMedia(name, options) {
   const file = path.resolve(name)
   if (!(await fs.promises.stat(file)).isFile()) throw new Error('Choose a local video or audio file.')
   const ext = path.extname(file).toLowerCase()
   const media = identify(
     file,
-    ['.wav', '.mp3', '.aac', '.m4a', '.ogg', '.oga', '.opus', '.flac'].includes(ext) ? false : 'auto'
+    ['.wav', '.mp3', '.aac', '.m4a', '.ogg', '.oga', '.opus', '.flac'].includes(ext) ? false : 'auto',
+    options
   )
   const clip = await convert(media, totalLimit, totalLimit)
   const target = path.join(path.dirname(file), path.parse(file).name + '.vfm')

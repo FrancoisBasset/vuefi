@@ -85,3 +85,52 @@ export function measuredTone(wav, channel = 0) {
   if (crossings.length < 420) throw new Error('Too few stereo samples to measure the test tone.')
   return (rate * 360) / (crossings[380] - crossings[20])
 }
+
+// A moving white square over two color fields. The frame at the top
+// remains easy to sample when the source is fit into different GOP modes.
+export async function makeHD(dir) {
+  await ffmpeg(dir, [
+    '-f',
+    'lavfi',
+    '-i',
+    'color=red:s=1280x720:r=30:d=3',
+    '-f',
+    'lavfi',
+    '-i',
+    'color=white:s=128x72:r=30:d=3',
+    '-f',
+    'lavfi',
+    '-i',
+    'sine=frequency=600:sample_rate=48000:duration=3',
+    '-filter_complex',
+    "[0:v]drawbox=x=0:y=0:w=iw:h=ih:color=blue:t=fill:enable='gte(t,1)'[base];[base][1:v]overlay=x=360*t:y=500[v]",
+    '-map',
+    '[v]',
+    '-map',
+    '2:a',
+    '-threads',
+    '1',
+    '-c:v',
+    'mpeg4',
+    '-q:v',
+    '2',
+    '-c:a',
+    'pcm_s16le',
+    'hd.mov'
+  ])
+  const source = film
+    .replace(
+      'src="./clip.mp4" controls width="480"',
+      'src="./hd.mov" controls width="800" storage="external" quality="hd" fps="30"'
+    )
+    .replace('Device {{ uefi.audioDevice }}', 'Frame {{ player.currentFrame }}/{{ player.frameCount }}')
+    .replace(
+      '<main>',
+      '<main @keydown.k="player.value.seekMs(1350)" @keydown.b="player.value.seekMs(650)" @keydown.l="player.value.loop=!player.value.loop">'
+    )
+    .replace(
+      '<h1>VueFI / Cinema</h1>',
+      '<h1>Cinema {{ player.videoWidth }} × {{ player.videoHeight }} · {{ player.frameRate }} fps</h1>'
+    )
+  await fs.writeFile(path.join(dir, 'App.vue'), source)
+}
