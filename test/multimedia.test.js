@@ -15,6 +15,9 @@ function amplitude(app) {
 test('real MP4 decodes in WASM with timeline, events, seek, mute and volume', async (t) => {
   const dir = await scratch(t)
   await makeFilm(dir)
+  const input = identify(path.join(dir, 'clip.mp4'), false)
+  assert.equal(input.audioSamples, 96000)
+  assert.equal((await convert({ ...input, audioSamples: 95880 })).samples, 95880)
   const ui = await preview(dir, 800, 600)
   const color = () => ui.rgb[800 * 120 + 90]
   assert.equal(color(), 0xff0000)
@@ -33,7 +36,7 @@ test('real MP4 decodes in WASM with timeline, events, seek, mute and volume', as
   assert.ok(amplitude(ui.app) > 50)
   ui.click('Pause')
   assert.equal(ui.app.advance(1200), 0)
-  assert.ok(ui.find('Device Web Audio plays 1 / 1350 ms / 2000 ms'))
+  assert.ok(ui.find('Device Web Audio plays 1 / 1350 ms / 2000 ms'), ui.texts().join(' | '))
   ui.click('Play')
   ui.app.advance(800)
   assert.ok(ui.find('Done'))

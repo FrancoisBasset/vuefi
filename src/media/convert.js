@@ -54,7 +54,12 @@ export function identify(filename, video) {
   if (probe.error) throw new Error(toolError('ffprobe', probe.error))
   if (probe.status !== 0) throw new Error('Cannot read this media. ' + probe.stderr.trim().slice(0, 320))
   const info = JSON.parse(probe.stdout)
-  const audio = info.streams.some((s) => s.codec_type === 'audio')
+  const sound = info.streams.find((s) => s.codec_type === 'audio')
+  const audio = !!sound
+  const seconds = Number(sound?.duration)
+  // MP4 carries a presentation duration in addition to the size of the
+  // last AAC block. FFmpeg versions differ on trimming its trailing padding.
+  const audioSamples = format === 'mov' && seconds > 0 ? Math.round(seconds * 48000) : 0
   const film = video && info.streams.find((s) => s.codec_type === 'video')
   if (video ? !film : !audio)
     throw new Error(video ? 'No video stream in this file.' : 'No audio stream in this file.')
@@ -69,7 +74,7 @@ export function identify(filename, video) {
     width = Math.max(1, Math.round(film.width * ratio))
     height = Math.max(1, Math.round(film.height * ratio))
   }
-  return { input, width, height, audio, fps: 24 }
+  return { input, width, height, audio, audioSamples, fps: 24 }
 }
 
 // PackBits-style words. The high bit selects a run, the low 15 bits are
@@ -167,7 +172,8 @@ export async function convert(media, remaining = limit) {
     chunks.push(data)
   }
   if (audio) {
-    await decode(input, ['-map', '0:a:0', '-ac', '2', '-ar', '48000', '-f', 's16le'], add)
+    const trim = media.audioSamples ? ['-af', `aresample=48000,atrim=end_sample=${media.audioSamples}`] : []
+    await decode(input, ['-map', '0:a:0', ...trim, '-ac', '2', '-ar', '48000', '-f', 's16le'], add)
     samples = size / 4
     if (!samples || !Number.isInteger(samples) || samples > 48000 * timeLimit)
       throw new Error('Invalid or overlong audio stream.')
