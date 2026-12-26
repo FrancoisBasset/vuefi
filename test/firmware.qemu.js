@@ -491,10 +491,20 @@ testBoot('game', 0x19172a, async ({ keys, screen, ui, until }) => {
   await until(({ rgb }) => !rgb.includes(0xffce7e) && rgb.includes(0x544774), 'solved puzzle')
 })
 
-testBoot('dashboard', 0x101520, async ({ keys, shot, screen, capture }) => {
+testBoot('dashboard', 0x101520, async ({ keys, until, screen, capture, ui }) => {
   assert.ok(screen.rgb.includes(0xc1b6ff) && screen.rgb.includes(0x47d5ac))
   await keys('ret')
-  const other = await shot()
+  ui.app.key(13)
+  const button = ui.find('← Overview')
+  assert.ok(button)
+  // Clock and firmware metadata vary. Wait for the complete, deterministic
+  // Return button instead of assuming GOP has flushed after a fixed delay.
+  const other = await until(({ rgb, w }) => {
+    for (let y = button.y; y < button.y + button.h; y++)
+      for (let x = button.x; x < button.x + button.w; x++)
+        if (rgb[y * w + x] !== ui.rgb[y * w + x]) return false
+    return true
+  }, 'devices view and return button')
   assert.ok(other.rgb.filter((p, i) => p !== screen.rgb[i]).length > 1500)
   await capture('dashboard-devices', other)
 })
@@ -510,17 +520,21 @@ testBoot('diagnostics', 0x101520, async ({ keys, until, screen, capture }) => {
   await capture('diagnostics-storage', smaller)
 })
 
-async function exerciseExplorer({ keys, shot, screen, capture }) {
+async function exerciseExplorer({ keys, until, screen, capture }) {
   assert.ok(screen.rgb.includes(0x86f2ca), 'EFI directory')
   await keys('ret', 'ret')
-  const listing = await shot()
-  assert.ok(listing.rgb.includes(0xe2ebf4) && !listing.rgb.includes(0x86f2ca), 'EFI/BOOT contains a file')
+  const listing = await until(
+    ({ rgb }) => rgb.includes(0xe2ebf4) && !rgb.includes(0x86f2ca),
+    'EFI/BOOT contains a file'
+  )
   await keys('ret')
-  const selected = await shot()
-  assert.ok(selected.rgb.filter((p, i) => p !== listing.rgb[i]).length > 100)
+  const selected = await until(
+    ({ rgb }) => rgb.filter((p, i) => p !== listing.rgb[i]).length > 100,
+    'selected EFI file'
+  )
   await capture('explorer-file', selected)
   await keys('left', 'left')
-  assert.ok((await shot()).rgb.includes(0x86f2ca))
+  await until(({ rgb }) => rgb.includes(0x86f2ca), 'EFI directory at volume root')
 }
 testBoot('explorer', 0x0b1518, exerciseExplorer)
 test('OVMF · explorer on USB shows the EFI tree without the ISO container', { timeout: 90000 }, async (t) => {
