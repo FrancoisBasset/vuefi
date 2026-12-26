@@ -209,6 +209,16 @@ Status efi_main(Handle handle, System *system) {
     Status result = bs->alloc(2, (u64)sys.width * sys.height * 4, &buffer);
     if (result) return result;
     pixels = buffer;
+#if USE_COMPOSITE
+    layer_space = min_i(2 * sys.width * sys.height, 8388608);
+    void *room = 0;
+    result = bs->alloc(2, (u64)layer_space * 4, &room);
+    if (result) {
+        bs->free(buffer);
+        return result;
+    }
+    layer_data = room;
+#endif
     bs->watchdog(0, 0, 0, 0);
     if (st->output) {
         st->output->clear(st->output);
@@ -241,6 +251,9 @@ Status efi_main(Handle handle, System *system) {
     if (!fault) app_unmount();
 #if USE_AUDIO
     dac_close();
+#endif
+#if USE_COMPOSITE
+    bs->free(layer_data);
 #endif
     bs->free(buffer);
     if (st->output) {

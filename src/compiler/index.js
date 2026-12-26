@@ -4,6 +4,7 @@ import { projectFile, readComponent } from './source.js'
 import { prepareDocument } from './metadata.js'
 import { defaultFont } from './styles.js'
 import { instantiate } from './template.js'
+import { motionKeys } from './motion.js'
 import { fonts } from './font.js'
 
 export function compile(project, { check = false } = {}) {
@@ -46,6 +47,8 @@ export function compile(project, { check = false } = {}) {
     ]),
     features: new Set(),
     styleAssets: new Map(),
+    families: [],
+    extraGlyphs: new Set(),
     stack: [],
     calls: [],
     expandedCalls: 0,
@@ -55,7 +58,7 @@ export function compile(project, { check = false } = {}) {
     instances: [],
     load(file) {
       if (!sources.has(file)) {
-        const source = readComponent(root, file)
+        const source = readComponent(root, file, build)
         prepareDocument(source, build)
         sources.set(file, source)
       }
@@ -75,6 +78,8 @@ export function compile(project, { check = false } = {}) {
     'ANIMATION',
     'ELAPSED',
     'VECTOR',
+    'MOTION',
+    'COMPOSITE',
     'PSEUDO',
     'GRID',
     'SURFACES',
@@ -84,6 +89,12 @@ export function compile(project, { check = false } = {}) {
   const body =
     [
       ...flags,
+      ...(build.features.has('MOTION')
+        ? [
+            '#define MOTION_FIELDS(X) ' + motionKeys.map((k) => 'X(' + k + ')').join(' '),
+            '#define MOTION_COUNT ' + motionKeys.length
+          ]
+        : []),
       '#define HAS_WATCHERS ' + Number(build.watch.length > 0),
       '#define HAS_MOUNT ' + Number(build.mount.length > 0),
       '#define PLAYER_COUNT ' + build.players,
@@ -91,6 +102,7 @@ export function compile(project, { check = false } = {}) {
       '#include "media.h"',
       '#include "assets.h"',
       '#include "layout.h"',
+      '#include "motion.h"',
       '#include "paint.h"',
       '#include "vector.h"',
       '#include "events.h"',
@@ -129,7 +141,7 @@ export function compile(project, { check = false } = {}) {
     ].join('\n') + '\n'
   return {
     body,
-    assets: check ? null : fonts(build.fonts) + build.assets.join('\n'),
+    assets: check ? null : fonts(build.fonts, build) + build.assets.join('\n'),
     clips: build.clips,
     audio: build.features.has('AUDIO'),
     files: [...sources.keys(), ...build.images.keys(), ...build.dependencies],

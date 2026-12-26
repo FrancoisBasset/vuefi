@@ -86,7 +86,7 @@ const supportedEvents = new Set(
   (
     'click dblclick input change focus blur submit reset invalid keydown keyup keypress ' +
     'mouseenter mouseleave mousemove mousedown mouseup wheel scroll contextmenu toggle close cancel select ' +
-    'pointerenter pointerleave pointermove pointerdown pointerup mouseover mouseout'
+    'pointerenter pointerleave pointermove pointerdown pointerup mouseover mouseout animationstart animationend animationiteration transitionstart transitionend'
   ).split(' ')
 )
 export function eventObject() {

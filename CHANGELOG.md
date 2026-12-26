@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.0 · Form and time
+
+- Add [CSS keyframes, interaction transitions, animation events, Vue Transition and a timing demo](docs/motion.md).
+- Composite rotated and scaled groups, apply software filters and map hits back to their original controls.
+- Load trusted local TTF, OTF and WOFF fonts at build time. Add support for extended Latin, Cyrillic and Vietnamese glyphs in source text.
+- Compare a generated cubic font and the animated demo with native ISO captures in OVMF.
+
 ## 0.8.0 · Axis
 
 - Add [session settings](examples/setup/App.vue), responsive grids, wrapping flex lines, min and max constraints, positioned elements, scrollable panels and sticky table headers.

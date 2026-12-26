@@ -4,6 +4,7 @@
 
 | Modèle | À essayer |
 | --- | --- |
+| [motion](../examples/motion/App.vue) | **Entrée** pour lancer ou suspendre la course. [Transitions, transformations et accélération](motion.md). |
 | [setup](../examples/setup/App.vue) | **R** rétablit les préférences d’affichage de la session. [Grilles et thèmes](styles.md). |
 | [orbits](../examples/orbits/App.vue) | **Espace** pour démarrer, **→** pour avancer, **R** pour revenir au début. [Dessin, SVG et formules](graphics.md). |
 | [fieldbook](../examples/fieldbook/App.vue) | **N** pour ajouter une étape, **R** pour réinitialiser. [Tableaux, texte et slots](documents.md). |

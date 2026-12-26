@@ -90,10 +90,14 @@ typedef struct {
     int opacity, bg_alpha, color_alpha, stroke_alpha;
     int shadow_x, shadow_y, blur, spread, text_shadow_x, text_shadow_y;
     u32 shadow, text_shadow;
+    int tx, ty, tx_percent, ty_percent, sx, sy, rotation, origin_x, origin_y;
+    int brightness, contrast, invert, gray, saturate, sepia, filter_blur, paused;
+    const Transition *transition;
+    const Animation *animation;
     const Image *wallpaper;
     const Gradient *gradient;
     const Grid *grid;
-    int row, align, justify, text_align, grow, size, bold, spacing;
+    int row, align, justify, text_align, grow, size, bold, spacing, family;
     int outline_width, mono, italic, decoration, shift, line_height, rtl, preserve, layout;
     u32 color, bg, stroke, outline_color, hover_bg;
 } Style;
@@ -193,11 +197,15 @@ static Node *begin_node(int kind, Node *parent, int site, u64 path) {
     s->marker = -1;
     s->radius_tl = s->radius_tr = s->radius_br = s->radius_bl = -1;
     s->span = 1;
+    s->size = 16;
+    s->brightness = s->contrast = s->saturate = s->sx = s->sy = 1000;
+    s->origin_x = s->origin_y = 500;
     if (parent) {
         node->hidden = parent->hidden;
         node->disabled = parent->disabled;
         s->size = parent->s.size;
         s->bold = parent->s.bold;
+        s->family = parent->s.family;
         s->color = parent->s.color;
         s->color_alpha = parent->s.color_alpha;
         s->casing = parent->s.casing;
@@ -236,7 +244,8 @@ static void end_node(Node *node) {
         append_char(0);
         if (node->s.casing && node->kind != INPUT) style_case(node->s.casing, pool + node->start);
         for (int i = 0; i < COUNT(fonts); ++i) {
-            if (fonts[i].size == node->s.size && fonts[i].bold == node->s.bold) {
+            if (fonts[i].size == node->s.size && fonts[i].bold == node->s.bold &&
+                fonts[i].family == node->s.family) {
                 node->font = &fonts[i];
                 return;
             }

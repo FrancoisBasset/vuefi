@@ -14,10 +14,12 @@ import { build, inspectEFI } from '../src/build.js'
 import { example, scratch, preview, simpleCounter } from './support.js'
 import { gallery, buildGallery } from '../tools/gallery.js'
 import { makeFilm } from './film.js'
+import { makeTypeProject } from './typeface.js'
 
 async function boot(t, name, background, media = 'folder', pointing = 'tablet') {
   const project = await scratch(t)
   if (name === 'film') await makeFilm(project)
+  else if (name === 'typeface') await makeTypeProject(project)
   else if (name === 'simple-counter') await fs.copyFile(simpleCounter, path.join(project, 'App.vue'))
   else if (['scroll', 'focus', 'drawing'].includes(name))
     await fs.copyFile(new URL(`./fixtures/${name}.vue`, import.meta.url), path.join(project, 'App.vue'))
@@ -661,4 +663,33 @@ test('OVMF · setup ISO matches grid, gradients and session options', { timeout:
     'restored display'
   )
   sameFrame(restored, ui)
+})
+
+test('OVMF · local typeface and multilingual runs', { timeout: 90000 }, async (t) => {
+  const { screen, ui, keys, shot } = await boot(t, 'typeface', 0x102039, 'cdrom')
+  sameFrame(screen, ui)
+  await keys('ret')
+  ui.app.key(13)
+  assert.equal(ui.id('mark').w, 96)
+  await waitForFrame(shot, ui)
+})
+
+test('OVMF · synchronized CSS transforms, SVG and transition on ISO', { timeout: 90000 }, async (t) => {
+  const { screen, ui, keys, shot, capture, until } = await boot(t, 'motion', 0xe6e8ed, 'cdrom')
+  sameFrame(screen, ui)
+  const { x, y } = ui.id('ball')
+  await keys('ret')
+  ui.app.key(13)
+  const frame = await until(
+    ({ rgb, w }) => rgb[(y + 24) * w + x + 24] !== 0xec5829 && rgb[(y + 24) * w + x + 472] !== 0xec5829,
+    'motion between start and end'
+  )
+  await capture('motion-midpoint', frame)
+  ui.app.advance(3000)
+  ui.app.advance(30)
+  ui.app.advance(280)
+  assert.ok(ui.find('Together at 3.00 s'))
+  const end = await waitForFrame(shot, ui)
+  assert.equal(end.rgb[(y + 24) * end.w + x + 472], 0xec5829)
+  await capture('motion-finished', end)
 })

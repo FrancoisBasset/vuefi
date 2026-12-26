@@ -1,4 +1,5 @@
 #pragma once
+#include "trig.h"
 static u32 blend(u32 a, u32 b, int alpha) {
     if (alpha >= 255) return b;
     if (alpha <= 0) return a;
@@ -14,11 +15,27 @@ static ClipRect clip;
 static void reset_clip(void) {
     clip = (ClipRect){0, 0, sys.width, sys.height, 255};
 }
+#if USE_COMPOSITE
+static int layer_depth;
+#endif
+// Layer pixels store straight alpha. The ordinary GOP path keeps the
+// reserved byte at zero and takes the fast opaque blend.
+static void paint_pixel(u32 *pixel, u32 color, int alpha) {
+#if USE_COMPOSITE
+    if (layer_depth) {
+        int total = alpha + ((int)(*pixel >> 24) * (255 - alpha) + 127) / 255;
+        if (total)
+            *pixel = blend(*pixel & 0xffffff, color & 0xffffff, alpha * 255 / total) | ((u32)total << 24);
+        return;
+    }
+#endif
+    *pixel = blend(*pixel, color, alpha);
+}
 static void dot(int x, int y, u32 color, int alpha) {
     if (x < clip.left || y < clip.top || x >= clip.right || y >= clip.bottom) return;
     if (clip.alpha < 255) alpha = alpha * clip.alpha / 255;
     u32 *pixel = pixels + y * sys.width + x;
-    *pixel = blend(*pixel, color, alpha);
+    paint_pixel(pixel, color, alpha);
 }
 static int coverage(int x, int y, int w, int h, int r) {
     int dx = r - min_i(x, w - x - 1), dy = r - min_i(y, h - y - 1);
@@ -37,16 +54,17 @@ static void rect(int x, int y, int w, int h, int r, u32 bg, int border, u32 stro
             u32 *p = pixels + j * sys.width + i;
             int a = coverage(i - x, j - y, w, h, r);
             if (!a) continue;
-            if (bg != TRANSPARENT) *p = blend(*p, bg, a * clip.alpha / 255);
+            if (bg != TRANSPARENT) paint_pixel(p, bg, a * clip.alpha / 255);
             if (border) {
                 int dx = i - x - border, dy = j - y - border, iw = w - 2 * border, ih = h - 2 * border;
                 int inside = dx >= 0 && dx < iw && dy >= 0 && dy < ih;
                 int b = inside ? coverage(dx, dy, iw, ih, max_i(0, r - border)) : 0;
-                *p = blend(*p, stroke, min_i(a, 255 - b) * clip.alpha / 255);
+                paint_pixel(p, stroke, min_i(a, 255 - b) * clip.alpha / 255);
             }
         }
     }
 }
+#include "composite.h"
 #include "surfaces.h"
 #include "edit.h"
 static u32 style_rgb(Text s) {
@@ -217,9 +235,16 @@ static void paint(void) {
             if (n->hidden || ((root_modal >= 0 && i >= root_modal && i < nodes[root_modal].end) != pass))
                 continue;
             Style *s = &n->s;
+#if USE_COMPOSITE
+            close_layers(i);
+            begin_layer(i);
+#endif
             int y = n->y - scroll;
             if (s->invisible || !n->alpha || (!s->shadow && (y + n->h <= 0 || y >= sys.height))) continue;
             clip = (ClipRect){n->clip_left, n->clip_top, n->clip_right, n->clip_bottom, n->alpha};
+#if USE_COMPOSITE
+            limit_clip();
+#endif
             u32 bg = hover == i && s->hover_bg != TRANSPARENT ? s->hover_bg : s->bg;
             draw_surface(n, y, bg);
             if (n->kind == INPUT)
@@ -253,6 +278,9 @@ static void paint(void) {
                         dot(k, j, 0xffffff, 115);
             if (i == focus && n->interactive) draw_focus(n, y);
         }
+#if USE_COMPOSITE
+        close_layers(-1);
+#endif
     }
     reset_clip();
 #if USE_SCROLLING

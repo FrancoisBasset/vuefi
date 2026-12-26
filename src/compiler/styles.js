@@ -1,4 +1,6 @@
 import postcss from 'postcss'
+import { keyframes } from './motion.js'
+import { typeface } from './typefaces.js'
 import { declaration } from './declarations.js'
 import { selector } from './selectors.js'
 import { mediaQuery } from './images.js'
@@ -95,7 +97,7 @@ export function inlineStyles(value, fail) {
   if (rules.length !== 1 || rules[0].type !== 'rule') fail('Use declarations inside a style attribute.')
   return declarations(rules[0].nodes, (_, m) => fail(m))
 }
-export function parseStyles(source) {
+export function parseStyles(source, component, build) {
   const { style, fail } = source
   if (!style) return []
   function at(pos) {
@@ -115,6 +117,16 @@ export function parseStyles(source) {
     for (const rule of nodes) {
       if (rule.type === 'comment') continue
       const error = (message) => fail(at(rule.source.start), message)
+      if (rule.type === 'atrule' && rule.name === 'keyframes' && rule.nodes) {
+        if (query) error('Declare @keyframes outside @media.')
+        keyframes(component, rule, declarations, error)
+        continue
+      }
+      if (rule.type === 'atrule' && rule.name === 'font-face' && rule.nodes) {
+        if (query) error('Declare @font-face outside @media.')
+        typeface(build, component, rule, at(rule.source.start), error)
+        continue
+      }
       if (rule.type === 'atrule' && rule.name === 'media' && rule.nodes) {
         const test = mediaQuery(rule.params, error)
         visit(rule.nodes, query ? `((${query})&&(${test}))` : test)

@@ -1,3 +1,4 @@
+import { transitionChild } from './transition.js'
 import { mathTree, formula } from './mathml.js'
 import { svgNode, importSVG } from './svg.js'
 import { canvasNode } from './canvas.js'
@@ -163,6 +164,8 @@ function element(ctx, el, parent, inherited, depth) {
   const key = el.props.find((p) => p.rawName === ':key')
   if (key && !directive(el, 'for')) source.fail(key, 'Use a scalar :key on the element with v-for.')
   if (ctx.imports.has(el.tag)) return component(ctx, el, parent, inherited, depth)
+  if (el.tag === 'Transition' || el.tag === 'transition')
+    return transitionChild(ctx, el, parent, inherited, depth, element)
   if (el.tag === 'slot') return projectSlot(ctx, el, parent, inherited, depth, siblings)
   if (el.tag === 'template') {
     const a = attributes(ctx, el)
@@ -221,6 +224,7 @@ function element(ctx, el, parent, inherited, depth) {
     !parent,
     el.tag === 'input' ? inputType(ctx, el) : ''
   )
+  if (el.transition) build.view.push(`if(!${el.transition.id}.show)${node}->s.inert=1;`)
   ctx = { ...ctx, cssParent }
   semantics(ctx, el, a, node, kind, flow)
   if (el.formula) formula(ctx, el, a, node)

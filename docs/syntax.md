@@ -148,7 +148,7 @@ Le [guide CSS](styles.md) détaille les sélecteurs, les classes et styles réac
 
 - Une image peut afficher 512 éléments à la fois, racine comprise. Une boucle admet 0 à 512 itérations. Le compilateur limite l’expansion à 2 048 éléments et la profondeur à 40 niveaux. Les appels imbriqués sont limités à 16, avec un total de 4 096 appels développés. Les expressions développées sont limitées à 65 536 caractères chacune et à 8 388 608 caractères cumulés, sous-expressions comprises.
 - Le pool de rendu contient 32 768 unités UTF-16, terminateurs inclus. Les concaténations temporaires partagent 16 384 unités par passe. Les valeurs persistantes sont copiées dans des tampons distincts.
-- Les polices couvrent les caractères imprimables Latin-1, `ŒœŸ€‘’“”–—…•→←↑↓−` , les lettres grecques de base, `≠≤≥√∑∫≈∏∇✓∞` et jusqu’à 24 couples taille/graisse, police de diagnostic comprise. Les lignes multiples sont disponibles avec `pre`, `br` ou un champ `textarea`. Pas d’emoji ni de composition complexe. Les caractères externes inconnus utilisent un glyphe de remplacement.
+- Les [polices](styles.md#polices-locales) couvrent le latin, les caractères supplémentaires des littéraux disponibles en grec, cyrillique, vietnamien ou dans une famille intégrée par l’application. Les plans au-delà du BMP et la composition complexe restent exclus. Une application peut contenir 24 combinaisons famille/taille/graisse.
 - Une division par zéro, un indice invalide ou un dépassement de capacité à l’exécution affichent une erreur VueFI. Échap rend la main au firmware.
 - TypeScript, promesses, `async`, boucles JavaScript, objets arbitraires, paquets npm applicatifs, DOM, réseau et exécution dynamique de code n’entrent pas dans cette version.
 

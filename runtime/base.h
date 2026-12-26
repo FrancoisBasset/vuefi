@@ -7,6 +7,20 @@ typedef unsigned long long u64;
 typedef __SIZE_TYPE__ usize;
 typedef const u16 *Text;
 typedef struct {
+    int mask, duration, delay, curve;
+} Transition;
+#if USE_MOTION
+typedef struct {
+    int at, mask, values[MOTION_COUNT];
+} AnimationStep;
+typedef struct {
+    int duration, delay, curve, repeats, direction, fill, count;
+    const AnimationStep *steps;
+} Animation;
+#else
+typedef void Animation;
+#endif
+typedef struct {
     double x, y;
     int move;
 } Vertex;
@@ -26,7 +40,7 @@ typedef struct {
     short x, y, width, height, advance;
 } Glyph;
 typedef struct {
-    int size, bold;
+    int size, bold, family;
     const Glyph *glyph;
     const u8 *alpha;
 } Font;
@@ -164,7 +178,12 @@ enum {
     EV_POINTERDOWN,
     EV_POINTERUP,
     EV_MOUSEOVER,
-    EV_MOUSEOUT
+    EV_MOUSEOUT,
+    EV_ANIMATIONSTART,
+    EV_ANIMATIONEND,
+    EV_ANIMATIONITERATION,
+    EV_TRANSITIONSTART,
+    EV_TRANSITIONEND
 };
 #define LISTEN(e) (1ULL << (e))
 enum {

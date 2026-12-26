@@ -69,6 +69,9 @@ static void frame(int action) {
     root_modal = -1;
     if (action < 0) {
         generation++;
+#if USE_MOTION
+        motion_dirty = 0;
+#endif
 #if USE_MEDIA
         media_begin();
 #endif
@@ -82,11 +85,22 @@ static void dispatch(int id, int kind) {
     event_receiver = 0;
     event_kind = EV_CLICK;
 }
+static int relative_pointer(Node *n, int *x, int *y) {
+    *x = pointer_x;
+    *y = pointer_y;
+#if USE_COMPOSITE
+    double px = pointer_x + 0.5, py = pointer_y + 0.5;
+    if (!local_coordinates(n, &px, &py)) return 0;
+    *x = (int)px;
+    *y = (int)py;
+#endif
+    return 1;
+}
 static int under_pointer(Node *n) {
-    return !n->hidden && !n->s.invisible && !n->s.inert && pointer_x >= n->clip_left &&
-           pointer_x < n->clip_right && pointer_y >= n->clip_top && pointer_y < n->clip_bottom &&
-           pointer_x >= n->x && pointer_x < n->x + n->w && pointer_y + scroll >= n->y &&
-           pointer_y + scroll < n->y + n->h && inside_region(n, pointer_x, pointer_y + scroll);
+    int x, y;
+    return !n->hidden && !n->s.invisible && !n->s.inert && relative_pointer(n, &x, &y) && x >= n->clip_left &&
+           x < n->clip_right && y >= n->clip_top && y < n->clip_bottom && x >= n->x && x < n->x + n->w &&
+           y + scroll >= n->y && y + scroll < n->y + n->h && inside_region(n, x, y + scroll);
 }
 static int pointed(void) {
     if (fault || pointer_x < 0 || pointer_y < 0) return -1;
@@ -112,10 +126,8 @@ static int hit_test(void) {
                 // First matching area wins when shapes overlap.
                 for (int j = n->parent + 1; j < i; j++) {
                     Node *r = nodes + j;
-                    if (r->region && !r->hidden && !r->disabled &&
-                        (r->interactive || r->listeners || r->title) && pointer_x >= r->x &&
-                        pointer_x < r->x + r->w && pointer_y + scroll >= r->y &&
-                        pointer_y + scroll < r->y + r->h && inside_region(r, pointer_x, pointer_y + scroll))
+                    if (r->region && !r->disabled && (r->interactive || r->listeners || r->title) &&
+                        under_pointer(r))
                         return j;
                 }
             }
@@ -140,6 +152,18 @@ static void refresh_tree(void) {
     if (fault) return;
 #endif
     frame(-1);
+#if USE_MOTION
+    while (!fault && signal_index < signal_count) {
+        int k = signal_index++;
+        int id = lookup(signals[k].key);
+        if (id >= 0) {
+            ev.target = nodes[id].key;
+            dispatch(id, signals[k].kind);
+            if (!fault) frame(-1);
+        }
+    }
+    signal_index = signal_count = 0;
+#endif
 #if USE_MEDIA
     int id, kind, limit = 0;
     while (!fault && media_signal(&id, &kind)) {
@@ -186,8 +210,10 @@ static void describe_event(Node *target) {
     ev.checked = f->checked;
     ev.number = f->number ? *f->number : f->amount;
     ev.index = f->selected;
-    ev.local_x = pointer_x - target->x;
-    ev.local_y = pointer_y + scroll - target->y;
+    int px, py;
+    relative_pointer(target, &px, &py);
+    ev.local_x = px - target->x;
+    ev.local_y = py + scroll - target->y;
     Text value = target->value ? target->value : target->model ? target->model : f->text;
     copy(ev.value, value ? value : L"", TEXT_CAP);
     copy(ev.id, target->id ? target->id : L"", TEXT_CAP);
@@ -521,6 +547,9 @@ static int animate(int ms) {
 #if USE_ANIMATION
     elapsed_time = (int)(((u32)elapsed_time + ms) & 0x7fffffffu);
     changed = app_frame(ms) || USE_ELAPSED;
+#if USE_MOTION
+    changed |= motion_dirty;
+#endif
 #endif
 #if USE_MEDIA
     changed |= media_step(ms);

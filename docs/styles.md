@@ -79,3 +79,26 @@ Les unités usuelles sont `px`, `em`, `rem` (base 16 px), `vw` et `vh`. Les vale
 | `white-space`, `text-overflow` | `normal`, `nowrap`, `pre` ou `pre-wrap`. `ellipsis` tronque une ligne trop longue. |
 
 Les grilles nommées, le placement arbitraire sur deux axes, les flottants, la fusion des marges, les pseudo-éléments et les sélecteurs de frères ne sont pas disponibles. Le moteur conserve un arbre de 512 éléments. Utilisez `vuefi check` puis le plus petit écran attendu pour vérifier votre mise en page.
+
+## Polices locales
+
+Créez un dossier `fonts` dans le projet et placez-y une police que vous pouvez redistribuer. Une famille déclarée est locale au composant. L’exemple ci-dessous utilise deux fichiers, un par graisse.
+
+```css
+@font-face {
+  font-family: "Atelier";
+  src: url("./fonts/Atelier-Regular.ttf") format("truetype");
+}
+@font-face {
+  font-family: "Atelier";
+  font-weight: 700;
+  src: url("./fonts/Atelier-Bold.otf");
+}
+main { font-family: Atelier, sans-serif; }
+```
+
+La compilation extrait des masques monochromes de la police locale TTF, OTF ou WOFF statique. Le fichier de police complet reste sur le poste de développement. Une graisse manquante reprend l’autre. Pour les caractères absents, le moteur cherche dans les sous-ensembles Inter et les familles du projet. Les glyphes absents de l’application au moment de la compilation s’affichent avec un caractère de remplacement. Les caractères de base et ceux des littéraux du projet couvrent aussi le latin étendu, le grec, le cyrillique et le vietnamien. Préférez les caractères précomposés.
+
+Le moteur limite un fichier à 16 Mio, une application à 16 familles personnalisées, 24 combinaisons famille/taille/graisse, 2 048 glyphes supplémentaires du plan multilingue de base et 16 Mio de masques. Les variantes OpenType avancées, WOFF2, la composition de scripts complexes et les pictogrammes couleur ne sont pas disponibles.
+
+Consultez le [guide des animations](motion.md) pour `transition`, `animation`, `transform`, `filter` et `<Transition>`.

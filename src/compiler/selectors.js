@@ -131,12 +131,13 @@ function classBindings(ctx, props) {
 }
 
 export function descriptor(ctx, el, node, classes) {
+  const match = classBindings(ctx, classes)
   return {
     ctx,
     el,
     node,
     parent: ctx.cssParent,
-    matchClass: classBindings(ctx, classes),
+    matchClass: (name) => or(match(name), el.transition?.names.get(name) ?? '0'),
     variables: new Map(ctx.cssParent?.variables)
   }
 }

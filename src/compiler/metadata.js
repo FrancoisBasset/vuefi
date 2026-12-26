@@ -139,6 +139,8 @@ export function prepareDocument(source, build) {
     ])
   )
   if (source.style) sheets.push(source)
-  source.rules = sheets.flatMap(parseStyles)
+  source.families = new Map()
+  source.keyframes = new Map()
+  source.rules = sheets.flatMap((sheet) => parseStyles(sheet, source, build))
   source.rules.sort((a, b) => a.score - b.score)
 }

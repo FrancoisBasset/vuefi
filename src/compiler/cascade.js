@@ -1,3 +1,5 @@
+import { motionProgram } from './motion.js'
+import { resolveFamily } from './typefaces.js'
 import { attrName } from './attributes.js'
 import { descriptor, matchSelector } from './selectors.js'
 import { defaults, inlineStyles } from './styles.js'
@@ -233,7 +235,9 @@ export function cascade(ctx, el, a, node, kind, inherited, root, type) {
   const layers = [{ fields: base, when: '1' }]
   for (const d of entries) {
     if (d.custom) continue
-    const fields = d.fields || declaration(d.prop, resolveVars(d.raw, cssParent.variables, d.fail), d.fail)
+    let fields = d.fields || declaration(d.prop, resolveVars(d.raw, cssParent.variables, d.fail), d.fail)
+    if (fields.family?.type === 'family')
+      fields = { ...fields, ...resolveFamily(source, fields.family.names, d.fail) }
     const last = layers.at(-1)
     if (last.when === d.when) {
       Object.assign(last.fields, fields)
@@ -246,11 +250,20 @@ export function cascade(ctx, el, a, node, kind, inherited, root, type) {
       layers.push(layer)
     }
   }
+  // em in font-size is relative to the parent. Other em lengths see
+  // the final size after all selector layers, even a later :hover rule.
+  for (const { when, fields } of layers) {
+    if (!('size' in fields)) continue
+    const base = `(${node}->parent>=0?nodes[${node}->parent].s.size:16)`
+    const size =
+      fields.size?.type === 'em' ? `clamp((${base}*${fields.size.scale}+500)/1000,10,96)` : fields.size
+    build.view.push(`${when === '1' ? '' : 'if(' + when + ')'}${node}->s.size=${size};`)
+  }
   let fonts = new Set(inherited)
   for (const { when, fields } of layers) {
     if (when !== '1') build.view.push(`if(${when}){`)
-    const priority = (key) => (key === 'size' ? -1 : 0)
-    for (const [key, value] of Object.entries(fields).sort(([a], [b]) => priority(a) - priority(b))) {
+    for (const [key, value] of Object.entries(fields)) {
+      if (key === 'size') continue
       if ((key === 'layout' && value === 3) || key === 'grid') build.features.add('GRID')
       if (key === 'wrap' && value) build.features.add('WRAPPING')
       if (key === 'overflow' || key === 'position') build.features.add('SCROLLING')
@@ -267,22 +280,37 @@ export function cascade(ctx, el, a, node, kind, inherited, root, type) {
         ].includes(key)
       )
         build.features.add('SURFACES')
-      const v = asset(ctx, value, el, node)
+      if (key === 'rotation' || key === 'gray') build.features.add('COMPOSITE')
+      const v =
+        value?.type === 'animation' || value?.type === 'transition'
+          ? motionProgram(ctx, value, (m) => ctx.source.fail(el, m))
+          : asset(ctx, value, el, node)
       build.view.push(`${node}->s.${key}=${v};`)
     }
     if (when !== '1') build.view.push('}')
-    if ('size' in fields || 'bold' in fields) {
+    if ('size' in fields || 'bold' in fields || 'family' in fields) {
       const next = new Set()
       for (const key of fonts) {
-        const [size, bold] = key.split('/')
-        const px =
+        const [size, bold, family] = key.split('/')
+        const sizes =
           fields.size?.type === 'em'
-            ? Math.max(10, Math.min(96, Math.round((Number(size) * fields.size.scale) / 1000)))
-            : (fields.size ?? size)
-        next.add(`${px}/${fields.bold ?? bold}`)
+            ? inherited.map((parent) =>
+                Math.max(
+                  10,
+                  Math.min(96, Math.round((Number(parent.split('/')[0]) * fields.size.scale) / 1000))
+                )
+              )
+            : [fields.size ?? size]
+        const id = Number(fields.family ?? family ?? 0)
+        for (const px of sizes) next.add(`${px}/${fields.bold ?? bold}` + (id ? '/' + id : ''))
       }
       fonts = when === '1' ? next : new Set([...fonts, ...next])
     }
+  }
+  if (layers.some((l) => 'animation' in l.fields || 'transition' in l.fields)) {
+    build.features.add('MOTION')
+    build.features.add('ANIMATION')
+    build.view.push(`if(action<0)apply_motion(${node});`)
   }
   build.view.push(`finish_style(${node});`)
   for (const key of fonts) {

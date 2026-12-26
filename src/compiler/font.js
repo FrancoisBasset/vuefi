@@ -7,7 +7,36 @@ const faces = new Map()
 const cache = new Map()
 const extra = 'ŒœŸ€‘’“”–—…•→←↑↓−' + greek + symbols
 export const alphabet = Array.from({ length: 224 }, (_, i) => String.fromCharCode(i + 32)).join('') + extra
-export const supported = (char) => alphabet.includes(char) && !/[\x7f-\x9f]/.test(char)
+const extended = ['latin-ext', 'cyrillic', 'cyrillic-ext', 'greek', 'greek-ext', 'vietnamese', 'latin']
+const lookup = new Map()
+function nativeSubset(char) {
+  if (!lookup.has(char)) {
+    const subset = extended.find((name) => face(0, name).charToGlyphIndex(char))
+    lookup.set(char, subset)
+  }
+  return lookup.get(char)
+}
+function customFace(families, char, bold) {
+  for (const entry of families) {
+    const typeface = entry.fonts[bold] ?? entry.fonts[1 - bold]
+    if (typeface?.charToGlyphIndex(char)) return typeface
+  }
+}
+export function supported(char, build) {
+  if (char.length !== 1 || /[\x00-\x1f\x7f-\x9f\ud800-\udfff]/.test(char)) return false
+  if (alphabet.includes(char)) return true
+  if (
+    !nativeSubset(char) &&
+    !customFace(build?.families || [], char, 0) &&
+    !customFace(build?.families || [], char, 1)
+  )
+    return false
+  if (build) {
+    build.extraGlyphs.add(char)
+    if (build.extraGlyphs.size > 2048) throw new Error('Use at most 2048 extra glyphs per app.')
+  }
+  return true
+}
 
 export function bytes(data) {
   return '"' + Buffer.from(data).toString('hex').replace(/../g, '\\x$&') + '"'
@@ -45,6 +74,17 @@ function edges(commands) {
           s = 1 - t
         line(s * s * px + 2 * s * t * c.x1 + t * t * c.x, s * s * py + 2 * s * t * c.y1 + t * t * c.y)
       }
+    } else if (c.type === 'C') {
+      const px = x,
+        py = y
+      for (let i = 1; i <= 12; i++) {
+        const t = i / 12,
+          s = 1 - t
+        line(
+          px * s * s * s + 3 * c.x1 * s * s * t + 3 * c.x2 * s * t * t + c.x * t * t * t,
+          py * s * s * s + 3 * c.y1 * s * s * t + 3 * c.y2 * s * t * t + c.y * t * t * t
+        )
+      }
     } else throw new Error('Unsupported glyph outline ' + c.type)
   }
   return lines
@@ -71,6 +111,13 @@ function raster(glyph, size, offset, advance, horizontal) {
     y = Math.floor(y1)
   const w = Math.ceil(x2) - x,
     h = Math.ceil(y2) - y
+  if (
+    ![x, y, w, h, advance].every(Number.isFinite) ||
+    w * h > 512 * 512 ||
+    Math.max(Math.abs(x), Math.abs(y), Math.abs(advance), w, h) > 8192 ||
+    path.commands.length > 8192
+  )
+    throw new Error('Font outline exceeds the native glyph budget.')
   const lines = edges(path.commands)
   const values = new Float32Array(w * h)
   const samples = 4
@@ -101,27 +148,40 @@ function raster(glyph, size, offset, advance, horizontal) {
   }
 }
 
-function atlas(size, bold, chars) {
-  const id = 'f' + size + '_' + bold
-  const key = id + [...chars].sort().join('')
-  if (cache.has(key)) return cache.get(key)
+function atlas(size, bold, family, chars, extendedChars, families) {
+  const id = 'f' + size + '_' + bold + '_' + family
+  const key = id + ':' + extendedChars + ':' + [...chars].sort().join('')
+  const reusable = !families.length
+  if (reusable && cache.has(key)) return cache.get(key)
+  const custom = families[family - 1]?.fonts
+  const primary = custom?.[bold] ?? custom?.[1 - bold]
   const data = [],
     glyphs = []
   let offset = 0
-  for (const char of alphabet) {
-    if (!chars.has(char) && char !== '?') {
+  for (const char of alphabet + extendedChars) {
+    if (!chars.has(char) && char !== '?' && !extendedChars.includes(char)) {
       glyphs.push('{0}')
       continue
     }
-    if (symbols.includes(char)) {
+    const own = primary?.charToGlyphIndex(char) ? primary : undefined
+    if (!own && symbols.includes(char)) {
       const result = sign(char, size, bold, offset)
       data.push(result.data)
       offset += result.data.length
       glyphs.push('{' + result.metrics.join(',') + '}')
       continue
     }
-    const font = face(bold, greek.includes(char) ? 'greek' : char === 'Ÿ' ? 'latin-ext' : 'latin')
-    const mapped = char === '→' ? '↑' : char === '←' ? '↓' : char
+    const mapped = own ? char : char === '→' ? '↑' : char === '←' ? '↓' : char
+    const subset = greek.includes(char)
+      ? 'greek'
+      : char === 'Ÿ'
+        ? 'latin-ext'
+        : !alphabet.includes(char)
+          ? nativeSubset(char)
+          : 'latin'
+    let font = own ?? (subset ? face(bold, subset) : null)
+    if (!font?.charToGlyphIndex(mapped))
+      font = customFace(families, char, bold) ?? customFace(families, char, 1 - bold) ?? face(bold)
     const glyph = font.charToGlyph(font.charToGlyphIndex(mapped) ? mapped : '?')
     const advance = Math.round((glyph.advanceWidth * size) / font.unitsPerEm)
     const result = raster(glyph, size, offset, advance, mapped !== char)
@@ -141,18 +201,28 @@ function atlas(size, bold, chars) {
       '_alpha[] = ' +
       bytes(Buffer.concat(data)) +
       ';\n',
-    ref: '{' + [size, bold, id, id + '_alpha'].join(',') + '}'
+    ref: '{' + [size, bold, family, id, id + '_alpha'].join(',') + '}',
+    bytes: offset
   }
   if (cache.size >= 24) cache.delete(cache.keys().next().value)
-  cache.set(key, result)
+  if (reusable) cache.set(key, result)
   return result
 }
 
-export function fonts(pairs) {
-  const all = [...pairs].map(([key, chars]) => atlas(...key.split('/').map(Number), chars))
+export function fonts(pairs, { families = [], extraGlyphs = [] } = {}) {
+  const extendedChars = [...extraGlyphs].sort().join('')
+  let budget = 0
+  const all = [...pairs].map(([key, chars]) => {
+    const [size, bold, family = 0] = key.split('/').map(Number)
+    const compiled = atlas(size, bold, family, chars, extendedChars, families)
+    budget += compiled.bytes
+    if (budget > 16 * 1024 * 1024)
+      throw new Error('Use fewer glyphs or sizes. The font mask budget is 16 MiB.')
+    return compiled
+  })
   return (
     'static const u16 extra_chars[] = {' +
-    [...extra].map((c) => c.charCodeAt(0)).join(',') +
+    [...(extra + extendedChars)].map((c) => c.charCodeAt(0)).join(',') +
     '};\n' +
     all.map((a) => a.table).join('') +
     'static const Font fonts[] = {' +

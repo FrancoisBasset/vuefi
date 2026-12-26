@@ -126,6 +126,8 @@ static void place(int i, int x, int y) {
         n->inner_scroll = *pos = clamp(*pos, 0, n->extent - n->h);
     }
 #endif
+    x += s->tx + (int)((long long)n->w * s->tx_percent / 1000);
+    y += s->ty + (int)((long long)n->h * s->ty_percent / 1000);
     n->x = x;
     n->y = y;
     int shift = n->math ? offset(s->text_align, n->w - pad_x(s) - n->math_span) : 0;

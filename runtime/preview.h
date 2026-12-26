@@ -40,6 +40,11 @@ typedef struct {
 } Binding;
 EXPORT(init) u32 *init(int width, int height) {
     pixels = screen;
+#if USE_COMPOSITE
+    static u32 room[2 * 1920 * 1200];
+    layer_data = room;
+    layer_space = COUNT(room);
+#endif
     sys.width = clamp(width, 1, 1920);
     sys.height = clamp(height, 1, 1200);
     sys.vendor = L"VueFI Preview";

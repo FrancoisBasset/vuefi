@@ -25,7 +25,7 @@ export function projectFile(root, filename) {
   return full
 }
 
-export function readComponent(root, filename) {
+export function readComponent(root, filename, build) {
   let base = path.dirname(filename)
   const html = /\.html?$/i.test(filename)
   const file = path.relative(root, filename)
@@ -56,10 +56,10 @@ export function readComponent(root, filename) {
   }
   function literal(value, at) {
     for (const char of value)
-      if (!supported(char) && char !== '\n' && char !== '\t')
+      if (!supported(char, build) && char !== '\n' && char !== '\t')
         fail(
           at,
-          `Unsupported character ${JSON.stringify(char)}. Use a supported Latin, Greek or mathematical symbol, or an image.`
+          `Unsupported character ${JSON.stringify(char)}. Provide a local font with a matching BMP glyph or use an image.`
         )
     // Only numeric escapes cross the source-to-C boundary.
     return 'L"' + Array.from(value, (c) => '\\x' + c.charCodeAt(0).toString(16)).join('') + '"'

@@ -1,3 +1,4 @@
+import { motionDeclaration } from './motion.js'
 import { parseColor } from './colors.js'
 
 // A parsed declaration contains numeric fields and safe asset descriptions.
@@ -283,6 +284,25 @@ export function declaration(prop, raw, fail) {
           : {})
       }
     }
+    case 'transform':
+    case 'filter':
+    case 'transition':
+    case 'animation':
+      return motionDeclaration(prop, value, fail)
+    case 'animation-play-state':
+      return { paused: oneOf({ running: 0, paused: 1 }) }
+    case 'transform-origin': {
+      const [x, y = 'center', ...extra] = value.split(/\s+/)
+      function origin(v, first) {
+        if (v === 'center') return 500
+        if (v === (first ? 'left' : 'top')) return 0
+        if (v === (first ? 'right' : 'bottom')) return 1000
+        if (v.endsWith('%')) return Math.round(10 * number(v.slice(0, -1), 0, 100))
+        invalid('a pair of percentages or horizontal and vertical keywords')
+      }
+      if (extra.length) invalid('two coordinates')
+      return { origin_x: origin(x, true), origin_y: origin(y, false) }
+    }
     case 'opacity':
       return {
         opacity: Math.round(
@@ -304,9 +324,7 @@ export function declaration(prop, raw, fail) {
       return { size: px(value, 96, 10) }
     case 'font-family': {
       const names = value.replace(/['"]/g, '').split(/\s*,\s*/)
-      const family = names.find((n) => ['monospace', 'sans-serif', 'inter', 'system-ui'].includes(n))
-      if (!family) invalid('Inter, sans-serif, system-ui or monospace')
-      return { mono: Number(family === 'monospace') }
+      return { family: { type: 'family', names } }
     }
     case 'font-style':
       return { italic: oneOf({ normal: 0, italic: 1, oblique: 1 }) }
