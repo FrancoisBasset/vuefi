@@ -905,3 +905,36 @@ test(
     assert.equal(stereo, 0, 'mono to dual-mono')
   }
 )
+
+test(
+  'OVMF · clipped Canvas, masked SVG, tablet strokes, eraser and pixel undo',
+  { timeout: 90000 },
+  async (t) => {
+    const { ui, screen, keys, move, input, shot, capture } = await boot(t, 'sketch', 0xe8e7df, 'cdrom')
+    sameFrame(screen, ui)
+    const { x, y } = ui.id('paper')
+    async function drag(x0, y0, x1, y1) {
+      await move(x + x0, y + y0)
+      ui.app.pointer(x + x0, y + y0, 0)
+      await input('mouse_button 1')
+      ui.app.pointer(x + x0, y + y0, 1)
+      await move(x + x1, y + y1)
+      ui.app.pointer(x + x1, y + y1, 2)
+      await input('mouse_button 0')
+      ui.app.pointer(x + x1, y + y1, 0)
+      await move(44, 40)
+      ui.app.pointer(44, 40, 0)
+    }
+    await drag(36, 55, 130, 236)
+    await capture('sketch-draw', await waitForFrame(shot, ui, { x: 44, y: 40 }))
+    await keys('e')
+    ui.type('e')
+    await drag(318, 100, 310, 277)
+    await capture('sketch-erase', await waitForFrame(shot, ui, { x: 44, y: 40 }))
+    await keys('ctrl-z')
+    ui.app.key_event(122, 2, 1)
+    ui.app.key_event(122, 2, 0)
+    assert.ok(ui.find('Redo'))
+    await capture('sketch-undo', await waitForFrame(shot, ui, { x: 44, y: 40 }))
+  }
+)

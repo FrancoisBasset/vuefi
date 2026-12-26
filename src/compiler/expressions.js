@@ -88,8 +88,31 @@ function member(ctx, n) {
   const p = property(n)
   if (named(n.object, 'uefi')) return firmware(ctx, n, p)
   const object = expr(ctx, n.object)
+  if (object.type === 'imagedata') {
+    if (p === 'data') return { ...object, type: 'channels' }
+    if (p === 'width' || p === 'height') return num(String(object[p]))
+  }
+  if (object.type === 'channels') {
+    if (p === 'length') return num(String(object.size))
+    if (n.computed) {
+      const index = expect(ctx, n.property, expr(ctx, n.property), 'number')
+      return {
+        ...num(`${object.code}[index_of(${index},${object.size})]`),
+        pixel: { buffer: object.code, index, size: object.size }
+      }
+    }
+  }
   if (p === 'value' && (object.ref || object.computed)) return { ...object, computed: false, ref: false }
   if (object.type === 'player') {
+    if (object.animated && p === 'complete') return bool(`(${object.code}.duration > 0)`)
+    if (object.animated && (p === 'naturalWidth' || p === 'naturalHeight'))
+      return num(
+        `(${object.code}.duration ? ${object.code}.bounds.${p === 'naturalWidth' ? 'width' : 'height'} : 0)`
+      )
+    if (object.tag === 'video' && (p === 'videoWidth' || p === 'videoHeight'))
+      return num(
+        `(${object.code}.duration ? ${object.code}.bounds.${p === 'videoWidth' ? 'width' : 'height'} : 0)`
+      )
     const value = mediaValue(object.code, p)
     if (value) return value
   }

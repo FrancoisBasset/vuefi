@@ -15,7 +15,11 @@ const visual = (tag, props, loc) => ({ type: 1, tag, loc, children: [], props })
 export function animatedImage(el) {
   if (el.tag !== 'img' || !el.props.some((p) => p.name === 'src' && /\.gif$/i.test(p.value?.content)))
     return el
-  const props = el.props.map((p) => (p.name === 'alt' ? { ...p, name: 'aria-label' } : p))
+  const props = el.props.map((p) => {
+    if (p.name === 'on' && p.arg?.content === 'load')
+      return { ...p, arg: { ...p.arg, content: 'loadedmetadata' } }
+    return p.name === 'alt' ? { ...p, name: 'aria-label' } : p
+  })
   return {
     ...el,
     tag: 'video',

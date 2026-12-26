@@ -133,9 +133,9 @@ function initial(ctx, init, id) {
     source.fail(init, 'A component in v-for must be stateless. Keep its refs in the parent.')
   if (mutable && arg.type === 'NullLiteral') return templateRef(ctx, id)
   const value = expr(ctx, mutable ? arg : init)
-  if (!mutable && ['context', 'gradient'].includes(value.type)) {
+  if (!mutable && ['context', 'gradient', 'imagedata', 'channels'].includes(value.type)) {
     if (value.init) build.init.push(value.init)
-    return { ...value, init: undefined }
+    return { ...value, code: value.handle || value.code, init: undefined }
   }
   if (!scalar(value)) source.fail(init, 'Expected a scalar initial value or a literal array.')
   if (ctx.loop) {
@@ -263,9 +263,9 @@ function firmwareCall(ctx, n) {
 
 function local(ctx, id, value, mutable = false) {
   const code = ctx.build.id('local')
-  if (['context', 'gradient'].includes(value.type)) {
+  if (['context', 'gradient', 'imagedata', 'channels'].includes(value.type)) {
     if (mutable) ctx.source.fail(id, 'Declare drawing handles with const.')
-    bind(ctx, id, { ...value, init: undefined })
+    bind(ctx, id, { ...value, code: value.handle || value.code, init: undefined })
     return value.init || ''
   }
   if (!scalar(value)) ctx.source.fail(id, 'Only scalar arguments and local values are supported.')
@@ -331,6 +331,13 @@ function effect(ctx, n) {
       if (object.type === 'player' && property(n.left) !== 'value') return mediaAssignment(ctx, object, n)
     }
     const left = expr({ ...ctx, track: null }, n.left ?? n.argument)
+    if (left.pixel) {
+      const { buffer, index, size } = left.pixel
+      const kind = ['=', '+=', '-=', '*=', '++', '--'].indexOf(n.operator)
+      if (kind < 0) source.fail(n, 'Assign a pixel channel with =, +=, -=, *=, ++ or --.')
+      const value = kind >= 4 ? '1' : expect(ctx, n.right, expr(ctx, n.right), 'number')
+      return `v_channel(${buffer},${index},${size},${value},${kind >= 4 ? kind - 3 : kind});`
+    }
     const read =
       n.operator !== '=' && ctx.track && left.storage ? `(void)${expr(ctx, n.left ?? n.argument).code};` : ''
     if (left.type === 'array' && n.operator === '=' && n.right?.type === 'ArrayExpression')

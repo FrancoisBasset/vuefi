@@ -57,7 +57,9 @@ export function templateRef(ctx, id) {
   }
   visit(ctx.source.template)
   if (found.length !== 1) ctx.source.fail(id, `Use ref="${id.name}" on exactly one element.`)
-  if (isPlayer(found[0])) return player(ctx)
+  if (isPlayer(found[0])) return { ...player(ctx), tag: found[0].tag }
+  if (found[0].tag === 'img' && /\.gif$/i.test(attr(found[0], 'src')?.value?.content))
+    return { ...player(ctx), tag: 'video', animated: true }
   const code = ctx.build.id('element')
   ctx.build.globals.push(`static u64 ${code};`)
   const context = found[0].tag === 'canvas' ? canvasContext(ctx, found[0]) : undefined

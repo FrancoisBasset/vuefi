@@ -93,15 +93,3 @@ static void v_rect(Surface *s, double x, double y, double w, double h, double ra
     v_arc(s, x + r, y + r, r, V_PI, V_PI * 1.5, 0);
     v_close(s);
 }
-static void v_clip(Surface *s) {
-    const Vertex *v = s->path.points;
-    if (s->path.count != 5 || v[0].y != v[1].y || v[1].x != v[2].x || v[2].y != v[3].y || v[3].x != v[0].x) {
-        check(0, L"clip needs an axis-aligned rect");
-        return;
-    }
-    Brush *b = &s->brush;
-    b->left = max_i(b->left, min_i((int)v[0].x, (int)v[2].x));
-    b->top = max_i(b->top, min_i((int)v[0].y, (int)v[2].y));
-    b->right = min_i(b->right, max_i((int)v[0].x, (int)v[2].x));
-    b->bottom = min_i(b->bottom, max_i((int)v[0].y, (int)v[2].y));
-}

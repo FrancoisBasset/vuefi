@@ -343,3 +343,40 @@ test('viewer zoom, drag, rotation, fit and timer have independent state', async 
   advance(3600)
   assert.ok(ui.find('Lunar valley'))
 })
+
+test('sketch freehand strokes, previewed shapes, erasing and one-step bitmap history', async () => {
+  const ui = await preview(example('sketch'), 800, 600)
+  const { x, y } = ui.id('paper')
+  const pixel = (i, j) => ui.rgb[(y + j) * 800 + x + i]
+  const stroke = (x0, y0, x1, y1) => {
+    ui.app.pointer(x + x0, y + y0, 1)
+    ui.app.pointer(x + x1, y + y1, 2)
+    ui.app.pointer(x + x1, y + y1, 0)
+  }
+  assert.equal(pixel(325, 110), 0xec7355)
+  assert.equal(pixel(15, 15), 0xffffff)
+  assert.equal(ui.id('undo').disabled, true)
+  ui.tap('ink5')
+  stroke(50, 50, 100, 100)
+  assert.equal(pixel(75, 75), 0xc34b78)
+  ui.type('e')
+  stroke(325, 50, 325, 260)
+  assert.equal(pixel(325, 110), 0xffffff)
+  ui.click('Undo')
+  assert.equal(pixel(325, 110), 0xec7355)
+  ui.click('Redo')
+  assert.equal(pixel(325, 110), 0xffffff)
+  ui.click('Clear')
+  assert.equal(pixel(75, 75), 0xffffff)
+  for (const [tool, i, j] of [
+    ['Line', 100, 100],
+    ['Rectangle', 50, 100],
+    ['Ellipse', 100, 50]
+  ]) {
+    ui.click(tool)
+    stroke(50, 50, 150, 150)
+    assert.equal(pixel(i, j), 0xc34b78, tool)
+    ui.tap('undo')
+    assert.equal(pixel(i, j), 0xffffff)
+  }
+})

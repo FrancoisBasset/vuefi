@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.15.0 · Ink & paper
+
+- Add [interactive drawing](examples/sketch/App.vue), Canvas pixel buffers, nested path clips, erasing and painting behind existing strokes. Copy the current image from a video or image ref. Cache repeated video frames.
+- Compile SVG clip paths, alpha and luminance masks, reactive path commands, transforms and points. Respect coverage for pointer interaction.
+- Test native tablet drawing and undo against preview, plus masks, image references, channel bounds and captures before and after a video seek.
+
 ## 0.14.0 · Media library
 
 - Read [PCM WAV](docs/audio.md) directly from a volume and convert mono, stereo, 8 and 16-bit streams to the native mixer rate. Expose both channel levels.

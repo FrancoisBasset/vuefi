@@ -3,6 +3,7 @@ import path from 'node:path'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { build } from '../src/build.js'
+import { ffmpeg } from './film.js'
 import { preview, scratch, example } from './support.js'
 
 function chart(bits, top) {
@@ -99,4 +100,35 @@ test('static image refs work without any storage driver', async (t) => {
   await fs.copyFile(path.join(example('cinema'), 'dawn.png'), path.join(dir, 'a.png'))
   const ui = await preview(dir)
   assert.ok(Number(ui.texts().at(-1)) > 0)
+})
+
+test('image handles and load events work after inline SVG and animated GIF lowering', async (t) => {
+  const dir = await scratch(
+    t,
+    `<script setup>
+  const gif=ref(null)
+  const logo=ref(null)
+  const n=ref(0)
+  function draw(c){
+    c.drawImage(logo.value,1,1)
+    c.drawImage(gif.value,15,2)
+  }
+  </script>
+  <template><main>
+    <img ref="logo" src="./logo.svg" @load="n++"/>
+    <img ref="gif" src="./clip.gif" @load="n++"/>
+    <canvas id="pad" width="72" height="32" @draw="draw"/>
+    <p>{{n}} {{logo.naturalWidth}} {{gif.naturalHeight}} {{gif.complete}}</p>
+  </main></template>`
+  )
+  await fs.writeFile(
+    path.join(dir, 'logo.svg'),
+    '<svg width="12" height="12"><circle cx="6" cy="6" r="5" fill="#0055bb"/></svg>'
+  )
+  await ffmpeg(dir, ['-f', 'lavfi', '-i', 'color=red:s=32x24:r=12:d=1', '-threads', '1', 'clip.gif'])
+  const ui = await preview(dir, 800, 600)
+  const { x, y } = ui.id('pad')
+  assert.ok(ui.find('2 12 24 true'), ui.texts().join(' '))
+  assert.equal(ui.rgb[(y + 7) * 800 + x + 7], 0x0055bb)
+  assert.ok(ui.rgb[(y + 10) * 800 + x + 25] >> 16 > 180)
 })

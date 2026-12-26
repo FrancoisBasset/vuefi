@@ -120,7 +120,7 @@ static void v_box(Surface *s, double x, double y, double w, double h, int type) 
             int bottom = min_i(s->brush.bottom, max_i((int)a.y, (int)b.y));
             if (left >= right) return;
             for (int j = top; j < bottom; j++) {
-                if (type == 2 && !s->hits)
+                if (type == 2 && !s->hits && !s->brush.coverage && !s->writing)
                     memset(s->data + 4 * (j * s->image.width + left), 0, 4 * (right - left));
                 else
                     for (int i = left; i < right; i++)

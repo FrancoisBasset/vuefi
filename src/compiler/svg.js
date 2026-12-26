@@ -3,9 +3,11 @@ import { colorLiteral } from './colors.js'
 import { parse } from '@vue/compiler-dom'
 import { attributes, attrName, common } from './attributes.js'
 import { expr, scalar, truth } from './expressions.js'
-import { allocateSurface, fontForDrawing } from './canvas.js'
+import { allocateSurface, fontForDrawing, vectorBuffer } from './canvas.js'
 import { presentation, paintPath, geometry, literalNumber } from './svg-style.js'
 import { numericList, pathPoints } from './svgpath.js'
+import { boundContour } from './svg-bindings.js'
+import { bindImage } from './images.js'
 
 const children = (el) => el.children.filter((c) => c.type !== 3 && (c.type !== 2 || c.content.trim()))
 const attr = (el, name) => el.props.find((p) => p.type === 6 && p.name === name)
@@ -67,6 +69,8 @@ function contour(ctx, el, a, scene) {
   } else if (el.tag === 'line') {
     out(`v_move(${s},${need('x1', 0)},${need('y1', 0)});v_line(${s},${need('x2', 0)},${need('y2', 0)});`)
   } else if (['path', 'polyline', 'polygon'].includes(el.tag)) {
+    const binding = el.tag === 'path' ? 'd' : 'points'
+    if (a.find(binding)?.type === 7) return boundContour(ctx, el, a.take(binding), s)
     let points
     if (el.tag === 'path') points = pathPoints(a.literal('d', ''), fail)
     else {
@@ -85,6 +89,64 @@ function contour(ctx, el, a, scene) {
     out(`v_path(${s},${name},COUNT(${name}));`)
   } else fail(`Unsupported SVG <${el.tag}>. See docs/graphics.md.`)
 }
+// A layer lives for one SVG subtree. Siblings at the same nesting level
+// share it. The source of a mask never contributes interactive hit regions.
+function masks(ctx, el, a, scene, depth) {
+  const { s, box } = scene
+  const { source, build } = ctx
+  const push = (code) => build.view.push(code)
+  let layer = scene.layer
+  function start(mode) {
+    if (scene.maskMode) source.fail(el, 'Apply nested SVG masks to separate groups, outside the mask source.')
+    if (layer >= 8) source.fail(el, 'Use at most eight nested SVG coverage layers.')
+    const bytes = scene.area
+    const id = (scene.buffers[layer] ??= vectorBuffer(ctx, el, bytes, 'svg_mask'))
+    layer++
+    push(`{Brush subject=v_mask_start(${s},${id},${mode});`)
+    return () => push(`v_mask_end(${s},subject,${id});}`)
+  }
+  for (const [prop, kind] of [
+    ['clip-path', 'clipPath'],
+    ['mask', 'mask']
+  ]) {
+    const raw = a.literal(prop, 'none')
+    if (raw === 'none') continue
+    const ref = /^url\(#([-\w.]+)\)$/.exec(raw)
+    const def = ref && scene.defs.get(ref[1])
+    if (def?.tag !== kind) source.fail(el, `Use ${prop}="url(#name)" referencing a local <${kind}> in defs.`)
+    const p = attributes(ctx, def)
+    p.take('id')
+    const clip = kind === 'clipPath'
+    const type = clip ? 'clip' : p.literal('mask-type', 'luminance')
+    const mode = clip ? 3 : type === 'alpha' ? 1 : type === 'luminance' ? 2 : 0
+    if (!mode) source.fail(def, 'Use mask-type="alpha" or "luminance".')
+    const units = clip ? 'clipPathUnits' : 'maskContentUnits'
+    if (p.literal(units, 'userSpaceOnUse') !== 'userSpaceOnUse')
+      source.fail(def, `Use ${units}="userSpaceOnUse".`)
+    if (!clip) {
+      const region = p.literal('maskUnits', 'objectBoundingBox')
+      if (!['objectBoundingBox', 'userSpaceOnUse'].includes(region))
+        source.fail(def, 'Invalid SVG maskUnits.')
+      if (def.props.some((k) => ['x', 'y', 'width', 'height'].includes(attrName(k)))) {
+        if (region !== 'userSpaceOnUse')
+          source.fail(def, 'Set maskUnits="userSpaceOnUse" to set mask bounds.')
+        const end = start(3)
+        const rect = ['x', 'y', 'width', 'height'].map((name, i) =>
+          geometry(ctx, p, name, box[i], box[(i % 2) + 2])
+        )
+        push(`${s}->path.count=0;v_rect(${s},${rect.join(',')},0);v_fill(${s},0,0);`)
+        end()
+      }
+    }
+    const end = start(mode)
+    const maskScene = { ...scene, maskMode: mode }
+    const state = presentation(ctx, def, p, maskScene, { fill: '0xff000000u', stroke: null })
+    p.finish()
+    paintChildren(ctx, children(def), maskScene, state, depth + 1)
+    end()
+  }
+  return layer === scene.layer ? scene : { ...scene, layer }
+}
 function shape(ctx, el, scene, parent, depth) {
   const { source, build } = ctx,
     { s, node, api } = scene
@@ -92,6 +154,8 @@ function shape(ctx, el, scene, parent, depth) {
   const a = attributes(ctx, el)
   const push = (code) => build.view.push(code)
   const variable = eventNode(el) ? build.id('shape') : null
+  if (scene.maskMode && variable)
+    source.fail(el, 'Put events on the visible shape, outside a mask or clipPath.')
   push(`{v_save(${s});`)
   if (variable) {
     push(
@@ -102,16 +166,19 @@ function shape(ctx, el, scene, parent, depth) {
     push('if(!' + variable + '->hidden){')
   } else a.take('id')
   const state = presentation(ctx, el, a, scene, parent)
+  scene = masks(ctx, el, a, scene, depth)
   const tag = el.tag
   const kids = children(el).filter((c) => !['title', 'desc'].includes(c.tag))
   if (group(tag)) paintChildren(ctx, kids, scene, state, depth + 1)
   else if (tag === 'use') {
     const href = a.literal('href') || a.literal('xlink:href')
     const ref = href?.startsWith('#') && scene.defs.get(href.slice(1))
-    if (!ref) source.fail(el, 'Reference a local shape in defs with href="#name".')
+    if (!ref || ['mask', 'clipPath', 'linearGradient', 'radialGradient'].includes(ref.tag))
+      source.fail(el, 'Reference a local shape in defs with href="#name".')
     push(`v_translate(${s},${geometry(ctx, a, 'x', 0)},${geometry(ctx, a, 'y', 0)});`)
     shape(ctx, ref, scene, state, depth + 1)
   } else if (tag === 'image') {
+    if (scene.maskMode === 3) source.fail(el, 'Use vector shapes or text in clipPath.')
     const href = a.take('href') || a.take('xlink:href')
     const id = api.picture(ctx, href)
     const coords = ['x', 'y', 'width', 'height'].map((name, i) =>
@@ -224,6 +291,8 @@ export function svgNode(ctx, el, a, node, api) {
           'rect',
           'polygon',
           'polyline',
+          'clipPath',
+          'mask',
           'linearGradient',
           'radialGradient'
         ].includes(entry.tag)
@@ -235,11 +304,21 @@ export function svgNode(ctx, el, a, node, api) {
   const interactive = (el) => el.type === 1 && (eventNode(el) || el.children.some(interactive))
   const hits = list.some(interactive)
   const { code: s } = allocateSurface(ctx, el, width, height, hits)
-  const scene = { node, s, defs, api, box: box || [0, 0, width, height] }
+  const scene = {
+    node,
+    s,
+    defs,
+    api,
+    box: box || [0, 0, width, height],
+    buffers: [],
+    layer: 0,
+    area: width * height
+  }
   const fit = a.literal('preserveAspectRatio', 'xMidYMid meet')
   if (!['none', 'xMidYMid', 'xMidYMid meet', 'xMidYMid slice', 'xMinYMin meet'].includes(fit))
     source.fail(el, 'Use none, xMidYMid meet or xMidYMid slice.')
-  push(`${node}->image=&${s}->image;${node}->mask=${s}->hits;`)
+  if (el.styleTag === 'img') bindImage(ctx, el, a, node, `&${s}->image`, a.take('file'))
+  else push(`${node}->image=&${s}->image;${node}->mask=${s}->hits;`)
   // Shape nodes own the same identities during render and event routing.
   // Non-interactive vectors never need to be redrawn in an action pass.
   const staticFile = el.styleTag === 'img' && !hits
@@ -264,6 +343,6 @@ export function svgNode(ctx, el, a, node, api) {
     push(`${node}->s.color=${colorLiteral(color.value.content, (m) => source.fail(color, m))}&0xffffff;`)
   }
   const state = presentation(ctx, el, a, scene, { fill: '0xff000000u', stroke: null })
-  paintChildren(ctx, list, scene, state, 1)
+  paintChildren(ctx, list, masks(ctx, el, a, scene, 0), state, 1)
   if (!hits) push(staticFile ? '}}' : '}')
 }

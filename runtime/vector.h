@@ -25,9 +25,11 @@ typedef struct {
     Ink fill, stroke;
     Affine matrix;
     double line, alpha;
-    int align, baseline, cap;
+    int align, baseline, cap, composite;
     const Font *font;
     int left, top, right, bottom;
+    const u8 *coverage;
+    int clip_layer;
 } Brush;
 typedef struct {
     Image image;
@@ -37,6 +39,8 @@ typedef struct {
     Path2D path;
     u16 *hits;
     int target;
+    u8 *writing;
+    int mask_mode;
 } Surface;
 
 static Affine identity(void) {
@@ -81,6 +85,7 @@ static void v_reset(Surface *s, int clear) {
     s->depth = 0;
     s->path.count = 0;
     s->target = 0;
+    s->writing = 0;
     if (clear) {
         usize count = (usize)s->image.width * s->image.height;
         memset(s->data, 0, 4 * count);
@@ -158,6 +163,20 @@ static void v_pixel(Surface *s, int x, int y, u32 color, int coverage, int clear
     Brush *b = &s->brush;
     if (x < b->left || x >= b->right || y < b->top || y >= b->bottom) return;
     int k = y * s->image.width + x;
+    if (s->writing) {
+        // A mask needs only one byte per pixel. Accumulating premultiplied
+        // luminance here also lets a black shape punch a hole in a white one.
+        int alpha = s->mask_mode == 3 ? coverage : (int)((color >> 24) * b->alpha * coverage / 255 + 0.5);
+        int value = 255;
+        if (s->mask_mode == 2)
+            value = (54 * ((color >> 16) & 255) + 183 * ((color >> 8) & 255) + 19 * (color & 255) + 128) >> 8;
+        s->writing[k] = (u8)((alpha * value + (255 - alpha) * s->writing[k] + 127) / 255);
+        return;
+    }
+    if (b->coverage) {
+        coverage = (coverage * b->coverage[k] + 127) / 255;
+        if (!coverage) return;
+    }
     u8 *p = s->data + 4 * k;
     if (clear) {
         p[3] = (u8)(p[3] * (255 - coverage) / 255);
@@ -167,6 +186,21 @@ static void v_pixel(Surface *s, int x, int y, u32 color, int coverage, int clear
     }
     int a = (int)((color >> 24) * b->alpha * coverage / 255 + 0.5);
     if (a <= 0) return;
+    if (b->composite == 1) {
+        p[3] = (u8)((p[3] * (255 - a) + 127) / 255);
+        if (!p[3]) p[0] = p[1] = p[2] = 0;
+        return;
+    }
+    if (b->composite == 2 && p[3]) {
+        if (p[3] == 255) return;
+        int next = a * (255 - p[3]), total = p[3] * 255 + next;
+        for (int j = 0; j < 3; j++) {
+            int channel = (color >> (16 - 8 * j)) & 255;
+            p[j] = (u8)((p[j] * p[3] * 255 + channel * next + total / 2) / total);
+        }
+        p[3] = (u8)((total + 127) / 255);
+        return;
+    }
     if (s->hits && a >= 8) {
         s->hits[k] = (u16)s->target;
         if (s->target) {
@@ -193,5 +227,7 @@ static void v_pixel(Surface *s, int x, int y, u32 color, int coverage, int clear
 }
 #include "paths.h"
 #include "raster.h"
+#include "masks.h"
+#include "pixels.h"
 #include "svg.h"
 #endif

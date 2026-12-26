@@ -2,6 +2,8 @@
 #if USE_MEDIA
 // Video, audio controls and subtitles are painted through the same GOP
 // primitives as the application. No per-frame allocations.
+static Player *cached_player;
+static u32 cached_offset;
 static void media_bind(Node *n, Player *p, const Clip *clip, Text file, int video, const Image *poster,
                        const Cue *cues, int controls, int autoplay, int loop, int muted, int volume, int rate,
                        int seconds, int mask) {
@@ -13,6 +15,7 @@ static void media_bind(Node *n, Player *p, const Clip *clip, Text file, int vide
     int fresh = p->clip != clip;
 #endif
     if (fresh) {
+        if (cached_player == p) cached_player = 0;
         if (fullscreen == p) fullscreen = 0;
 #if USE_STREAM
         stream_close(p);
@@ -69,6 +72,8 @@ static u16 video_frame[480 * 270];
 static int read_frame(Player *p, int frame) {
     const Clip *clip = p->clip;
     u32 start = clip->offsets[frame];
+    if (cached_player == p && cached_offset == start) return 1;
+    cached_player = 0;
     int next = frame + 1;
     while (next < clip->frames && clip->offsets[next] == start)
         next++;
@@ -102,22 +107,55 @@ static int read_frame(Player *p, int frame) {
             i += n;
         }
     }
-    return ptr == end;
+    if (ptr != end) return 0;
+    cached_player = p;
+    cached_offset = start;
+    return 1;
 }
-static void video_pixels(Node *n, int x, int y, int w, int h, int radius) {
-    Player *p = n->player;
+static int current_frame(Player *p) {
+    if (!p->clip || !p->video || p->error > NO_AUDIO || !p->clip->frames) return 0;
     const Clip *clip = p->clip;
     int frame = min_i(clip->frames - 1, p->ms * clip->fps / 1000);
     if (frame < 0 || !read_frame(p, frame)) {
 #if USE_STREAM
         if (p->stream) {
             stream_error(p, READ_FAILED);
-            return;
+            return 0;
         }
 #endif
         check(0, L"Invalid video frame");
-        return;
+        return 0;
     }
+    return 1;
+}
+static u32 rgb565(u32 c) {
+    u32 r = c >> 11, g = (c >> 5) & 63, b = c & 31;
+    return ((r << 3 | r >> 2) << 16) | ((g << 2 | g >> 4) << 8) | (b << 3 | b >> 2);
+}
+// Only linked if a Canvas draws a video. The converted pixels live until
+// the next draw call. Controls and captions are not part of a frame.
+static const Image *video_snapshot(Player *p) {
+    static u8 rgba[4 * COUNT(video_frame)];
+    static Image image;
+    if (!current_frame(p)) {
+        image = (Image){0};
+        return &image;
+    }
+    int w = p->clip->width, h = p->clip->height;
+    for (int i = 0; i < w * h; i++) {
+        u32 rgb = rgb565(video_frame[i]);
+        rgba[4 * i] = (u8)(rgb >> 16);
+        rgba[4 * i + 1] = (u8)(rgb >> 8);
+        rgba[4 * i + 2] = (u8)rgb;
+        rgba[4 * i + 3] = 255;
+    }
+    image = (Image){w, h, rgba};
+    return &image;
+}
+static void video_pixels(Node *n, int x, int y, int w, int h, int radius) {
+    Player *p = n->player;
+    if (!current_frame(p)) return;
+    const Clip *clip = p->clip;
     int iw = clip->width, ih = clip->height;
     Fit fit = fit_image(n->s.fit, w, h, iw, ih);
     int dw = fit.w, dh = fit.h, left = fit.x, top = fit.y;
@@ -125,9 +163,7 @@ static void video_pixels(Node *n, int x, int y, int w, int h, int radius) {
     for (int j = max_i(max_i(0, top), -y); j < min_i(min_i(h, top + dh), sys.height - y); ++j) {
         int row = (j - top) * ih / dh * iw;
         for (int i = max_i(max_i(0, left), -x); i < min_i(min_i(w, left + dw), sys.width - x); ++i) {
-            u32 c = video_frame[row + (i - left) * iw / dw];
-            u32 r = c >> 11, g = (c >> 5) & 63, b = c & 31;
-            u32 rgb = ((r << 3 | r >> 2) << 16) | ((g << 2 | g >> 4) << 8) | (b << 3 | b >> 2);
+            u32 rgb = rgb565(video_frame[row + (i - left) * iw / dw]);
             dot(x + i, y + j, rgb, coverage(i, j, w, h, radius));
         }
     }

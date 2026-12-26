@@ -104,3 +104,124 @@ test('relative and repeated commands, smooth handles, close paths and malformed 
   for (const bad of ['M', '1 1', 'M0 0 Q1 2', 'M0 0 Z 22', 'M10 12 A3 4 0 2 2 9 10', 'M0 0 L1e99 1'])
     assert.throws(() => pathPoints(bad, fail))
 })
+
+test('clipPath geometry and luminance masks affect both pixels and event targets', async (t) => {
+  const dir = await scratch(
+    t,
+    `<script setup>
+  const radius=ref(12)
+  const target=ref('none')
+  </script><template><main>
+  <svg id="map" width="200" height="160" viewBox="0 0 100 80">
+    <defs>
+      <rect id="stamp" x="85" y="12" width="10" height="12"/>
+      <clipPath id="window">
+        <circle cx="45" cy="40" r="36" fill="none" />
+        <use href="#stamp"/>
+      </clipPath>
+      <mask id="donut">
+        <rect width="100" height="80" fill="white"/>
+        <circle cx="45" cy="40" :r="radius" fill="black"/>
+      </mask>
+    </defs>
+    <rect width="100" height="80" fill="#112233" @click="target='rear'"/>
+    <g clip-path="url(#window)" @click="target='front'">
+      <rect width="100" height="80" mask="url(#donut)" fill="#ff9900"/>
+    </g>
+    <rect width="4" height="4" fill="lime"/>
+  </svg>
+  <p>{{target}}</p>
+  <button @click="radius=30">Expand</button>
+  </main></template>`
+  )
+  const ui = await preview(dir, 800, 600)
+  const { x, y } = ui.id('map')
+  const pixel = (i, j) => ui.rgb[(y + j * 2) * 800 + x + i * 2]
+  assert.equal(pixel(2, 2), 0x00ff00)
+  assert.equal(pixel(6, 5), 0x112233)
+  assert.equal(pixel(45, 40), 0x112233)
+  assert.equal(pixel(65, 40), 0xff9900)
+  assert.equal(pixel(90, 18), 0xff9900)
+  ui.tap('map', 0.45, 0.5)
+  assert.ok(ui.find('rear'))
+  ui.tap('map', 0.65, 0.5)
+  assert.ok(ui.find('front'))
+  ui.click('Expand')
+  assert.equal(pixel(65, 40), 0x112233)
+  ui.tap('map', 0.65, 0.5)
+  assert.ok(ui.find('rear'))
+})
+test('mask alpha, gradient luminance, bounds, stacking and transformed clip-rule in an external SVG', async (t) => {
+  const dir = await scratch(t, `<template><main><img id="icon" src="./mask.svg"/></main></template>`)
+  await fs.writeFile(
+    path.join(dir, 'mask.svg'),
+    `<svg width="200" height="80">
+  <defs>
+    <linearGradient id="depth"><stop offset="0" stop-color="black"/><stop offset="100%" stop-color="white"/></linearGradient>
+    <mask mask-type="alpha" id="a" maskUnits="userSpaceOnUse" x="10" width="180">
+      <rect width="200" height="80" fill="black" opacity="0.5"/>
+    </mask>
+    <mask id="b"><rect width="200" height="80" fill="url(#depth)"/></mask>
+    <clipPath id="c" transform="translate(40 14)">
+      <path clip-rule="evenodd" d="M0 0h80v40h-80Z M30 10h10v20h-10Z"/>
+    </clipPath>
+  </defs>
+  <g mask="url(#a)"><rect width="200" height="80" fill="#000000" mask="url(#b)"/></g>
+  <rect width="200" height="80" fill="red" clip-path="url(#c)"/>
+  </svg>`
+  )
+  const ui = await preview(dir, 800, 600)
+  const { x, y } = ui.id('icon')
+  const pixel = (i, j) => ui.rgb[(y + j) * 800 + x + i]
+  assert.equal(pixel(8, 4), 0xffffff)
+  assert.equal(pixel(192, 4), 0xffffff)
+  assert.ok(Math.abs((pixel(100, 4) & 255) - 191) <= 2, pixel(100, 4))
+  assert.ok(pixel(18, 4) > pixel(180, 4))
+  assert.equal(pixel(65, 30), 0xff0000)
+  assert.notEqual(pixel(75, 30), 0xff0000)
+})
+test('invalid references, unsupported coordinate units and recursive masks are diagnosed', async (t) => {
+  for (const [defs, attr, match] of [
+    ['', 'mask="url(#x)"', /referencing/],
+    ['<mask id="x" maskContentUnits="objectBoundingBox"/>', 'mask="url(#x)"', /userSpaceOnUse/],
+    ['<clipPath id="x"><circle r="5" clip-path="url(#x)"/></clipPath>', 'clip-path="url(#x)"', /nested/]
+  ]) {
+    const dir = await scratch(
+      t,
+      `<template><svg><defs>${defs}</defs><rect width="2" height="5" ${attr}/></svg></template>`
+    )
+    assert.throws(() => compile(dir), match)
+  }
+})
+
+test('numeric SVG expressions compile to native path, points and transform operations', async (t) => {
+  const dir = await scratch(
+    t,
+    [
+      '<script setup>const n=ref(20)</script>',
+      '<template><main>',
+      '<svg id="map" width="160" height="120">',
+      '<g :transform="`translate(\${n}, 0)`">',
+      '<polygon :points="`0,0 \${n},0 0,20`" fill="#007799"/>',
+      '</g>',
+      '<path :d="`M10 60 h\${n} v20 H10z`" fill="#881133"/>',
+      '<path :d="`M0 90 Q20 \${n} 40 95 t40 0 c10 0 15 -10 20 0 s10 5 20 0`" fill="none" stroke="#667788"/>',
+      '<rect x="65" y="0" width="10" height="10" fill="#fabc00" :transform="n===20 ? \'translate(0 20)\' : \'translate(50 0)\'"/>',
+      '</svg>',
+      '<button @click="n=50">Move</button>',
+      '</main></template>'
+    ].join('\n')
+  )
+  const ui = await preview(dir, 800, 600)
+  const { x, y } = ui.id('map')
+  const color = (i, j) => ui.rgb[(y + j) * 800 + x + i]
+  assert.equal(color(25, 4), 0x007799)
+  assert.equal(color(69, 24), 0xfabc00)
+  assert.equal(color(45, 69), 0xffffff)
+  ui.click('Move')
+  assert.equal(color(25, 4), 0xffffff)
+  assert.equal(color(69, 24), 0xffffff)
+  assert.equal(color(119, 4), 0xfabc00)
+  assert.equal(color(55, 4), 0x007799)
+  assert.equal(color(45, 69), 0x881133)
+})

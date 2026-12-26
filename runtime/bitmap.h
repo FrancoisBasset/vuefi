@@ -123,6 +123,11 @@ static Text picture_error(u64 key) {
     PictureSlot *p = picture_by_key(key);
     return p && p->error ? p->error : L"";
 }
+static const Image *picture_source(u64 key) {
+    PictureSlot *p = picture_by_key(key);
+    static const Image empty = {0};
+    return p && p->current ? p->current : &empty;
+}
 static int picture_info(u64 key, int field) {
     PictureSlot *p = picture_by_key(key);
     if (!p || !p->current || p->error) return 0;

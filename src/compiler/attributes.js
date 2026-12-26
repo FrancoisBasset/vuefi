@@ -156,7 +156,7 @@ function listen(ctx, el, p, node) {
     name = p.arg?.content
   if (
     !p.arg?.isStatic ||
-    (!supportedEvents.has(name) && !(el.tag === 'img' && ['load', 'error'].includes(name)))
+    (!supportedEvents.has(name) && !((el.styleTag || el.tag) === 'img' && ['load', 'error'].includes(name)))
   )
     source.fail(p, 'Unsupported event. See docs/syntax.md.')
   const code = 'EV_' + name.toUpperCase()
@@ -191,7 +191,7 @@ function listen(ctx, el, p, node) {
   else if (mask) conditions.push(`(ev.modifiers&${mask})==${mask}`)
   if (p.modifiers.some((m) => m.content === 'once')) conditions.push(`event_once(${node}->key,${code})`)
   const event = eventObject()
-  if (el.tag === 'img' && ['load', 'error'].includes(name))
+  if ((el.styleTag || el.tag) === 'img' && ['load', 'error'].includes(name))
     event.fields.set('error', str(`picture_error(${node}->key)`))
   const vars = new Map(ctx.vars).set('$event', event)
   if (p.exp?.content) {

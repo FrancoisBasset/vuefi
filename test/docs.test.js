@@ -7,22 +7,10 @@ import { root, scratch, preview } from './support.js'
 
 test('all documented Vue components compile, including the two-file example', async (t) => {
   let total = 0
-  for (const file of [
-    'README.md',
-    'docs/guide.md',
-    'docs/syntax.md',
-    'docs/uefi.md',
-    'docs/media.md',
-    'docs/images.md',
-    'docs/audio.md',
-    'docs/forms.md',
-    'docs/documents.md',
-    'docs/graphics.md',
-    'docs/styles.md',
-    'docs/motion.md',
-    'docs/reactivity.md',
-    'docs/input.md'
-  ]) {
+  const docs = (await fs.readdir(path.join(root, 'docs')))
+    .filter((name) => name.endsWith('.md'))
+    .map((name) => 'docs/' + name)
+  for (const file of ['README.md', ...docs]) {
     const md = await fs.readFile(path.join(root, file), 'utf8')
     const dir = await scratch(t)
     if (file === 'docs/media.md')
@@ -40,6 +28,10 @@ test('all documented Vue components compile, including the two-file example', as
       await build(dir)
       const ui = await preview(dir)
       assert.ok(ui.texts().length)
+      if (file === 'docs/canvas.md') {
+        ui.click('Inverser')
+        assert.equal(ui.fault(), '')
+      }
       if (file === 'docs/guide.md') {
         ui.app.key(65)
         ui.app.key(9)
@@ -50,7 +42,7 @@ test('all documented Vue components compile, including the two-file example', as
       }
     }
   }
-  assert.equal(total, 21)
+  assert.ok(total >= 23, 'Documentation unexpectedly lost a component example')
 })
 
 test('repository documentation has no missing relative links', async () => {

@@ -148,20 +148,7 @@ export function imageNode(ctx, el, a, node, fonts, depth, siblings) {
     args.finish()
   }
   if (alt) build.view.push(`${node}->aria=${alt};`)
-  const watched = el.props.some(
-    (p) => p.name === 'ref' || (p.name === 'on' && ['load', 'error'].includes(p.arg?.content))
-  )
-  if (file || watched) {
-    if (ctx.loop)
-      source.fail(el, 'Place a single image with a file binding, ref or load event outside v-for.')
-    if (file && file.type !== 7) source.fail(file, 'Bind a path from the picker with :file="path".')
-    if (file && build.bitmapCount >= 4) source.fail(file, 'Use at most four dynamic BMP files at a time.')
-    if (file) build.features.add('VOLUMES')
-    const path = file ? a.value(file, 'string') : '0'
-    const slot = build.pictureCount++,
-      id = file ? build.bitmapCount++ : -1
-    build.view.push(`if(action<0)picture_bind(${node},${slot},${id},${path},${image || 0});`)
-  } else build.view.push(`${node}->image=${image};`)
+  bindImage(ctx, el, a, node, image, file)
   dimensions(a, node, build)
   if (el.children.length) source.fail(el, 'This element cannot have children.')
   const map = a.literal('usemap')
@@ -208,4 +195,22 @@ export function area(ctx, el, a, node) {
   const id = build.id('region')
   build.assets.push(`static const int ${id}[]={${points.length},${points.join(',')}};`)
   build.view.push(`${node}->region=${id};`)
+}
+
+export function bindImage(ctx, el, a, node, image, file) {
+  const { build, source } = ctx
+  const watched = el.props.some(
+    (p) => p.name === 'ref' || (p.name === 'on' && ['load', 'error'].includes(p.arg?.content))
+  )
+  if (file || watched) {
+    if (ctx.loop)
+      source.fail(el, 'Place a single image with a file binding, ref or load event outside v-for.')
+    if (file && file.type !== 7) source.fail(file, 'Bind a path from the picker with :file="path".')
+    if (file && build.bitmapCount >= 4) source.fail(file, 'Use at most four dynamic BMP files at a time.')
+    if (file) build.features.add('VOLUMES')
+    const path = file ? a.value(file, 'string') : '0'
+    const slot = build.pictureCount++,
+      id = file ? build.bitmapCount++ : -1
+    build.view.push(`if(action<0)picture_bind(${node},${slot},${id},${path},${image || 0});`)
+  } else build.view.push(`${node}->image=${image};`)
 }

@@ -10,6 +10,15 @@ export function fontForDrawing(build, size, bold = 0) {
   if (!build.fonts.has(key)) build.fonts.set(key, new Set())
   for (const c of alphabet) build.fonts.get(key).add(c)
 }
+export function vectorBuffer(ctx, at, size, type) {
+  const { build, source } = ctx
+  build.vectorBytes += size
+  if (build.vectorBytes > 32 * 1024 * 1024)
+    source.fail(at, 'Drawing buffers exceed 32 MiB. Reduce the size or number of surfaces.')
+  const id = build.id(type)
+  build.globals.push(`static u8 ${id}[${size}];`)
+  return id
+}
 export function allocateSurface(ctx, el, width, height, hits = false) {
   const { build, source } = ctx
   if (![width, height].every((x) => Number.isInteger(x) && x >= 1 && x <= 2048))
@@ -24,7 +33,7 @@ export function allocateSurface(ctx, el, width, height, hits = false) {
   build.globals.push(`static Surface ${id};static u8 ${id}_pixels[${4 * count}];`)
   if (hits) build.globals.push(`static u16 ${id}_hits[${count}];`)
   build.init.push(`v_init(&${id},${id}_pixels,${width},${height},${hits ? id + '_hits' : '0'});`)
-  return { type: 'context', code: '(&' + id + ')', width, height }
+  return { type: 'context', code: '(&' + id + ')', width, height, buffers: {} }
 }
 export function canvasContext(ctx, el) {
   if (ctx.surfaces.has(el)) return ctx.surfaces.get(el)
@@ -89,7 +98,17 @@ export function vectorReturn(ctx, call) {
   const { callee, arguments: args } = call
   if (callee.type !== 'MemberExpression') return
   const name = property(callee)
-  if (!['getContext', 'measureText', 'createLinearGradient', 'createRadialGradient'].includes(name)) return
+  if (
+    ![
+      'getContext',
+      'measureText',
+      'createLinearGradient',
+      'createRadialGradient',
+      'getImageData',
+      'createImageData'
+    ].includes(name)
+  )
+    return
   const object = expr(ctx, callee.object)
   const { build, source } = ctx
   if (name === 'getContext') {
@@ -98,6 +117,27 @@ export function vectorReturn(ctx, call) {
     return object.context
   }
   if (object.type !== 'context') source.fail(call, 'Use a Canvas 2D context.')
+  if (name === 'getImageData' || name === 'createImageData') {
+    const read = name === 'getImageData'
+    if (args.length !== (read ? 4 : 2))
+      source.fail(call, 'Use getImageData(x,y,width,height) or createImageData(width,height).')
+    const [width, height] = args.slice(-2).map((arg) => {
+      const size = Number(expect(ctx, arg, expr(ctx, arg), 'number'))
+      if (!Number.isInteger(size) || size < 1 || size > 2048)
+        source.fail(
+          arg,
+          'An ImageData width or height needs a literal from 1 to 2048, or a canvas dimension.'
+        )
+      return size
+    })
+    const size = width * height * 4
+    const id = vectorBuffer(ctx, call, size, 'bitmap')
+    const xy = read ? args.slice(0, 2).map((arg) => expect(ctx, arg, expr(ctx, arg), 'number')) : []
+    const load = read
+      ? `v_capture(${object.code},${id},${xy.join(',')},${width},${height})`
+      : `memset(${id},0,${size})`
+    return { type: 'imagedata', width, height, size, code: `(${load},${id})`, handle: id, init: load + ';' }
+  }
   if (name === 'measureText') {
     if (args.length !== 1) source.fail(call, 'Use measureText(text).width.')
     fontForDrawing(build, ...defaultFont.split('/').map(Number))
@@ -147,6 +187,12 @@ export function vectorAssignment(ctx, object, n) {
   }
   if (name === 'lineWidth') return `${b}line=v_bound(${real(ctx, value)},0,1024);`
   if (name === 'globalAlpha') return `${b}alpha=v_bound(${real(ctx, value)},0,1);`
+  if (name === 'globalCompositeOperation') {
+    const modes = ['source-over', 'destination-out', 'destination-over']
+    const mode = modes.indexOf(value.value)
+    if (mode < 0) source.fail(value, 'Use source-over, destination-out or destination-over.')
+    return b + 'composite=' + mode + ';'
+  }
   if (name === 'font') {
     const m = /^(?:(bold|normal|400|700)\s+)?(\d{1,2})px\s+(sans-serif|Inter|system-ui)$/i.exec(value.value)
     if (!m || Number(m[2]) < 10 || Number(m[2]) > 96)
@@ -180,7 +226,6 @@ const simple = new Map(
     rotate: ['rotate', 1],
     save: ['save', 0],
     restore: ['restore', 0],
-    clip: ['clip', 0],
     stroke: ['stroke', 0],
     rect: ['rect', 4, 0],
     roundRect: ['rect', 5],
@@ -204,6 +249,15 @@ export function vectorAction(ctx, object, n) {
     count(2)
     return `v_stop(${s},${real(ctx, args[0])},${inkColor(ctx, args[1])});`
   }
+  if (name === 'putImageData') {
+    count(3, 7)
+    const data = expr(ctx, args[0])
+    if (data.type !== 'imagedata')
+      source.fail(args[0], 'Use an ImageData from getImageData or createImageData.')
+    const coords = args.slice(1).map((arg) => expect(ctx, arg, expr(ctx, arg), 'number'))
+    if (coords.length === 2) coords.push(0, 0, data.width, data.height)
+    return `v_put(${s},${data.code},${data.width},${data.height},${coords.join(',')});`
+  }
   if (simple.has(name)) {
     const [fn, length, extra] = simple.get(name)
     count(length)
@@ -222,10 +276,15 @@ export function vectorAction(ctx, object, n) {
     const a = `(Affine){${numbers(args).join(',')}}`
     return name === 'transform' ? `v_transform(${s},${a});` : `${s}->brush.matrix=v_mul(identity(),${a});`
   }
-  if (name === 'fill') {
+  if (name === 'fill' || name === 'clip') {
     count(0, 1)
     if (args.length && !['nonzero', 'evenodd'].includes(args[0].value))
-      source.fail(n, "Use fill() or fill('evenodd').")
+      source.fail(n, "Use 'nonzero' or 'evenodd'.")
+    if (name === 'clip') {
+      const bytes = object.width * object.height
+      object.buffers.clips ??= vectorBuffer(ctx, n, bytes * 5, 'coverage')
+      return `v_clip(${s},${Number(args[0]?.value === 'evenodd')},${object.buffers.clips},4);`
+    }
     return `v_fill(${s},${Number(args[0]?.value === 'evenodd')},0);`
   }
   if (name === 'arc' || name === 'ellipse') {
@@ -247,15 +306,16 @@ export function vectorAction(ctx, object, n) {
       image = '(&' + picture(ctx, { loc: args[0].loc, value: { content: args[0].value } }) + ')'
     else {
       const arg = expr(ctx, args[0])
-      if (!arg.context || arg.context.code === s)
-        source.fail(args[0], 'Use a local image path or a separate canvas ref.')
-      image = `(&${arg.context.code}->image)`
+      if (arg.tag === 'img') image = `picture_source(${arg.code})`
+      else if (arg.tag === 'video') image = `video_snapshot(&${arg.code})`
+      else if (arg.context && arg.context.code !== s) image = `(&${arg.context.code}->image)`
+      else source.fail(args[0], 'Use a local image path, an image or video ref or a separate canvas ref.')
     }
-    const size = [image + '->width', image + '->height']
+    const size = ['source_image->width', 'source_image->height']
     const params = numbers(args.slice(1))
     if (params.length === 2) params.push(...size)
     if (params.length === 4) params.unshift('0', '0', ...size)
-    return `v_bitmap(${s},${image},0,${params.join(',')},0);`
+    return `{const Image *source_image=${image};v_bitmap(${s},source_image,0,${params.join(',')},0);}`
   }
   source.fail(n, 'Unsupported canvas method. See docs/graphics.md.')
 }

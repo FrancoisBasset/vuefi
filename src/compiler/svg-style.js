@@ -2,6 +2,7 @@ import { colorLiteral } from './colors.js'
 import { inkColor, real } from './canvas.js'
 import { numericList } from './svgpath.js'
 import { attributes } from './attributes.js'
+import { boundTransform } from './svg-bindings.js'
 
 export function literalNumber(ctx, at, value, percent) {
   if (typeof value === 'number') return value
@@ -114,6 +115,7 @@ export function presentation(ctx, el, p, scene, parent) {
   if (opacity !== '1') ctx.build.view.push(`${scene.s}->brush.alpha*=v_bound(${opacity},0,1);`)
   state.width = geometry(ctx, p, 'stroke-width', state.width || '1')
   state.rule = p.literal('fill-rule', state.rule || 'nonzero')
+  if (scene.maskMode === 3) state.rule = p.literal('clip-rule', state.rule)
   if (!['evenodd', 'nonzero'].includes(state.rule)) ctx.source.fail(el, 'Use evenodd or nonzero.')
   const cap = p.literal('stroke-linecap')
   if (cap !== undefined) {
@@ -139,10 +141,13 @@ export function presentation(ctx, el, p, scene, parent) {
   const family = p.literal('font-family')
   if (family && !['sans-serif', 'Inter', 'system-ui'].includes(family))
     ctx.source.fail(el, 'Use the bundled Inter font.')
-  transform(ctx, el, p.literal('transform'), scene.s)
+  const matrix = p.find('transform')
+  if (matrix?.type === 7) boundTransform(ctx, p.take('transform'), scene.s)
+  else transform(ctx, el, p.literal('transform'), scene.s)
   return state
 }
 export function paintPath(ctx, state, scene, text) {
+  if (scene.maskMode === 3) state = { ...state, fill: '0xffffffffu', stroke: null }
   const { s } = scene,
     push = (code) => ctx.build.view.push(code)
   for (const field of ['fill', 'stroke']) {
