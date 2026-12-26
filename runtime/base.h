@@ -7,6 +7,10 @@ typedef unsigned long long u64;
 typedef __SIZE_TYPE__ usize;
 typedef const u16 *Text;
 typedef struct {
+    double x, y;
+    int move;
+} Vertex;
+typedef struct {
     int width, height;
     const u8 *rgba;
 } Image;
@@ -104,7 +108,12 @@ static void open_entry(int index);
 static void parent_dir(void);
 static void read_dir(void);
 static void launch(Text path);
+static int elapsed_time;
 static void app_init(void);
+static void app_mount(void);
+static void app_unmount(void);
+static int app_watch(void);
+static int app_frame(int delta);
 static void app_view(int action);
 static void app_tick(void);
 enum {

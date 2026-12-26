@@ -97,7 +97,12 @@ typedef struct {
     u16 *model;
     Text placeholder;
     const Image *image;
+    int math, math_mark, math_span, math_inset;
     const int *region;
+#if USE_VECTOR
+    const u16 *mask;
+    int shape[5];
+#endif
 #if USE_MEDIA
     Player *player;
 #endif
@@ -242,6 +247,7 @@ static int dimension(int value, int available, int natural) {
 static int offset(int align, int free) {
     return max_i(0, align == CENTER ? free / 2 : align == END ? free : 0);
 }
+#include "formula.h"
 static void measure(int i) {
     Node *n = &nodes[i];
     Style *s = &n->s;
@@ -276,6 +282,7 @@ static void measure(int i) {
             h = row ? max_i(h, child->h) : h + gap + child->h;
         }
     }
+    if (n->math) measure_formula(i, &w, &h);
     n->w = s->width > 0 ? s->width : w + 2 * s->px;
     if (s->max_width) n->w = min_i(n->w, s->max_width);
     n->h = s->height > 0 ? s->height : h + 2 * s->py;
@@ -296,6 +303,7 @@ static void size_children(int i, int fixed_height) {
         number_items(i);
         w = max_i(0, n->w - 2 * s->px);
     }
+    if (n->math) return;
     if (n->role == ROLE_TABLE) {
         size_table(i, w, fixed_height);
         return;
@@ -389,6 +397,13 @@ static void place(int i, int x, int y) {
     n->x = x;
     n->y = y;
     int w = n->w - s->px * 2, h = n->h - s->py * 2;
+    if (n->math) {
+        int shift = offset(s->text_align, w - n->math_span);
+        CHILDREN(i, c) {
+            place(c, x + s->px + nodes[c].fx + shift, y + s->py + nodes[c].fy);
+        }
+        return;
+    }
     if (n->image || n->role == ROLE_TABLE || n->role == ROLE_ROWS || n->role == ROLE_ROW ||
         n->role == ROLE_COLUMNS || n->role == ROLE_RUBY || s->layout == LAY_INLINE) {
         CHILDREN(i, c) {

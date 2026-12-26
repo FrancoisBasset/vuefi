@@ -18,6 +18,7 @@ export const defaultTemplate = 'minimal'
 export const templates = new Map([
   [defaultTemplate, 'A name field and a button, no CSS'],
   ...galleryTemplates,
+  ['orbits', 'Orbit lab · Canvas, SVG and MathML'],
   ['fieldbook', 'Shoreline trail · slots and a live table'],
   ['forms', 'Flight plan · controls, validation and modal review'],
   ['cinema', 'First light · video and sound (requires FFmpeg)']

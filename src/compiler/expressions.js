@@ -1,3 +1,4 @@
+import { vectorReturn } from './canvas.js'
 import { mediaValue } from './media.js'
 // Typed expression lowering. All identifiers in emitted C come from the compiler.
 // A value carries a native representation, never a JS value evaluated at build time.
@@ -23,6 +24,10 @@ function firmware(ctx, n, field) {
   switch (field) {
     case 'document':
       return ctx.source.document
+    case 'elapsedMs':
+      features.add('ELAPSED')
+      features.add('ANIMATION')
+      return num('elapsed_time')
     case 'clock':
     case 'date':
       features.add('TIME')
@@ -66,6 +71,7 @@ function member(ctx, n) {
     if (value) return value
   }
   if (object.type === 'element') {
+    if (object.context && ['width', 'height'].includes(p)) return num(String(object.context[p]))
     if (p === 'open') return bool(`element_open(${object.code})`)
     if (p === 'focused') return bool(`element_focused(${object.code})`)
   }
@@ -159,6 +165,8 @@ function lower(ctx, n) {
       return { type: a.type, code: `(${condition} ? ${a.code} : ${b.code})` }
     }
     case 'CallExpression': {
+      const vector = vectorReturn(ctx, n)
+      if (vector) return vector
       const callee = n.callee
       if (
         callee.type === 'MemberExpression' &&

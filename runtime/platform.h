@@ -28,7 +28,7 @@ static void open_audio(void) {
 }
 #endif
 
-#if USE_MEDIA
+#if USE_MEDIA || USE_ANIMATION
 // x86-64 timestamp counter calibrated against firmware Stall. Periodic
 // events can coalesce while the GOP is transferring a large frame.
 static u64 ticks_per_ms, last_frame;
@@ -123,11 +123,11 @@ static Status run(void) {
     Cursor c = {.x = sys.width / 2, .y = sys.height / 2};
     int ticks = 0, burst = 0;
     Handle connected = watch_pointers();
-    redraw();
+    start_app();
     Status result = present(&c, 1);
-#if USE_MEDIA
+#if USE_MEDIA || USE_ANIMATION
     clock_begin();
-#if USE_AUDIO
+#if USE_AUDIO && USE_MEDIA
     int revision = audio_revision;
     if (!fault && audio_active()) dac_pump();
 #endif
@@ -145,15 +145,12 @@ static Status run(void) {
             bs->stall(20000);
         int changed = 0;
         if (which == 0) event_timer(20);
-#if USE_MEDIA
+#if USE_MEDIA || USE_ANIMATION
         int elapsed = which ? 0 : elapsed_ms();
-#if USE_AUDIO
+#if USE_AUDIO && USE_MEDIA
         if (!which) elapsed = dac_elapsed(elapsed);
 #endif
-        if (elapsed && !fault && media_step(elapsed)) {
-            redraw();
-            changed = 1;
-        }
+        changed |= animate(elapsed);
 #endif
         if (which == 0 && ++ticks >= 50) {
             ticks = 0;
@@ -240,8 +237,8 @@ Status efi_main(Handle handle, System *system) {
 #if USE_AUDIO
     open_audio();
 #endif
-    app_init();
     result = run();
+    if (!fault) app_unmount();
 #if USE_AUDIO
     dac_close();
 #endif

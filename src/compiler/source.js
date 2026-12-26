@@ -57,7 +57,10 @@ export function readComponent(root, filename) {
   function literal(value, at) {
     for (const char of value)
       if (!supported(char) && char !== '\n' && char !== '\t')
-        fail(at, `Unsupported character ${JSON.stringify(char)}. Use printable Latin-1 text or a PNG image.`)
+        fail(
+          at,
+          `Unsupported character ${JSON.stringify(char)}. Use a supported Latin, Greek or mathematical symbol, or an image.`
+        )
     // Only numeric escapes cross the source-to-C boundary.
     return 'L"' + Array.from(value, (c) => '\\x' + c.charCodeAt(0).toString(16)).join('') + '"'
   }

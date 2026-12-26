@@ -1,4 +1,5 @@
 import fs from 'node:fs'
+import { canvasContext } from './canvas.js'
 import { identify } from '../media/convert.js'
 import { expect, expr, property, bool, num, str } from './expressions.js'
 import { handler } from './script.js'
@@ -57,7 +58,8 @@ export function templateRef(ctx, id) {
   if (isPlayer(found[0])) return player(ctx)
   const code = ctx.build.id('element')
   ctx.build.globals.push(`static u64 ${code};`)
-  return { type: 'element', ref: true, code, tag: found[0].tag }
+  const context = found[0].tag === 'canvas' ? canvasContext(ctx, found[0]) : undefined
+  return { type: 'element', ref: true, code, tag: found[0].tag, context }
 }
 export function mediaValue(code, p) {
   if (p === 'currentTime') return num(`(${code}.ms/1000)`)

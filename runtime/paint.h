@@ -115,6 +115,25 @@ static void draw_picture(Node *n) {
 #include "player.h"
 #include "popups.h"
 #include "widgets.h"
+static void draw_formula(Node *n, int y) {
+    int width = n->math_span, x = n->x + n->s.px + offset(n->s.text_align, n->w - n->s.px * 2 - width);
+    y += n->s.py;
+    int stroke = max_i(1, n->s.size / 14);
+    u32 ink = n->s.color;
+    if (n->math == MATH_FRACTION) {
+        rect(x + 1, y + n->math_mark, width - 2, stroke, 0, ink, 0, 0);
+    } else if (n->math == MATH_SQRT || n->math == MATH_ROOT) {
+        int pad = n->math_inset, h = n->h - 2 * n->s.py - 3;
+        int mark = n->math_mark - pad;
+        rect(x + pad + mark - 2, y + 1, width - n->math_mark + 2, stroke, 0, ink, 0, 0);
+        for (int k = 0; k < h; k++) {
+            int left = x + pad + mark - 2 - k * (mark / 2) / h;
+            rect(left, y + 1 + k, stroke + 1, 1, 0, ink, 0, 0);
+            if (k > h / 2)
+                rect(x + pad + (k - h / 2) * (mark - 2) / h, y + 1 + k, stroke + 1, 1, 0, ink, 0, 0);
+        }
+    }
+}
 static void draw_focus(Node *n, int y) {
     Style *s = &n->s;
     int width = s->outline_width;
@@ -170,6 +189,7 @@ static void paint(void) {
                 gauge(n, y);
             else if (n->font)
                 draw_text(n, i == focus);
+            if (n->math) draw_formula(n, y);
             if (n->role == ROLE_ITEM && *n->list.marker) {
                 Node run = {.font = fonts};
                 int width = string_width(&run, n->list.marker, 24);

@@ -107,6 +107,11 @@ static int cursor_kind(void) {
 }
 static void refresh_tree(void) {
     if (fault) return;
+#if HAS_WATCHERS
+    for (int pass = 0; !fault && app_watch(); ++pass)
+        check(pass < 15, L"Reactive update cycle");
+    if (fault) return;
+#endif
     frame(-1);
 #if USE_MEDIA
     int id, kind, limit = 0;
@@ -472,6 +477,27 @@ static void redraw(void) {
     requested = 0;
     hover = hit_test();
     paint();
+}
+static void start_app(void) {
+    app_init();
+#if HAS_MOUNT
+    refresh_tree();
+    if (!fault) app_mount();
+#endif
+    redraw();
+}
+static int animate(int ms) {
+    if (ms <= 0 || fault) return 0;
+    int changed = 0;
+#if USE_ANIMATION
+    elapsed_time = (int)(((u32)elapsed_time + ms) & 0x7fffffffu);
+    changed = app_frame(ms) || USE_ELAPSED;
+#endif
+#if USE_MEDIA
+    changed |= media_step(ms);
+#endif
+    if (changed || fault) redraw();
+    return changed || fault;
 }
 static Text key_name(int key) {
     switch (key) {

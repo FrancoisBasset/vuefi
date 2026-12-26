@@ -1,10 +1,11 @@
+import { symbols, greek, sign } from './symbols.js'
 import { createRequire } from 'node:module'
 import opentype from 'opentype.js'
 
 const require = createRequire(import.meta.url)
 const faces = new Map()
 const cache = new Map()
-const extra = 'ŒœŸ€‘’“”–—…•→←↑↓−'
+const extra = 'ŒœŸ€‘’“”–—…•→←↑↓−' + greek + symbols
 export const alphabet = Array.from({ length: 224 }, (_, i) => String.fromCharCode(i + 32)).join('') + extra
 export const supported = (char) => alphabet.includes(char) && !/[\x7f-\x9f]/.test(char)
 
@@ -112,7 +113,14 @@ function atlas(size, bold, chars) {
       glyphs.push('{0}')
       continue
     }
-    const font = face(bold, char === 'Ÿ' ? 'latin-ext' : 'latin')
+    if (symbols.includes(char)) {
+      const result = sign(char, size, bold, offset)
+      data.push(result.data)
+      offset += result.data.length
+      glyphs.push('{' + result.metrics.join(',') + '}')
+      continue
+    }
+    const font = face(bold, greek.includes(char) ? 'greek' : char === 'Ÿ' ? 'latin-ext' : 'latin')
     const mapped = char === '→' ? '↑' : char === '←' ? '↓' : char
     const glyph = font.charToGlyph(font.charToGlyphIndex(mapped) ? mapped : '?')
     const advance = Math.round((glyph.advanceWidth * size) / font.unitsPerEm)

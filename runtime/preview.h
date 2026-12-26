@@ -53,19 +53,21 @@ EXPORT(init) u32 *init(int width, int height) {
 #if USE_FILES
     read_dir();
 #endif
-    app_init();
-    redraw();
+    start_app();
     return pixels;
 }
 EXPORT(key) void key(int k) {
     keyboard(k);
 }
-#if USE_MEDIA
-EXPORT(advance) int advance(int ms) {
-    if (!pixels || fault || !media_step(clamp(ms, 0, 5000))) return 0;
-    redraw();
-    return 1;
+EXPORT(unmount) void unmount(void) {
+    if (!fault) app_unmount();
 }
+#if USE_MEDIA || USE_ANIMATION
+EXPORT(advance) int advance(int ms) {
+    return pixels ? animate(clamp(ms, 0, 5000)) : 0;
+}
+#endif
+#if USE_MEDIA
 #if USE_AUDIO
 EXPORT(audio_revision) int revision(void) {
     return audio_revision;

@@ -10,7 +10,7 @@ VueFI réutilise la syntaxe des composants Vue 3 et compile un sous-ensemble fer
 - Le template a un seul élément racine stable. Placez les conditions et les boucles à l’intérieur de cette racine.
 - Les chemins des composants locaux et des ressources sont relatifs au composant qui les importe et restent dans le dossier du projet. Les imports de composants commencent par une majuscule.
 - Les styles sont locaux, même sans `scoped`. Une règle de la page parente ne cible pas directement les éléments du composant enfant. La couleur, la taille et la graisse du texte, son espacement et son alignement sont hérités par défaut.
-- Le script accepte des déclarations `const`, des imports, des fonctions nommées et `onTick(handler)`. Les assistants `ref`, `computed`, `defineProps`, `defineEmits`, `uefi` et `onTick` sont intégrés. Vous pouvez écrire `import { ref, computed } from 'vue'` sans installer Vue. Aucun module tiers n’est exécuté.
+- Le script accepte des déclarations `const`, des imports, des fonctions nommées et `onTick(handler)`. Les [fonctions de cycle de vie, les minuteries et watch](graphics.md#cycle-de-vie) permettent de réagir aux changements d’état et de temps. Les assistants `ref`, `computed`, `defineProps`, `defineEmits`, `uefi` et `onTick` sont intégrés. Vous pouvez écrire `import { ref, computed } from 'vue'` sans installer Vue. Aucun module tiers n’est exécuté.
 
 ## État et expressions
 
@@ -114,6 +114,7 @@ Chaque emplacement statique crée une instance distincte. Un composant masqué p
 | `form`, `label`, `fieldset`, `legend`, `output`, `progress`, `meter` | Formulaires locaux, résultats et mesures. |
 | `details`, `summary`, `dialog` | Panneau dépliable, boîte de dialogue et focus modal. |
 | `v-show`, `v-text` | Masquer un sous-arbre en conservant son état ou remplacer le contenu d’un texte par une expression. |
+| `canvas`, `svg`, `math` | [Dessin, graphiques et formules](graphics.md). |
 | `<audio>`, `<video>`, `<source>`, `<track>` | Lecteurs locaux, contrôles et sous-titres. Voir [vidéo et son](media.md) pour les attributs, références, événements et limites. |
 | `<img src="./logo.png" />` | [Images locales et cartes cliquables](documents.md#images-et-navigation), transparence incluse. Redimensionnement au plus proche voisin. |
 | `v-if`, `v-else-if`, `v-else` | Branches adjacentes. Placez les boucles et les conditions sur des éléments distincts. |
@@ -168,7 +169,7 @@ Le moteur calcule la taille naturelle, les largeurs disponibles, les retours à 
 
 - Une image peut afficher 512 éléments à la fois, racine comprise. Une boucle admet 0 à 512 itérations. Le compilateur limite l’expansion à 2 048 éléments et la profondeur à 40 niveaux. Les appels imbriqués sont limités à 16, avec un total de 4 096 appels développés. Les expressions développées sont limitées à 65 536 caractères chacune et à 8 388 608 caractères cumulés, sous-expressions comprises.
 - Le pool de rendu contient 32 768 unités UTF-16, terminateurs inclus. Les concaténations temporaires partagent 16 384 unités par passe. Les valeurs persistantes sont copiées dans des tampons distincts.
-- Les polices couvrent les caractères imprimables Latin-1, `ŒœŸ€‘’“”–—…•→←↑↓−` et jusqu’à 24 couples taille/graisse, police de diagnostic comprise. Pas d’emoji, de composition complexe ni de texte multiligne explicite. Les caractères externes inconnus utilisent un glyphe de remplacement.
+- Les polices couvrent les caractères imprimables Latin-1, `ŒœŸ€‘’“”–—…•→←↑↓−` , les lettres grecques de base, `≠≤≥√∑∫≈∏∇✓∞` et jusqu’à 24 couples taille/graisse, police de diagnostic comprise. Les lignes multiples sont disponibles avec `pre`, `br` ou un champ `textarea`. Pas d’emoji ni de composition complexe. Les caractères externes inconnus utilisent un glyphe de remplacement.
 - Une division par zéro, un indice invalide ou un dépassement de capacité à l’exécution affichent une erreur VueFI. Échap rend la main au firmware.
 - TypeScript, promesses, `async`, boucles JavaScript, objets arbitraires, paquets npm applicatifs, DOM, réseau et exécution dynamique de code n’entrent pas dans cette version.
 

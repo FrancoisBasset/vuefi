@@ -19,7 +19,7 @@ async function boot(t, name, background, media = 'folder', pointing = 'tablet') 
   const project = await scratch(t)
   if (name === 'film') await makeFilm(project)
   else if (name === 'simple-counter') await fs.copyFile(simpleCounter, path.join(project, 'App.vue'))
-  else if (name === 'scroll' || name === 'focus')
+  else if (['scroll', 'focus', 'drawing'].includes(name))
     await fs.copyFile(new URL(`./fixtures/${name}.vue`, import.meta.url), path.join(project, 'App.vue'))
   else
     await fs.cp(name === 'gallery' ? gallery : example(name), project, {
@@ -467,6 +467,35 @@ testBoot('calculator', 0x171922, async ({ keys, shot, screen, ui }) => {
   for (const c of 'c8-3=') ui.app.key(c.charCodeAt(0))
   assert.ok(ui.find('5'))
   sameFrame(await shot(), ui)
+})
+
+testBoot('orbits', 0x091428, async ({ keys, ui, screen, until }) => {
+  sameFrame(screen, ui)
+  await keys('right')
+  ui.app.key(65539)
+  assert.ok(ui.find('60°'))
+  const moved = await until(
+    ({ rgb }) => rgb.reduce((n, p, i) => n + (p !== screen.rgb[i]), 0) > 1200,
+    'an orbital step'
+  )
+  sameFrame(moved, ui)
+  await keys('spc')
+  await until(
+    ({ rgb }) => rgb.reduce((n, p, i) => n + (p !== moved.rgb[i]), 0) > 2400,
+    'running orbit animation'
+  )
+  await keys('r')
+  ui.app.key(114)
+  sameFrame(await until(({ rgb }) => rgb.every((c, i) => c === screen.rgb[i]), 'reset orbit'), ui)
+})
+
+testBoot('drawing', 0x101523, async ({ keys, ui, screen, until }) => {
+  sameFrame(screen, ui)
+  await keys('ret')
+  ui.app.key(13)
+  ui.app.advance(320)
+  const complete = await until(({ rgb, w }) => rgb[214 * w + 332] === 0xfdc260, 'time-driven Canvas fill')
+  sameFrame(complete, ui)
 })
 
 testBoot('fieldbook', 0xf5f2e9, async ({ keys, ui, screen, until, capture }) => {

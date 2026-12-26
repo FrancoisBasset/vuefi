@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.0 · Orbit lab
+
+- Add a [motion study](examples/orbits/App.vue) with native Canvas 2D, interactive SVG, MathML and keyboard shortcuts. Use the same software rasterizer in the preview and in UEFI.
+- Add lifecycle hooks, frame updates, cancellable timers, change watchers, Greek letters and mathematical signs. See the [drawing and timing reference](docs/graphics.md).
+- Check real animated frames, reset behavior and Canvas output under OVMF, with additional tests for clicks through paths, images and gradients.
+
 ## 0.6.0 · Shoreline trail
 
 - Add a [trail log](examples/fieldbook/App.vue), inline formatting, lists, annotations, shared table columns, local anchors and image maps.

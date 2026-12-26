@@ -35,7 +35,7 @@ cd my-first-app
 npx vuefi dev
 ```
 
-Without Git, use `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master` or `npm install ./vuefi-0.6.0.tgz` at the installation step. For an existing app, run `npm install -D FrancoisBasset/vuefi` inside the project and check `npx vuefi --version`.
+Without Git, use `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master` or `npm install ./vuefi-0.7.0.tgz` at the installation step. For an existing app, run `npm install -D FrancoisBasset/vuefi` inside the project and check `npx vuefi --version`.
 
 Open the URL printed in your terminal. Type your name and watch the heading change. The default [minimal starter](examples/minimal/App.vue) has no CSS. Try adding `<style>h1 { color: #234567; }</style>` and save. Compatible style edits keep the name you typed. Stop the server with Ctrl+C, or open a second terminal in the app directory.
 
@@ -90,6 +90,8 @@ Tab or the arrows move focus. Enter or Space activates a button. Esc returns to 
 For [VirtualBox](docs/uefi.md#virtualbox), choose **EFI 64-bit**, **USB Tablet** and **USB 3.0 (xHCI)** before booting the ISO. `vuefi run` configures an absolute USB tablet in QEMU automatically. On physical PCs, support depends on firmware pointer protocols or access to a compatible USB HID mouse. Rebuild with VueFI 0.3.0 or later for faster relative mouse movement on larger screens.
 
 ## Pick a starter
+
+**Draw and animate.** Try `npx vuefi new sky -t orbits`. [Orbit lab](examples/orbits/App.vue) combines Canvas 2D, SVG controls, MathML and elapsed time. Read the [graphics and lifecycle guide](docs/graphics.md).
 
 **Compose a trail log.** Run `npx vuefi new hike -t fieldbook`. The [Shoreline trail](examples/fieldbook/App.vue) starter uses a scoped slot, styled inline text and a table with reactive rows. See [documents, links, images and embedded views](docs/documents.md).
 

@@ -144,6 +144,7 @@ async function restart(keep = false) {
   suspended = []
   cancelAnimationFrame(animation)
   stopAudio()
+  app?.unmount?.()
   app = instance.exports
   const [width, height] = get('size').value.split('x').map(Number)
   canvas.width = width

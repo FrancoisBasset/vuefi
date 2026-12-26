@@ -1,3 +1,6 @@
+import { mathTree, formula } from './mathml.js'
+import { svgNode, importSVG } from './svg.js'
+import { canvasNode } from './canvas.js'
 import { documentTags, inlineFlow, semantics } from './semantics.js'
 import { collectSlots, projectSlot, contentNodes } from './slots.js'
 import { area, picture, imageNode, pictureChildren } from './images.js'
@@ -46,6 +49,8 @@ const tags = new Map([
     input: 'INPUT',
     video: 'MEDIA',
     audio: 'MEDIA',
+    svg: 'PICTURE',
+    canvas: 'PICTURE',
     img: 'PICTURE'
   })
 ])
@@ -132,6 +137,7 @@ function styles(ctx, el, node, kind, inherited, classes, dynamic, root) {
       root,
       el.tag === 'input' ? inputType(ctx, el) : ''
     )
+    if (el.formula) Object.assign(fields, el.formula.styles)
     for (const [k, v] of Object.entries(fields)) build.view.push(`${node}->s.${k} = ${v};`)
     for (const pair of inherited) {
       const [size, bold] = pair.split('/')
@@ -212,9 +218,10 @@ function element(ctx, el, parent, inherited, depth) {
       source.fail(el, 'Reference this datalist with list="' + name + '" on an input.')
     return
   }
-  el = animatedImage(el)
+  if (el.tag === 'math' && !el.formula) el = mathTree(ctx, el)
+  el = importSVG(ctx, animatedImage(el))
   const external = ['object', 'iframe', 'embed'].includes(el.tag)
-  let kind = tags.get(el.tag)
+  let kind = el.formula ? (el.formula.token ? 'LABEL' : 'BOX') : tags.get(el.tag)
   if (!kind) source.fail(el, `Unsupported <${el.tag}>. Use a native tag or import a .vue component.`)
   if (el.tag === 'input') kind = inputKind(ctx, el)
   const children = el.tag === 'picture' ? pictureChildren(ctx, el) : el.children.filter((c) => c.type !== 3)
@@ -241,13 +248,18 @@ function element(ctx, el, parent, inherited, depth) {
   const fonts = [...styles(ctx, el, node, kind, inherited, cls?.value?.content ?? '', dynamic, !parent)]
   const flow = !external && kind === 'BOX' && inlineFlow(el, children)
   const preserve = ctx.preserve || el.tag === 'pre'
+  const draw = el.tag === 'canvas' && el.props.find((p) => p.name === 'on' && p.arg?.content === 'draw')
+  if (draw) a.rest.delete(draw)
   common(ctx, el, node, kind, a)
   semantics(ctx, el, a, node, kind, flow)
+  if (el.formula) formula(ctx, el, a, node)
   const api = { loop, text, picture }
   compileRole(ctx, el, kind, a, node, api)
   if ((el.tag === 'button' || el.tag === 'label') && kind === 'BOX')
     build.view.push(`${node}->interactive=1;`)
   if (external) embedded(ctx, el, a, node, fonts, depth, { siblings, instantiate, contentNodes })
+  else if (el.tag === 'svg') svgNode(ctx, el, a, node, api)
+  else if (el.tag === 'canvas') canvasNode(ctx, el, a, node, draw)
   else if (el.tag === 'area') area(ctx, el, a, node)
   else if (kind === 'INPUT') compileField(ctx, el, a, node, fonts, api)
   else if (kind === 'MEDIA') compileMedia(ctx, el, node, picture)

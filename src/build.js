@@ -94,6 +94,8 @@ async function linkProject(project, preview, onStage) {
       '-fno-builtin',
       '-fno-stack-protector',
       '-fwrapv',
+      '-fno-math-errno',
+      '-ffp-contract=off',
       '-Oz',
       '-g0',
       '-I',

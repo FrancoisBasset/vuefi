@@ -1,0 +1,225 @@
+#pragma once
+#if USE_VECTOR
+// Bounded 2D context shared by imperative Canvas and SVG lowering. An image
+// is straight RGBA so ordinary image layout, clipping and scaling still apply.
+#ifndef PREVIEW
+int _fltused = 0;
+#endif
+#define V_PI 3.14159265358979323846
+#define VERTICES 2048
+#define V_MAX_WIDTH 2048
+typedef struct {
+    Vertex points[VERTICES];
+    int count, first;
+} Path2D;
+typedef struct {
+    double a, b, c, d, e, f;
+} Affine;
+typedef struct {
+    double x, y, dx, dy, denominator, radius;
+    int count, radial;
+    double stops[16];
+    u32 colors[16];
+} Ramp;
+typedef struct {
+    u32 argb;
+    const Ramp *ramp;
+} Ink;
+typedef struct {
+    Ink fill, stroke;
+    Affine matrix;
+    double line, alpha;
+    int align, baseline, cap;
+    const Font *font;
+    int left, top, right, bottom;
+} Brush;
+typedef struct {
+    Image image;
+    u8 *data;
+    Brush brush, saved[16];
+    int depth;
+    Path2D path;
+    u16 *hits;
+    int target;
+} Surface;
+
+static double v_bound(double v, double low, double high) {
+    return v >= low ? (v <= high ? v : high) : low;
+}
+static double v_ratio(double a, double b) {
+    check(b != 0, L"Division by zero");
+    return b ? v_bound(a / b, -1e9, 1e9) : 0;
+}
+static double v_abs(double v) {
+    return v < 0 ? -v : v;
+}
+static double v_sin(double t) {
+    // Range reduction first keeps the polynomial inside [-pi/2,pi/2].
+    t = v_bound(t, -1000000, 1000000);
+    t -= (int)(t / (2 * V_PI)) * (2 * V_PI);
+    if (t > V_PI) t -= 2 * V_PI;
+    if (t < -V_PI) t += 2 * V_PI;
+    if (t > V_PI / 2) t = V_PI - t;
+    if (t < -V_PI / 2) t = -V_PI - t;
+    double q = t * t;
+    return t * (1 - q * (1.0 / 6 - q * (1.0 / 120 - q * (1.0 / 5040 - q * (1.0 / 362880 - q / 39916800)))));
+}
+static double v_cos(double t) {
+    return v_sin(t + V_PI / 2);
+}
+static Affine identity(void) {
+    return (Affine){1, 0, 0, 1, 0, 0};
+}
+static Vertex v_point(Affine m, double x, double y) {
+    return (Vertex){v_bound(m.a * x + m.c * y + m.e, -65536, 65536),
+                    v_bound(m.b * x + m.d * y + m.f, -65536, 65536), 0};
+}
+static Affine v_mul(Affine m, Affine n) {
+    Affine r = {m.a * n.a + m.c * n.b, m.b * n.a + m.d * n.b,       m.a * n.c + m.c * n.d,
+                m.b * n.c + m.d * n.d, m.a * n.e + m.c * n.f + m.e, m.b * n.e + m.d * n.f + m.f};
+    if (!(v_abs(r.a) <= 65536 && v_abs(r.b) <= 65536 && v_abs(r.c) <= 65536 && v_abs(r.d) <= 65536 &&
+          v_abs(r.e) <= 1e9 && v_abs(r.f) <= 1e9)) {
+        check(0, L"Transform exceeds drawing range");
+        return identity();
+    }
+    return r;
+}
+static void v_transform(Surface *s, Affine m) {
+    s->brush.matrix = v_mul(s->brush.matrix, m);
+}
+static void v_translate(Surface *s, double x, double y) {
+    v_transform(s, (Affine){1, 0, 0, 1, x, y});
+}
+static void v_scale(Surface *s, double x, double y) {
+    v_transform(s, (Affine){x, 0, 0, y, 0, 0});
+}
+static void v_rotate(Surface *s, double rad) {
+    double c = v_cos(rad), sn = v_sin(rad);
+    v_transform(s, (Affine){c, sn, -sn, c, 0, 0});
+}
+static void v_reset(Surface *s, int clear) {
+    s->brush = (Brush){.matrix = identity(),
+                       .fill = {0xff000000},
+                       .stroke = {0xff000000},
+                       .line = 1,
+                       .alpha = 1,
+                       .font = fonts,
+                       .right = s->image.width,
+                       .bottom = s->image.height};
+    s->depth = 0;
+    s->path.count = 0;
+    s->target = 0;
+    if (clear) {
+        usize count = (usize)s->image.width * s->image.height;
+        memset(s->data, 0, 4 * count);
+        if (s->hits) memset(s->hits, 0, 2 * count);
+    }
+}
+static void v_init(Surface *s, u8 *data, int w, int h, u16 *hits) {
+    s->data = data;
+    s->image = (Image){w, h, data};
+    s->hits = hits;
+    v_reset(s, 0);
+}
+static void v_save(Surface *s) {
+    if (s->depth == COUNT(s->saved)) {
+        check(0, L"Canvas save stack full");
+        return;
+    }
+    s->saved[s->depth++] = s->brush;
+}
+static void v_restore(Surface *s) {
+    if (s->depth) s->brush = s->saved[--s->depth];
+}
+static void v_font(Surface *s, int size, int bold) {
+    for (int i = 0; i < COUNT(fonts); i++)
+        if (fonts[i].size == size && fonts[i].bold == bold) {
+            s->brush.font = fonts + i;
+            return;
+        }
+    check(0, L"Missing drawing font");
+}
+static u32 v_alpha(u32 color, double opacity) {
+    return (color & 0xffffffu) | ((u32)((color >> 24) * v_bound(opacity, 0, 1) + 0.5) << 24);
+}
+static u32 v_color(Text str) {
+    int rgb = parse_color(str);
+    check(rgb >= 0, L"Bound color must be #rrggbb");
+    return 0xff000000u | (u32)rgb;
+}
+static void v_gradient(Surface *s, Ramp *g, double x, double y, double x2, double y2, int radial) {
+    Vertex a = v_point(s->brush.matrix, x, y), b = v_point(s->brush.matrix, x2, y2);
+    double dx = b.x - a.x, dy = b.y - a.y, d = dx * dx + dy * dy;
+    *g = (Ramp){.x = a.x, .y = a.y, .dx = dx, .dy = dy, .denominator = d ? 1 / d : 0, .radial = radial};
+}
+static void v_stop(Ramp *g, double position, u32 argb) {
+    if (g->count >= COUNT(g->colors) || !(position >= 0 && position <= 1)) {
+        check(0, L"Use up to 16 stops from 0 to 1");
+        return;
+    }
+    int i = g->count++;
+    for (; i > 0 && position < g->stops[i - 1]; --i) {
+        g->colors[i] = g->colors[i - 1];
+        g->stops[i] = g->stops[i - 1];
+    }
+    g->colors[i] = argb;
+    g->stops[i] = position;
+}
+static u32 v_sample(Ink ink, int x, int y) {
+    const Ramp *g = ink.ramp;
+    if (!g) return ink.argb;
+    if (!g->count) return 0;
+    double dx = x + 0.5 - g->x, dy = y + 0.5 - g->y;
+    double t = g->radial ? __builtin_sqrt((dx * dx + dy * dy) * g->denominator)
+                         : (dx * g->dx + dy * g->dy) * g->denominator;
+    if (t <= g->stops[0]) return g->colors[0];
+    for (int i = 1; i < g->count; i++)
+        if (t <= g->stops[i]) {
+            double frac = (t - g->stops[i - 1]) / (g->stops[i] - g->stops[i - 1]);
+            u32 a = g->colors[i - 1], b = g->colors[i], weight = (u32)(frac * 255 + 0.5);
+            u32 alpha = ((a >> 24) * (255 - weight) + (b >> 24) * weight + 127) / 255;
+            return (alpha << 24) | (blend(a, b, weight) & 0xffffff);
+        }
+    return g->colors[g->count - 1];
+}
+static void v_pixel(Surface *s, int x, int y, u32 color, int coverage, int clear) {
+    Brush *b = &s->brush;
+    if (x < b->left || x >= b->right || y < b->top || y >= b->bottom) return;
+    int k = y * s->image.width + x;
+    u8 *p = s->data + 4 * k;
+    if (clear) {
+        p[3] = (u8)(p[3] * (255 - coverage) / 255);
+        if (!p[3]) p[0] = p[1] = p[2] = 0;
+        if (s->hits) s->hits[k] = 0;
+        return;
+    }
+    int a = (int)((color >> 24) * b->alpha * coverage / 255 + 0.5);
+    if (a <= 0) return;
+    if (s->hits && a >= 8) {
+        s->hits[k] = (u16)s->target;
+        if (s->target) {
+            int *r = nodes[s->target - 1].shape;
+            r[1] = min_i(r[1], x);
+            r[2] = min_i(r[2], y);
+            r[3] = max_i(r[3], x + 1);
+            r[4] = max_i(r[4], y + 1);
+        }
+    }
+    if (a == 255 || !p[3]) {
+        p[0] = (u8)(color >> 16);
+        p[1] = (u8)(color >> 8);
+        p[2] = (u8)color;
+        p[3] = (u8)a;
+        return;
+    }
+    int prev = p[3] * (255 - a), total = a * 255 + prev;
+    for (int j = 0; j < 3; j++) {
+        int channel = (color >> (16 - 8 * j)) & 255;
+        p[j] = (u8)((channel * a * 255 + p[j] * prev + total / 2) / total);
+    }
+    p[3] = (u8)((total + 127) / 255);
+}
+#include "paths.h"
+#include "raster.h"
+#include "svg.h"
+#endif

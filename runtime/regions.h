@@ -36,11 +36,18 @@ static void size_regions(int i) {
 }
 static int inside_region(Node *a, int sx, int sy) {
     const int *p = a->region;
-    if (!p || *p == 0 || *p == 4) return 1;
+    if (!p || *p == 0) return 1;
     Node *img = nodes + a->parent;
     int px = img->s.px + img->s.border, py = img->s.py + img->s.border;
     int x = (sx - img->x - px) * img->image->width / max_i(1, img->w - 2 * px);
     int y = (sy - img->y - py) * img->image->height / max_i(1, img->h - 2 * py);
+#if USE_VECTOR
+    if (img->mask) {
+        if (x < 0 || y < 0 || x >= img->image->width || y >= img->image->height) return 0;
+        return img->mask[y * img->image->width + x] == (int)(a - nodes) + 1;
+    }
+#endif
+    if (*p == 4) return 1;
     if (*p == 3) {
         int dx = x - p[1], dy = y - p[2];
         return dx * dx + dy * dy <= p[3] * p[3];

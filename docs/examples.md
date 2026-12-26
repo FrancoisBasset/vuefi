@@ -4,6 +4,7 @@
 
 | Modèle | À essayer |
 | --- | --- |
+| [orbits](../examples/orbits/App.vue) | **Espace** pour démarrer, **→** pour avancer, **R** pour revenir au début. [Dessin, SVG et formules](graphics.md). |
 | [fieldbook](../examples/fieldbook/App.vue) | **N** pour ajouter une étape, **R** pour réinitialiser. [Tableaux, texte et slots](documents.md). |
 | [forms](../examples/forms/App.vue) | Préparez un vol avec validation locale et [formulaires](forms.md). |
 | [cinema](../examples/cinema/App.vue) | Lancez un film sous-titré et un son. [FFmpeg et audio AC97](media.md). |

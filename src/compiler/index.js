@@ -29,12 +29,18 @@ export function compile(project, { check = false } = {}) {
     init: [],
     view: [],
     tick: [],
+    mount: [],
+    unmount: [],
+    frame: [],
+    watch: [],
+    watchInit: [],
     assets: [],
     clips: new Map(),
     dependencies: new Set(),
     players: 0,
     images: new Map(),
     imageSize: 0,
+    vectorBytes: 0,
     fonts: new Map([
       [defaultFont, new Set(' ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789/.:+-')]
     ]),
@@ -58,18 +64,29 @@ export function compile(project, { check = false } = {}) {
   instantiate(build, projectFile(root, filename))
   if (build.features.has('FILES')) build.features.add('STORAGE')
   if (build.fonts.size > 24) throw new Error('Use at most 24 combinations of font size and weight.')
-  const flags = ['TIME', 'FILES', 'STORAGE', 'MEMORY', 'MEDIA', 'AUDIO'].map(
-    (f) => `#define USE_${f} ${Number(build.features.has(f))}`
-  )
+  const flags = [
+    'TIME',
+    'FILES',
+    'STORAGE',
+    'MEMORY',
+    'MEDIA',
+    'AUDIO',
+    'ANIMATION',
+    'ELAPSED',
+    'VECTOR'
+  ].map((f) => `#define USE_${f} ${Number(build.features.has(f))}`)
   const body =
     [
       ...flags,
+      '#define HAS_WATCHERS ' + Number(build.watch.length > 0),
+      '#define HAS_MOUNT ' + Number(build.mount.length > 0),
       '#define PLAYER_COUNT ' + build.players,
       '#include "base.h"',
       '#include "media.h"',
       '#include "assets.h"',
       '#include "layout.h"',
       '#include "paint.h"',
+      '#include "vector.h"',
       '#include "events.h"',
       '#include "platform.h"',
       ...build.globals,
@@ -83,7 +100,20 @@ export function compile(project, { check = false } = {}) {
       '#endif',
       'static void app_init(void) {',
       ...build.init,
+      ...build.watchInit,
       '}',
+      'static void app_mount(void){next_string=0;',
+      ...build.mount,
+      '}',
+      'static void app_unmount(void){next_string=0;',
+      ...build.unmount,
+      '}',
+      'static int app_watch(void){int dirty=0;next_string=0;',
+      ...build.watch,
+      'return dirty;}',
+      'static int app_frame(int delta){int dirty=0;next_string=0;',
+      ...build.frame,
+      'return dirty;}',
       'static void app_tick(void) { next_string = 0;',
       ...build.tick,
       '}',

@@ -1,10 +1,16 @@
+import { vectorAssignment, vectorAction } from './canvas.js'
+import { hook, hookNames } from './lifecycle.js'
 import { cType, expect, expr, named, property, scalar, truth } from './expressions.js'
 import { mediaAction, mediaAssignment, templateRef } from './media.js'
 import { elementAction } from './attributes.js'
 
 function checkName(ctx, id) {
   if (id.type !== 'Identifier') ctx.source.fail(id, 'Use a single identifier here.')
-  if (['ref', 'computed', 'uefi', 'Math', 'onTick', 'defineProps', 'defineEmits', '$event'].includes(id.name))
+  if (
+    ['ref', 'computed', 'uefi', 'Math', ...hookNames, 'defineProps', 'defineEmits', '$event'].includes(
+      id.name
+    )
+  )
     ctx.source.fail(id, `${id.name} is reserved by VueFI.`)
 }
 function bind(ctx, id, value) {
@@ -40,6 +46,14 @@ function initial(ctx, init, id) {
   const { build, source } = ctx
   const callee = init.type === 'CallExpression' ? init.callee : null
   const arg = init.arguments?.[0]
+  if (
+    callee?.type === 'Identifier' &&
+    ['setInterval', 'setTimeout', 'requestAnimationFrame'].includes(callee.name)
+  ) {
+    const code = build.id('timer')
+    ctx.hooks.push({ call: init, handle: code })
+    return { type: 'timer', code }
+  }
   if (callee && init.arguments.length !== 1 && callee.type === 'Identifier')
     source.fail(init, 'Expected one argument.')
   if (named(callee, 'defineProps')) {
@@ -89,6 +103,10 @@ function initial(ctx, init, id) {
     source.fail(init, 'A component in v-for must be stateless. Keep its refs in the parent.')
   if (mutable && arg.type === 'NullLiteral') return templateRef(ctx, id)
   const value = expr(ctx, mutable ? arg : init)
+  if (!mutable && ['context', 'gradient'].includes(value.type)) {
+    if (value.init) build.init.push(value.init)
+    return { ...value, init: undefined }
+  }
   if (!scalar(value)) source.fail(init, 'Expected a scalar initial value or a literal array.')
   if (ctx.loop) {
     if (!['NumericLiteral', 'BooleanLiteral', 'StringLiteral'].includes(init.type))
@@ -117,10 +135,12 @@ export function setup(source, build, props, listeners, loop) {
     listeners,
     loop,
     vars: new Map(),
+    hooks: [],
+    surfaces: new Map(),
     methods: new Map(),
     imports: new Map()
   }
-  const ticks = []
+
   for (const n of source.program.body) {
     if (n.type === 'ImportDeclaration') {
       if (n.attributes?.length) source.fail(n, 'Import attributes are unsupported.')
@@ -130,7 +150,7 @@ export function setup(source, build, props, listeners, loop) {
           n.specifiers.some(
             (s) =>
               s.type !== 'ImportSpecifier' ||
-              !['ref', 'computed', 'onTick', 'uefi'].includes(s.imported.name) ||
+              !['ref', 'computed', 'uefi', ...hookNames].includes(s.imported.name) ||
               s.local.name !== s.imported.name
           )
         )
@@ -154,12 +174,10 @@ export function setup(source, build, props, listeners, loop) {
     } else if (
       n.type === 'ExpressionStatement' &&
       n.expression.type === 'CallExpression' &&
-      named(n.expression.callee, 'onTick')
+      n.expression.callee.type === 'Identifier' &&
+      hookNames.includes(n.expression.callee.name)
     ) {
-      const arg = n.expression.arguments[0]
-      if (loop || n.expression.arguments.length !== 1 || arg.type !== 'Identifier')
-        source.fail(n, 'Use onTick(handler) outside v-for.')
-      ticks.push(arg)
+      ctx.hooks.push({ call: n.expression })
     } else
       source.fail(
         n,
@@ -170,10 +188,7 @@ export function setup(source, build, props, listeners, loop) {
     if (!ctx.propNames?.has(name)) source.fail(source.template, `Unknown prop "${name}".`)
   for (const name of listeners.keys())
     if (!ctx.events?.has(name)) source.fail(source.template, `Undeclared event "${name}".`)
-  for (const arg of ticks) {
-    build.features.add('TIME')
-    build.tick.push(handler(ctx, arg))
-  }
+  for (const entry of ctx.hooks) hook(ctx, entry.call, entry.handle)
   return ctx
 }
 
@@ -203,6 +218,11 @@ function firmwareCall(ctx, n) {
 
 function local(ctx, id, value, mutable = false) {
   const code = ctx.build.id('local')
+  if (['context', 'gradient'].includes(value.type)) {
+    if (mutable) ctx.source.fail(id, 'Declare drawing handles with const.')
+    bind(ctx, id, { ...value, init: undefined })
+    return value.init || ''
+  }
   if (!scalar(value)) ctx.source.fail(id, 'Only scalar arguments and local values are supported.')
   bind(ctx, id, { code, type: value.type, mutable })
   // Handlers are synchronous and non-recursive. Each expanded local has its
@@ -238,6 +258,7 @@ function effect(ctx, n) {
   if (n.type === 'UpdateExpression' || n.type === 'AssignmentExpression') {
     if (n.left?.type === 'MemberExpression') {
       const object = expr(ctx, n.left.object)
+      if (object.type === 'context') return vectorAssignment(ctx, object, n)
       if (object.type === 'player' && property(n.left) !== 'value') return mediaAssignment(ctx, object, n)
     }
     const left = expr(ctx, n.left ?? n.argument)
@@ -255,9 +276,18 @@ function effect(ctx, n) {
     source.fail(n, 'Unsupported assignment for this type.')
   }
   if (n.type === 'CallExpression') {
+    if (
+      n.callee.type === 'Identifier' &&
+      ['clearInterval', 'clearTimeout', 'cancelAnimationFrame'].includes(n.callee.name)
+    ) {
+      const handle = n.arguments.length === 1 && expr(ctx, n.arguments[0])
+      if (handle?.type !== 'timer') source.fail(n, 'Pass a timer handle.')
+      return `${handle.code}=0;`
+    }
     if (n.callee.type === 'MemberExpression' && named(n.callee.object, 'uefi')) return firmwareCall(ctx, n)
     if (n.callee.type === 'MemberExpression') {
       const object = expr(ctx, n.callee.object)
+      if (['context', 'gradient'].includes(object.type)) return vectorAction(ctx, object, n)
       if (object.type === 'element') return elementAction(ctx, object, n.callee, n.arguments, n)
       if (object.type === 'player') return mediaAction(ctx, object, n.callee, n.arguments, n)
     }
@@ -314,6 +344,24 @@ function statement(ctx, n) {
       break
   }
   ctx.source.fail(n, `Unsupported statement (${n.type}). Use if/else, local values and assignments.`)
+}
+export function callback(ctx, n, args) {
+  if (n.type === 'Identifier') {
+    const arity = ctx.methods.get(n.name)?.node.params.length ?? 0
+    return call(ctx, n, n.name, args.slice(0, arity))
+  }
+  if (
+    !['ArrowFunctionExpression', 'FunctionExpression'].includes(n.type) ||
+    n.async ||
+    n.generator ||
+    n.params.length > args.length
+  )
+    ctx.source.fail(n, 'Use a synchronous function with up to ' + args.length + ' parameter(s).')
+  const scope = { ...ctx, vars: new Map(ctx.vars) }
+  for (const [i, p] of n.params.entries()) bind(scope, p, args[i])
+  return n.body.type === 'BlockStatement'
+    ? 'do ' + statement(scope, n.body) + ' while(0);'
+    : effect(scope, n.body)
 }
 export function handler(ctx, n) {
   const event = ctx.vars.get('$event')
