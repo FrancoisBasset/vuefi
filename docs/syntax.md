@@ -10,7 +10,7 @@ VueFI réutilise la syntaxe des composants Vue 3 et compile un sous-ensemble fer
 - Le template a un seul élément racine stable. Placez les conditions et les boucles à l’intérieur de cette racine.
 - Les chemins des composants locaux et des ressources sont relatifs au composant qui les importe et restent dans le dossier du projet. Les imports de composants commencent par une majuscule.
 - Les styles sont locaux, même sans `scoped`. Une règle de la page parente ne cible pas directement les éléments du composant enfant. La couleur, la taille et la graisse du texte, son espacement et son alignement sont hérités par défaut.
-- Le script accepte des déclarations `const`, des imports, des fonctions nommées et `onTick(handler)`. Les [fonctions de cycle de vie, les minuteries et watch](graphics.md#cycle-de-vie) permettent de réagir aux changements d’état et de temps. Les assistants `ref`, `computed`, `defineProps`, `defineEmits`, `uefi` et `onTick` sont intégrés. Vous pouvez écrire `import { ref, computed } from 'vue'` sans installer Vue. Aucun module tiers n’est exécuté.
+- Le script accepte des déclarations `const`, des imports, des fonctions nommées et `onTick(handler)`. Les [fonctions de cycle de vie, les minuteries et watch](graphics.md#cycle-de-vie) permettent de réagir aux changements d’état et de temps. Les assistants `ref`, `reactive`, `computed`, `watch`, `watchEffect`, `defineProps`, `defineEmits`, `uefi` et `onTick` sont intégrés. Vous pouvez écrire `import { ref, computed } from 'vue'` sans installer Vue. Aucun module tiers n’est exécuté.
 
 ## État et expressions
 
@@ -53,12 +53,14 @@ Les références sont initialisées une fois par instance. Utilisez `count.value
 | --- | --- |
 | Nombre | Entier signé sur 32 bits. Les littéraux positifs vont de 0 à 2 147 483 647. `+ - * / %` et `& \| ^`. Les débordements de `+ - *` rebouclent sur 32 bits. `7 / 2` vaut 3 et `-7 / 2` vaut -3. |
 | Booléen | `true`, `false`, `!`, `&&` et `\|\|`. Les deux opérandes de `&&` et `\|\|` doivent être booléens. |
-| Chaîne | Guillemets simples ou doubles. Concaténation de deux chaînes par `+`. `.length` mesure les unités UTF-16. Les variables de texte gardent au plus 255 unités. |
-| Tableau | `const labels = ['A', 'B']` ou tableau homogène de littéraux numériques ou booléens. De 1 à 512 éléments. Lecture par `labels[i]`, `labels.length`, `v-for`. Aucun ajout ni modification. |
+| Chaîne | Guillemets simples, doubles ou littéraux de gabarit. `+` convertit les nombres et booléens si un opérande est une chaîne. `.length` mesure les unités UTF-16. Les variables de texte gardent au plus 255 unités. |
+| Tableau | `const labels = ['A', 'B']` ou tableau homogène de littéraux numériques ou booléens. De 1 à 512 éléments. Lecture par `labels[i]`, `labels.length`, `v-for`. Entourez le tableau de `reactive` ou `ref` pour ajouter, modifier ou supprimer des éléments. |
 
 Les comparaisons `=== !== == !=` exigent des types identiques et comparent les chaînes par contenu. Les comparaisons ordonnées `< <= > >=` portent sur des nombres. Les conditions acceptent des booléens, des nombres et des chaînes. Zéro et la chaîne vide sont faux. Les deux branches de `test ? a : b` ont le même type. `Math.min(a, b)` et `Math.max(a, b)` prennent deux entiers.
 
 **Effets.** Un gestionnaire peut utiliser des paramètres scalaires, des variables locales `const` ou `let` initialisées, des blocs, `if / else`, `return` sans valeur, des appels à d’autres gestionnaires et des affectations. Les opérations prises en charge sont `=`, `++`, `--`, `+=`, `-=` et `*=` sur les nombres, `=` et `+=` sur les chaînes, `=` sur les booléens. Utilisez une fonction nommée pour regrouper plusieurs instructions. Aucun appel récursif. Les fonctions déclarées doivent être utilisées.
+
+Les [données réactives](reactivity.md) couvrent aussi les objets imbriqués, les listes de fiches, les vues dynamiques, les fonctions avec résultat, les boucles bornées, les opérations sur les chaînes et les effets.
 
 ## Composants et événements
 

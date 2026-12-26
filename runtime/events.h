@@ -144,14 +144,25 @@ static int cursor_kind(void) {
            : nodes[hover].model && nodes[hover].field.type != FIELD_COLOR ? I_BEAM
                                                                           : HAND;
 }
-static void refresh_tree(void) {
-    if (fault) return;
-#if HAS_WATCHERS
-    for (int pass = 0; !fault && app_watch(); ++pass)
-        check(pass < 15, L"Reactive update cycle");
-    if (fault) return;
+static void render_tree(void) {
+#if HAS_DYNAMIC
+    int rounds = 0;
+    do {
+        check(++rounds <= 16, L"Dynamic component cycle");
 #endif
-    frame(-1);
+        if (fault) return;
+#if HAS_WATCHERS
+        for (int pass = 0; !fault && app_watch(); ++pass)
+            check(pass < 15, L"Reactive update cycle");
+        if (fault) return;
+#endif
+        frame(-1);
+#if HAS_DYNAMIC
+    } while (!fault && app_sync());
+#endif
+}
+static void refresh_tree(void) {
+    render_tree();
 #if USE_MOTION
     while (!fault && signal_index < signal_count) {
         int k = signal_index++;
@@ -159,7 +170,7 @@ static void refresh_tree(void) {
         if (id >= 0) {
             ev.target = nodes[id].key;
             dispatch(id, signals[k].kind);
-            if (!fault) frame(-1);
+            if (!fault) render_tree();
         }
     }
     signal_index = signal_count = 0;
@@ -172,7 +183,7 @@ static void refresh_tree(void) {
             break;
         }
         dispatch(id, kind);
-        if (!fault) frame(-1);
+        if (!fault) render_tree();
     }
 #endif
     if (fault) return;

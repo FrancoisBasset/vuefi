@@ -1,4 +1,6 @@
+import { dynamic, spreadBindings } from './dynamic.js'
 import { transitionChild } from './transition.js'
+import { arrayItem } from './state.js'
 import { mathTree, formula } from './mathml.js'
 import { svgNode, importSVG } from './svg.js'
 import { canvasNode } from './canvas.js'
@@ -118,7 +120,7 @@ function loop(ctx, p) {
       source.fail(a, 'Pick a fresh identifier for each loop variable.')
     vars.set(a.content, value)
   }
-  if (list.type === 'array') alias(parsed.value, { type: list.item, code: `${list.code}[${id}]` })
+  if (list.type === 'array') alias(parsed.value, arrayItem(list, id, true))
   else if (list.type === 'number') alias(parsed.value, num(`(${id}+1)`))
   else source.fail(p, 'Iterate over a number, a literal array variable or uefi.files.')
   if (parsed.key) alias(parsed.key, num(id))
@@ -163,7 +165,10 @@ function element(ctx, el, parent, inherited, depth) {
   if (depth > 40 || ++build.elements > 2048) source.fail(el, 'Too many nested or expanded elements.')
   const key = el.props.find((p) => p.rawName === ':key')
   if (key && !directive(el, 'for')) source.fail(key, 'Use a scalar :key on the element with v-for.')
+  el = spreadBindings(ctx, el)
   if (ctx.imports.has(el.tag)) return component(ctx, el, parent, inherited, depth)
+  if (el.tag === 'component' || el.tag === 'Component')
+    return dynamic(ctx, el, parent, inherited, depth, element)
   if (el.tag === 'Transition' || el.tag === 'transition')
     return transitionChild(ctx, el, parent, inherited, depth, element)
   if (el.tag === 'slot') return projectSlot(ctx, el, parent, inherited, depth, siblings)

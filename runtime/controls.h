@@ -105,7 +105,26 @@ static int contains_value(Text values, Text value) {
     }
     return 0;
 }
+static int selection_index(Selection *s, Text value, int number) {
+    for (int i = 0; i < *s->count; i++)
+        if (s->numeric ? ((int *)s->items)[i] == number : equal((u16 *)s->items + i * TEXT_CAP, value))
+            return i;
+    return -1;
+}
+static void selection_toggle(Selection *s, Text value, int number) {
+    int i = selection_index(s, value, number);
+    int size = s->numeric ? sizeof(int) : sizeof(u16) * TEXT_CAP;
+    if (i >= 0)
+        change_list(s->items, size, s->count, s->capacity, i, 1, 0, 0);
+    else if (*s->count == s->capacity)
+        check(0, L"Selection list is full");
+    else if (s->numeric)
+        ((int *)s->items)[(*s->count)++] = number;
+    else
+        copy((u16 *)s->items + (*s->count)++ * TEXT_CAP, value, TEXT_CAP);
+}
 static int choice_matches(Field *f, Choice *c) {
+    if (f->selection) return !c->heading && selection_index(f->selection, c->value, c->number) >= 0;
     return !c->heading && (f->numeric    ? c->number == *f->number
                            : f->multiple ? contains_value(f->text, c->value)
                                          : equal(f->text, c->value));
@@ -122,7 +141,7 @@ static void bind_field(Node *n, u16 *text, int *number, Text value, int numeric_
     int t = f->type;
     check(!f->numeric || t == FIELD_SELECT || t == FIELD_RADIO || (f->hi >= f->lo && f->step > 0),
           L"Invalid min, max or step");
-    if (t == FIELD_SELECT && !text && !number && fresh) {
+    if (t == FIELD_SELECT && !text && !number && !f->selection && fresh) {
         for (int i = 0; i < f->choices; i++) {
             Choice *c = &choices[f->first + i];
             if (c->disabled) continue;
@@ -136,7 +155,9 @@ static void bind_field(Node *n, u16 *text, int *number, Text value, int numeric_
     if (t == FIELD_RADIO || t == FIELD_CHECKBOX) {
         n->value = value;
         f->amount = numeric_value;
-        if (!text && !number) {
+        if (f->selection)
+            f->checked = selection_index(f->selection, value, numeric_value) >= 0;
+        else if (!text && !number) {
             if (fresh || bound) s->number = !!checked;
             f->checked = s->number;
         } else if (t == FIELD_CHECKBOX)
@@ -156,9 +177,17 @@ static void bind_field(Node *n, u16 *text, int *number, Text value, int numeric_
         f->text = text ? text : s->text;
         if (t == FIELD_SELECT) {
             f->selected = -1;
+            if (f->selection) f->text[0] = 0;
             for (int i = 0; i < f->choices; i++)
                 if (choice_matches(f, &choices[f->first + i])) {
                     f->selected = i;
+                    if (f->selection) {
+                        Choice *c = &choices[f->first + i];
+                        if (f->selection->numeric)
+                            int_string(f->text, c->number);
+                        else
+                            copy(f->text, c->value, TEXT_CAP);
+                    }
                     break;
                 }
         }

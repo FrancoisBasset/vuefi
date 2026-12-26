@@ -134,6 +134,7 @@ static void app_init(void);
 static void app_mount(void);
 static void app_unmount(void);
 static int app_watch(void);
+static int app_sync(void);
 static int app_frame(int delta);
 static void app_view(int action);
 static void app_tick(void);

@@ -35,7 +35,7 @@ cd my-first-app
 npx vuefi dev
 ```
 
-Without Git, use `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master` or `npm install ./vuefi-0.9.0.tgz` at the installation step. For an existing app, run `npm install -D FrancoisBasset/vuefi` inside the project and check `npx vuefi --version`.
+Without Git, use `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master` or `npm install ./vuefi-0.10.0.tgz` at the installation step. For an existing app, run `npm install -D FrancoisBasset/vuefi` inside the project and check `npx vuefi --version`.
 
 Open the URL printed in your terminal. Type your name and watch the heading change. The default [minimal starter](examples/minimal/App.vue) has no CSS. Try adding `<style>h1 { color: #234567; }</style>` and save. Compatible style edits keep the name you typed. Stop the server with Ctrl+C, or open a second terminal in the app directory.
 
@@ -91,6 +91,8 @@ For [VirtualBox](docs/uefi.md#virtualbox), choose **EFI 64-bit**, **USB Tablet**
 
 ## Pick a starter
 
+**Explore the control gallery.** With FFmpeg installed, run `npx vuefi new kit -t widgets`. [Field kit](examples/widgets/App.vue) has eight pages, 22 input types and a live table. Press F6 and try reordering rows with F10 while editing. See [reactive records, lists, effects and dynamic views](docs/reactivity.md).
+
 **Compare easing curves.** Try `npx vuefi new race -t motion`. [Form and time](examples/motion/App.vue) animates native widgets and SVG on the same timeline. See [motion and filters](docs/motion.md) and [local fonts](docs/styles.md#polices-locales).
 
 **Try a responsive setup screen.** Run `npx vuefi new settings -t setup`. [Axis](examples/setup/App.vue) changes contrast, spacing and text size for the current session without writing to firmware variables. See the [native CSS guide](docs/styles.md).
@@ -115,9 +117,9 @@ All eight images are firmware captures. Try `npx vuefi new arcade -t game` or `n
 
 **Try the eight gallery examples in a single boot.** From a checkout, run `npm ci` and `npm run gallery -- --run` with QEMU and OVMF installed. The [gallery](tools/gallery/App.vue) is itself a VueFI application. Type 1–8 to launch an example, then press Esc to return. `npm run gallery` alone builds `tools/gallery/dist/vuefi.iso` and its EFI files.
 
-## Scope of 0.3
+## Supported environment
 
-- Local components, typed props, scoped slots, component models, scalar event payloads, refs, computed expressions, integer math, strings, events, conditions, loops, form controls, local images, tables and a native layout engine.
+- Local components, typed props, scoped slots, component models, scalar event payloads, refs, reactive records, typed arrays, computed expressions, effects, integer math, strings, events, conditions, loops, forms, images, tables, Canvas, SVG and software media playback.
 - Firmware clock, graphics dimensions, available memory at startup, read-only directory listing on the app volume and launching a named EFI through firmware image services.
 - x64 only, unsigned, GOP required. Tested with OVMF in virtual machines. Physical hardware and other host platforms remain unverified.
 - No DOM, virtual DOM, general-purpose JavaScript, runtime npm packages or full CSS. The [reference](docs/syntax.md) lists the supported grammar and limits.

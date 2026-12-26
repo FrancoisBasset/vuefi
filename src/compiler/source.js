@@ -51,6 +51,7 @@ export function readComponent(root, filename, build) {
     }
   }
   function expr(input) {
+    if (input?.ast) return input.ast
     if (!input?.content?.trim()) fail(input, 'Expected an expression here.')
     return js(input.content, input.loc.start, true)
   }

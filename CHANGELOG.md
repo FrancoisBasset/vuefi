@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.10.0 · Field kit
+
+- Add [eight interactive widget panels](examples/widgets/App.vue) with F1–F8 navigation and an editable table.
+- Compile reactive records, homogeneous lists, watchEffect, dynamic components and object bindings into C. Bind multiple selects and checkbox groups to lists.
+- Add native text operations, synchronous value functions and bounded loops. [Guide and limits](docs/reactivity.md).
+- Verify lifecycle, state restoration, error handling and keyed focus in the preview and test the gallery ISO in OVMF.
+
 ## 0.9.0 · Form and time
 
 - Add [CSS keyframes, interaction transitions, animation events, Vue Transition and a timing demo](docs/motion.md).

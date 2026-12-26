@@ -2,7 +2,7 @@
 
 Un ordinateur doté d’un firmware UEFI sait lancer des programmes avant de charger un système d’exploitation. VueFI permet d’écrire un de ces programmes dans un fichier `App.vue`. Une fois compilé, le fichier `.EFI` contient à lui seul le code, la police et les images de l’application.
 
-[Référence du langage](syntax.md) · [Services UEFI](uefi.md) · [Huit exemples](examples.md) · [Architecture](architecture.md) · [Contribuer](../CONTRIBUTING.md)
+[Référence du langage](syntax.md) · [Services UEFI](uefi.md) · [Exemples et modèles](examples.md) · [Architecture](architecture.md) · [Contribuer](../CONTRIBUTING.md)
 
 ## 1. Installer le framework
 
@@ -18,7 +18,7 @@ npm install FrancoisBasset/vuefi
 npx vuefi doctor
 ```
 
-La commande courte utilise Git. Sans Git, remplacez la ligne d’installation par `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master`. Si vous avez déjà l’archive, utilisez `npm install ./vuefi-0.9.0.tgz`, en adaptant son chemin. Avec un clone Git, utilisez `npm ci` à la racine du dépôt puis `npm run dev` pour ouvrir le serveur de l’exemple compteur, ou `node bin/vuefi.js help` pour voir toutes les commandes.
+La commande courte utilise Git. Sans Git, remplacez la ligne d’installation par `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master`. Si vous avez déjà l’archive, utilisez `npm install ./vuefi-0.10.0.tgz`, en adaptant son chemin. Avec un clone Git, utilisez `npm ci` à la racine du dépôt puis `npm run dev` pour ouvrir le serveur de l’exemple compteur, ou `node bin/vuefi.js help` pour voir toutes les commandes.
 
 **Projet existant.** Dans le dossier de votre `App.vue`, exécutez `npm install -D FrancoisBasset/vuefi` puis `npx vuefi --version`. La version 0.3.0 apporte la [sensibilité adaptative de la souris](uefi.md#souris-et-pavé-tactile) et modifie les [styles par défaut](syntax.md#styles). Vérifiez l’aperçu, en particulier le contraste des textes sur les fonds sombres, puis relancez `npx vuefi build`.
 

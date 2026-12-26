@@ -112,18 +112,43 @@ export function compileField(ctx, el, a, node, fonts, api) {
   }
   const v = model ? expr(ctx, source.expr(model.exp)) : null
   if (v?.type === 'number' && ['select', 'radio'].includes(type)) numberModel = true
-  const expected = type === 'checkbox' ? 'boolean' : numberModel ? 'number' : 'string'
-  if (v && (!v.mutable || v.type !== expected))
+  const group = v?.type === 'array'
+  const multiple = a.find('multiple')
+  if (group) {
+    if (
+      !v.mutable ||
+      !['number', 'string'].includes(v.item) ||
+      !(type === 'checkbox' || (type === 'select' && multiple?.type === 6))
+    )
+      source.fail(model, 'Use a writable list of strings or integers on checkboxes or <select multiple>.')
+    numberModel = v.item === 'number'
+    if (model.modifiers.length) source.fail(model, 'Use an unmodified v-model for list selection.')
+  }
+  const expected = group ? v.item : type === 'checkbox' ? 'boolean' : numberModel ? 'number' : 'string'
+  if (v && !group && (!v.mutable || v.type !== expected))
     source.fail(model, `v-model needs a writable ${expected} ref for ${type}.`)
   const set = (name, code) => build.view.push(`${node}->field.${name}=${code};`)
   set('type', controlName(type))
-  set('numeric', Number(numberModel))
+  set('numeric', Number(numberModel && !group))
+  if (group) {
+    if (!v.selection) {
+      const id = (v.selection = build.id('selection'))
+      build.globals.push(
+        `static u8 ${id}_reset[sizeof(${v.storage})];`,
+        `static Selection ${id}={${v.code},&${v.length},${v.capacity},${Number(numberModel)},&${v.storage},${id}_reset,sizeof(${v.storage})};`
+      )
+      build.init.push(`memcpy(${id}_reset,&${v.storage},sizeof(${v.storage}));`)
+    }
+    set('selection', '&' + v.selection)
+  }
   const raw = a.take('value')
   if (raw && model && type !== 'radio' && type !== 'checkbox')
     source.fail(raw, 'Choose v-model or value, not both.')
   const checked = ['checkbox', 'radio'].includes(type) ? a.take('checked') : null
   const value = raw ? a.value(raw, numberModel ? 'number' : 'string') : null
   if (checked && model) source.fail(checked, 'Initialize the checked state in the bound ref.')
+  if (group && type === 'checkbox' && !raw)
+    source.fail(el, 'Provide a value for a checkbox bound to an array.')
   if (type === 'radio' && !raw && model) source.fail(el, 'A bound radio needs a value.')
   const flag = (name, field = name) => {
     const value = a.get(name, 'boolean')
@@ -132,7 +157,7 @@ export function compileField(ctx, el, a, node, fonts, api) {
   if (type !== 'hidden') flag('required')
   if (!['checkbox', 'radio', 'select', 'range', 'hidden', 'file'].includes(type)) flag('readonly')
   if (type === 'select' || type === 'email') flag('multiple')
-  if (type === 'select' && numberModel && el.props.some((p) => attrName(p) === 'multiple'))
+  if (type === 'select' && !group && numberModel && el.props.some((p) => attrName(p) === 'multiple'))
     source.fail(el, 'Use a string model for a multiple select.')
   if (type === 'file') {
     build.features.add('FILES')
@@ -177,7 +202,7 @@ export function compileField(ctx, el, a, node, fonts, api) {
     set('earliest', a.get('min', 'string', '0'))
     set('latest', a.get('max', 'string', '0'))
   }
-  if (numberModel && type !== 'radio' && type !== 'select') {
+  if (!group && numberModel && type !== 'radio' && type !== 'select') {
     set('lo', a.get('min', 'number', type === 'range' ? '0' : '-2147483647'))
     set('hi', a.get('max', 'number', type === 'range' ? '100' : '2147483647'))
     set('step', a.get('step', 'number', '1'))
@@ -199,7 +224,7 @@ export function compileField(ctx, el, a, node, fonts, api) {
   const num = numberModel ? (value ?? (type === 'range' ? `field_middle(${node})` : '0')) : '0'
   const text = numberModel ? '0' : (value ?? initial)
   const textModel = v?.type === 'string' ? v.code : '0'
-  const intModel = v && expected !== 'string' ? '&' + v.code : '0'
+  const intModel = v && !group && expected !== 'string' ? '&' + v.code : '0'
   const checkedCode = checked ? a.value(checked, 'boolean') : '0'
   const bound = !!(raw?.type === 7 || checked?.type === 7)
   if (trim) set('trim', 1)

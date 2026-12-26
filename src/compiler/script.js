@@ -1,3 +1,4 @@
+import { container, storeScalar, arrayChange, arrayItem } from './state.js'
 import { vectorAssignment, vectorAction } from './canvas.js'
 import { hook, hookNames } from './lifecycle.js'
 import { cType, expect, expr, named, property, scalar, truth } from './expressions.js'
@@ -7,9 +8,20 @@ import { elementAction } from './attributes.js'
 function checkName(ctx, id) {
   if (id.type !== 'Identifier') ctx.source.fail(id, 'Use a single identifier here.')
   if (
-    ['ref', 'computed', 'uefi', 'Math', ...hookNames, 'defineProps', 'defineEmits', '$event'].includes(
-      id.name
-    )
+    [
+      'ref',
+      'reactive',
+      'computed',
+      'uefi',
+      'Math',
+      'String',
+      'Number',
+      'Boolean',
+      ...hookNames,
+      'defineProps',
+      'defineEmits',
+      '$event'
+    ].includes(id.name)
   )
     ctx.source.fail(id, `${id.name} is reserved by VueFI.`)
 }
@@ -36,7 +48,7 @@ function defineProps(ctx, arg) {
     const type = prop.value.name.toLowerCase()
     const value = ctx.props.get(name)
     expect(ctx, prop, value, type)
-    fields.set(name, { type, code: value.code })
+    fields.set(name, { type, code: value.code, storage: value.storage, derive: value.derive })
   }
   ctx.propNames = fields
   return { type: 'props', fields }
@@ -54,7 +66,12 @@ function initial(ctx, init, id) {
     ctx.hooks.push({ call: init, handle: code })
     return { type: 'timer', code }
   }
-  if (callee && init.arguments.length !== 1 && callee.type === 'Identifier')
+  if (
+    callee &&
+    init.arguments.length !== 1 &&
+    callee.type === 'Identifier' &&
+    ['ref', 'reactive', 'computed', 'defineProps', 'defineEmits'].includes(callee.name)
+  )
     source.fail(init, 'Expected one argument.')
   if (named(callee, 'defineProps')) {
     if (ctx.propNames) source.fail(init, 'Declare props once.')
@@ -82,10 +99,24 @@ function initial(ctx, init, id) {
       source.fail(arg, 'Use computed(() => expression).')
     const value = expr(ctx, arg.body)
     if (!scalar(value)) source.fail(arg, 'A computed value must be a scalar.')
-    return { type: value.type, code: value.code, computed: true }
+    return {
+      type: value.type,
+      code: value.code,
+      computed: true,
+      derive: (track) => expr({ ...ctx, track }, arg.body)
+    }
   }
-  const code = build.id('state')
+  const record = named(callee, 'reactive')
+  const mutable = named(callee, 'ref')
+  const at = mutable || record ? arg : init
+  if (
+    at.type === 'ObjectExpression' ||
+    (at.type === 'ArrayExpression' && (mutable || record || at.elements[0]?.type === 'ObjectExpression'))
+  )
+    return container(ctx, id.name, at, mutable || record, mutable)
+  if (record) source.fail(at, 'Use reactive() with an object or array literal.')
   if (init.type === 'ArrayExpression') {
+    const code = build.id('state')
     if (
       !init.elements.length ||
       init.elements.length > 512 ||
@@ -98,7 +129,6 @@ function initial(ctx, init, id) {
     build.globals.push(`static const ${cType(item)} ${code}[] = {${values.join(',')}};`)
     return { type: 'array', item, length: String(values.length), code }
   }
-  const mutable = named(callee, 'ref')
   if (ctx.loop && mutable)
     source.fail(init, 'A component in v-for must be stateless. Keep its refs in the parent.')
   if (mutable && arg.type === 'NullLiteral') return templateRef(ctx, id)
@@ -113,17 +143,7 @@ function initial(ctx, init, id) {
       source.fail(init, 'Use computed() for values derived from loop props.')
     return value
   }
-  if (value.type === 'string') {
-    if ((mutable ? arg : init).value?.length >= 256)
-      source.fail(init, 'State strings hold up to 255 characters.')
-    build.globals.push(`static u16 ${code}[TEXT_CAP];`)
-    build.init.push(`copy(${code}, ${value.code}, TEXT_CAP);`)
-  } else {
-    build.globals.push(`static int ${code};`)
-    build.init.push(`${code} = ${value.code};`)
-  }
-  if (mutable) build.refs.push({ code, type: value.type, name: id.name })
-  return { type: value.type, code, mutable, ref: mutable }
+  return storeScalar(ctx, id.name, at, value, mutable, mutable)
 }
 
 export function setup(source, build, props, listeners, loop) {
@@ -150,7 +170,7 @@ export function setup(source, build, props, listeners, loop) {
           n.specifiers.some(
             (s) =>
               s.type !== 'ImportSpecifier' ||
-              !['ref', 'computed', 'uefi', ...hookNames].includes(s.imported.name) ||
+              !['ref', 'reactive', 'computed', 'uefi', ...hookNames].includes(s.imported.name) ||
               s.local.name !== s.imported.name
           )
         )
@@ -165,7 +185,17 @@ export function setup(source, build, props, listeners, loop) {
     } else if (n.type === 'VariableDeclaration' && n.kind === 'const') {
       for (const d of n.declarations) {
         if (!d.init) source.fail(d, 'Initialize each variable.')
-        bind(ctx, d.id, initial(ctx, d.init, d.id))
+        if (['ArrowFunctionExpression', 'FunctionExpression'].includes(d.init.type)) {
+          checkName(ctx, d.id)
+          if (
+            d.init.id ||
+            d.init.async ||
+            d.init.generator ||
+            d.init.params.some((p) => p.type !== 'Identifier')
+          )
+            source.fail(d, 'Use a synchronous function with simple parameters.')
+          ctx.methods.set(d.id.name, { node: d.init, ctx, used: false })
+        } else bind(ctx, d.id, initial(ctx, d.init, d.id))
       }
     } else if (n.type === 'FunctionDeclaration' && !n.async && !n.generator) {
       checkName(ctx, n.id)
@@ -230,7 +260,7 @@ function local(ctx, id, value, mutable = false) {
   if (value.type === 'string') return `static u16 ${code}[TEXT_CAP]; copy(${code}, ${value.code}, TEXT_CAP);`
   return `int ${code} = ${value.code};`
 }
-function call(ctx, n, fn, args) {
+function methodScope(ctx, n, fn, args, asValue = false) {
   const method = ctx.methods.get(fn)
   if (!method) ctx.source.fail(n, `Unknown handler "${fn}". Declare a function in <script setup>.`)
   const { build } = ctx
@@ -240,39 +270,68 @@ function call(ctx, n, fn, args) {
     ctx.source.fail(n, 'Recursive or deeply nested handler calls are unsupported.')
   if (method.node.params.length !== args.length)
     ctx.source.fail(n, `${fn} expects ${method.node.params.length} argument(s).`)
-  const scope = { ...method.ctx, vars: new Map(method.ctx.vars) }
+  const scope = { ...method.ctx, track: ctx.track, vars: new Map(method.ctx.vars) }
   const params = method.node.params.map((p, i) => {
-    if (args[i].type !== 'props') return local(scope, p, args[i])
+    if (!asValue && args[i].type !== 'props') return local(scope, p, args[i])
     bind(scope, p, args[i])
     return ''
   })
   method.used = true
   build.calls.push(method)
-  const body = statement(scope, method.node.body)
-  build.calls.pop()
-  return `do { ${params.join(' ')} ${body} } while (0);`
+  return { scope, body: method.node.body, params: params.join(' ') }
+}
+export function pureCall(ctx, n) {
+  const args = n.arguments.map((p) => expr(ctx, p))
+  const { scope, body } = methodScope(ctx, n, n.callee.name, args, true)
+  const value =
+    body.type !== 'BlockStatement'
+      ? body
+      : body.body.length === 1 && body.body[0].type === 'ReturnStatement' && body.body[0].argument
+  if (!value || body.directives?.length)
+    ctx.source.fail(n, 'A value function must be a single expression or a single return statement.')
+  const v = expr(scope, value)
+  ctx.build.calls.pop()
+  if (!scalar(v)) ctx.source.fail(n, 'Return a string, integer or boolean.')
+  return { type: v.type, code: v.code }
+}
+function call(ctx, n, fn, args) {
+  const { scope, body, params } = methodScope(ctx, n, fn, args)
+  const code = block(scope, body, params)
+  ctx.build.calls.pop()
+  return code
+}
+function block(ctx, body, params = '') {
+  const exit = ctx.build.id('done'),
+    scope = { ...ctx, exit, nestedLoop: false }
+  const code = body.type === 'BlockStatement' ? statement(scope, body) : effect(scope, body)
+  return `do { ${params} ${code} ${exit}:; }while(0);`
 }
 
 function effect(ctx, n) {
   const { source } = ctx
   if (n.type === 'UpdateExpression' || n.type === 'AssignmentExpression') {
     if (n.left?.type === 'MemberExpression') {
-      const object = expr(ctx, n.left.object)
+      const object = expr({ ...ctx, track: null }, n.left.object)
       if (object.type === 'context') return vectorAssignment(ctx, object, n)
       if (object.type === 'player' && property(n.left) !== 'value') return mediaAssignment(ctx, object, n)
     }
-    const left = expr(ctx, n.left ?? n.argument)
-    if (!left.mutable) source.fail(n, 'Only refs and local let variables can change.')
+    const left = expr({ ...ctx, track: null }, n.left ?? n.argument)
+    const read =
+      n.operator !== '=' && ctx.track && left.storage ? `(void)${expr(ctx, n.left ?? n.argument).code};` : ''
+    if (left.type === 'array' && n.operator === '=' && n.right?.type === 'ArrayExpression')
+      return arrayChange(ctx, left, 'replace', n.right.elements, n)
+    if (!left.mutable || !scalar(left))
+      source.fail(n, 'Only refs, reactive fields and local let variables can change.')
     const op = n.operator
     if (n.type === 'UpdateExpression') {
       expect(ctx, n, left, 'number')
-      return `${left.code}${op};`
+      return `${read}${left.code}${op};`
     }
     const right = expect(ctx, n.right, expr(ctx, n.right), left.type)
     if (left.type === 'string' && ['=', '+='].includes(op))
-      return `copy(${left.code}, ${op === '=' ? right : `concat(${left.code}, ${right})`}, TEXT_CAP);`
+      return `${read}copy(${left.code}, ${op === '=' ? right : `concat(${left.code}, ${right})`}, TEXT_CAP);`
     if (op === '=' || (left.type === 'number' && ['+=', '-=', '*='].includes(op)))
-      return `${left.code} ${op} ${right};`
+      return `${read}${left.code} ${op} ${right};`
     source.fail(n, 'Unsupported assignment for this type.')
   }
   if (n.type === 'CallExpression') {
@@ -287,6 +346,8 @@ function effect(ctx, n) {
     if (n.callee.type === 'MemberExpression' && named(n.callee.object, 'uefi')) return firmwareCall(ctx, n)
     if (n.callee.type === 'MemberExpression') {
       const object = expr(ctx, n.callee.object)
+      if (object.type === 'array' && property(n.callee) !== 'replace')
+        return arrayChange(ctx, object, property(n.callee), n.arguments, n)
       if (['context', 'gradient'].includes(object.type)) return vectorAction(ctx, object, n)
       if (object.type === 'element') return elementAction(ctx, object, n.callee, n.arguments, n)
       if (object.type === 'player') return mediaAction(ctx, object, n.callee, n.arguments, n)
@@ -321,6 +382,59 @@ function effect(ctx, n) {
   }
   source.fail(n, 'Expected an assignment, increment or handler call.')
 }
+function iterate(ctx, n) {
+  const { source, build } = ctx
+  build.features.add('LOOPS')
+  const nested = { ...ctx, vars: new Map(ctx.vars), nestedLoop: true }
+  const mark = build.id('arena')
+  let init = '',
+    test,
+    step = ''
+  if (n.type === 'ForOfStatement') {
+    const left = n.left
+    if (n.await || left.kind !== 'const' || left.declarations.length !== 1)
+      source.fail(n, 'Use for (const item of list).')
+    const list = expr(ctx, n.right)
+    if (list.type !== 'array') source.fail(n.right, 'Expected a list in for...of.')
+    const i = build.id('cursor')
+    init = `int ${i}=0;`
+    test = `${i}<${list.length}`
+    if (ctx.track && list.storage) {
+      const length = expr(ctx, {
+        type: 'MemberExpression',
+        object: n.right,
+        computed: false,
+        property: { type: 'Identifier', name: 'length' },
+        loc: n.right.loc
+      })
+      test = `${i}<${length.code}`
+    }
+    step = `,++${i}`
+    bind(nested, left.declarations[0].id, arrayItem(list, i, true))
+  } else {
+    if (n.type === 'ForStatement') {
+      if (n.init?.kind !== 'let' || n.init.declarations.length !== 1 || !n.test || !n.update)
+        source.fail(n, 'Use for (let i=0; i<count; i++).')
+      init = statement(nested, n.init)
+      const id = n.init.declarations[0].id
+      const value = nested.vars.get(id.name),
+        update = n.update
+      if (
+        value.type !== 'number' ||
+        !named(update.argument || update.left, id.name) ||
+        !['++', '--', '+=', '-='].includes(update.operator)
+      )
+        source.fail(update, 'Increment or decrement the integer loop variable.')
+      const rhs = update.right ? expect(nested, update.right, expr(nested, update.right), 'number') : ''
+      step = `,${value.code}${update.operator}${rhs}`
+    }
+    test = truth(nested, n.test)
+  }
+  const body = statement(nested, n.body)
+  return `{${init}int ${mark}=next_string;
+    for(;!fault&&(${test})&&loop_step();next_string=${mark}${step}){${body}}
+    next_string=${mark};}`
+}
 function statement(ctx, n) {
   switch (n.type) {
     case 'BlockStatement': {
@@ -333,8 +447,16 @@ function statement(ctx, n) {
       const no = n.alternate ? ' else { ' + statement(ctx, n.alternate) + ' }' : ''
       return `if (${truth(ctx, n.test)}) { ${yes} }${no}`
     }
+    case 'WhileStatement':
+    case 'ForStatement':
+    case 'ForOfStatement':
+      return iterate(ctx, n)
+    case 'ContinueStatement':
+    case 'BreakStatement':
+      if (ctx.nestedLoop && !n.label) return n.type === 'BreakStatement' ? 'break;' : 'continue;'
+      break
     case 'ReturnStatement':
-      if (!n.argument) return 'break;'
+      if (!n.argument && ctx.exit) return `goto ${ctx.exit};`
       break
     case 'ExpressionStatement':
       return effect(ctx, n.expression)
@@ -359,9 +481,7 @@ export function callback(ctx, n, args) {
     ctx.source.fail(n, 'Use a synchronous function with up to ' + args.length + ' parameter(s).')
   const scope = { ...ctx, vars: new Map(ctx.vars) }
   for (const [i, p] of n.params.entries()) bind(scope, p, args[i])
-  return n.body.type === 'BlockStatement'
-    ? 'do ' + statement(scope, n.body) + ' while(0);'
-    : effect(scope, n.body)
+  return block(scope, n.body)
 }
 export function handler(ctx, n) {
   const event = ctx.vars.get('$event')
@@ -373,11 +493,9 @@ export function handler(ctx, n) {
       if (!event) ctx.source.fail(n, 'No event argument is available here.')
       bind(scope, n.params[0], event)
     }
-    return n.body.type === 'BlockStatement'
-      ? 'do ' + statement(scope, n.body) + ' while(0);'
-      : effect(scope, n.body)
+    return block(scope, n.body)
   }
   if (n.type === 'SequenceExpression') return n.expressions.map((e) => effect(ctx, e)).join(' ')
-  if (n.type === 'BlockStatement') return 'do ' + statement(ctx, n) + ' while(0);'
+  if (n.type === 'BlockStatement') return block(ctx, n)
   return effect(ctx, n)
 }

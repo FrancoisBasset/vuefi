@@ -1,3 +1,6 @@
+import { pureCall } from './script.js'
+import { builtin, templateString, stringify } from './strings.js'
+import { arrayItem } from './state.js'
 import { vectorReturn } from './canvas.js'
 import { mediaValue } from './media.js'
 // Typed expression lowering. All identifiers in emitted C come from the compiler.
@@ -76,12 +79,12 @@ function member(ctx, n) {
     if (p === 'focused') return bool(`element_focused(${object.code})`)
   }
   if (p === 'length') {
-    if (object.type === 'array') return num(object.length)
+    if (object.type === 'array') return { ...num(object.length), storage: object.storage }
     if (object.type === 'string') return num(`length(${object.code})`)
   }
   if (object.type === 'array' && n.computed) {
     const index = expect(ctx, n.property, expr(ctx, n.property), 'number')
-    return { type: object.item, code: `${object.code}[index_of(${index}, ${object.length})]` }
+    return arrayItem(object, `index_of(${index}, ${object.length})`)
   }
   if (object.type === 'props') {
     const name = n.computed && n.property.type === 'StringLiteral' ? n.property.value : p
@@ -109,7 +112,8 @@ function binary(ctx, n) {
     expect(ctx, n.right, b, 'boolean')
     return bool(`(${a.code} ${op} ${b.code})`)
   }
-  if (op === '+' && a.type === 'string' && b.type === 'string') return str(`concat(${a.code}, ${b.code})`)
+  if (op === '+' && (a.type === 'string' || b.type === 'string'))
+    return str(`concat(${stringify(ctx, n, a)}, ${stringify(ctx, n, b)})`)
   const x = expect(ctx, n.left, a, 'number'),
     y = expect(ctx, n.right, b, 'number')
   if (['<', '<=', '>', '>='].includes(op)) return bool(`(${x} ${op} ${y})`)
@@ -120,7 +124,17 @@ function binary(ctx, n) {
 export function expr(ctx, n) {
   // Lowering computed values substitutes earlier expressions. Count the
   // expanded form so even a short chain of repeated references stays bounded.
-  const lowered = lower(ctx, n)
+  let lowered = lower(ctx, n)
+  // Record actual reads, so a conditional effect subscribes only to its
+  // active branch. C lvalues are lowered separately, without read markers.
+  if (ctx.track && scalar(lowered)) {
+    if (lowered.derive) lowered = { ...lowered, ...lowered.derive(ctx.track) }
+    else if (lowered.storage) {
+      const key = lowered.storage
+      if (!ctx.track.has(key)) ctx.track.set(key, ctx.build.id('dependency'))
+      lowered = { ...lowered, storage: null, code: `(observe(&${ctx.track.get(key)}),${lowered.code})` }
+    }
+  }
   const cost = lowered.code?.length ?? 1
   ctx.build.expressionCost += cost
   if (cost > 65536 || ctx.build.expressionCost > 8 * 1024 * 1024)
@@ -131,6 +145,8 @@ export function expr(ctx, n) {
 function lower(ctx, n) {
   const { source, vars } = ctx
   switch (n.type) {
+    case 'TemplateLiteral':
+      return templateString(ctx, n)
     case 'NumericLiteral':
       if (!Number.isInteger(n.value) || n.value > 2147483647) source.fail(n, 'Use signed 32-bit integers.')
       return num(String(n.value))
@@ -139,6 +155,7 @@ function lower(ctx, n) {
     case 'StringLiteral':
       return str(source.literal(n.value, n))
     case 'Identifier': {
+      if (ctx.imports?.has(n.name)) return str(source.literal(n.name, n))
       if (!vars.has(n.name))
         source.fail(n, `Unknown variable "${n.name}". Declare it in <script setup> with const or ref().`)
       return vars.get(n.name)
@@ -167,20 +184,10 @@ function lower(ctx, n) {
     case 'CallExpression': {
       const vector = vectorReturn(ctx, n)
       if (vector) return vector
-      const callee = n.callee
-      if (
-        callee.type === 'MemberExpression' &&
-        named(callee.object, 'Math') &&
-        ['min', 'max'].includes(property(callee)) &&
-        n.arguments.length === 2
-      ) {
-        const args = n.arguments.map((arg) => expect(ctx, arg, expr(ctx, arg), 'number'))
-        return num(`${property(callee)}_i(${args.join(',')})`)
-      }
-      source.fail(
-        n,
-        'Only Math.min(a,b) and Math.max(a,b) return values. Use computed(() => ...) for derived state.'
-      )
+      if (n.callee.type === 'Identifier' && ctx.methods.has(n.callee.name)) return pureCall(ctx, n)
+      const value = builtin(ctx, n)
+      if (value) return value
+      source.fail(n, 'Expected a supported function returning a value. See docs/reactivity.md.')
       break
     }
   }

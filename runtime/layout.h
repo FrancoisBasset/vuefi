@@ -62,6 +62,14 @@ typedef struct {
     u16 text[TEXT_CAP], initial[TEXT_CAP];
 } Control;
 typedef struct {
+    void *items;
+    int *count;
+    int capacity, numeric;
+    void *storage, *initial;
+    int size;
+} Selection;
+typedef struct {
+    Selection *selection;
     int type, amount, lo, hi, step, limit, min_length, required, readonly, multiple, numeric;
     int trim, lazy, first, choices, selected, checked, indeterminate, low, high, optimum;
     int *number;

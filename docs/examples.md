@@ -4,6 +4,7 @@
 
 | Modèle | À essayer |
 | --- | --- |
+| [widgets](../examples/widgets/App.vue) | **F1 à F8** pour parcourir les contrôles, **F6** pour le tableau éditable, **F7** pour le dessin, **F8** pour les médias. FFmpeg requis. [État et vues dynamiques](reactivity.md). |
 | [motion](../examples/motion/App.vue) | **Entrée** pour lancer ou suspendre la course. [Transitions, transformations et accélération](motion.md). |
 | [setup](../examples/setup/App.vue) | **R** rétablit les préférences d’affichage de la session. [Grilles et thèmes](styles.md). |
 | [orbits](../examples/orbits/App.vue) | **Espace** pour démarrer, **→** pour avancer, **R** pour revenir au début. [Dessin, SVG et formules](graphics.md). |

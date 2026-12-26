@@ -185,6 +185,8 @@ function sameFrame(screen, ui, cursor) {
   if (cursor) {
     const index = cursor.y * screen.w + cursor.x + (cursor.offset ?? 0)
     assert.notEqual(screen.rgb[index], ui.rgb[index], 'expected cursor at the hotspot')
+    if (cursor.fill !== undefined)
+      assert.equal(screen.rgb[index + 5 * screen.w], cursor.fill, 'expected cursor button state')
   }
 }
 // QMP acknowledges input before the guest polls it. Compare the entire
@@ -300,8 +302,7 @@ testBoot('minimal', 0xffffff, async ({ keys, shot, screen, ui, capture }) => {
   await keys('a', 'b', 'tab')
   for (const key of [97, 98, 9]) ui.app.key(key)
   assert.ok(ui.find('Hello, ab!'))
-  const typed = await shot()
-  sameFrame(typed, ui)
+  const typed = await waitForFrame(shot, ui)
   await capture('minimal-typed', typed)
   await keys('ret')
   ui.app.key(13)
@@ -317,8 +318,7 @@ testBoot('simple-counter', 0x121212, async ({ keys, shot, screen, ui, capture })
   ui.app.key(13)
   ui.app.key(32)
   assert.ok(ui.find('You clicked 2 times.'))
-  const changed = await shot()
-  sameFrame(changed, ui)
+  const changed = await waitForFrame(shot, ui)
   await capture('simple-counter-click', changed)
 })
 
@@ -330,30 +330,24 @@ testBoot('counter', 0x0c101a, async ({ keys, shot, screen, ui, input, move, capt
   await waitForFrame(shot, ui)
   await keys('tab')
   ui.app.key(9)
-  const focused = await shot()
+  const focused = await waitForFrame(shot, ui)
   assert.equal(focused.rgb[0], 0x0c101a)
-  sameFrame(focused, ui)
   const button = ui.find('+ Add one')
   const mx = Math.floor(button.x + button.w / 2),
     my = Math.floor(button.y + button.h / 2)
   await move(mx, my)
   ui.app.pointer(mx, my, 0)
-  const hover = await shot()
-  sameFrame(hover, ui, { x: mx, y: my })
+  await waitForFrame(shot, ui, { x: mx, y: my })
   await input('mouse_button 1')
   ui.click('+ Add one')
-  const down = await shot()
-  sameFrame(down, ui, { x: mx, y: my })
-  assert.equal(down.rgb[(my + 5) * screen.w + mx], 0xc0c0c0)
+  const down = await waitForFrame(shot, ui, { x: mx, y: my, fill: 0xc0c0c0 })
   await capture('counter-pressed', down)
   await move(mx + 3, my + 2)
   ui.app.pointer(mx + 3, my + 2, 0)
   await waitForFrame(shot, ui, { x: mx + 3, y: my + 2 })
   await input('mouse_button 0')
   assert.ok(ui.find('2'))
-  const result = await shot()
-  sameFrame(result, ui, { x: mx + 3, y: my + 2 })
-  assert.equal(result.rgb[(my + 7) * screen.w + mx + 3], 0xffffff)
+  const result = await waitForFrame(shot, ui, { x: mx + 3, y: my + 2, fill: 0xffffff })
   await capture('counter-click', result)
   // Traverse screen edges and jump far enough to require two separate Blts.
   for (const [x, y] of [
@@ -445,8 +439,7 @@ testBoot('hello', 0xeef4f1, async ({ keys, shot, screen, ui, move, capture, inpu
   await input('mouse_button 1')
   await input('mouse_button 0')
   ui.app.pointer(x, y, 1)
-  const pointed = await shot()
-  sameFrame(pointed, ui, { x, y, offset: -2 })
+  const pointed = await waitForFrame(shot, ui, { x, y, offset: -2 })
   assert.equal(pointed.rgb[(y - 8) * screen.w + x], 0xffffff)
   await capture('hello-pointer', pointed)
   await move(44, 40)
@@ -693,3 +686,32 @@ test('OVMF · synchronized CSS transforms, SVG and transition on ISO', { timeout
   assert.equal(end.rgb[(y + 24) * end.w + x + 472], 0xec5829)
   await capture('motion-finished', end)
 })
+
+test(
+  'OVMF · widget gallery switches compiled views and edits a keyed record on ISO',
+  { timeout: 90000 },
+  async (t) => {
+    const { screen, ui, keys, shot, capture } = await boot(t, 'widgets', 0xe4e9e9, 'cdrom')
+    sameFrame(screen, ui)
+    await keys('f6')
+    ui.app.key(65552)
+    assert.ok(ui.find('1 / 3 complete'))
+    await waitForFrame(shot, ui)
+    // Focus the first checkbox via the sidebar and the two action buttons.
+    for (let i = 0; !ui.id('done1').focused && i < 16; i++) {
+      ui.app.key(9)
+      await keys('tab')
+    }
+    assert.ok(ui.id('done1').focused)
+    await keys('spc', 'f10')
+    ui.app.key(32)
+    ui.app.key(65556)
+    assert.ok(ui.find('0 / 3 complete'))
+    assert.ok(ui.id('done1').focused && ui.id('done1').y > ui.id('done3').y)
+    await capture('widgets-swapped', await waitForFrame(shot, ui))
+    await keys('f7')
+    ui.app.key(65553)
+    assert.ok(ui.find('Inline SVG'))
+    await waitForFrame(shot, ui)
+  }
+)

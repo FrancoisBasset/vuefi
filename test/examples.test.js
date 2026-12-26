@@ -168,3 +168,70 @@ test('launcher routes component emits and never executes an image in preview', a
   ui.click('Return to firmware')
   assert.ok(ui.app.exited())
 })
+
+test('the eight widget panels are navigable and interactive at either screen size', async () => {
+  const { data } = await build(example('widgets'), { preview: true })
+  for (const [w, h] of [
+    [800, 600],
+    [1280, 800]
+  ]) {
+    const ui = await simulate(data, w, h)
+    for (const name of [
+      'Inputs',
+      'Choices',
+      'Pickers',
+      'Actions',
+      'Feedback',
+      'Records',
+      'Graphics',
+      'Media'
+    ]) {
+      ui.tap(name)
+      for (const node of ui.nodes())
+        assert.ok(
+          node.x >= 0 && node.y >= 0 && node.x + node.w <= w && node.y + node.h <= h,
+          JSON.stringify(node)
+        )
+      switch (name) {
+        case 'Inputs':
+          ui.tap('name', 0.9)
+          ui.type('!')
+          assert.equal(ui.id('name').text, 'Ada!')
+          break
+        case 'Choices':
+          ui.tap('gift')
+          assert.ok(ui.find('Pear · 2 kg Gift'))
+          break
+        case 'Pickers':
+          ui.tap('level', 0.99)
+          assert.ok(ui.find('Level · 100%'))
+          break
+        case 'Actions':
+          ui.click('Fill example')
+          ui.click('Save')
+          assert.ok(ui.find('Welcome, Ada!'))
+          break
+        case 'Feedback':
+          ui.click('Set to full')
+          ui.click('Fill')
+          assert.ok(ui.find('Charge · 100%'))
+          break
+        case 'Records':
+          ui.tap('add')
+          ui.tap('done4')
+          assert.ok(ui.find('2 / 4 complete'))
+          break
+        case 'Graphics':
+          ui.tap('size', 0.99)
+          assert.ok(ui.find('Radius · 75 px'))
+          break
+        case 'Media':
+          assert.ok(ui.find('Audio sample'))
+          break
+      }
+    }
+    ui.tap('next')
+    assert.equal(ui.id('name').text, 'Ada')
+    assert.ok(ui.find('9 views opened'))
+  }
+})

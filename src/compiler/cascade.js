@@ -1,3 +1,4 @@
+import { fieldNode } from './dynamic.js'
 import { motionProgram } from './motion.js'
 import { resolveFamily } from './typefaces.js'
 import { attrName } from './attributes.js'
@@ -190,8 +191,18 @@ function boundStyles(ctx, n, when, entries) {
     const test = truth(ctx, n.test)
     boundStyles(ctx, n.consequent, condition(when, test), entries)
     boundStyles(ctx, n.alternate, condition(when, '!(' + test + ')'), entries)
-  } else if (n.type !== 'NullLiteral')
-    fail('Use :style with a literal object, a conditional or an array of styles.')
+  } else if (n.type !== 'NullLiteral') {
+    const value = expr(ctx, n)
+    if (!value.record) fail('Use :style with a record, a conditional or an array of styles.')
+    for (const key of value.fields.keys())
+      boundDeclaration(
+        ctx,
+        key.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase()),
+        fieldNode(n, key),
+        when,
+        entries
+      )
+  }
 }
 export function cascade(ctx, el, a, node, kind, inherited, root, type) {
   const { source, build } = ctx

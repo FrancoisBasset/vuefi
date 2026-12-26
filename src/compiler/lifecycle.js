@@ -10,7 +10,8 @@ export const hookNames = [
   'setInterval',
   'setTimeout',
   'requestAnimationFrame',
-  'watch'
+  'watch',
+  'watchEffect'
 ]
 export function hook(ctx, call, handle) {
   const { source, build } = ctx,
@@ -21,6 +22,7 @@ export function hook(ctx, call, handle) {
   const timer = name === 'setInterval' || name === 'setTimeout'
   if (args.length !== (timer ? 2 : 1))
     source.fail(call, 'Expected ' + name + (timer ? '(handler, delayMs).' : '(handler).'))
+  if (name === 'watchEffect') return effect(ctx, args[0])
   if (name === 'onFrame') {
     build.features.add('ANIMATION')
     build.frame.push(`{dirty=1;${callback(ctx, args[0], [num('delta'), num('elapsed_time')])}}`)
@@ -80,4 +82,32 @@ function watch(ctx, call) {
   if (immediate) build.watchInit.push(store(current, last) + run)
   const condition = text ? `!equal(${last},${current})` : `${last}!=${current}`
   build.watch.push(`${store(current, value.code)}if(${condition}){dirty=1;${run}${store(last, current)}}`)
+}
+
+// Effects depend on scalar storage or on one whole list. A snapshot belongs
+// to one effect, so cascading effects can schedule each other in either order.
+// Snapshot *after* the body to avoid reacting to the effect's own writes.
+function effect(ctx, fn) {
+  const track = new Map(),
+    { build, source } = ctx
+  const body = callback({ ...ctx, track }, fn, [])
+  const ran = build.id('ran'),
+    changes = ['!' + ran],
+    reset = [],
+    capture = []
+  build.globals.push(`static int ${ran};`)
+  build.watchInit.push(`${ran}=0;`)
+  for (const [key, flag] of track) {
+    const copy = build.id('snapshot')
+    const binding = build.refs.find((r) => r.code === key)
+    const bytes = binding?.bytes ?? (binding?.type === 'string' ? 512 : 4)
+    build.watchBytes = (build.watchBytes || 0) + bytes
+    if (build.watchBytes > 4 * 1024 * 1024)
+      source.fail(fn, 'Reactive effects need more than 4 MiB of snapshots. Watch a scalar instead.')
+    build.globals.push(`static u8 ${flag},${copy}[sizeof(${key})];`)
+    changes.push(`(${flag}&&!same_storage(&${key},${copy},sizeof(${key})))`)
+    reset.push(`${flag}=0;`)
+    capture.push(`if(${flag})memcpy(${copy},&${key},sizeof(${key}));`)
+  }
+  build.watch.push(`if(${changes.join('||')}){dirty=${ran}=1;${reset.join('')}${body}${capture.join('')}}`)
 }

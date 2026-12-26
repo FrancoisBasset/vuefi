@@ -114,8 +114,10 @@ function classBindings(ctx, props) {
         add(key, and(condition, truth(ctx, p.value)))
       }
     } else if (n.type !== 'NullLiteral' && !(n.type === 'BooleanLiteral' && !n.value)) {
-      const value = expect(ctx, n, expr(ctx, n), 'string')
-      values.push({ value, condition })
+      const obj = expr(ctx, n)
+      if (obj.record) {
+        for (const [key, value] of obj.fields) add(key, and(condition, truth(ctx, n, value)))
+      } else values.push({ value: expect(ctx, n, obj, 'string'), condition })
     }
   }
   for (const p of props) {

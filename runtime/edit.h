@@ -134,6 +134,7 @@ static void reset_field(Node *n) {
     Field *f = &n->field;
     Control *s = n->state;
     if (!s || !f->type) return;
+    if (f->selection) memcpy(f->selection->storage, f->selection->initial, f->selection->size);
     if (f->number) *f->number = s->initial_number;
     s->number = s->initial_number;
     if (f->text) copy(f->text, s->initial, TEXT_CAP);
@@ -251,7 +252,9 @@ static int in_group(Node *a, Node *b) {
 static void toggle_choice(Node *n) {
     Field *f = &n->field;
     if (f->type == FIELD_CHECKBOX) {
-        if (f->number)
+        if (f->selection)
+            selection_toggle(f->selection, n->value, f->amount);
+        else if (f->number)
             *f->number = !f->checked;
         else
             n->state->number = !f->checked;
@@ -273,7 +276,9 @@ static void select_option(Node *n, int index) {
     if (index < 0 || index >= f->choices) return;
     Choice *c = &choices[f->first + index];
     if (c->disabled) return;
-    if (f->multiple) {
+    if (f->selection)
+        selection_toggle(f->selection, c->value, c->number);
+    else if (f->multiple) {
         u16 joined[TEXT_CAP] = {0};
         for (int i = 0; i < f->choices; i++) {
             Choice *item = choices + f->first + i;

@@ -57,8 +57,9 @@ Le type doit être littéral. Les nombres sont des entiers signés de 32 bits. L
 ## Choix et saisie
 
 - `textarea` accepte `rows` et `cols`. Entrée insère un saut de ligne. Pour tous les champs texte, Gauche et Droite déplacent le curseur, Début et Fin rejoignent les extrémités, Retour arrière et Suppr effacent. L’aperçu reconnaît Ctrl+A.
-- `select` contient des `option`, éventuellement regroupées par `optgroup label="..."`. Les options peuvent employer `v-for`, `v-if` et `:value`. Une option numérique nécessite une valeur explicite. Pour `multiple`, liez une chaîne de valeurs sans virgule interne. La chaîne résultante les sépare par des virgules. Échap ferme la liste.
+- `select` contient des `option`, éventuellement regroupées par `optgroup label="..."`. Les options peuvent employer `v-for`, `v-if` et `:value`. Une option numérique nécessite une valeur explicite. Pour `multiple`, privilégiez [un tableau réactif](reactivity.md), par exemple `ref([])` pour du texte. Une chaîne qui sépare les valeurs par des virgules reste acceptée pour les projets existants. Échap ferme la liste.
 - `datalist id="cities"` se relie par `list="cities"` à une saisie. Flèche Bas ouvre les propositions. La saisie libre reste possible.
+- Les cases à cocher avec un même `v-model` de type tableau ajoutent et retirent leur `value`. Utilisez `:value` pour un nombre. Un booléen reste le modèle le plus simple pour une case isolée.
 - `v-model` met à jour la ref pendant la frappe. `.lazy` attend la validation du champ, `.trim` retire les espaces aux extrémités à la validation et `.number` lie un entier. Sans modèle, le contrôle mémorise sa valeur locale. L’attribut `value` donne la valeur initiale. Un reset restaure les valeurs initiales des champs présents.
 - `output` affiche un calcul ou un message. `progress` représente une part de `max`, ou un état indéterminé sans valeur. `meter` affiche une mesure entre `min` et `max` avec seuils `low`, `high`, `optimum`.
 - Jusqu’à 512 choix au total et 512 nœuds par vue. Des identifiants uniques et des clés de boucle stables permettent de conserver le focus même quand le formulaire évolue.
