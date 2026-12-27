@@ -1,6 +1,7 @@
 // ISO 9660 / Joliet for browsing, El Torito for optical boot, and an MBR
 // EFI system partition for a raw USB write. All three views share one FAT.
 import { createHash } from 'node:crypto'
+import { attachmentName } from './attachments.js'
 import { blockSize, sectorsPerBlock, makeVolume } from './fat.js'
 
 const catalog = 20
@@ -78,7 +79,8 @@ function writeTree(image, extents, firstBlock, joliet) {
     // Level 2 identifiers are uppercase and limited to 31 bytes. Joliet
     // and VFAT preserve every original filename, including long app names.
     const upper = file.name.toUpperCase()
-    const base = /^[A-Z0-9_]{1,25}\.(EFI|VFM|WAV|MP3|BMP|PNG|JPE?G)$/.test(upper) ? upper : '_VF' + i + '.EFI'
+    const base =
+      attachmentName.test(upper) || /^[A-Z0-9_]{1,25}\.EFI$/.test(upper) ? upper : '_VF' + i + '.EFI'
     return { ...file, id: encode(joliet ? file.name : base + ';1') }
   })
   root.children = [efi]

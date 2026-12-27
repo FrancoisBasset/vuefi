@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.48.0 · Ogg Vorbis from a volume
+
+- Select an Ogg Vorbis file in the media library or open it with `<audio :file="path">`. The firmware and the preview use the same decoder, without a conversion step. See [the file reader](docs/audio.md#ouvrir-un-ogg-vorbis) for memory and input limits.
+- Validate a single stream and its page checksums, seek to a sample, loop short effects and keep the mixer's working set in a fixed cache. Compare six sampling rates to independent PCM and test stereo output on a virtual sound card.
+- Preserve OGG, OGA, AVI and GIF attachment names in the plain ISO directory as well as FAT and Joliet.
+
 ## 0.47.0 · Unicode pictograms
 
 - Render supplementary characters from local fonts and monochrome symbols from Noto Emoji and Noto Sans Symbols 2. Use HTML references, CSS escapes, Vue bindings, Canvas and SVG text.

@@ -309,7 +309,7 @@ export function compileMedia(ctx, el, node, picture) {
   if (!!staticSrc + !!dynamicSrc + !!sources.length + !!file !== 1)
     source.fail(
       el,
-      'Provide one src or nested <source> alternatives. Use :file for VFM, MJPEG AVI, PCM WAV or MP3.'
+      'Provide one src or nested <source> alternatives. Use :file for VFM, MJPEG AVI, PCM WAV, MP3 or Ogg Vorbis.'
     )
   const quality = attr(el, 'quality'),
     compression = attr(el, 'compression'),
@@ -345,7 +345,10 @@ export function compileMedia(ctx, el, node, picture) {
     if (video) {
       build.features.add('FILE_VIDEO')
       build.features.add('MJPEG')
-    } else build.features.add('MP3')
+    } else {
+      build.features.add('MP3')
+      build.features.add('VORBIS')
+    }
     build.features.add('VOLUMES')
     build.features.add('AUDIO')
   } else if (dynamicSrc) {

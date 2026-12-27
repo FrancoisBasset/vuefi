@@ -6,7 +6,7 @@ Un ordinateur doté d’un firmware UEFI sait lancer des programmes avant de cha
 
 ## 1. Installer le framework
 
-Vous avez besoin de Node.js à partir de 20.19 et de npm. Vérifiez votre installation avec `node --version` et `npm --version`. La chaîne de compilation Zig, qui fournit Clang et LLD, arrive avec les dépendances npm. Prévoyez environ 420 Mio pour une installation Linux x64. Aucun SDK firmware à configurer. Pour convertir une [vidéo ou un son](media.md) du projet, installez aussi FFmpeg et ffprobe sur le poste de développement. Les lecteurs de fichiers [AVI Motion JPEG](avi.md), [WAV et MP3](audio.md) peuvent fonctionner sans ces outils avec `:file`. Essayez le modèle `npx vuefi new projection -t cinema`.
+Vous avez besoin de Node.js à partir de 20.19 et de npm. Vérifiez votre installation avec `node --version` et `npm --version`. La chaîne de compilation Zig, qui fournit Clang et LLD, arrive avec les dépendances npm. Prévoyez environ 420 Mio pour une installation Linux x64. Aucun SDK firmware à configurer. Pour convertir une [vidéo ou un son](media.md) du projet, installez aussi FFmpeg et ffprobe sur le poste de développement. Les lecteurs de fichiers [AVI Motion JPEG](avi.md), [WAV, MP3 et Ogg Vorbis](audio.md) peuvent fonctionner sans ces outils avec `:file`. Essayez le modèle `npx vuefi new projection -t cinema`.
 
 VueFI est distribué depuis GitHub et sous forme d’archive npm. Le nom court `npm install vuefi` nécessite une publication sur le registre. Depuis un nouveau répertoire de travail, utilisez les commandes suivantes.
 
@@ -18,7 +18,7 @@ npm install FrancoisBasset/vuefi
 npx vuefi doctor
 ```
 
-La commande courte utilise Git. Sans Git, remplacez la ligne d’installation par `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master`. Si vous avez déjà l’archive, utilisez `npm install ./vuefi-0.47.0.tgz`, en adaptant son chemin. Avec un clone Git, utilisez `npm ci` à la racine du dépôt puis `npm run dev` pour ouvrir le serveur de l’exemple compteur, ou `node bin/vuefi.js help` pour voir toutes les commandes.
+La commande courte utilise Git. Sans Git, remplacez la ligne d’installation par `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master`. Si vous avez déjà l’archive, utilisez `npm install ./vuefi-0.48.0.tgz`, en adaptant son chemin. Avec un clone Git, utilisez `npm ci` à la racine du dépôt puis `npm run dev` pour ouvrir le serveur de l’exemple compteur, ou `node bin/vuefi.js help` pour voir toutes les commandes.
 
 **Projet existant.** Dans le dossier de votre `App.vue`, exécutez `npm install -D FrancoisBasset/vuefi` puis `npx vuefi --version`. La version 0.3.0 apporte la [sensibilité adaptative de la souris](uefi.md#souris-et-pavé-tactile) et modifie les [styles par défaut](syntax.md#styles). Vérifiez l’aperçu, en particulier le contraste des textes sur les fonds sombres, puis relancez `npx vuefi build`.
 
@@ -119,7 +119,7 @@ dist/
 └── vuefi.iso
 ```
 
-`BOOTX64.EFI` est le programme natif. `vuefi.iso` est une image amorçable pour CD et clé USB. Les programmes secondaires de `apps/` sont compilés dans `dist/EFI/` et inclus dans cette image. Avec une vidéo volumineuse, `dist/EFI` peut aussi contenir des médias `.VFM`. Les [pièces jointes](images.md#fournir-les-fichiers-de-départ) telles que les photos ou les [MP3](audio.md#ouvrir-un-mp3-depuis-une-clé) y sont copiées intactes. L’ISO est construite en mémoire à partir des exécutables et des médias de la compilation en cours. Les sources, les dépendances, les anciens fichiers EFI et les autres documents de `dist` en sont exclus.
+`BOOTX64.EFI` est le programme natif. `vuefi.iso` est une image amorçable pour CD et clé USB. Les programmes secondaires de `apps/` sont compilés dans `dist/EFI/` et inclus dans cette image. Avec une vidéo volumineuse, `dist/EFI` peut aussi contenir des médias `.VFM`. Les [pièces jointes](images.md#fournir-les-fichiers-de-départ) telles que les photos ou les [MP3](audio.md#ouvrir-un-mp3-depuis-une-clé) et [Ogg Vorbis](audio.md#ouvrir-un-ogg-vorbis) y sont copiées intactes. L’ISO est construite en mémoire à partir des exécutables et des médias de la compilation en cours. Les sources, les dépendances, les anciens fichiers EFI et les autres documents de `dist` en sont exclus.
 
 Installez les outils facultatifs [QEMU et OVMF](uefi.md), puis utilisez `npx vuefi run`. Cette commande recompile le projet et démarre l’ISO sur une clé USB virtuelle. Pour tester la voie optique, utilisez `npx vuefi run --media cdrom`. Pour un PC physique, lisez [Démarrer sur une clé USB](uefi.md#démarrer-sur-une-clé-usb) avant toute écriture.
 

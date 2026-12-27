@@ -111,7 +111,7 @@ Avec `accent-color: #106589`, colorez les coches, les boutons radio actifs, les 
 | `text-align`, `line-height`, `letter-spacing` | `left`, `center` ou `right`. Interligne en longueur ou facteur de 0,5 à 5. Espacement de 0 à 24 px. |
 | `white-space`, `text-overflow` | `normal`, `nowrap`, `pre` ou `pre-wrap`. `ellipsis` tronque une ligne trop longue. |
 
-Les sous-grilles, les pistes nommées individuellement, les flottants, la fusion des marges et les pseudo-éléments ne sont pas disponibles. Le moteur conserve un arbre de 512 éléments. Utilisez `vuefi check` puis le plus petit écran attendu pour vérifier votre mise en page.
+Les [pseudo-éléments `::before` et `::after`](generated.md) peuvent ajouter du contenu local. Les sous-grilles, les pistes nommées individuellement, les flottants et la fusion des marges ne sont pas disponibles. Le moteur conserve un arbre de 512 éléments. Utilisez `vuefi check` puis le plus petit écran attendu pour vérifier votre mise en page.
 
 ## Polices locales
 

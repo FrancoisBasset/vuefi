@@ -1,0 +1,23 @@
+--- stb_vorbis.c
++++ stb_vorbis.c
+@@ -585,2 +585,5 @@
+ 
++#ifdef VUEFI_VORBIS
++#include "../vorbis_port.h"
++#else
+ #include <stdlib.h>
+@@ -620,2 +623,4 @@
+ 
++#endif // VUEFI_VORBIS
++
+ #if STB_VORBIS_MAX_CHANNELS > 256
+@@ -1255,2 +1260,5 @@
+ {
++#ifdef VUEFI_VORBIS
++   return vorbis_lookup_root(entries, dim);
++#else
+    double entriesd = (double)entries; // exact (all int32 exact in IEEE double)
+@@ -1265,2 +1273,3 @@
+    return r;
++#endif // VUEFI_VORBIS
+ }

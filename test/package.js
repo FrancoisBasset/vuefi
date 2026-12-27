@@ -10,7 +10,7 @@ import { promisify } from 'node:util'
 import { root, simulate, makeRecipe } from './support.js'
 import { inspectEFI } from '../src/build.js'
 import { makeAvi, aviProject } from './avi.js'
-import { makeMP3 } from './mp3.js'
+import { makeTrack } from './compressed.js'
 
 const exec = promisify(execFile)
 const cwd = await fs.mkdtemp(path.join(os.tmpdir(), 'vuefi package '))
@@ -69,6 +69,9 @@ try {
   for (const file of [
     'wuffs-v0.4.c',
     'minimp3.h',
+    'stb_vorbis.c',
+    'vorbis.patch',
+    'LICENSE-stb',
     'LICENSE-MIT',
     'LICENSE-CC0',
     'freestanding/stdlib.h',
@@ -125,7 +128,6 @@ try {
   console.log('✓ Installed CLI built a JPEG video player with an indexed file and decoder notice')
   const music = path.join(cwd, 'file-player')
   await fs.mkdir(music)
-  await makeMP3(music)
   const cli = path.join(cwd, 'node_modules/vuefi/bin/vuefi.js')
   const absent = path.join(music, 'no-converter')
   await npm(cwd, 'exec', '--offline', '--', 'vuefi', 'new', 'photos', '-t', 'viewer', '-y')
@@ -138,14 +140,17 @@ try {
   assert.deepEqual(await fs.readFile(path.join(viewer, 'dist/EFI/AURORA.GIF')), gif)
   assert.ok((await fs.readFile(path.join(viewer, 'dist/vuefi.iso'))).includes(gif))
   console.log('✓ Installed CLI built the GIF viewer without a converter')
-  await exec(process.execPath, [cli, 'build'], {
-    cwd: music,
-    env: { ...process.env, VUEFI_FFMPEG: absent, VUEFI_FFPROBE: absent }
-  })
-  const mp3 = await fs.readFile(path.join(music, 'dist/EFI/TONE.MP3'))
-  assert.deepEqual(mp3, await fs.readFile(path.join(music, 'tone.mp3')))
-  assert.ok((await fs.readFile(path.join(music, 'dist/vuefi.iso'))).includes(mp3))
-  console.log('✓ Installed CLI packaged a native MP3 player without a converter')
+  for (const format of ['mp3', 'ogg']) {
+    await makeTrack(music, format)
+    await exec(process.execPath, [cli, 'build'], {
+      cwd: music,
+      env: { ...process.env, VUEFI_FFMPEG: absent, VUEFI_FFPROBE: absent }
+    })
+    const original = await fs.readFile(path.join(music, 'tone.' + format))
+    assert.deepEqual(await fs.readFile(path.join(music, 'dist/EFI/TONE.' + format.toUpperCase())), original)
+    assert.ok((await fs.readFile(path.join(music, 'dist/vuefi.iso'))).includes(original))
+    console.log('✓ Installed CLI packaged a native ' + format.toUpperCase() + ' player without a converter')
+  }
   const movie = path.join(cwd, 'avi-player')
   await fs.mkdir(movie)
   const original = await makeAvi(movie)

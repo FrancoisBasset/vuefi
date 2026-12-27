@@ -1,6 +1,6 @@
 #pragma once
 // Shared timeline. All durations exposed to the clock are integer milliseconds.
-// External inputs are indexed VFM files, PCM WAV or MPEG Layer III streams.
+// External inputs are indexed VFM, MJPEG AVI, WAV, MP3 or Ogg Vorbis.
 #if USE_MEDIA
 _Static_assert(EV_CUECHANGE < 32, "media event mask capacity");
 #define VFM_MAX_PATCHES 8
@@ -110,7 +110,18 @@ static void media_event(Player *p, int kind) {
 #if USE_CAPTIONS
 #include "captions.h"
 #endif
-enum { NO_AUDIO = 1, FILE_MISSING, BAD_MEDIA, READ_FAILED, BAD_PATH, NO_SPACE, BAD_WAVE, BAD_MP3, BAD_AVI };
+enum {
+    NO_AUDIO = 1,
+    FILE_MISSING,
+    BAD_MEDIA,
+    READ_FAILED,
+    BAD_PATH,
+    NO_SPACE,
+    BAD_WAVE,
+    BAD_MP3,
+    BAD_AVI,
+    BAD_OGG
+};
 static Text media_error(Player *p) {
     switch (p->error) {
     case NO_AUDIO:
@@ -128,7 +139,9 @@ static Text media_error(Player *p) {
 #endif
     case BAD_PATH:
 #if USE_MP3
-        return p->video ? L"Use an absolute .vfm or .avi path" : L"Use a .wav, .mp3 or .vfm path";
+        return p->video ? L"Use an absolute .vfm or .avi path" : L"Use WAV, MP3, Ogg Vorbis or VFM";
+    case BAD_OGG:
+        return L"Use mono or stereo Ogg Vorbis up to 16 MiB";
     case BAD_MP3:
         return L"Invalid or unsupported MP3";
 #else

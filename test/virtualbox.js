@@ -15,7 +15,7 @@ import { makePhotos } from './photos.js'
 import { makeGif, hues } from './gif.js'
 import { makePlaylist } from './playlist.js'
 import { makeFloatLoop } from './loops.js'
-import { makeMP3 } from './mp3.js'
+import { makeTrack } from './compressed.js'
 import { makeHD, measuredTone } from './film.js'
 import { scratch, preview, makeRecipe, example } from './support.js'
 
@@ -59,7 +59,17 @@ async function virtualMachine(dir, iso, adapter, home) {
     owned = false
   }
   try {
-    await run('createvm', '--name', name, '--ostype', 'Other_64', '--basefolder', dir, '--register')
+    const create = () =>
+      run('createvm', '--name', name, '--ostype', 'Other_64', '--basefolder', dir, '--register')
+    try {
+      await create()
+    } catch (error) {
+      // The service can be shutting down after the previous test. Retry
+      // only an initial COM connection failure, before the VM is created.
+      if (!error.stderr?.includes('Failed to create the VirtualBox object!')) throw error
+      await delay(1200)
+      await create()
+    }
     const info = await run('showvminfo', name, '--machinereadable')
     const location = info.match(/^CfgFile="(.+)"$/m)?.[1]
     assert.ok(location && path.dirname(path.dirname(location)) === dir, 'expected an isolated guest')
@@ -288,25 +298,29 @@ test('VirtualBox · media, paths and stereo capture', { timeout: 420000 }, async
     await verifySignal(t, vm, 'hda')
   })
 
-  await t.test('compressed MP3 on the boot volume', async (t) => {
-    const project = path.join(dir, 'mp3')
-    await fs.mkdir(project)
-    await makeMP3(project)
-    const { iso } = await build(project)
-    const vm = await virtualMachine(path.join(dir, 'mp3-hda'), iso, 'hda', profile)
-    try {
-      const playing = (f) => f.data.includes(Buffer.from([180, 237, 207, 255]))
-      await vm.waitFor(playing, 'start MP3', 30000)
-      await delay(1600)
-      await vm.key('1c', '9c')
-      await vm.waitFor((f) => f.data.includes(Buffer.from([186, 174, 206, 255])), 'pause MP3')
-      await vm.key('1c', '9c')
-      await vm.waitFor(playing, 'resume MP3')
-    } finally {
-      await vm.close()
-    }
-    await verifySignal(t, vm, 'MP3 / hda')
-  })
+  for (const [format, kind] of [
+    ['mp3', 'MP3'],
+    ['ogg', 'Ogg Vorbis']
+  ])
+    await t.test('compressed ' + kind + ' on the boot volume', async (t) => {
+      const project = path.join(dir, format)
+      await fs.mkdir(project)
+      await makeTrack(project, format)
+      const { iso } = await build(project)
+      const vm = await virtualMachine(path.join(dir, format + '-hda'), iso, 'hda', profile)
+      try {
+        const playing = (f) => f.data.includes(Buffer.from([180, 237, 207, 255]))
+        await vm.waitFor(playing, 'start ' + kind, 30000)
+        await delay(1600)
+        await vm.key('1c', '9c')
+        await vm.waitFor((f) => f.data.includes(Buffer.from([186, 174, 206, 255])), 'pause ' + kind)
+        await vm.key('1c', '9c')
+        await vm.waitFor(playing, 'resume ' + kind)
+      } finally {
+        await vm.close()
+      }
+      await verifySignal(t, vm, kind + ' / hda')
+    })
 
   await t.test('PNG and JPEG on the boot volume', async (t) => {
     const project = path.join(dir, 'pictures')

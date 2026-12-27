@@ -5,6 +5,7 @@ import { parseStyles } from './styles.js'
 import { str, num, bool } from './expressions.js'
 import { Diagnostic } from './source.js'
 import path from 'node:path'
+import { attachmentName } from '../media/attachments.js'
 
 const record = (fields) => ({ type: 'props', fields })
 const elements = (el) => el.children.filter((c) => c.type !== 3 && (c.type !== 2 || c.content.trim()))
@@ -87,10 +88,10 @@ export function prepareDocument(source, build) {
         if (!href || type) fail(el, 'Use a local <link rel="attachment" href="./asset.wav" />.')
         const file = source.resolve(href, el, '')
         const name = path.basename(file).toUpperCase()
-        if (!/^[A-Z0-9_]{1,25}\.(WAV|MP3|BMP|PNG|JPE?G|GIF|VFM|AVI)$/.test(name))
+        if (!attachmentName.test(name))
           fail(
             el,
-            'Attach WAV, MP3, BMP, PNG, JPEG, GIF, AVI or VFM files with 1 to 25 ASCII letters, numbers or underscores in the name.'
+            'Attach WAV, MP3, OGG, OGA, BMP, PNG, JPEG, GIF, AVI or VFM files with 1 to 25 ASCII letters, numbers or underscores in the name.'
           )
         const other = build.attachments.get(name)
         if (other && other.file !== file) fail(el, 'Another attachment already uses ' + name)

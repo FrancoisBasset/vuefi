@@ -216,11 +216,27 @@ static void reader_close(Reader *r) {
     r->handle = 0;
 }
 #if USE_STREAM
+#if USE_VORBIS
+static int vorbis_read(Stream *s) {
+    void *input = 0;
+    if (s->source.size > OGG_MAX_BYTES || s->source.size < 58) return BAD_OGG;
+    if (bs->alloc(2, s->source.size, &input)) return NO_SPACE;
+    if (!reader_read(&s->source, 0, s->source.size, input)) {
+        bs->free(input);
+        return READ_FAILED;
+    }
+    s->vorbis->input = input;
+    return 0;
+}
+#endif
 static Stream *file_open(Player *p, Text path, int format, int *error) {
     void *buffer = 0;
     usize bytes = sizeof(Stream);
 #if USE_MP3
     if (format == STREAM_MP3) bytes += sizeof(struct Mp3Stream);
+#endif
+#if USE_VORBIS
+    if (format == STREAM_VORBIS) bytes += sizeof(VorbisStream);
 #endif
 #if USE_FILE_VIDEO
     if (format == STREAM_AVI) bytes += sizeof(struct AviStream);
@@ -237,12 +253,27 @@ static Stream *file_open(Player *p, Text path, int format, int *error) {
 #if USE_MP3
     s->mp3 = format == STREAM_MP3 ? (struct Mp3Stream *)(s + 1) : 0;
 #endif
+#if USE_VORBIS
+    s->vorbis = format == STREAM_VORBIS ? (VorbisStream *)(s + 1) : 0;
+    if (s->vorbis) {
+        int failure = vorbis_read(s);
+        if (failure) {
+            *error = failure;
+            reader_close(&s->source);
+            bs->free(s);
+            return 0;
+        }
+    }
+#endif
 #if USE_FILE_VIDEO
     s->avi = format == STREAM_AVI ? (struct AviStream *)(s + 1) : 0;
 #endif
     return s;
 }
 static void file_close(Stream *s) {
+#if USE_VORBIS
+    if (s->vorbis) bs->free((void *)s->vorbis->input);
+#endif
     reader_close(&s->source);
     bs->free(s);
 }

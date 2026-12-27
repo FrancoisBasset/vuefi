@@ -86,7 +86,8 @@ async function linkProject(project, preview, onStage, storage, previewCache) {
         'LICENSE',
         'THIRD_PARTY.md',
         ...(program.wuffs ? ['runtime/vendor/LICENSE-MIT'] : []),
-        ...(program.mp3 ? ['runtime/vendor/LICENSE-CC0'] : [])
+        ...(program.mp3 ? ['runtime/vendor/LICENSE-CC0'] : []),
+        ...(program.vorbis ? ['runtime/vendor/LICENSE-stb'] : [])
       ].map((name) => fs.readFile(new URL('../' + name, import.meta.url), 'utf8'))
     )
     const metadata = `__attribute__((used,section(".vuefi"))) const u8 vuefi_notices[] = ${bytes(notices.join('\n'))};\n`

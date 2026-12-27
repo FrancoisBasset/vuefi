@@ -12,7 +12,8 @@ test('GIF from FAT restores previous pixels and transparency, uses frame delays 
   const original = await makeGif(dir)
   assert.ok(original.length > 65536)
   const { data, iso } = await build(dir)
-  assert.ok((await fs.readFile(iso)).includes(original))
+  const image = await fs.readFile(iso)
+  assert.ok(image.includes(original) && image.includes('TEST.GIF;1'))
   assert.ok(!data.includes(original))
   const ui = await preview(dir, 800, 600)
   const { app, click } = ui

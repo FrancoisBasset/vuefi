@@ -2,3 +2,6 @@
 runtime/vendor/wuffs-v0.4.c -text linguist-vendored=true -diff
 runtime/vendor/minimp3.h -text linguist-vendored=true -diff
 runtime/vendor/LICENSE-CC0 -text whitespace=-blank-at-eof
+# Two local port hooks are recorded in runtime/vendor/vorbis.patch.
+runtime/vendor/stb_vorbis.c -text linguist-vendored=true -diff
+runtime/vendor/vorbis.patch -text whitespace=-blank-at-eol

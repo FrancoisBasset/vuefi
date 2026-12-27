@@ -15,7 +15,7 @@ import { makeFilm, makeHD, film, measuredTone } from './film.js'
 import { makeAvi } from './avi.js'
 import { makePlaylist } from './playlist.js'
 import { makeFloatLoop } from './loops.js'
-import { makeMP3 } from './mp3.js'
+import { makeTrack } from './compressed.js'
 import { makePhotos } from './photos.js'
 import { makeGif, hues } from './gif.js'
 import { makeFraming } from './framing.js'
@@ -36,7 +36,7 @@ async function boot(t, name, background, media = 'folder', pointing = 'tablet') 
     await makeRecipe(project, 'avi')
     await makeAvi(project, 'detail.avi', { audio: false })
   } else if (name === 'playlist') await makePlaylist(project)
-  else if (name === 'mp3') await makeMP3(project)
+  else if (name === 'mp3' || name === 'ogg') await makeTrack(project, name)
   else if (['flex', 'relations', 'timetable', 'generated', 'opacity', 'captions', 'unicode'].includes(name))
     await makeRecipe(project, name)
   else if (name === 'photos') await makePhotos(project)
@@ -1389,28 +1389,36 @@ test(
   }
 )
 
-test('OVMF · raw MP3 from FAT, HD Audio, pause, seek and resume', { timeout: 90000 }, async (t) => {
-  const { ui, keys, shot, sound } = await boot(t, 'mp3', 0xffffff, 'usb', 'hda')
-  const check = async (text) => {
-    assert.ok(ui.find(text), ui.texts().join(' '))
-    await waitForFrame(shot, ui)
-  }
-  await check('Playing / 5000 ms / 0 seeks')
-  await delay(1100)
-  await keys('ret', 'tab', 'ret')
-  for (const key of [13, 9, 13]) ui.app.key(key)
-  await check('Paused / 5000 ms / 1 seeks')
-  await keys('tab', 'ret', 'tab', 'ret')
-  for (const key of [9, 13, 9, 13]) ui.app.key(key)
-  await check('Playing / 5000 ms / 2 seeks')
-  await delay(900)
-  const pcm = await sound()
-  for (const channel of [0, 1]) {
-    const hz = measuredTone(pcm, channel)
-    assert.ok(Math.abs(hz - 600) < 4, 'frequency was ' + hz)
-    t.diagnostic('MP3 channel ' + (channel + 1) + ' · ' + hz.toFixed(2) + ' Hz')
-  }
-})
+for (const [format, kind] of [
+  ['mp3', 'MP3'],
+  ['ogg', 'Ogg Vorbis']
+])
+  test(
+    'OVMF · raw ' + kind + ' from FAT, HD Audio, pause, seek and resume',
+    { timeout: 90000 },
+    async (t) => {
+      const { ui, keys, shot, sound } = await boot(t, format, 0xffffff, 'usb', 'hda')
+      const check = async (text) => {
+        assert.ok(ui.find(text), ui.texts().join(' '))
+        await waitForFrame(shot, ui)
+      }
+      await check('Playing / 5000 ms / 0 seeks')
+      await delay(1100)
+      await keys('ret', 'tab', 'ret')
+      for (const key of [13, 9, 13]) ui.app.key(key)
+      await check('Paused / 5000 ms / 1 seeks')
+      await keys('tab', 'ret', 'tab', 'ret')
+      for (const key of [9, 13, 9, 13]) ui.app.key(key)
+      await check('Playing / 5000 ms / 2 seeks')
+      await delay(900)
+      const pcm = await sound()
+      for (const channel of [0, 1]) {
+        const hz = measuredTone(pcm, channel)
+        assert.ok(Math.abs(hz - 600) < 4, 'frequency was ' + hz)
+        t.diagnostic(kind + ' channel ' + (channel + 1) + ' · ' + hz.toFixed(2) + ' Hz')
+      }
+    }
+  )
 
 test(
   'OVMF · intrinsic flex, line stretching and stable focus in the departure board guide',

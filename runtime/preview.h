@@ -59,6 +59,11 @@ static Stream *file_open(Player *p, Text path, int format, int *error) {
     static struct Mp3Stream decoders[PLAYER_COUNT];
     s->mp3 = format == STREAM_MP3 ? &decoders[p - players] : 0;
 #endif
+#if USE_VORBIS
+    static VorbisStream vorbis[PLAYER_COUNT];
+    s->vorbis = format == STREAM_VORBIS ? &vorbis[p - players] : 0;
+    if (s->vorbis) s->vorbis->input = s->source.handle;
+#endif
 #if USE_FILE_VIDEO
     static struct AviStream movies[PLAYER_COUNT];
     s->avi = format == STREAM_AVI ? &movies[p - players] : 0;

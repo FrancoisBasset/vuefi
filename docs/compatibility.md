@@ -210,7 +210,8 @@ Ajoutez le préfixe `@`. Les [gestes et raccourcis](input.md) dépendent du pilo
 | `.mp4`, `.mov`, `.m4v`, `.webm`, `.mkv`, `.ogv` | ✅ | [Conversion vidéo avec FFmpeg](media.md) par `src`, lecture des images compressées dans le firmware. |
 | `.gif` | ✅ | Conversion vidéo par `src`, [animation et transparence sur disque](images.md#animer-un-gif-depuis-une-clé) avec `<img :file>`. |
 | `.mp3` | ✅ | Conversion par `src` ou [décodage natif à partir du disque](audio.md#ouvrir-un-mp3-depuis-une-clé) par `:file`. |
-| `.ogg`, `.oga`, `.aac`, `.m4a`, `.opus`, `.flac` | ✅ | [Conversion audio avec FFmpeg](audio.md) par `src`. |
+| `.ogg`, `.oga` | ✅ | Conversion par `src` ou [lecture native de Vorbis](audio.md#ouvrir-un-ogg-vorbis) par `:file`. |
+| `.aac`, `.m4a`, `.opus`, `.flac` | ✅ | [Conversion audio avec FFmpeg](audio.md) par `src`. |
 | `.wav` | ✅ | Conversion par `src` ou [lecture native](audio.md#précision-des-fichiers-wav) par `:file`, mono ou stéréo, entier 8 à 32 bits ou flottant 32 et 64 bits. |
 | `.avi` | 🟡 | Conversion par `src` ou [lecture directe](avi.md) des AVI Motion JPEG avec piste PCM facultative. |
 | `.vfm` | ✅ | Lecture indexée VFM1, VFM2 et [VFM3 avec images JPEG](media.md#réduire-la-taille-dun-film) par `:file` ou distribution externe sur l’ISO. |

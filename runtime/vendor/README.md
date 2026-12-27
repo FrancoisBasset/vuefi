@@ -27,3 +27,17 @@ We use the Layer III frame API with 16-bit output, caller-owned storage and the 
 1. Review the upstream changes and the public domain dedication. Pin the reviewed commit and copy the header and `LICENSE` (stored as `LICENSE-CC0`) without editing them.
 2. Check `sha256sum runtime/vendor/minimp3.h`. The current digest is `fd0653dd2fc64a508013bf1069259a1d83dd225ebbebc2971295f1249603bd4e`. Update the digest test with the reviewed source.
 3. Review the adapter's calls to the header parsing helpers and any new C library requirements. Run `node test/mp3.test.js`, `node test/wave.test.js`, `npm run test:uefi` and `npm run test:virtualbox`. The tests compare seeks and loops to independently decoded PCM and capture both output channels in the VMs. Check the decoder and notice stay out of an application without a file player.
+
+## stb_vorbis
+
+VueFI uses the [MIT license option](LICENSE-stb) for [stb_vorbis.c](https://github.com/nothings/stb/blob/21866938dc8288aec83f31bb02e655a0d3847cd7/stb_vorbis.c). Only applications with `<audio :file>` carry the decoder and its MIT notice. The standard `src` path still performs conversion on the development machine.
+
+The [reader](../vorbis.h) checks one logical [Ogg stream](https://xiph.org/ogg/doc/framing.html) with [Vorbis](https://www.xiph.org/vorbis/doc/Vorbis_I_spec.html) identification, page checksums and a bounded final sample count. It uses stb's pull API for compressed inputs up to 16 MiB. This makes seeking possible with one decoder, without a new file system or allocator inside the vendor library. We considered libvorbis and its libogg dependency. The single translation unit and caller-provided arena fit the existing C and WebAssembly builds. We still recommend trusted inputs.
+
+The [port](../vorbis_port.h) supplies the required declarations, in-place sorting, trigonometric functions, exponent scaling and integer lookup root. A fixed 2 MiB arena covers setup and working memory. An additional 64 blocks of 2,048 stereo samples cover the hardware mixer queue even at 4× speed and 96 kHz. All file bytes, playback state and decoded samples belong to the individual player. The host preview has no audio or file imports.
+
+### Updating stb_vorbis
+
+1. Review the license and source at a pinned upstream revision. The original SHA-256 digest for `21866938dc8288aec83f31bb02e655a0d3847cd7` is `97a8febc738e6a29fafc8d8bc557c7f17ad3db7ba6544485f59395cc6008b764`.
+2. Apply [the two port hooks](vorbis.patch) from inside this directory with `patch -p0 < vorbis.patch` to a fresh upstream file. The result has SHA-256 digest `3aae9bda3648501b885e84e7c46754a0edf1d2405cd31c4ee2280774f5457a92`. Review new calls to C library functions, allocations and seek logic. Update the digest test with the reviewed source.
+3. Run `node test/vorbis.test.js` and `node test/mp3.test.js` to compare decoded channels and loops with FFmpeg. Use `npm run test:package` for the installed CLI, and `npm run test:uefi` and `npm run test:virtualbox` for the stereo output of the physical driver code in virtual machines.

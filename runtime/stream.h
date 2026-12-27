@@ -2,7 +2,7 @@
 // The display shares a single packed image window. Each active player
 // owns a directory and an input window for PCM samples or Layer III frames.
 #define MAX_FRAME_BYTES (VIDEO_CAPACITY * 3 + (USE_MJPEG ? 4096 : 8))
-enum { STREAM_SIMPLE, STREAM_MP3, STREAM_AVI };
+enum { STREAM_SIMPLE, STREAM_MP3, STREAM_AVI, STREAM_VORBIS };
 struct Stream {
     Reader source;
     u32 base, window_offset, window_bytes;
@@ -13,6 +13,9 @@ struct Stream {
     u8 window[65536];
 #if USE_MP3
     struct Mp3Stream *mp3;
+#endif
+#if USE_VORBIS
+    struct VorbisStream *vorbis;
 #endif
 #if USE_FILE_VIDEO
     struct AviStream *avi;
@@ -124,6 +127,9 @@ static int stream_header(Stream *s, int video) {
 #if USE_MP3
 #include "mp3.h"
 #endif
+#if USE_VORBIS
+#include "vorbis.h"
+#endif
 static int read_track(Stream *s, int wave, int video) {
     s->pcm_float = 0;
     s->pcm_mask = 65535;
@@ -132,6 +138,9 @@ static int read_track(Stream *s, int wave, int video) {
 #endif
 #if USE_MP3
     if (s->mp3) return mp3_header(s);
+#endif
+#if USE_VORBIS
+    if (s->vorbis) return vorbis_header(s);
 #endif
     return wave ? wave_header(s) : stream_header(s, video);
 }
@@ -142,16 +151,24 @@ static const Clip *stream_open(Player *p, Text path, int video) {
     if (length(path) < TEXT_CAP) copy(p->file, path, TEXT_CAP);
     int error = BAD_PATH;
     int wave = !video && valid_file(path, L"wav");
-    int mp3 = 0, avi = 0;
+    int mp3 = 0, avi = 0, vorbis = 0;
+#if USE_VORBIS
+    vorbis = !video && (valid_file(path, L"ogg") || valid_file(path, L"oga"));
+#endif
 #if USE_FILE_VIDEO
     avi = video && valid_file(path, L"avi");
 #endif
 #if USE_MP3
     mp3 = !video && valid_file(path, L"mp3");
 #endif
-    if (wave || mp3 || avi || valid_file(path, L"vfm")) {
+    if (wave || mp3 || avi || vorbis || valid_file(path, L"vfm")) {
         error = FILE_MISSING;
-        Stream *s = file_open(p, path, avi ? STREAM_AVI : mp3 ? STREAM_MP3 : STREAM_SIMPLE, &error);
+        Stream *s = file_open(p, path,
+                              avi      ? STREAM_AVI
+                              : mp3    ? STREAM_MP3
+                              : vorbis ? STREAM_VORBIS
+                                       : STREAM_SIMPLE,
+                              &error);
         if (s) {
             s->window_offset = s->window_bytes = 0;
             if (read_track(s, wave, video)) {
@@ -159,7 +176,7 @@ static const Clip *stream_open(Player *p, Text path, int video) {
                 return &s->clip;
             }
             file_close(s);
-            error = avi ? BAD_AVI : mp3 ? BAD_MP3 : wave ? BAD_WAVE : BAD_MEDIA;
+            error = avi ? BAD_AVI : mp3 ? BAD_MP3 : wave ? BAD_WAVE : vorbis ? BAD_OGG : BAD_MEDIA;
         }
     }
     stream_error(p, error);
@@ -171,6 +188,9 @@ static u32 stream_sample(Player *p, u32 t) {
     if (at >= s->source_bytes) return 0;
 #if USE_MP3
     if (s->mp3) return mp3_sample(p, t);
+#endif
+#if USE_VORBIS
+    if (s->vorbis) return vorbis_sample(p, t);
 #endif
 #if USE_FILE_VIDEO
     if (s->avi) at = avi_audio_offset(s->avi, at);

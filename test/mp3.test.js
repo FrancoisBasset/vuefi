@@ -5,14 +5,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { build } from '../src/build.js'
 import { simulate, preview, scratch, root } from './support.js'
-import { makeMP3 } from './mp3.js'
+import { makeTrack, reader, samples, checkSeeks } from './compressed.js'
 import { ffmpeg } from './film.js'
-
-function samples(app, frames, offset = 0) {
-  const at = app.pcm(frames, offset)
-  assert.ok(at)
-  return new Int16Array(app.memory.buffer, at, 2 * frames)
-}
 
 test('direct MP3 decoder and its CC0 notice are selective and audio stays compressed on the ISO', async (t) => {
   const dir = await scratch(t, '<template><main>Quiet</main></template>')
@@ -25,7 +19,7 @@ test('direct MP3 decoder and its CC0 notice are selective and audio stays compre
   )
   const basic = await build(dir, { write: false, iso: false })
   assert.equal(basic.data.includes(license), false)
-  await makeMP3(dir)
+  await makeTrack(dir, 'mp3')
   const original = await fs.readFile(path.join(dir, 'tone.mp3'))
   assert.ok(original.length > 65536)
   const { data, iso, assets } = await build(dir)
@@ -60,25 +54,6 @@ test('direct MP3 decoder and its CC0 notice are selective and audio stays compre
   ui.click('Back')
   check('Playing / 5000 ms / 2 seeks')
 })
-
-function reader(names) {
-  return `<script setup>
-    const file=ref('\\\\EFI\\\\${names[0]}')
-    const sound=ref(null)
-    const errors=ref(0)
-  </script>
-  <template><main>
-    ${names.map((n) => `<link rel="attachment" href="./${n}"/>`).join('')}
-    <audio ref="sound" :file="file" loop autoplay @error="errors++"/>
-    <p>{{sound.durationMs}} ms / {{sound.error ? sound.error : 'OK'}} / {{errors}}</p>
-    <p>{{sound.peakLeft}} + {{sound.peakRight}}</p>
-    ${names.map((n) => `<button @click="file='\\\\EFI\\\\${n}'">${n}</button>`).join('')}
-    <button @click="sound.seekMs(2347)">Jump</button>
-    <button @click="sound.seekMs(170)">Back</button>
-    <button @click="sound.seekMs(sound.durationMs - 11)">End</button>
-    <button @click="sound.seekMs(0)">Start</button>
-  </main></template>`
-}
 
 test('Layer III mono and stereo, VBR and indexed seeks agree with independently decoded PCM', async (t) => {
   const dir = await scratch(t)
@@ -116,42 +91,13 @@ test('Layer III mono and stereo, VBR and indexed seeks agree with independently 
     const channels = [48000, 24000, 12000].includes(rate) ? 2 : 1
     // Some Layer III encoders report a leading 529 samples for MPEG-2.
     // Follow the packet's actual trim fields, just as FFmpeg does.
-    const count = ref.length / (channels * 2)
-    const duration = Math.ceil((count * 1000) / rate)
-    assert.ok(ui.find(duration + ' ms / OK / 0'), name + ' / ' + ui.texts())
-    const period = Math.ceil((count * 4800000) / rate)
-    const sample = (n, ch) => ref.readInt16LE(2 * ((n % count) * channels + (ch % channels)))
-    for (const [action, ms, offset] of [
-      ['Start', 0, 0],
-      ['Jump', 2347, 0],
-      ['Jump', 2347, 15360],
-      ['Back', 170, 0],
-      ['End', duration - 11, 0],
-      ['Start', 0, 0]
-    ]) {
-      ui.click(action)
-      const pcm = samples(ui.app, 4096, offset)
-      let max = 0,
-        where = 0
-      for (let i = 0; i < pcm.length; i++) {
-        const phase = (((ms * 48 + offset + (i >> 1)) * 100) % period) * rate
-        const n = Math.floor(phase / 4800000)
-        const f = (phase % 4800000) / 4800000
-        const expect = (1 - f) * sample(n, i % 2) + f * sample(n + 1, i % 2)
-        const diff = Math.abs(pcm[i] - expect)
-        if (diff > max) {
-          max = diff
-          where = i
-        }
-      }
-      assert.ok(max <= 4, `${name} ${action} +${offset} @${where}, maximum difference ${max}`)
-    }
+    checkSeeks(ui, name, ref, rate, channels)
   }
 })
 
 test('incomplete MP3 frames, bad indexes and malformed tags report one error and leave WAV usable', async (t) => {
   const dir = await scratch(t)
-  await makeMP3(dir)
+  await makeTrack(dir, 'mp3')
   const good = await fs.readFile(path.join(dir, 'tone.mp3'))
   await ffmpeg(dir, ['-i', 'tone.mp3', '-t', '1', '-c:a', 'pcm_s16le', 'fine.wav'])
   const info = good.indexOf('Info')

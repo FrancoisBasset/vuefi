@@ -1,5 +1,5 @@
 #pragma once
-#if USE_VECTOR || USE_COMPOSITE
+#if USE_VECTOR || USE_COMPOSITE || USE_VORBIS
 #ifndef PREVIEW
 int _fltused = 0;
 #endif

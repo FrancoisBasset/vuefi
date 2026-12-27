@@ -150,3 +150,15 @@ La dernière colonne compte les blocs du fichier objet et les données de conver
 Sur le même poste, une compilation x64 du compteur avec la version 0.46.0 produit un fichier de 179 200 octets. La version 0.47.0 donne 181 760 octets avec la gestion des caractères supplémentaires et des sélections UTF-16. La taille en mémoire indiquée dans l’en-tête PE passe de 548 864 à 552 960 octets.
 
 Le [journal de vol](unicode.md) compilé en 0.47.0 occupe 957 952 octets, contre 915 968 en remplaçant chacun de ses six pictogrammes par un point d’exclamation. Les masques de ces caractères pour les différentes tailles expliquent les 41 Kio d’écart. Le champ modifiable et les chaînes dynamiques ont chacun besoin des glyphes de base. Les [quatre fichiers WOFF](../src/compiler/fonts/README.md) restent sur le poste de développement.
+
+## Lecteur Ogg Vorbis
+
+Avec Node 24 et le même projet compilé sous Linux x64, voici le poids de `BOOTX64.EFI` en octets, sans compter les fichiers du volume.
+
+| Projet | 0.47.0 | 0.48.0 |
+| --- | ---: | ---: |
+| `counter` | 181 760 | 181 760 |
+| `audio` avec des sources converties | 5 190 144 | 5 190 144 |
+| `library` avec `<audio :file>` | 556 544 | 593 408 |
+
+Dans la médiathèque, la différence de 36 Kio couvre le décodeur, sa licence et les nouveaux libellés. Le champ `SizeOfImage` passe de 6 488 064 à 6 524 928 octets. L’ouverture d’un [Ogg Vorbis](audio.md#ouvrir-un-ogg-vorbis) réserve en plus le fichier et le cache du lecteur jusqu’à la fermeture de cette piste.

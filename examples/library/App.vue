@@ -11,7 +11,7 @@ const image = computed(() => isPhoto(file.value.toLowerCase()))
 const sound = computed(() => soundOnly.value || isSound(file.value.toLowerCase()))
 
 function isSound(name) {
-  return name.endsWith('.wav') || name.endsWith('.mp3')
+  return name.endsWith('.wav') || name.endsWith('.mp3') || name.endsWith('.ogg') || name.endsWith('.oga')
 }
 
 function isPhoto(name) {
@@ -21,7 +21,7 @@ function isPhoto(name) {
 function open(path, name) {
   const lower = name.toLowerCase()
   if (path !== '' && !lower.endsWith('.vfm') && !lower.endsWith('.avi') && !isSound(lower) && !isPhoto(lower)) {
-    note.value = 'Use VFM, AVI, WAV, MP3, BMP, PNG, GIF or JPEG'
+    note.value = 'Use VFM, AVI, WAV, MP3, Ogg Vorbis, BMP, PNG, GIF or JPEG'
     return
   }
   file.value = path
@@ -139,7 +139,7 @@ onMounted(() => {
         <button @click="open('\\EFI\\ISLE.BMP', 'ISLE.BMP')">F3  Photo</button>
         <button @click="open('\\EFI\\TIDE.WAV', 'TIDE.WAV')">F4  Audio</button>
         <div class="space"/>
-        <p>{{ note ? note : 'VFM / AVI / WAV / MP3 / BMP / PNG / GIF / JPEG' }}</p>
+        <p>{{ note ? note : 'VFM / AVI / WAV / MP3 / Ogg / BMP / PNG / GIF / JPEG' }}</p>
       </nav>
     </article>
   </main>
