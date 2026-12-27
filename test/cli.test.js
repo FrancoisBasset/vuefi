@@ -50,6 +50,8 @@ test('help, version, diagnostics and invalid options work without a project', as
   await assert.rejects(() => cli(dir, 'build', '--audio', 'hda'), /Option unavailable/)
   await assert.rejects(() => cli(dir, 'asset', 'http://example.test/mark.svg'), /public HTTPS/)
   await assert.rejects(() => cli(dir, 'check', '--sha256', 'abc'), /Option unavailable/)
+  await assert.rejects(() => cli(dir, 'network', '--video', 'file.mp4'), /Option unavailable/)
+  await assert.rejects(() => cli(dir, 'network', '--demo', '--video', 'missing.mp4'), /regular MP4/)
   assert.deepEqual(audioDevices(false), [])
   assert.deepEqual(audioDevices(true), ['AC97'])
   assert.deepEqual(audioDevices(true, 'none'), [])

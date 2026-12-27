@@ -74,15 +74,30 @@ Le choix du lecteur dépend de la provenance du fichier.
 
 | Source | Préparation et lecture |
 | --- | --- |
-| `src` | FFmpeg décode sur le poste de développement. VueFI prépare une suite d’images indexées et du PCM. Le [lecteur VFM](vfm.md) réutilise la dernière image et lit les différences quand le format le permet. |
+| `src` local | FFmpeg décode sur le poste de développement. VueFI prépare un [MP4 H.264 externe](large-video.md) pour les grandes vidéos, ou une suite d’images indexées et du PCM. Le [lecteur VFM](vfm.md) réutilise la dernière image et lit les différences quand le format le permet. |
 | `direct src` | Le compilateur conserve les octets et sélectionne les [lecteurs nécessaires](../src/compiler/formats.js) d’après les sources possibles. Les lecteurs peuvent utiliser ces octets dans l’EFI ou sur le volume. |
+| `src` HTTP(S) | Le [lecteur réseau](../runtime/net/remote.h) présente au décodeur la même interface de lecture par position que le disque. Chaque bloc manquant donne la main à la boucle d’événements. |
 | `:file` | Le chemin vient de l’application au démarrage. L’attribut `formats` peut limiter les lecteurs disponibles. Les erreurs sont signalées sur le lecteur concerné. |
 
-Pour `direct`, [le vérificateur](../src/media/probe.js) produit un petit module WebAssembly sans import. Il contient les lecteurs requis, une seule zone de travail et les extensions des fichiers. Il n’inclut aucun gestionnaire de l’application. `vuefi check` lui transmet les originaux du projet et de ses utilitaires, un à la fois. `vuefi build` lui transmet les octets du répertoire temporaire destinés à la distribution. Le tampon d’entrée peut contenir le plus grand fichier vérifié. Cette dépense de mémoire concerne le poste de développement. L’aperçu vérifie les sources dans une instance séparée de son propre module avant de démarrer la vue.
+Pour `direct`, [le vérificateur](../src/media/probe.js) produit un module WebAssembly avec les lecteurs requis. Il n’inclut aucun gestionnaire de l’application. Les petits fichiers résident en mémoire. Pour les [grands films](large-video.md), la sonde demande au poste de développement des plages du fichier vérifié. L’aperçu possède aussi un import de lecture bornée pour cette configuration. Le chemin de fichier n’entre jamais dans l’adresse servie au navigateur.
 
 La sonde appelle les mêmes [lecteurs](../runtime/stream.h) et le même [décodage vidéo](../runtime/decode.h) que l’exécutable. Elle vérifie les index requis, le début et la fin. Un défaut au milieu d’un fichier peut donc encore être signalé à la lecture. Le firmware garde une fenêtre de lecture pour le son et partage une surface vidéo RGB565. Les décodeurs H.264 disposent de leurs propres images de référence. Les lecteurs libèrent leurs ressources lors du retrait du composant. Les formats et budgets sont précisés dans les guides [MP4](mp4.md), [AVI](avi.md) et [audio](audio.md).
 
-Le [mixeur](../runtime/media.h) produit du PCM stéréo avec une horloge interne à 48 kHz. La [sortie](../runtime/output.h) utilise un contrôleur Intel HD Audio ou AC’97 compatible. Sans sortie disponible, la vidéo avance avec l’horloge de l’application. Les pilotes font l’objet de tests distincts sur les périphériques virtuels. Une validation physique reste nécessaire pour une machine donnée.
+Le [mixeur](../runtime/media.h) produit du PCM stéréo avec une horloge interne à 48 kHz. La [sortie](../runtime/output.h) privilégie le protocole Audio I/O, puis AC’97 ou HD Audio Intel et AMD. Le [pilote USB](audio.md#casque-et-haut-parleurs-usb) exige une interface et des transferts compatibles. Sans sortie disponible, la vidéo avance avec l’horloge de l’application. Les pilotes font l’objet de tests distincts sur les périphériques virtuels. Une validation physique reste nécessaire pour une machine donnée.
+
+## Entrées et sorties réseau
+
+Les fonctions asynchrones prises en charge sont [compilées en machines à états](../src/compiler/async.js). Chaque attente rend la main au rendu et aux pilotes. L’exécution reprend avec les variables de cette invocation. Les [requêtes HTTP](../runtime/net/http.h) possèdent des limites indépendantes pour les en-têtes, le corps et les envois. Le JSON et les erreurs sont traités dans le même code natif dans l’EFI et dans l’aperçu.
+
+Le choix d’une pile [lwIP](network.md) embarquée à la demande permet d’utiliser les mêmes clients TCP, DHCP et DNS au-dessus du protocole Ethernet du firmware et du pilote RNDIS USB. Le [Wi-Fi](wifi.md) dépend encore d’un pilote d’association avant démarrage. [Mbed TLS](https.md) vérifie les certificats en firmware. L’aperçu s’appuie sur les règles réseau et les certificats du navigateur. Les requêtes ne sont pas relayées par le serveur de développement.
+
+Trois lecteurs partagent le client de transport. Les [films indexés](streaming.md) suivent les positions demandées et conservent jusqu’à 32 Mio de pages. [La radio](radio.md) consomme les paquets MP3 dans leur ordre d’arrivée. [Les téléchargements](downloads.md) écrivent vers un volume choisi après confirmation. Chaque lecteur contrôle sa file et freine la réception lorsque la file est pleine.
+
+### Pourquoi les films utilisent des plages HTTP
+
+Une position temporelle dans un MP4 classique se traduit en numéros de paquets puis en positions de fichier. Un seul index et des adresses sur 64 bits permettent de traverser les parties FAT32 comme les plages d’un serveur HTTP. L’augmentation de la taille des requêtes sur une liaison rapide conserve les mêmes images encodées.
+
+[HLS](https://www.rfc-editor.org/rfc/rfc8216.html#section-6.3) demanderait en plus la lecture de listes, la sélection des variantes, la gestion des discontinuités et le rechargement des listes en direct. [DASH](https://dashif.org/guidelines/iop-v5/) utilise un manifeste et une correspondance temporelle entre représentations et segments. Pour du [MP4 fragmenté](https://www.w3.org/TR/mse-byte-stream-format-isobmff/#media-segments), le lecteur devrait associer une initialisation à des fragments dont chacun fournit ses métadonnées. Le lecteur actuel repose sur l’index global d’un fichier ordinaire. Il n’interprète ni manifeste HLS ou DASH, ni chiffrement de contenu.
 
 ## Une image pour deux modes de démarrage
 

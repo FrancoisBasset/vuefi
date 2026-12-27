@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.81.0 · Play an existing movie from the host
+
+- Share one explicitly chosen MP4, M4V or MOV with the local demo catalogue using `vuefi network --demo --video ./film.mp4`. Serve byte ranges from disk on loopback. Reject changed files and unrecognised routes.
+- Play a direct URL or open a JSON catalogue in the streaming starter. Exercise the demo, including a seek beyond the 4 GiB boundary, in OVMF.
+- Add a reproducible 1080p AVC + AAC benchmark with pixel and stereo signal checks. Document streaming limits and the supported alternative to adaptive playlists.
+
 ## 0.80.0 · Show why a physical audio output could not start
 
 - Report the failed HD Audio controller stage directly in Sound check, alongside the USB result. Keep the per-device inventory and add a summary to the optional hardware report.

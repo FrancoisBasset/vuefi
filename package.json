@@ -1,6 +1,6 @@
 {
   "name": "vuefi",
-  "version": "0.80.0",
+  "version": "0.81.0",
   "description": "Build standalone UEFI applications from Vue-style components",
   "type": "module",
   "license": "MIT",
@@ -54,6 +54,7 @@
     "test:fetch": "node test/fetch.qemu.js",
     "test:audioio": "node test/audioio.qemu.js",
     "test:network": "node test/network.qemu.js && node test/wifi.qemu.js",
+    "benchmark:fullhd": "node test/fullhd.qemu.js",
     "benchmark:volume": "node test/volume.js",
     "dev": "node bin/vuefi.js dev examples/counter",
     "build": "node bin/vuefi.js build examples/counter",

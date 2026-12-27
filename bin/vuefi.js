@@ -37,6 +37,7 @@ ${badge}     From a Vue component to bare metal.
   -y, --yes        Skip questions (defaults to my-first-app and ${defaultTemplate})
   --no-iso         Write EFI files and sidecars, leaving an existing ISO untouched
   --media-storage  Override video and audio placement for build/run (auto, embedded or external)
+  --video          Offer one local MP4, MOV or M4V with network --demo
   --sha256         Verify the public asset against a known SHA-256 digest
   --quality        Video size for media (compact, standard, high, hd or fullhd)
   --fps            Frame rate for media (1 to 50, default 24)
@@ -125,6 +126,7 @@ async function main() {
       network: { type: 'string' },
       prepare: { type: 'boolean' },
       demo: { type: 'boolean' },
+      video: { type: 'string' },
       sha256: { type: 'string' },
       quality: { type: 'string' },
       fps: { type: 'string' },
@@ -143,6 +145,7 @@ async function main() {
     throw new Error('Unexpected argument. See vuefi help.')
   if (
     (command !== 'new' && (values.yes || values.template !== undefined || values.list)) ||
+    (!values.demo && values.video !== undefined) ||
     (command !== 'asset' && values.sha256 !== undefined) ||
     (command !== 'network' && (values.prepare || values.demo)) ||
     (values.prepare && values.demo) ||
@@ -180,11 +183,15 @@ async function main() {
     if (!Number.isInteger(port) || port < 1 || port > 65535)
       throw new Error('Choose a port between 1 and 65535.')
     const { demoServer } = await import('../src/dev/demo.js')
-    const demo = await demoServer(port, (line) => log('  ' + line))
+    const demo = await demoServer(port, (line) => log('  ' + line), values.video)
     log(badge + '   Local examples · Ctrl+C to stop')
     log('  Preview   http://127.0.0.1:' + port + '/status')
     log('  QEMU      http://10.0.2.2:' + port + '/status · run --network nat')
     log('  Samples   /weather · /photos · /videos · /radio')
+    if (demo.video) {
+      log('  Your film ' + demo.video + ' · accessible on this computer until you stop the server')
+      log('  Open the streaming starter and choose Get films → Your film')
+    }
     for (const sig of ['SIGINT', 'SIGTERM']) process.once(sig, () => void demo.close())
     return
   }

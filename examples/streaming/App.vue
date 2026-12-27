@@ -3,7 +3,7 @@ const network = useNetwork()
 const videos = ref([])
 const film = ref(null)
 const url = ref('')
-const title = ref('Choose a short film')
+const title = ref('Choose a film')
 const catalog = ref('http://10.0.2.2:8181/videos')
 const error = ref('')
 const busy = ref(false)
@@ -31,6 +31,8 @@ async function browse() {
 }
 
 function selectFilm(name, source) {
+  if (!source || busy.value) return
+  error.value = ''
   title.value = name
   if (url.value === source) {
     film.value.seekMs(0)
@@ -42,7 +44,7 @@ function selectFilm(name, source) {
 
 function close() {
   url.value = ''
-  title.value = 'Choose a short film'
+  title.value = 'Choose a film'
 }
 </script>
 
@@ -55,10 +57,11 @@ function close() {
       </header>
       <h1>{{ title }}</h1>
       <section v-if="!url">
-        <p>Run vuefi network --demo on your computer, or enter a catalog URL.</p>
+        <p>Enter a JSON catalog or a direct MP4, M4V or MOV address.</p>
         <div class="line">
-          <input v-model="catalog" aria-label="Catalog URL" />
-          <button id="load" :disabled="busy" @click="browse">{{ busy ? 'Loading…' : 'Get films' }}</button>
+          <input id="address" v-model="catalog" aria-label="Catalog or video URL" />
+          <button id="load" :disabled="busy || !catalog" @click="browse">{{ busy ? 'Loading…' : 'Get films' }}</button>
+          <button id="play" class="direct" :disabled="busy || !catalog" @click="selectFilm('Direct playback', catalog)">Play URL</button>
         </div>
         <p v-if="error" class="error">{{ error }}</p>
       </section>
@@ -96,9 +99,10 @@ h1 { margin: 0; font-size: 32px; }
 p { color: #cdcee2; font-size: 14px; margin: 0; }
 input { flex: 1; background: #26283b; padding: 11px; border: 1px solid #54586c; color: white; border-radius: 6px; }
 button { padding: 12px 18px; border: 0; border-radius: 6px; background: #bfb3ff; color: #171728; }
+.direct { background: #39405c; color: white; }
 button:hover { background: #d7cdff; }
 nav button { width: 100%; background: #292a40; padding: 8px 18px 8px 8px; color: #f1f1ff; gap: 18px; }
-nav button:hover { background: #3a3b55; }
+.direct:hover, nav button:hover { background: #3a3b55; }
 nav span { flex: 1; font-weight: bold; }
 img { object-fit: cover; border-radius: 6px; }
 .error { color: #ffb09f; }

@@ -12,7 +12,7 @@ npx vuefi network --demo
 
 Dans un autre terminal, placez-vous dans `client` et lancez `npx vuefi dev` ou `npx vuefi run --network nat`. Appuyez sur **Send**. Le serveur doit afficher `GET /status` et le client doit recevoir `Hello from the other side!`. Le bouton déclenche un véritable transfert.
 
-Le serveur écoute uniquement sur `127.0.0.1:8181`. Il accepte les requêtes locales de l’aperçu et celles envoyées par QEMU à `10.0.2.2:8181`. Il sert des exemples déterminés à l’avance. Aucun fichier du répertoire courant n’est exposé. Utilisez `--port 8123` si nécessaire et adaptez l’URL. Sur un PC physique, indiquez l’adresse d’un service accessible depuis votre réseau. La page [Réseau](network.md) explique DHCP, la configuration statique et les diagnostics. Un [profil Wi-Fi](wifi.md) peut aussi être utilisé sur un firmware compatible.
+Le serveur écoute uniquement sur `127.0.0.1:8181`. Il accepte les requêtes locales de l’aperçu et celles envoyées par QEMU à `10.0.2.2:8181`. Par défaut, il sert uniquement les exemples inclus. L’option [`--video`](streaming.md#lire-votre-propre-film) permet d’ajouter un film précis. Utilisez `--port 8123` si nécessaire et adaptez l’URL. Sur un PC physique, indiquez l’adresse d’un service accessible depuis votre réseau. La page [Réseau](network.md) explique DHCP, la configuration statique et les diagnostics. Un [profil Wi-Fi](wifi.md) peut aussi être utilisé sur un firmware compatible.
 
 ### Le composant minimal
 

@@ -39,7 +39,7 @@ cd my-first-app
 npx vuefi dev
 ```
 
-Without Git, use `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master` or `npm install ./vuefi-0.80.0.tgz` at the installation step. For an existing app, run `npm install -D FrancoisBasset/vuefi` inside the project and check `npx vuefi --version`.
+Without Git, use `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master` or `npm install ./vuefi-0.81.0.tgz` at the installation step. For an existing app, run `npm install -D FrancoisBasset/vuefi` inside the project and check `npx vuefi --version`.
 
 To install the CLI globally, use `npm install --global --include=optional https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master`. Run `vuefi doctor` and `vuefi new --list`. With a global install, use `vuefi` directly for each command. See the [installation guide](docs/guide.md#1-installer-le-framework) for PATH and local version checks.
 
@@ -113,7 +113,7 @@ For a standalone signal check, run `npx vuefi new signal -t testcard -y`. Inside
 | `<audio direct src="./tone.wav" controls />` | Read compatible [WAV, MP3, AAC, M4A and Ogg Vorbis](docs/audio.md) streams with the native decoders. |
 | `<audio :file="path" formats="wav,mp3" controls />` | Pick a file from a mounted volume at runtime. Restrict [the decoders included in the EFI](docs/media.md#choisir-les-décodeurs) or omit `formats` for all available readers. |
 
-**Streaming.** Try [Screening room](docs/streaming.md) to play MP4 from HTTP(S), fetch a JSON catalog and seek without downloading the whole movie. The server must support byte ranges for files over 1 MiB. For live MP3, [Wideband](docs/radio.md) uses a continuous HTTP response and a three-second PCM ring.
+**Streaming.** Try [Screening room](docs/streaming.md) to play MP4 from HTTP(S), fetch a JSON catalog and seek without downloading the whole movie. The server must support byte ranges for files over 1 MiB. Use `vuefi network --demo --video ./film.mp4` to [try your own movie](docs/streaming.md#lire-votre-propre-film) over loopback. For live MP3, [Wideband](docs/radio.md) uses a continuous HTTP response and a three-second PCM ring.
 
 **Remote images.** Start the [photo journal](docs/remote.md) with `vuefi new photos -t remote-gallery`. Fetch JSON, bind images inside a loop and try a local fallback.
 

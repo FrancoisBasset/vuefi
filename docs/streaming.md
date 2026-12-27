@@ -7,6 +7,22 @@
 3. Exécutez `npx vuefi run --network nat --audio hda`. Vous pouvez aussi utiliser `npx vuefi dev`.
 4. Appuyez sur **Get films** puis **Cove**. Déplacez le curseur temporel. **Catalog** arrête le lecteur et libère son cache. Ouvrez ensuite **Signal** pour tester les impulsions stéréo.
 
+### Lire votre propre film
+
+Si vous avez déjà une URL directe, saisissez-la à la place du catalogue et choisissez **Play URL**. Le serveur doit renvoyer le film, avec le profil de lecture et les plages HTTP décrits plus bas. Utilisez des URL publiques sans identifiants. Une page de partage ou de lecteur web ne convient pas.
+
+Pour un fichier déjà présent sur votre PC de développement, fermez le serveur précédent et lancez la commande suivante avec un fichier compatible.
+
+```sh
+npx vuefi network --demo --video "./Mon film.mp4"
+```
+
+Dans le modèle `streaming` sous QEMU, gardez l’adresse de départ, cliquez sur **Get films** puis **Your film**. Cette entrée utilise une vignette d’exemple. Vous pouvez aussi saisir `http://10.0.2.2:8181/featured.mp4` et cliquer sur **Play URL**. Adaptez l’extension pour un MOV ou un M4V. Dans l’aperçu, utilisez `127.0.0.1` à la place de `10.0.2.2`.
+
+Le serveur lit directement le fichier choisi, par plages, sans l’ajouter à l’ISO. La CLI vérifie le nom, la taille et la signature du conteneur. Elle ne convertit pas les pistes. Si le fichier est déplacé ou modifié, redémarrez le serveur. Seul le fichier indiqué s’ajoute aux exemples. Le chemin local reste sur le poste de développement. Les autres processus de cette machine et les VM ayant accès à sa boucle locale peuvent lire le fichier jusqu’à l’arrêt du serveur par **Ctrl+C**. Utilisez un film que vous pouvez partager dans cet environnement.
+
+### Fournir son propre catalogue
+
 Le serveur local est joignable depuis l’aperçu à `http://127.0.0.1:8181/videos` et dans QEMU NAT à `http://10.0.2.2:8181/videos`. Sur PC, saisissez l’URL d’un serveur accessible depuis cette machine. Le modèle accepte une à quatre fiches avec trois propriétés texte.
 
 ```json
