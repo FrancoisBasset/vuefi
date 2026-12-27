@@ -88,17 +88,17 @@ La référence des [styles](styles.md) donne les valeurs admises, les unités et
 
 | Propriétés | État | Périmètre |
 | --- | --- | --- |
-| `display` | 🟡 | `block`, `flex`, `inline-flex`, `grid`, `inline`, `inline-block`, `none`. Le contenu en `inline-block` reste groupé dans un paragraphe. |
-| `width`, `height`, `min-width`, `min-height`, `max-width`, `max-height` | 🟡 | Longueurs, pourcentages décimaux jusqu’à 500 %, `auto` et [calculs de dimensions](styles.md#dimensions-et-calculs). |
+| `display` | 🟡 | `block`, `flex`, `inline-flex`, `grid`, `inline`, `inline-block`, `none`. `inline-flex` peut se réduire au contenu. Le contenu en `inline-block` reste groupé dans un paragraphe. |
+| `width`, `height`, `min-width`, `min-height`, `max-width`, `max-height` | 🟡 | Longueurs, pourcentages décimaux jusqu’à 500 %, `auto`, [tailles intrinsèques](flex.md) et [calculs de dimensions](styles.md#dimensions-et-calculs). |
 | `box-sizing` | ✅ | `content-box` et `border-box`. Les anciens styles gardent leurs dimensions par défaut. |
 | `aspect-ratio` | ✅ | Rapport positif pour la dimension automatique des conteneurs et médias. |
 | `margin`, `margin-top`, `margin-right`, `margin-bottom`, `margin-left` | 🟡 | Longueurs positives ou négatives, `auto`. Pas de fusion. |
 | `padding`, `padding-top`, `padding-right`, `padding-bottom`, `padding-left` | ✅ | Une à quatre longueurs positives ou nulles. |
 | `gap`, `row-gap`, `column-gap` | ✅ | Espacements entre éléments et entre lignes. |
 | `flex-direction`, `flex-wrap`, `flex-flow` | ✅ | Deux axes, sens inversés, retour à la ligne et ordre inversé des lignes. |
-| `flex`, `flex-grow`, `flex-shrink`, `flex-basis`, `order` | 🟡 | Base, poids fractionnaires, limites et ordre visuel. Pas de calcul intrinsèque CSS complet. |
+| `flex`, `flex-grow`, `flex-shrink`, `flex-basis`, `order` | 🟡 | [Base numérique ou liée au contenu](flex.md), minimum automatique, redistribution des tailles et ordre visuel. Axes horizontaux et verticaux fixes. |
 | `justify-content`, `align-content`, `place-content` | ✅ | Placement des groupes de boîtes ou des pistes. |
-| `align-items`, `align-self`, `justify-items`, `justify-self`, `place-items`, `place-self` | 🟡 | Alignement des cellules et éléments. Première ligne de base pour les rangées flex. |
+| `align-items`, `align-self`, `justify-items`, `justify-self`, `place-items`, `place-self` | 🟡 | Alignement des cellules et éléments. Première ou dernière ligne de base pour les rangées flex. |
 | `grid-template`, `grid-template-columns`, `grid-template-rows` | 🟡 | [Grilles](grid.md) à pistes fixes, relatives et fractionnaires, `repeat` et `minmax`. |
 | `grid-auto-columns`, `grid-auto-rows`, `grid-auto-flow` | ✅ | Placement implicite ou dense par ligne ou colonne. |
 | `grid-template-areas`, `grid-area` | ✅ | Rectangles nommés ou placement numérique. |

@@ -37,6 +37,10 @@ static int main_margin(Node *n, int row) {
     return row ? margin_x(&n->s) : margin_y(&n->s);
 }
 static int main_bound(Node *n, int row, int value, int available) {
+#if USE_INTRINSIC
+    if (n->parent >= 0 && flex_layout(nodes[n->parent].s.layout))
+        value = max_i(value, flex_minimum(n, row, available));
+#endif
     return bound_size(n, row, value, available, 0);
 }
 static void set_main(Node *n, int row, int size) {
@@ -51,7 +55,7 @@ static void set_main(Node *n, int row, int size) {
 static int flex_factor(Node *n, Node *p, int shrinking) {
     if (!shrinking) return n->s.grow;
     if (n->s.shrink >= 0) return n->s.shrink;
-    return p->s.layout == LAY_FLEX ? 100 : 0;
+    return flex_layout(p->s.layout) ? 100 : 0;
 }
 static int flex_weight(Node *n, Node *p, int shrinking) {
     int k = flex_factor(n, p, shrinking);
@@ -113,80 +117,137 @@ static void resize_line(Node *p, int first, int end, int available) {
         }
     }
 }
-static int first_baseline(Node *n) {
+static int text_baseline(Node *n, int last) {
     if (n->font) {
         int line = line_height(n);
         int offset_y = n->field.type != FIELD_TEXTAREA &&
                                string_width(n, pool + n->start, COUNT(pool)) <= n->w - pad_x(&n->s)
                            ? offset(n->s.vertical, n->h - pad_y(&n->s) - line)
                            : 0;
+        if (last && n->kind != INPUT)
+            offset_y += max_i(0, text_height(n, max_i(0, n->w - pad_x(&n->s))) - line);
         return n->s.py + offset_y + (line + n->s.size * 73 / 100) / 2;
     }
     if (n->flow_count) {
-        Node *first = item(n, 0);
-        return n->s.py + first->fy + first_baseline(first);
+        Node *child = item(n, last ? n->flow_count - 1 : 0);
+        return n->s.py + child->fy + text_baseline(child, last);
     }
     return n->h;
 }
+// Logical start/end are relative to the writing direction. Flex start/end
+// also account for a reversed main axis or reversed stack of lines.
+static int axis_alignment(int align, int reversed) {
+    if (align == LOGICAL_START) return reversed ? END : START;
+    if (align == LOGICAL_END) return reversed ? START : END;
+    return align;
+}
+static int flip_cross(Style *s) {
+    return (s->wrap == 2) ^ (!s->row && s->rtl);
+}
+static int line_alignment(Node *p, Node *n) {
+    int align = align_of(p, n);
+    if (p->s.row && (n->s.mt == MARGIN_AUTO || n->s.mb == MARGIN_AUTO)) return START;
+    align = axis_alignment(align, p->s.wrap == 2);
+    if (flip_cross(&p->s) && (align == START || align == END)) align = align == START ? END : START;
+    return align;
+}
 static int size_line(Node *p, int first, int end, int w, int h, int bounded_main) {
     Style *s = &p->s;
-    int row = s->row, available = row ? w : h, cross = 0, ascent = 0, descent = 0;
+    int row = s->row, available = row ? w : h, cross = 0;
+    int ascent[2] = {0}, descent[2] = {0};
+#if USE_INTRINSIC
+    int recalculate = 0;
+#endif
     if (bounded_main) resize_line(p, first, end, available);
     for (int j = first; j < end; j++) {
         Node *n = item(p, j);
         if (ratio_box(n) && row) n->h = height_of(n, h, preferred_height(n, n->h));
         int fixed =
             !row && bounded_main && (n->s.grow || n->s.shrink > 0 || n->s.basis > 0 || n->h != n->basis);
-        int align = align_of(p, n);
+        int align = line_alignment(p, n);
         if (row && !s->wrap && s->height && !ratio_box(n) && !n->s.height &&
             (align == STRETCH || align == AUTO_ALIGN) && n->s.mt != MARGIN_AUTO && n->s.mb != MARGIN_AUTO) {
             n->h = height_of(n, h, max_i(0, h - margin_y(&n->s)));
             fixed = 1;
         }
         size_children((int)(n - nodes), fixed);
-        if (row && align == BASELINE) {
-            int base = first_baseline(n);
-            ascent = max_i(ascent, base + margin(n->s.mt));
-            descent = max_i(descent, n->h - base + margin(n->s.mb));
+#if USE_INTRINSIC
+        // The bottom-up height precedes line breaking. In a bounded
+        // column the actual wrapped height changes its siblings' shares.
+        if (!row && bounded_main && flex_layout(s->layout) && n->flow_count && !ratio_box(n)) {
+            int basis = n->s.basis;
+            if (!basis || basis == BASIS_AUTO) basis = n->s.height;
+            if ((!basis || content_keyword(basis)) && n->basis != n->block_content) {
+                n->basis = n->block_content;
+                recalculate = 1;
+            }
+        }
+#endif
+        if (row && (align == BASELINE || align == LAST_BASELINE)) {
+            int last = align == LAST_BASELINE;
+            int base = text_baseline(n, last);
+            ascent[last] = max_i(ascent[last], base + margin(n->s.mt));
+            descent[last] = max_i(descent[last], n->h - base + margin(n->s.mb));
         }
         cross = max_i(cross, main_size(n, !row) + main_margin(n, !row));
     }
-    return max_i(cross, ascent + descent);
+#if USE_INTRINSIC
+    if (recalculate) {
+        for (int j = first; j < end; j++) {
+            Node *n = item(p, j);
+            n->h = main_bound(n, 0, n->basis, available);
+            n->reflow = !!n->flow_count;
+        }
+        resize_line(p, first, end, available);
+    }
+#endif
+    return max_i(cross, max_i(ascent[0] + descent[0], ascent[1] + descent[1]));
+}
+static int share_margin(int *remaining, int *count) {
+    int part = *remaining / (*count)--;
+    *remaining -= part;
+    return part;
 }
 static void place_line(Node *p, int first, int end, int available, int cross_start, int cross) {
     Style *s = &p->s;
     int row = s->row;
-    int rest = available - max_i(0, end - first - 1) * s->gap, auto_margins = 0, baseline = 0;
+    int reverse = s->reverse ^ (row && s->rtl);
+    int justify = axis_alignment(s->justify, s->reverse);
+    int rest = available - max_i(0, end - first - 1) * s->gap, auto_margins = 0, baseline = 0, tail = 0;
     for (int j = first; j < end; j++) {
         Node *a = item(p, j);
-        if (row && align_of(p, a) == BASELINE)
-            baseline = max_i(baseline, margin(a->s.mt) + first_baseline(a));
+        int align = line_alignment(p, a);
+        if (row && align == BASELINE) baseline = max_i(baseline, margin(a->s.mt) + text_baseline(a, 0));
+        if (row && align == LAST_BASELINE) tail = max_i(tail, margin(a->s.mb) + a->h - text_baseline(a, 1));
         rest -= main_size(a, row) + main_margin(a, row);
         auto_margins += row ? (a->s.ml == MARGIN_AUTO) + (a->s.mr == MARGIN_AUTO)
                             : (a->s.mt == MARGIN_AUTO) + (a->s.mb == MARGIN_AUTO);
     }
-    int pos = 0, extra = max_i(0, rest) / max_i(1, auto_margins);
+    int pos = 0, extra = max_i(0, rest), remaining = auto_margins;
     for (int j = first; j < end; j++) {
         Node *a = item(p, j);
         Style *t = &a->s;
-        int align = align_of(p, a);
-        if (s->wrap == 2 && (align == START || align == END)) align = (align == END ? START : END);
+        int align = line_alignment(p, a);
         int start = row ? t->ml : t->mt, finish = row ? t->mr : t->mb;
-        if (s->reverse) {
+        if (reverse) {
             int temp = start;
             start = finish;
             finish = temp;
         }
-        pos += start == MARGIN_AUTO ? extra : start;
-        int here = pos + (auto_margins ? 0 : distribute(s->justify, rest, j - first, end - first));
-        if (s->reverse) here = available - here - main_size(a, row);
+        pos += start == MARGIN_AUTO ? share_margin(&extra, &remaining) : start;
+        int here = pos + (auto_margins ? 0 : distribute(justify, rest, j - first, end - first));
+        if (reverse) here = available - here - main_size(a, row);
+#if USE_INTRINSIC
+        int before = main_size(a, !row);
+#endif
         if (row) {
             if (!t->height && !ratio_box(a) && t->mt != MARGIN_AUTO && t->mb != MARGIN_AUTO &&
                 (align == STRETCH || align == AUTO_ALIGN))
                 a->h = height_of(a, cross, max_i(0, cross - margin_y(t)));
             a->fx = here;
-            a->fy = cross_start + (align == BASELINE ? baseline - first_baseline(a)
-                                                     : aligned(align, cross - a->h, t->mt, t->mb));
+            a->fy = cross_start + (align == BASELINE        ? baseline - text_baseline(a, 0)
+                                   : align == LAST_BASELINE ? cross - tail - text_baseline(a, 1)
+                                                            : aligned(align, cross - a->h, t->mt, t->mb));
         } else {
             if (s->wrap && !t->width && !ratio_box(a) &&
                 (align == STRETCH || (align == AUTO_ALIGN && !a->interactive)))
@@ -194,7 +255,11 @@ static void place_line(Node *p, int first, int end, int available, int cross_sta
             a->fx = cross_start + aligned(align, cross - a->w, t->ml, t->mr);
             a->fy = here;
         }
-        pos += main_size(a, row) + (finish == MARGIN_AUTO ? extra : finish) + s->gap;
+#if USE_INTRINSIC
+        if (a->flow_count && main_size(a, !row) != before) a->reflow = 1;
+#endif
+        pos +=
+            main_size(a, row) + (finish == MARGIN_AUTO ? share_margin(&extra, &remaining) : finish) + s->gap;
     }
 }
 #if USE_GRID
@@ -230,8 +295,8 @@ static void wrap_lines(int i, int w, int h, int fixed) {
         int extra = s->content_align == STRETCH ? rest / (lines - line) : 0;
         rest -= extra;
         int cross = n->line_size + extra;
-        int offset = distribute(s->content_align, rest, line++, lines);
-        int at = s->wrap == 2 ? extent - pos - offset - cross : pos + offset;
+        int offset = distribute(axis_alignment(s->content_align, s->wrap == 2), rest, line++, lines);
+        int at = flip_cross(s) ? extent - pos - offset - cross : pos + offset;
         place_line(p, start, n->line_end, available, at, cross);
         pos += cross + cross_gap;
         start = n->line_end;
@@ -245,14 +310,27 @@ static void size_flex(int i, int w, int h, int fixed) {
     for (int j = 0; j < count; j++) {
         Node *n = item(p, j);
         int align = align_of(p, n);
-        int stretch = align == STRETCH || (align == AUTO_ALIGN && (!n->interactive || n->s.grow));
+        int inline_box = n->s.layout == LAY_INLINE_FLEX || n->s.layout == LAY_INLINE_BLOCK;
+        int stretch = align == STRETCH || (align == AUTO_ALIGN && (!n->interactive || n->s.grow) &&
+                                           (!inline_box || flex_layout(s->layout)));
         size_item(n, w, h,
                   !row && stretch && !n->image && !(s->wrap && definite) && n->s.ml != MARGIN_AUTO &&
                       n->s.mr != MARGIN_AUTO);
         int basis = n->s.basis;
         if (basis == BASIS_AUTO) basis = 0;
         int available = row ? w : h;
-        n->basis = declared_size(n, row, basis, available, main_size(n, row));
+        int content = main_size(n, row);
+#if USE_INTRINSIC
+        if (flex_layout(s->layout) || content_keyword(basis)) {
+            // Resolve the base before applying any min/max constraints.
+            if (!row && n->font && n->kind != INPUT)
+                n->block_content = text_height(n, max_i(0, n->w - pad_x(&n->s))) + pad_y(&n->s);
+            content = row ? preferred_width(n, h, n->max_content) : preferred_height(n, n->block_content);
+            if (!basis) basis = row ? n->s.width : n->s.height;
+            if (!definite && basis < 0 && basis != DIM_ZERO && !content_keyword(basis)) basis = 0;
+        }
+#endif
+        n->basis = declared_size(n, row, basis, available, content);
         set_main(n, row, main_bound(n, row, n->basis, available));
     }
 #if USE_WRAPPING
@@ -276,6 +354,9 @@ static void size_flex(int i, int w, int h, int fixed) {
 // Resolve widths before vertical placement so wrapping can change row height.
 static void size_children(int i, int fixed) {
     Node *n = nodes + i;
+#if USE_INTRINSIC
+    n->reflow = 0;
+#endif
     Style *s = &n->s;
     if (n->role == ROLE_LIST || n->role == ROLE_ORDERED) number_items(i);
     int w = max_i(0, n->w - pad_x(s)), h = max_i(0, n->h - pad_y(s));
@@ -303,16 +384,7 @@ static void size_children(int i, int fixed) {
     }
 #endif
     if (n->font) {
-        Text str = pool + n->start;
-        int lines = 0;
-        do {
-            str += next_line(n, str, w);
-            if (*str == '\n') ++str;
-            while (!s->preserve && *str == ' ')
-                ++str;
-            ++lines;
-        } while (*str);
-        natural_height(i, lines * line_height(n), fixed);
+        natural_height(i, text_height(n, w), fixed);
         return;
     }
     if (n->kind != BOX) return;
@@ -327,4 +399,16 @@ static void size_children(int i, int fixed) {
     }
 #endif
     size_flex(i, w, h, fixed);
+}
+// A stretched item can learn its final cross size only after the other
+// items were measured. Visit pending parents before descendants to resolve
+// percentage children and alignment, at most once per parent. A recursive
+// second pass inside place_line would double the work at each level.
+static void size_branch(int i, int fixed) {
+    size_children(i, fixed);
+#if USE_INTRINSIC
+    for (int child = i + 1; child < nodes[i].end; child++) {
+        if (nodes[child].reflow) size_children(child, 1);
+    }
+#endif
 }

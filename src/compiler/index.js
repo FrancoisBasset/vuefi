@@ -152,6 +152,7 @@ export function compile(project, { check = false } = {}) {
     'DATASET',
     'GRID',
     'BOX_MODEL',
+    'INTRINSIC',
     'RATIO',
     'FIT_POSITION',
     'SURFACES',

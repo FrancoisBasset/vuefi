@@ -1,6 +1,7 @@
 import './compiler.test.js'
 import './styles.test.js'
 import './css.test.js'
+import './intrinsic.test.js'
 import './grid.test.js'
 import './scroll.test.js'
 import './selectors.test.js'

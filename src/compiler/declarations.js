@@ -106,6 +106,9 @@ export function declaration(prop, raw, fail) {
   }
   function dim(text, allowAuto) {
     if (allowAuto && text === 'auto') return 0
+    if (text === 'min-content') return 'DIM_MIN_CONTENT'
+    if (text === 'max-content') return 'DIM_MAX_CONTENT'
+    if (text === 'fit-content') return 'DIM_FIT_CONTENT'
     if (text === '0%') return 'DIM_ZERO'
     if (/^(?:[1-9]\d?|100)%$/.test(text)) return -parseInt(text)
     if (text.startsWith('calc(') || /^(?:\d+(?:\.\d+)?|\.\d+)%$/.test(text))
@@ -115,7 +118,8 @@ export function declaration(prop, raw, fail) {
       return `max_i(1,sys.${viewport[2] === 'vw' ? 'width' : 'height'}*${Math.round(Number(viewport[1]) * 100)}/10000)`
     return px(text, 8192) || 'DIM_ZERO'
   }
-  const align = { start: 0, 'flex-start': 0, center: 1, end: 2, 'flex-end': 2 }
+  const align = { start: 9, 'flex-start': 0, center: 1, end: 10, 'flex-end': 2 }
+  const items = { ...align, stretch: 3, normal: 5, baseline: 8, 'first baseline': 8, 'last baseline': 11 }
   const padding = { top: 'py', right: 'pr', bottom: 'pb', left: 'px' }
   const margin = { top: 'mt', right: 'mr', bottom: 'mb', left: 'ml' }
   if (prop === 'margin' || prop === 'padding') {
@@ -348,7 +352,7 @@ export function declaration(prop, raw, fail) {
       return { [prop.replace('-', '_')]: value === 'none' || value === 'auto' ? 0 : dim(value, false) }
     case 'display':
       return {
-        layout: oneOf({ flex: 1, 'inline-flex': 1, block: 5, inline: 2, 'inline-block': 6, grid: 3, none: 4 })
+        layout: oneOf({ flex: 1, 'inline-flex': 7, block: 5, inline: 2, 'inline-block': 6, grid: 3, none: 4 })
       }
     case 'position':
       return { position: oneOf({ static: 0, relative: 1, absolute: 2, fixed: 3, sticky: 4 }) }
@@ -417,7 +421,9 @@ export function declaration(prop, raw, fail) {
     case 'box-sizing':
       return { box_mode: oneOf({ 'border-box': 1, 'content-box': 2 }) }
     case 'flex-basis':
-      return { basis: value === 'auto' ? 'BASIS_AUTO' : dim(value, false) }
+      return {
+        basis: value === 'auto' ? 'BASIS_AUTO' : value === 'content' ? 'BASIS_CONTENT' : dim(value, false)
+      }
     case 'order':
       return { order: Math.trunc(number(value, -32768, 32767)) }
     case 'flex-shrink':
@@ -470,6 +476,7 @@ export function declaration(prop, raw, fail) {
       return {
         content_align: oneOf({
           ...align,
+          normal: 3,
           stretch: 3,
           'space-between': 4,
           'space-around': 6,
@@ -489,12 +496,19 @@ export function declaration(prop, raw, fail) {
     case 'justify-items':
       return { justify_items: oneOf({ ...align, stretch: 3 }) }
     case 'align-items':
-      return { align: oneOf({ ...align, stretch: 3, baseline: 8 }) }
+      return { align: oneOf(items) }
     case 'align-self':
-      return { self: oneOf({ ...align, stretch: 3, auto: 5, baseline: 8 }) }
+      return { self: oneOf({ ...items, auto: 5, normal: 3 }) }
     case 'justify-content':
       return {
-        justify: oneOf({ ...align, stretch: 3, 'space-between': 4, 'space-around': 6, 'space-evenly': 7 })
+        justify: oneOf({
+          ...align,
+          normal: 3,
+          stretch: 3,
+          'space-between': 4,
+          'space-around': 6,
+          'space-evenly': 7
+        })
       }
     case 'text-align':
       return { text_align: oneOf({ left: 0, start: 0, center: 1, right: 2, end: 2 }) }

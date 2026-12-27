@@ -101,6 +101,15 @@ const recipes = {
     ui.click('Ouvrir 8')
     assert.ok(ui.find('Position 360, 180 · Disque 8'))
   },
+  flex(ui) {
+    assert.equal(ui.id('bay').w, 160)
+    ui.click('Largeur (C)')
+    ui.click('Inverser (R)')
+    assert.equal(ui.id('cape').w, 320)
+    assert.ok(ui.id('bay').x > ui.id('lake').x)
+    ui.click('Grand Lac')
+    assert.ok(ui.find('Trajet Grand Lac'))
+  },
   grid(ui) {
     ui.click('Inverser')
     ui.click('Étapes')

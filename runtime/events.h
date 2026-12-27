@@ -303,7 +303,7 @@ static void refresh_tree(void) {
         measure(root_modal);
         n->w = min_i(sys.width, width_of(n, sys.width, max_i(288, n->w)));
         n->h = min_i(sys.height, height_of(n, sys.height, n->h));
-        size_children(root_modal, 0);
+        size_branch(root_modal, 0);
 #if USE_SCROLLING
         scroll_bounds(root_modal);
 #endif

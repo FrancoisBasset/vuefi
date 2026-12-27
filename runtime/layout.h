@@ -109,10 +109,35 @@ typedef struct {
     u16 *text;
     Text accept, earliest, latest;
 } Field;
-enum { START, CENTER, END, STRETCH, BETWEEN, AUTO_ALIGN, AROUND, EVENLY, BASELINE };
-enum { LAY_DEFAULT, LAY_FLEX, LAY_INLINE, LAY_GRID, LAY_NONE, LAY_BLOCK, LAY_INLINE_BLOCK };
+enum {
+    START,
+    CENTER,
+    END,
+    STRETCH,
+    BETWEEN,
+    AUTO_ALIGN,
+    AROUND,
+    EVENLY,
+    BASELINE,
+    LOGICAL_START,
+    LOGICAL_END,
+    LAST_BASELINE
+};
+enum { LAY_DEFAULT, LAY_FLEX, LAY_INLINE, LAY_GRID, LAY_NONE, LAY_BLOCK, LAY_INLINE_BLOCK, LAY_INLINE_FLEX };
+static int flex_layout(int layout) {
+    return layout == LAY_FLEX || layout == LAY_INLINE_FLEX;
+}
 enum { POS_STATIC, POS_RELATIVE, POS_ABSOLUTE, POS_FIXED, POS_STICKY };
-enum { MARGIN_AUTO = -32768, INSET_AUTO = -65536, DIM_ZERO = -10001, BASIS_AUTO = -10002 };
+enum {
+    MARGIN_AUTO = -32768,
+    INSET_AUTO = -65536,
+    DIM_ZERO = -10001,
+    BASIS_AUTO = -10002,
+    DIM_MIN_CONTENT = -10003,
+    DIM_MAX_CONTENT = -10004,
+    DIM_FIT_CONTENT = -10005,
+    BASIS_CONTENT = -10006
+};
 typedef struct {
     int number, custom, format, reversed;
     u16 marker[24];
@@ -185,6 +210,9 @@ typedef struct {
     int first_piece, last_piece;
 #endif
     int flow_at, flow_count, limit_h, frozen, basis, natural_width, natural_height;
+#if USE_INTRINSIC
+    int min_content, max_content, block_content, reflow;
+#endif
     int viewport, fixed, client_y;
 #if USE_SCROLLING
     int extent_x, inner_x;
@@ -286,6 +314,7 @@ static Node *begin_node(int kind, Node *parent, int site, u64 path) {
 #endif
     s->left = s->top = s->right = s->bottom = INSET_AUTO;
     s->self = s->justify_self = AUTO_ALIGN;
+    s->content_align = -1;
     s->justify_items = STRETCH;
     s->shrink = -1;
     s->vertical = CENTER;
@@ -437,6 +466,18 @@ static int next_line(Node *n, Text str, int limit) {
             return space ? space : i;
     }
 }
+static int text_height(Node *n, int w) {
+    Text str = pool + n->start;
+    int lines = 0;
+    do {
+        str += next_line(n, str, w);
+        if (*str == '\n') ++str;
+        while (!n->s.preserve && *str == ' ')
+            ++str;
+        ++lines;
+    } while (*str);
+    return lines * line_height(n);
+}
 
 static int out_of_flow(Node *n) {
     return n->s.position == POS_ABSOLUTE || n->s.position == POS_FIXED;
@@ -455,7 +496,7 @@ static int dimension(int value, int available, int natural) {
     return value < 0 ? (int)((long long)available * -value / 100) : value ? value : natural;
 }
 static int offset(int align, int free) {
-    return max_i(0, align == CENTER ? free / 2 : align == END ? free : 0);
+    return max_i(0, align == CENTER ? free / 2 : (align == END || align == LOGICAL_END) ? free : 0);
 }
 #include "formula.h"
 #include "constraints.h"
@@ -529,7 +570,7 @@ static void measure(int i) {
             int cw = child->w + margin_x(&child->s), ch = child->h + margin_y(&child->s);
             // An unshrinkable fixed flex basis contributes to the size
             // of an auto container, even when its label is much shorter.
-            if ((s->layout == LAY_FLEX || s->layout == LAY_DEFAULT) && !child->s.shrink && !child->s.grow &&
+            if ((flex_layout(s->layout) || s->layout == LAY_DEFAULT) && !child->s.shrink && !child->s.grow &&
                 child->s.basis > 0) {
                 int basis = declared_size(child, row, child->s.basis, 0, 0);
                 int contribution = bound_size(child, row, basis, 0, 1);
@@ -544,8 +585,15 @@ static void measure(int i) {
         }
     }
     if (n->math) measure_formula(i, &w, &h);
-    n->natural_width = n->w = measured_size(n, 1, max_i(0, w + pad_x(s)));
-    n->natural_height = n->h = measured_size(n, 0, max_i(0, h + pad_y(s)));
+    w = max_i(0, w + pad_x(s));
+    h = max_i(0, h + pad_y(s));
+#if USE_INTRINSIC
+    n->max_content = w;
+    n->min_content = minimum_content(n, row);
+    n->block_content = h;
+#endif
+    n->natural_width = n->w = measured_size(n, 1, w);
+    n->natural_height = n->h = measured_size(n, 0, h);
 }
 
 #include "document.h"

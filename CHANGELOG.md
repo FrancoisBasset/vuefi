@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.34.0 · Intrinsic sizes and flexible lines
+
+- Size elements from their live content with `min-content`, `max-content`, `fit-content` and `flex-basis: content`. Keep `inline-flex` compact in an ordinary parent.
+- Resolve auto bases before min and max constraints. Recalculate available column space after text wraps. Lay out percentage children at the final stretched size.
+- Respect right-to-left flex axes, logical and reversed alignment, last baselines and odd-pixel auto margins. The default multi-line flex alignment now stretches rows. Use `align-content: flex-start` for compact lines. Set `min-width: 0` or `min-height: 0` to let an explicit flex container shrink its children below their automatic minimum.
+- Boot the [departure board guide](docs/flex.md) and compare the panel to the preview after switching the wrap and direction. Test keyboard focus and pointer hit areas.
+
 ## 0.33.0 · MP3 files on disk
 
 - Open local MP3 files through [`<audio :file>`](docs/audio.md#ouvrir-un-mp3-depuis-une-clé) and browse them in Media library. Keep compressed attachments intact across preview, ISO and FAT.

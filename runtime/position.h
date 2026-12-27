@@ -58,7 +58,7 @@ static void position_outside(Node *n, int *x, int *y) {
     int height =
         pair_y ? h - inset(s->top, h) - inset(s->bottom, h) - margin_y(s) : preferred_height(n, n->h);
     n->h = height_of(n, h, max_i(0, height));
-    size_children((int)(n - nodes), pair_y);
+    size_branch((int)(n - nodes), pair_y);
     scroll_bounds((int)(n - nodes));
     *x = (p ? p->x - p->inner_x : 0) + inset_position(s->left, s->right, 0, w, n->w + margin_x(s)) +
          margin(s->ml);
@@ -146,11 +146,12 @@ static void arrange(void) {
     }
     measure(0);
     Style *s = &root->s;
-    int natural = root->interactive || root->image;
+    int natural =
+        root->interactive || root->image || s->layout == LAY_INLINE_FLEX || s->layout == LAY_INLINE_BLOCK;
     int w = max_i(0, sys.width - margin_x(s)), h = max_i(0, sys.height - margin_y(s));
     root->w = width_of(root, sys.width, min_i(w, preferred_width(root, sys.height, natural ? root->w : w)));
     root->h = height_of(root, sys.height, preferred_height(root, root->kind == BOX ? h : root->h));
-    size_children(0, 0);
+    size_branch(0, 0);
 #if USE_SCROLLING
     if (!s->height && s->overflow && root->kind == BOX) root->h = min_i(root->h, h);
     scroll_bounds(0);

@@ -68,7 +68,8 @@ static int style_sum(int percent, long long lengths) {
 static void finish_style(Node *n) {
     Style *s = &n->s;
     if (s->layout == LAY_NONE) n->hidden = 1;
-    if (s->layout == LAY_FLEX && !s->oriented) s->row = 1;
+    if (flex_layout(s->layout) && !s->oriented) s->row = 1;
+    if (s->content_align < 0) s->content_align = flex_layout(s->layout) ? STRETCH : START;
     s->gap = s->row ? s->col_gap : s->row_gap;
     n->alpha = s->opacity * (n->parent >= 0 ? nodes[n->parent].alpha : 255) / 255;
 }

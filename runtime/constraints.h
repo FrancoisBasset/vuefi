@@ -14,8 +14,22 @@ static int edge_space(Node *n, int horizontal) {
 #endif
     return 0;
 }
+static int content_keyword(int v) {
+    return v <= DIM_MIN_CONTENT && v >= BASIS_CONTENT;
+}
 static int declared_size(Node *n, int horizontal, int value, int available, int natural) {
     if (!value) return natural;
+#if USE_INTRINSIC
+    // The intrinsic measurements already include padding and border.
+    // During the bottom-up pass a parent has no definite width yet.
+    if (content_keyword(value)) {
+        if (!horizontal) return n->block_content;
+        if (value == DIM_MIN_CONTENT) return n->min_content;
+        if (value == DIM_FIT_CONTENT && available >= 0)
+            return clamp(available - margin_x(&n->s), n->min_content, n->max_content);
+        return n->max_content;
+    }
+#endif
     int result = dimension(value, available, natural);
 #if USE_BOX_MODEL
     if (n->s.box_mode == 2) result += edge_space(n, horizontal);
@@ -28,15 +42,17 @@ static int bound_size(Node *n, int horizontal, int value, int available, int int
     int high = horizontal ? s->max_width : s->max_height;
     // Percentages are deferred until the containing block is sized.
     if (intrinsic) {
-        if (low < 0 && low != DIM_ZERO) low = 0;
-        if (high < 0 && high != DIM_ZERO) high = 0;
+        if (low < 0 && low != DIM_ZERO && !content_keyword(low)) low = 0;
+        if (high < 0 && high != DIM_ZERO && !content_keyword(high)) high = 0;
+        available = -1;
     }
     int floor = max_i(edge_space(n, horizontal), declared_size(n, horizontal, low, available, 0));
     return clamp(value, floor, declared_size(n, horizontal, high, available, 16777216));
 }
 static int measured_size(Node *n, int horizontal, int natural) {
     int value = horizontal ? n->s.width : n->s.height;
-    if (value > 0 || value == DIM_ZERO) natural = declared_size(n, horizontal, value, 0, natural);
+    if (value > 0 || value == DIM_ZERO || content_keyword(value))
+        natural = declared_size(n, horizontal, value, -1, natural);
     return bound_size(n, horizontal, natural, 0, 1);
 }
 static int width_of(Node *n, int available, int natural) {
@@ -90,11 +106,22 @@ static void natural_height(int i, int h, int fixed) {
     Node *n = nodes + i;
     h = clamp(h + pad_y(&n->s), 0, 16777216);
     n->extent = h;
+#if USE_INTRINSIC
+    n->block_content = h;
+    if (!fixed && (content_keyword(n->s.height) || content_keyword(n->s.min_height) ||
+                   content_keyword(n->s.max_height))) {
+        n->h = height_of(n, n->limit_h, h);
+        return;
+    }
+#endif
     if (!fixed && !n->s.height && !ratio_box(n)) {
         int natural = i || n->kind != BOX ? h : max_i(n->h, h);
         n->h = bound_size(n, 0, natural, n->limit_h, 0);
     }
 }
+#if USE_INTRINSIC
+#include "intrinsic.h"
+#endif
 static int align_of(Node *p, Node *n) {
     return n->s.self != AUTO_ALIGN ? n->s.self : p->s.align;
 }

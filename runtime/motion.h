@@ -72,9 +72,10 @@ static int interpolate(int id, int a, int b, int t) {
     }
     if (id == MOTION_width || id == MOTION_height) {
         if (!a || !b) return a;
+        if (a <= DIM_MIN_CONTENT || b <= DIM_MIN_CONTENT) return a;
         if (a == DIM_ZERO) a = 0;
         if (b == DIM_ZERO) b = 0;
-        if ((a < 0 && b > 0) || (b < 0 && a > 0) || a <= -100000 || b <= -100000) return a;
+        if ((a < 0 && b > 0) || (b < 0 && a > 0)) return a;
         int n = tween_number(a, b, t);
         return n ? n : DIM_ZERO;
     }

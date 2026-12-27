@@ -2,6 +2,8 @@
 
 VueFI calcule les règles à la compilation et génère le calcul natif des dimensions, des couleurs et des états interactifs. L’aperçu et le firmware appliquent les mêmes opérations. Le [modèle Axis](../examples/setup/App.vue) combine une grille, un thème à fort contraste activable par l’utilisateur et une règle pour les petits écrans.
 
+Pour une rangée de boutons qui doit se réorganiser selon la largeur disponible, essayez le [panneau de départs Flexbox](flex.md). Pour une disposition dans les deux axes, commencez avec la grille ci-dessous.
+
 ## Une première grille
 
 Copiez ce composant dans `App.vue`. Choisissez une carte pour changer sa couleur. Réduisez la fenêtre pour déplacer la dernière carte à la ligne suivante.
@@ -44,7 +46,7 @@ Les feuilles restent locales au composant. Le moteur classe les sélecteurs par 
 
 | Propriétés | Valeurs et comportement |
 | --- | --- |
-| `display` | `block` empile les enfants. `flex` et `inline-flex` placent les enfants en ligne par défaut. Spécifiez `flex-direction: column` pour une colonne. `inline` partage les lignes de texte. `inline-block` conserve une boîte autonome dans un [paragraphe composé](documents.md#composer-une-ligne). `grid` utilise des pistes. `none` retire la boîte et ses enfants de la mise en page. |
+| `display` | `block` empile les enfants. `flex` et `inline-flex` placent les enfants en ligne par défaut. Spécifiez `flex-direction: column` pour une colonne. `inline-flex` demande la largeur du contenu dans un parent ordinaire. `inline` partage les lignes de texte. `inline-block` conserve une boîte autonome dans un [paragraphe composé](documents.md#composer-une-ligne). `grid` utilise des pistes. `none` retire la boîte et ses enfants de la mise en page. |
 | `width`, `height` et leurs variantes `min-` et `max-` | `auto`, longueur, pourcentage de 0 à 500 ou expression `calc()`. Fixez la hauteur du parent pour une hauteur relative. |
 | `box-sizing` | Avec `border-box`, les dimensions incluent padding et bordure. Avec `content-box`, ils s’ajoutent aux dimensions. |
 | `aspect-ratio` | `auto`, un rapport tel que `16 / 9` ou un nombre positif. Une dimension connue détermine l’autre quand elle reste automatique. |
@@ -52,8 +54,8 @@ Les feuilles restent locales au composant. Le moteur classe les sélecteurs par 
 | `gap`, `row-gap`, `column-gap` | Une ou deux longueurs. Pour deux valeurs, espacement des lignes puis des colonnes. |
 | `flex-direction`, `flex-wrap`, `flex-flow` | `row`, `column` et variantes `-reverse`, puis `wrap`, `wrap-reverse` ou `nowrap`. Pour répartir plusieurs colonnes, donnez une hauteur au conteneur. |
 | `flex`, `flex-grow`, `flex-shrink`, `flex-basis`, `order` | Poids de 0 à 99 avec deux décimales au maximum. `flex: 2` partage le reste avec poids 2, `flex: 0 1 160px` autorise la réduction depuis 160 px. Le moteur redistribue les tailles après les contraintes min et max. `order` modifie la position visuelle, le clavier conserve l’ordre du document. |
-| `justify-content`, `align-content` | `start`, `center`, `end`, `space-between`, `space-around`, `space-evenly`. `stretch` peut étendre les lignes flex ou les pistes `auto` d’une grille. `place-content` écrit les deux alignements dans l’ordre vertical puis horizontal dans une grille. |
-| `align-items`, `align-self`, `justify-items`, `justify-self`, `place-items`, `place-self` | `start`, `center`, `end`, `stretch` et `auto` pour `self`. `baseline` aligne la première ligne de texte dans une rangée flex. `justify-items` et `justify-self` alignent les éléments dans les colonnes d’une grille. |
+| `justify-content`, `align-content` | `start`, `center`, `end`, `space-between`, `space-around`, `space-evenly`. `stretch` étend les lignes flex par défaut. Il peut aussi étendre les pistes `auto` d’une grille. `place-content` écrit les deux alignements dans l’ordre vertical puis horizontal dans une grille. |
+| `align-items`, `align-self`, `justify-items`, `justify-self`, `place-items`, `place-self` | `start`, `center`, `end`, `stretch` et `auto` pour `self`. `baseline` ou `first baseline` aligne la première ligne de texte dans une rangée flex. `last baseline` aligne la dernière. `justify-items` et `justify-self` alignent les éléments dans les colonnes d’une grille. |
 | `grid-template-columns`, `grid-template-rows`, `grid-template` | Jusqu’à 32 pistes explicites par axe. Longueurs, pourcentages, `fr` fractionnaires, `auto`, `repeat()` et `minmax()`. Le raccourci s’écrit `lignes / colonnes`. |
 | `grid-auto-rows`, `grid-auto-columns`, `grid-auto-flow` | Les tailles implicites se répètent. Placement par ligne ou colonne. `dense` réutilise les trous. |
 | `grid-row`, `grid-column` et variantes `-start`, `-end` | Ligne de départ et de fin, `auto` ou étendue `span 2`. Les lignes positives commencent à 1. `-1` désigne la dernière ligne explicite. |
@@ -66,6 +68,8 @@ Les feuilles restent locales au composant. Le moteur classe les sélecteurs par 
 | `border-spacing`, `border-collapse`, `vertical-align` | Espacement horizontal et vertical des cellules. `collapse` annule l’espacement sans fusion des traits. `top`, `middle` ou `bottom` pour le contenu des cellules et éléments en ligne. |
 
 ### Dimensions et calculs
+
+Les dimensions et leurs limites acceptent aussi `min-content`, `max-content` et `fit-content`. Ces valeurs utilisent le contenu et la police du rendu courant. `flex-basis: content` écarte la taille préférée de l’élément pour mesurer sa base. Voir la [répartition dans une rangée](flex.md#répartition).
 
 Les unités usuelles sont `px`, `em`, `rem` (base 16 px), `vw` et `vh`. Le zéro peut être écrit sans unité. Sur les dimensions, leurs limites et `flex-basis`, `calc()` accepte des parenthèses, des additions, des soustractions et des multiplications ou divisions par un nombre. Le compilateur vérifie les unités et réduit le calcul. La taille du parent, la police et la fenêtre restent prises en compte lors du rendu.
 

@@ -334,6 +334,12 @@ export function cascade(ctx, el, a, node, kind, inherited, root, type) {
       )
         build.features.add('GRID')
       if (key === 'ratio_x') build.features.add('RATIO')
+      if (
+        (key === 'layout' && [1, 7].includes(value)) ||
+        value === 'BASIS_CONTENT' ||
+        (typeof value === 'string' && /^DIM_(MIN|MAX|FIT)_CONTENT$/.test(value))
+      )
+        build.features.add('INTRINSIC')
       if (key === 'wall_x' || key === 'object_x') build.features.add('FIT_POSITION')
       if (key === 'box_mode') build.features.add('BOX_MODEL')
       if (key === 'wrap' && value) build.features.add('WRAPPING')

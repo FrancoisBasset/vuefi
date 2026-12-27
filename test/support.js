@@ -75,3 +75,11 @@ export async function simulate(data, width = 1280, height = 800) {
   }
   return { app, rgb, nodes, texts, find, click, fault, id, tap, type }
 }
+
+// Let firmware tests boot the exact component shown in a guide.
+export async function makeRecipe(dir, name) {
+  const md = await fs.readFile(path.join(root, 'docs', name + '.md'), 'utf8')
+  const component = /```vue\n([\s\S]*?)\n```/.exec(md)
+  if (!component) throw new Error('No Vue component in ' + name + '.md')
+  await fs.writeFile(path.join(dir, 'App.vue'), component[1])
+}

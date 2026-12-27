@@ -9,7 +9,7 @@ import path from 'node:path'
 import { machine } from '../src/qemu.js'
 import { makeMedia } from '../src/media/convert.js'
 import { build, inspectEFI } from '../src/build.js'
-import { example, scratch, simpleCounter } from './support.js'
+import { example, scratch, simpleCounter, makeRecipe } from './support.js'
 import { gallery, buildGallery } from '../tools/gallery.js'
 import { makeFilm, makeHD, film, measuredTone } from './film.js'
 import { makeLoop } from './loops.js'
@@ -29,6 +29,7 @@ async function boot(t, name, background, media = 'folder', pointing = 'tablet') 
   else if (name === 'phrases') await makePhrases(project)
   else if (name === 'loop') await makeLoop(project)
   else if (name === 'mp3') await makeMP3(project)
+  else if (name === 'flex') await makeRecipe(project, name)
   else if (name === 'photos') await makePhotos(project)
   else if (name === 'fill') await makeFraming(project)
   else if (name === 'typeface') await makeTypeProject(project)
@@ -1364,3 +1365,35 @@ test('OVMF · raw MP3 from FAT, HD Audio, pause, seek and resume', { timeout: 90
     t.diagnostic('MP3 channel ' + (channel + 1) + ' · ' + hz.toFixed(2) + ' Hz')
   }
 })
+
+test(
+  'OVMF · intrinsic flex, line stretching and stable focus in the departure board guide',
+  { timeout: 90000 },
+  async (t) => {
+    const { ui, keys, shot, capture, move, input } = await boot(t, 'flex', 0xffffff, 'cdrom')
+    assert.equal(ui.id('bay').w, 160)
+    await capture('flex-wide', await waitForFrame(shot, ui))
+    await keys('r', 'c')
+    ui.type('rc')
+    const lake = ui.id('lake')
+    assert.ok(lake.x < ui.id('bay').x)
+    assert.ok(ui.id('bay').focused)
+    assert.equal(lake.h, 52)
+    assert.equal(ui.id('cape').w, 320)
+    await waitForFrame(shot, ui)
+    const x = lake.x + lake.w - 8,
+      y = lake.y + lake.h - 9
+    await move(x, y)
+    ui.app.pointer(x, y, 0)
+    await input('mouse_button 1')
+    ui.app.pointer(x, y, 1)
+    await input('mouse_button 0')
+    ui.app.pointer(x, y, 0)
+    assert.ok(ui.find('Trajet Grand Lac'))
+    await capture('flex-compact', await waitForFrame(shot, ui, { x, y }))
+    await keys('c', 'tab', 'ret')
+    for (const key of [99, 9, 13]) ui.app.key(key)
+    assert.ok(ui.find('Trajet Cap'))
+    await waitForFrame(shot, ui, { x, y })
+  }
+)

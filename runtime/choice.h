@@ -8,7 +8,7 @@ static void draw_choice(Node *control, int first, int x, int y, int width, int h
     if (root->hidden) return;
     measure(first);
     size_item(root, width, height, 1);
-    size_children(first, 0);
+    size_branch(first, 0);
     place(first, x + margin(root->s.ml), y + scroll + max_i(0, (height - root->h) / 2));
     ClipRect outer = clip;
     clip.left = max_i(outer.left, x);

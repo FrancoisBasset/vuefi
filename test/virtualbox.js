@@ -15,7 +15,7 @@ import { makePhotos } from './photos.js'
 import { makeLoop } from './loops.js'
 import { makeMP3 } from './mp3.js'
 import { makeHD, measuredTone } from './film.js'
-import { scratch, preview } from './support.js'
+import { scratch, preview, makeRecipe } from './support.js'
 
 const exec = promisify(execFile)
 
@@ -158,6 +158,16 @@ async function virtualMachine(dir, iso, adapter, home) {
 
 function pixel(frame, x, y) {
   return frame.data.readUInt32BE((y * frame.width + x) * 4) >>> 8
+}
+function comparePanels(ui, ids) {
+  const panels = ids.map(ui.id)
+  return (f) => {
+    for (const { x, y, w, h } of panels) {
+      for (let j = y; j < y + h; j++)
+        for (let i = x; i < x + w; i++) if (pixel(f, i, j) !== ui.rgb[j * f.width + i]) return false
+    }
+    return true
+  }
 }
 
 async function verifySignal(t, vm, adapter) {
@@ -306,19 +316,33 @@ test('VirtualBox · media, paths and stereo capture', { timeout: 180000 }, async
     try {
       const first = await vm.waitFor((f) => pixel(f, 0, 0) === 0xe8eef4, 'Waypoints ISO', 30000)
       const ui = await preview(project, first.width, first.height)
-      const panels = ['art', 'map'].map(ui.id)
-      function matches(f) {
-        for (const { x, y, w, h } of panels) {
-          for (let j = y; j < y + h; j++)
-            for (let i = x; i < x + w; i++) if (pixel(f, i, j) !== ui.rgb[j * f.width + i]) return false
-        }
-        return true
-      }
+      const matches = comparePanels(ui, ['art', 'map'])
       await vm.waitFor(matches, 'both vector panels')
       await vm.key('13', '93', '26', 'a6')
       ui.type('rl')
       assert.ok(ui.find('78% / ready'))
       await vm.waitFor(matches, 'updated arc, light and stroke')
+    } finally {
+      await vm.close()
+    }
+  })
+  await t.test('compare the flexible departure board before and after wrapping', async (t) => {
+    const project = path.join(dir, 'board')
+    await fs.mkdir(project)
+    await makeRecipe(project, 'flex')
+    const { iso } = await build(project)
+    const vm = await virtualMachine(path.join(dir, 'board-vm'), iso, 'hda', profile)
+    try {
+      const first = await vm.waitFor((f) => pixel(f, 30, 90) === 0x186251, 'departure board ISO', 30000)
+      const ui = await preview(project, first.width, first.height)
+      const matches = comparePanels(ui, ['station'])
+      await vm.waitFor(matches, 'expanded panel')
+      await vm.key('13', '93', '2e', 'ae', '0f', '8f', '1c', '9c')
+      ui.type('rc')
+      ui.app.key(9)
+      ui.app.key(13)
+      assert.ok(ui.find('Trajet Grand Lac'))
+      await vm.waitFor(matches, 'compact panel and a keyboard selection')
     } finally {
       await vm.close()
     }
