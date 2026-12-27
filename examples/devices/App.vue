@@ -1,5 +1,6 @@
 <script setup>
 const items = uefi.devices
+const drivers = uefi.drivers
 const selected = ref(0)
 const volume = ref(0)
 const confirm = ref(false)
@@ -23,6 +24,11 @@ function change() {
   confirm.value = false
 }
 
+function detect() {
+  confirm.value = false
+  uefi.detectNetworkDrivers()
+}
+
 function save() {
   if (!uefi.volumes.length || uefi.volumes[volume.value].readOnly) return
   if (confirm.value) {
@@ -39,6 +45,7 @@ function save() {
     @keydown.f5="refresh"
     @keydown.f6="change"
     @keydown.f7="save"
+    @keydown.f8="detect"
   >
     <article>
       <header>
@@ -92,6 +99,14 @@ function save() {
         <p v-if="items.length" class="result" id="status">{{ items[selected].status }}</p>
         <h2 v-else>No PCI audio or network device reported</h2>
       </section>
+      <nav class="protocols">
+        <button id="probe" @click="detect">F8 Check drivers</button>
+        <p :class="{ label: drivers.snp }">SNP {{ drivers.snp ? 'yes' : 'no' }}</p>
+        <p :class="{ label: drivers.managedNetwork }">MNP {{ drivers.managedNetwork ? 'yes' : 'no' }}</p>
+        <p :class="{ label: drivers.wifi }">Wi-Fi 2 {{ drivers.wifi ? 'yes' : 'no' }}</p>
+        <p :class="{ label: drivers.supplicant }">Auth {{ drivers.supplicant ? 'yes' : 'no' }}</p>
+        <p :class="{ label: drivers.audioIo }">Audio I/O {{ drivers.audioIo ? 'yes' : 'no' }}</p>
+      </nav>
       <section class="save">
         <p>Save a hardware report on a writable test drive. Existing files are kept.</p>
         <nav>
@@ -129,7 +144,7 @@ main {
 }
 article {
   width: 690px;
-  gap: 16px;
+  gap: 12px;
 }
 header,
 footer,
@@ -138,7 +153,8 @@ nav {
   align-items: center;
   gap: 14px;
 }
-footer {
+footer,
+.protocols {
   justify-content: space-between;
 }
 .space,
@@ -154,8 +170,8 @@ footer {
   align-items: flex-end;
 }
 section {
-  padding: 18px;
-  gap: 14px;
+  padding: 16px;
+  gap: 12px;
   background: #1c3541;
   border-radius: 12px;
 }

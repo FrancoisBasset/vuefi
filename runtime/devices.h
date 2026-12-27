@@ -1,7 +1,25 @@
 #pragma once
-#include "pci.h"
+#include "net/discovery.h"
+
+static void driver_inventory(void) {
+    firmware_drivers.snp = protocol(0, &snp_id) != 0;
+    firmware_drivers.managedNetwork = protocol(0, &net_binding_id) != 0;
+    firmware_drivers.wifi = protocol(0, &wifi_id) != 0;
+    firmware_drivers.supplicant =
+        protocol(0, &supplicant_binding_id) != 0 || protocol(0, &supplicant_id) != 0;
+    firmware_drivers.audioIo = protocol(0, &audio_io_id) != 0;
+}
+
+static void detect_network_drivers(void) {
+    network_drivers(1);
+    driver_inventory();
+    sys.status = firmware_drivers.snp || firmware_drivers.wifi || firmware_drivers.managedNetwork
+                     ? L"UEFI network protocols detected"
+                     : L"No UEFI network protocol found. Try USB tethering.";
+}
 
 static void scan_hardware(void) {
+    driver_inventory();
     num_pci_devices = device_limit = 0;
     Handle *list = 0;
     u64 n = 0;
@@ -31,6 +49,8 @@ static void scan_hardware(void) {
             continue;
         }
         hw_add(list[i], id, class >> 8, type);
+        if ((class >> 24) == 2)
+            hw_stage(list[i], L"Not queried", L"PCI device found. Check the UEFI protocols.");
     }
     if (list) bs->free(list);
 }
@@ -56,7 +76,13 @@ static void report_number(int n) {
     } while (n > 0);
     report_text(buf + i);
 }
+static void report_protocol(Text name, int present) {
+    report_text(L"\r\n");
+    report_text(name);
+    report_text(present ? L": present" : L": absent");
+}
 static void report_build(void) {
+    driver_inventory();
     diagnostics_length = 0;
     report_text(L"VueFI hardware report\r\nUEFI ");
     report_text(sys.version);
@@ -72,6 +98,11 @@ static void report_build(void) {
         report_text(L"\r\nUSB audio: ");
         report_text(sys.usb_audio);
     }
+    report_protocol(L"UEFI Audio I/O", firmware_drivers.audioIo);
+    report_protocol(L"Simple Network", firmware_drivers.snp);
+    report_protocol(L"Managed Network Service Binding", firmware_drivers.managedNetwork);
+    report_protocol(L"Wi-Fi 2", firmware_drivers.wifi);
+    report_protocol(L"Supplicant", firmware_drivers.supplicant);
     report_text(L"\r\nPCI devices: ");
     report_number(num_pci_devices);
     if (device_limit) report_text(L" (truncated)");

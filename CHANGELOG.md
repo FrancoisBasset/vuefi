@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.84.0 · Vérifier les pilotes sur son PC
+
+Le modèle `devices` montre les protocoles réseau et audio détectés au démarrage. **F8** demande au firmware de lier ses pilotes réseau, sans lancer de connexion, et actualise les indicateurs. Le [rapport texte](docs/devices.md) précise les cinq résultats. Les composants peuvent lire `uefi.drivers` et appeler `uefi.detectNetworkDrivers()` indépendamment de la pile TCP/IP.
+
 ## 0.83.0 · Choose a network when creating a project and stream large movies over HTTPS
 
 - `vuefi new theatre -t streaming --network wifi` prepares placeholders and a local setup guide. Other connected starters accept Wi-Fi, Ethernet and RNDIS as appropriate. Never copy a .env file or WIFI.CFG from a starter.

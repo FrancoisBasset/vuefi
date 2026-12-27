@@ -271,6 +271,11 @@ function firmwareCall(ctx, n) {
   const field = property(n.callee),
     args = n.arguments
   const { features } = ctx.build
+  if (field === 'detectNetworkDrivers') {
+    if (args.length) ctx.source.fail(n, 'Call uefi.detectNetworkDrivers() without arguments.')
+    features.add('DEVICES')
+    return 'if (!fault) detect_network_drivers();'
+  }
   if (field === 'exportDiagnostics' && args.length === 1) {
     for (const f of ['DEVICES', 'REPORT', 'VOLUMES', 'AUDIO']) features.add(f)
     return `export_report(${expect(ctx, args[0], expr(ctx, args[0]), 'number')});`

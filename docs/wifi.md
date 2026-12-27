@@ -12,6 +12,8 @@ Démarrez votre support. Le modèle demande un relevé des points d’accès. Ch
 
 **F5** charge le profil de la clé si vous en avez préparé un. Dès que l’adresse IP s’affiche, appuyez sur **F6** ou **Test HTTPS** pour appeler `https://example.com/` une seule fois. La réponse attendue est `HTTPS · HTTP 200 OK`. Une erreur de DNS ou de certificat après l’obtention d’une adresse indique l’étape à vérifier. Aucune requête HTTP de test ne part sans cette action.
 
+Pour vérifier les pilotes sans profil ni mot de passe, lancez [devices](devices.md) et appuyez sur **F8**. Les colonnes **Wi-Fi 2** et **Auth** indiquent les services radio et d’authentification disponibles.
+
 La présence de `No UEFI Wi-Fi 2 driver` signifie que VueFI n’a pas trouvé ce protocole. Essayez [Ethernet](network.md), [un partage USB RNDIS](network.md#adaptateur-usb-rndis) ou vérifiez les options et les pilotes préamorçage fournis par le constructeur. Le contrôleur Virtio de `vuefi run --network nat` simule une carte Ethernet, même si le PC hôte utilise le Wi-Fi. Le navigateur de `vuefi dev` ne pilote pas la radio.
 
 Pour utiliser le Wi-Fi depuis un autre composant, par exemple pour appeler une API, lancez `vuefi new client -t http-client --network wifi`. La CLI prépare les deux fichiers de configuration ci-dessous. Le client charge alors le profil privé à son démarrage. La saisie interactive reste propre au modèle `wifi`.

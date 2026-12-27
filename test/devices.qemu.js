@@ -7,41 +7,56 @@ import { build } from '../src/build.js'
 import { example, scratch } from './support.js'
 import { openVM } from './ovmf.js'
 
-test('OVMF · hardware report is written only on confirmation and never replaces an existing report', async (t) => {
-  const project = await scratch(t)
-  await fs.copyFile(path.join(example('devices'), 'App.vue'), path.join(project, 'App.vue'))
-  const { iso } = await build(project)
-  // The only writable medium is this disposable copy of the test ISO.
-  const source = path.join(project, 'test-stick.img')
-  await fs.copyFile(iso, source)
-  const vm = machine(source, ['-display', 'none', '-qmp', 'stdio', '-monitor', 'none'], 'usb')
-  const stick = vm.args.findIndex((a) => a.endsWith('id=stick'))
-  assert.ok(stick > 0)
-  vm.args[stick] = vm.args[stick].replace('readonly=on', 'readonly=off')
-  const { keys, capture, sound } = await openVM(t, vm, {
-    name: 'devices',
-    media: 'usb',
-    project,
-    pointing: 'hda',
-    background: 0x10232c
-  })
-  await keys('f7')
-  await capture('devices-confirm')
-  assert.ok(!(await fs.readFile(source)).includes('VUEFI001TXT'))
-  await keys('f7', 'f7', 'f7')
-  await capture('devices-written')
-  await sound()
-  const disk = await fs.readFile(source)
-  for (const name of ['VUEFI001TXT', 'VUEFI002TXT']) assert.ok(disk.includes(name), name)
-  assert.ok(!disk.includes('VUEFI003TXT'))
-  const start = disk.indexOf('VueFI hardware report')
-  assert.ok(start !== -1)
-  const report = disk.toString('ascii', start, disk.indexOf(0, start))
-  assert.match(report, /Audio status: Ready/)
-  assert.match(report, /HD Audio 8086:2668 class=040300/)
-  assert.match(report, /PCM stereo 16-bit Hz=48000/)
-  assert.ok(disk.includes(report, start + report.length))
-})
+for (const network of ['none', 'nat'])
+  test(
+    'OVMF · only confirmed hardware reports are saved, with driver availability · ' + network,
+    async (t) => {
+      const project = await scratch(t)
+      await fs.copyFile(path.join(example('devices'), 'App.vue'), path.join(project, 'App.vue'))
+      const { iso } = await build(project)
+      // The only writable medium is this disposable copy of the test ISO.
+      const source = path.join(project, 'test-stick.img')
+      await fs.copyFile(iso, source)
+      const vm = machine(source, ['-display', 'none', '-qmp', 'stdio', '-monitor', 'none'], 'usb', network)
+      const stick = vm.args.findIndex((a) => a.endsWith('id=stick'))
+      assert.ok(stick > 0)
+      vm.args[stick] = vm.args[stick].replace('readonly=on', 'readonly=off')
+      const { keys, capture, sound } = await openVM(t, vm, {
+        name: 'devices-' + network,
+        media: 'usb',
+        project,
+        pointing: 'hda',
+        background: 0x10232c
+      })
+      await keys('f7')
+      await capture('devices-confirm-' + network)
+      await keys('f8')
+      await capture('devices-probe-' + network)
+      // The driver check also cancels the previous confirmation.
+      await keys('f7')
+      assert.ok(!(await fs.readFile(source)).includes('VUEFI001TXT'))
+      await keys('f7', 'f7', 'f7')
+      await capture(network === 'none' ? 'devices-written' : 'devices-network-written')
+      await sound()
+      const disk = await fs.readFile(source)
+      for (const name of ['VUEFI001TXT', 'VUEFI002TXT']) assert.ok(disk.includes(name), name)
+      assert.ok(!disk.includes('VUEFI003TXT'))
+      const start = disk.indexOf('VueFI hardware report')
+      assert.ok(start !== -1)
+      const report = disk.toString('ascii', start, disk.indexOf(0, start))
+      t.diagnostic(report.replaceAll('\r\n', ' · '))
+      assert.match(report, /Audio status: Ready/)
+      assert.match(report, /UEFI Audio I\/O: absent/)
+      assert.match(report, /Wi-Fi 2: absent/)
+      assert.match(report, /Supplicant: absent/)
+      for (const protocol of ['Simple Network', 'Managed Network Service Binding'])
+        assert.ok(report.includes(protocol + (network === 'nat' ? ': present' : ': absent')), protocol)
+      assert.doesNotMatch(report, /SSID|MAC address|password|https?:|@/i)
+      assert.match(report, /HD Audio 8086:2668 class=040300/)
+      assert.match(report, /PCM stereo 16-bit Hz=48000/)
+      assert.ok(disk.includes(report, start + report.length))
+    }
+  )
 
 for (const pointing of ['hda', 'audio'])
   test('OVMF · sound check routes the test tone to each channel through ' + pointing, async (t) => {

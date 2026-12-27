@@ -74,6 +74,9 @@ function firmware(ctx, n, field) {
     case 'audioDevice':
       features.add('AUDIO')
       return str('sys.audio_device')
+    case 'drivers':
+      features.add('DEVICES')
+      return { type: 'drivers', firmware: true }
     case 'devices':
       features.add('DEVICES')
       features.add('AUDIO')
@@ -138,6 +141,11 @@ function member(ctx, n) {
       n,
       'Read radio.status, playing, buffering, error, bufferedMs, name, title, bitrate, frequency, volume, seconds, peak or receivedKiB.'
     )
+  }
+  if (object.type === 'drivers') {
+    if (['snp', 'managedNetwork', 'wifi', 'supplicant', 'audioIo'].includes(p))
+      return bool('firmware_drivers.' + p)
+    ctx.source.fail(n, 'Read uefi.drivers.snp, managedNetwork, wifi, supplicant or audioIo.')
   }
   if (object.type === 'network') return networkField(ctx, n, p)
   if (object.audioBus) {

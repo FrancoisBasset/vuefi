@@ -1,4 +1,5 @@
 #pragma once
+#include "../protocols.h"
 // Prefer a private Managed Network child if firmware already owns the
 // Simple Network driver. Polling SNP behind MNP can lose the response
 // between two frames. Completion events never call into lwIP directly.
@@ -53,8 +54,6 @@ struct ManagedNetwork {
 };
 _Static_assert(__builtin_offsetof(ManagedRx, body) == 72, "EFI_MANAGED_NETWORK_RECEIVE_DATA");
 _Static_assert(__builtin_offsetof(ManagedTx, part) == 32, "EFI_MANAGED_NETWORK_TRANSMIT_DATA");
-static const Guid net_binding_id = {
-    0xf36ff770, 0xa7e1, 0x42cf, {0x9e, 0xd2, 0x56, 0xf0, 0xf2, 0x71, 0xf4, 0x4c}};
 static const Guid managed_id = {0x7ab33a91, 0xace5, 0x4326, {0xb5, 0x72, 0xe7, 0xee, 0x33, 0xd3, 0x9f, 0x16}};
 static struct {
     NetBinding *factory;

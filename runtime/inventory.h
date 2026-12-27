@@ -7,6 +7,10 @@ typedef struct {
     Text type, driver, status;
     int rate, pin, dac, mixer;
 } Hardware;
+static struct {
+    int snp, managedNetwork, wifi, supplicant, audioIo;
+} firmware_drivers;
+static void detect_network_drivers(void);
 static Hardware pci_inventory[48];
 static int num_pci_devices, device_limit;
 static void hw_hex(u16 *to, u32 value, int digits) {

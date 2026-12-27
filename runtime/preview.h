@@ -1,4 +1,9 @@
 #pragma once
+#if USE_DEVICES
+static void detect_network_drivers(void) {
+    sys.status = L"Preview only. Boot in UEFI to check drivers.";
+}
+#endif
 #if USE_OUTPUTS
 static void select_output(int index) {
     check(index == 0, L"Select an available output");

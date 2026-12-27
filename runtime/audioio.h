@@ -1,4 +1,5 @@
 #pragma once
+#include "protocols.h"
 // EFI_AUDIO_IO_PROTOCOL revision 4 (OpenCorePkg, AudioIo.h). The provider
 // owns the controller and DMA. Never mix PCI programming with its calls.
 typedef struct AudioIo AudioIo;
@@ -16,8 +17,6 @@ struct AudioIo {
     Status (*stop)(AudioIo *);
 };
 _Static_assert(sizeof(AudioPort) == 24 && __builtin_offsetof(AudioIo, stop) == 48, "EFI Audio I/O ABI");
-static const Guid audio_io_id = {
-    0x22266891, 0x2032, 0x4bae, {0xb7, 0xb5, 0x43, 0x74, 0xe7, 0x32, 0x09, 0x49}};
 enum { IO_BITS16 = 2, IO_44 = 32, IO_48 = 64, IO_FRAMES = AUDIO_PERIOD * 75, IO_GUARD = 512 * 1024 };
 typedef struct {
     int index, kind, rate;

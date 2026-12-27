@@ -184,7 +184,7 @@ Avec `vuefi dev`, l’interface s’appelle `preview`. Elle reflète l’indicat
 
 ## Dépannage sur une machine physique
 
-1. Lancez `vuefi network` dans le terminal pour connaître les contrôleurs PCI. Le modèle [devices](devices.md) permet de consulter ceux que voit le firmware.
+1. Lancez `vuefi network` dans le terminal pour connaître les contrôleurs PCI. Dans [devices](devices.md), appuyez sur **F8** pour vérifier les protocoles SNP, MNP et Wi-Fi disponibles dans le firmware.
 2. En présence du message `No UEFI network driver (SNP)`, vérifiez si le fabricant propose une pile réseau UEFI pour cette carte. La présence d’un contrôleur PCI et le bon fonctionnement de Linux sur la même machine ne garantissent pas la disponibilité d’un pilote UEFI.
 3. En cas de délai dépassé, vérifiez le câble, le serveur DHCP et les éventuels contrôles d’accès du réseau. Dans VirtualBox, utilisez le mode EFI et une carte en mode NAT, câble connecté. Vérifiez que le firmware dispose d’un pilote correspondant.
 

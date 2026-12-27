@@ -1,7 +1,7 @@
 #pragma once
 #include "stack.h"
 #include "../codec.h"
-#include "../pci.h"
+#include "discovery.h"
 
 // UEFI 2.11 §24.1. All packet buffers belong to VueFI. A successful
 // Transmit lends one buffer to SNP until GetStatus recycles it.
@@ -29,7 +29,6 @@ struct Snp {
 };
 _Static_assert(__builtin_offsetof(SnpMode, mac) == 552, "EFI_SIMPLE_NETWORK_MODE");
 _Static_assert(__builtin_offsetof(Snp, mode) == 120, "EFI_SIMPLE_NETWORK_PROTOCOL");
-static const Guid snp_id = {0xa19832b9, 0xac25, 0x11d3, {0x9a, 0x2d, 0, 0x90, 0x27, 0x3f, 0xc1, 0x4d}};
 static const Guid random_id = {0x3152bca5, 0xeade, 0x433d, {0x86, 0x2e, 0xc0, 0x1c, 0xdc, 0x29, 0x1f, 0x44}};
 typedef struct RandomProtocol RandomProtocol;
 struct RandomProtocol {
@@ -69,22 +68,6 @@ unsigned vf_net_random(void) {
     static u32 state;
     state = (state ^ (u32)__builtin_ia32_rdtsc()) * 1664525u + 1013904223u;
     return state;
-}
-
-// A firmware taking the short USB boot path may not have bound its
-// network driver yet. Ask it to connect just the network controllers.
-static void network_drivers(int wireless) {
-    if (!bs->connect || (!wireless && protocol(0, &snp_id))) return;
-    Handle *list = 0;
-    u64 count = 0;
-    if (bs->handles(2, &pci_io_id, 0, &count, &list)) return;
-    for (u64 i = 0; i < count; i++) {
-        PciIo *io = protocol(list[i], &pci_io_id);
-        u32 class;
-        if (io && io->config && !io->config(io, 2, 8, 1, &class) && (class >> 24) == 2)
-            bs->connect(list[i], 0, 0, 1);
-    }
-    bs->free(list);
 }
 
 #if NET_USB

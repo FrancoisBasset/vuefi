@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import { compile } from '../src/compiler/index.js'
 import { inspectDevices } from '../src/devices.js'
 import { example, scratch, preview } from './support.js'
 
@@ -45,9 +46,23 @@ test('the preview explicitly labels simulated devices and cannot write a report'
   const ui = await preview(example('devices'), 800, 600)
   assert.equal(ui.id('status').text, 'Simulated output')
   assert.equal(ui.id('pci').text, '0000:0000')
+  assert.equal(compile(example('devices')).network, false)
   ui.click('F5 Refresh')
+  ui.tap('probe')
+  assert.match(ui.id('message').text, /Preview only/)
+  assert.ok(ui.texts().includes('Wi-Fi 2 no'))
   assert.equal(ui.fault(), '')
   assert.ok(!ui.texts().some((s) => s.includes('Saved ')))
+})
+
+test('driver checks reject unrecognised protocols and parameters before native compilation', async (t) => {
+  const unknown = await scratch(t, '<template><p>{{ uefi.drivers.bluetooth }}</p></template>')
+  assert.throws(() => compile(unknown), /uefi\.drivers\.snp/)
+  const invalid = await scratch(
+    t,
+    '<template><button @click="uefi.detectNetworkDrivers(1)">Check</button></template>'
+  )
+  assert.throws(() => compile(invalid), /without arguments/)
 })
 
 test('report export accepts a volume index only', async (t) => {
