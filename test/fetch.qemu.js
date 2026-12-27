@@ -1,5 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import https from 'node:https'
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
 import http from 'node:http'
 import { once } from 'node:events'
 import fs from 'node:fs/promises'
@@ -13,6 +16,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { openVM } from './ovmf.js'
 
 if (process.argv.includes('--capture')) process.env.VUEFI_CAPTURE_DIR = path.resolve('dist', 'captures')
+const plain = process.argv.includes('--tls-only') ? test.skip : test
 async function listen(t, server) {
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
@@ -22,8 +26,9 @@ async function listen(t, server) {
   })
   return 'http://10.0.2.2:' + server.address().port
 }
-async function boot(t, source, tag, network = {}, background = 0x101e29) {
+async function boot(t, source, tag, network = {}, background = 0x101e29, ca) {
   const project = await scratch(t, source)
+  if (ca) await fs.writeFile(path.join(project, 'trust.pem'), ca)
   await fs.writeFile(
     path.join(project, 'vuefi.config.json'),
     JSON.stringify({
@@ -40,6 +45,8 @@ async function boot(t, source, tag, network = {}, background = 0x101e29) {
   )
   const { iso } = await build(project)
   const vm = machine(iso, ['-display', 'none', '-qmp', 'stdio', '-monitor', 'none'], 'usb', 'nat')
+  // Advancing the guest clock exercises expiry without changing the host.
+  if (ca) vm.args.push('-rtc', 'base=' + new Date(Date.now() + 36 * 3600000).toISOString().slice(0, 19))
   return openVM(t, vm, { name: tag, background, media: 'usb', project })
 }
 const screen = `</script>
@@ -59,7 +66,7 @@ async function verify(vm, tag) {
   await vm.capture(tag, f)
   assert.ok(f.rgb.includes(0x12efb7), 'EFI application reported an error')
 }
-test(
+plain(
   'OVMF · native fetch, redirects, HTTP verbs, headers, JSON and binary responses',
   { timeout: 110000 },
   async (t) => {
@@ -148,7 +155,7 @@ test(
   }
 )
 
-test(
+plain(
   'OVMF · simultaneous requests, cancel, timeout, malformed JSON and a 1 MiB body',
   { timeout: 95000 },
   async (t) => {
@@ -227,7 +234,7 @@ test(
   }
 )
 
-test('OVMF + preview · HTTP starter reads the installed loopback example', { timeout: 80000 }, async (t) => {
+plain('OVMF + preview · HTTP starter reads the installed loopback example', { timeout: 80000 }, async (t) => {
   const log = []
   const demo = await demoServer(0, (line) => log.push(line))
   t.after(() => demo.close())
@@ -259,7 +266,7 @@ test('OVMF + preview · HTTP starter reads the installed loopback example', { ti
   assert.deepEqual(log, ['GET /status', 'GET /status'])
 })
 
-test('demo server · fixed catalog, binary ranges, CORS and no directory serving', async (t) => {
+plain('demo server · fixed catalog, binary ranges, CORS and no directory serving', async (t) => {
   const demo = await demoServer(0)
   t.after(() => demo.close())
   const url = 'http://127.0.0.1:' + demo.port
@@ -275,3 +282,212 @@ test('demo server · fixed catalog, binary ranges, CORS and no directory serving
   assert.equal((await fetch(file, { headers: { Range: 'bytes=9000000-' } })).status, 416)
   assert.equal((await fetch(url + '/package.json')).status, 404)
 })
+
+async function issue(t) {
+  const dir = await scratch(t)
+  const run = (...args) => promisify(execFile)('openssl', args, { cwd: dir })
+  const read = (name) => fs.readFile(path.join(dir, name))
+  for (const name of ['test', 'other']) {
+    await run(
+      'req',
+      '-x509',
+      '-newkey',
+      'rsa:2048',
+      '-sha256',
+      '-nodes',
+      '-days',
+      '4',
+      '-subj',
+      '/CN=VueFI ' + name,
+      '-addext',
+      'basicConstraints=critical,CA:TRUE',
+      '-addext',
+      'keyUsage=critical,keyCertSign,cRLSign',
+      '-keyout',
+      name + '.key',
+      '-out',
+      name + '.pem'
+    )
+  }
+  async function leaf(name, ip, authority, days, ec) {
+    const type = ec ? ['ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1'] : ['rsa:2048']
+    await run(
+      'req',
+      '-new',
+      '-newkey',
+      ...type,
+      '-nodes',
+      '-subj',
+      '/CN=VueFI test endpoint',
+      '-keyout',
+      name + '.key',
+      '-out',
+      name + '.csr'
+    )
+    await fs.writeFile(
+      path.join(dir, name + '.cnf'),
+      'basicConstraints=critical,CA:FALSE\nkeyUsage=digitalSignature\nextendedKeyUsage=serverAuth\nsubjectAltName=IP:' +
+        ip +
+        '\n'
+    )
+    await run(
+      'x509',
+      '-req',
+      '-in',
+      name + '.csr',
+      '-CA',
+      authority + '.pem',
+      '-CAkey',
+      authority + '.key',
+      '-CAcreateserial',
+      '-days',
+      String(days),
+      '-sha256',
+      '-out',
+      name + '.pem',
+      '-extfile',
+      name + '.cnf'
+    )
+    return { key: await read(name + '.key'), cert: await read(name + '.pem') }
+  }
+  const main = await leaf('actual', '10.0.2.2', 'test', 2, true)
+  const rsa = await leaf('rsa', '10.0.2.2', 'test', 2, false)
+  const wrong = await leaf('wrong', '10.0.2.9', 'test', 2, true)
+  const unknown = await leaf('unknown', '10.0.2.2', 'other', 2, true)
+  const expired = await leaf('expired', '10.0.2.2', 'test', 1, true)
+  return { ca: await read('test.pem'), main, rsa, wrong, unknown, expired }
+}
+
+test(
+  'OVMF · verified TLS 1.2 and 1.3, wrong host, unknown issuer, invalid dates and HTTPS downgrade',
+  { timeout: 140000 },
+  async (t) => {
+    const certs = await issue(t)
+    const api = {},
+      calls = [],
+      errors = []
+    for (const name of ['main', 'rsa', 'wrong', 'unknown', 'expired']) {
+      const version = name === 'rsa' ? 'TLSv1.2' : 'TLSv1.3'
+      const server = https.createServer(
+        { ...certs[name], minVersion: version, maxVersion: version },
+        (req, res) => {
+          calls.push([name, req.url, req.socket.getProtocol()])
+          if (req.url === '/down') return res.writeHead(302, { Location: 'http://10.0.2.2:8181/plain' }).end()
+          res.end('{"result":"secure"}')
+        }
+      )
+      server.on('tlsClientError', (err) => errors.push([name, err.code]))
+      api[name] = (await listen(t, server)).replace('http:', 'https:')
+    }
+    const vm = await boot(
+      t,
+      `<script setup>
+    const note=ref('Connecting')
+    const failed=ref(false)
+    async function valid(url){
+      const response=await fetch(url)
+      const data=await response.json()
+      if(!response.ok||data.result!=='secure')throw new Error('Bad TLS reply')
+    }
+    async function reject(url){
+      try{await fetch(url)}
+      catch(e){if(e.message.includes('timed out'))throw e;return}
+      throw new Error('Accepted '+url)
+    }
+    onMounted(async()=>{
+      try{
+        await valid('${api.main}/one')
+        await valid('${api.rsa}/two')
+        await reject('${api.unknown}/private')
+        await reject('${api.wrong}/private')
+        await reject('${api.expired}/private')
+        await reject('${api.main}/down')
+        await valid('${api.main}/again')
+        note.value='All checks passed'
+      }catch(e){note.value=e.message;failed.value=true}
+    })
+  ` + screen,
+      'tls',
+      { ca: './trust.pem' },
+      0x101e29,
+      certs.ca
+    )
+    try {
+      await verify(vm, 'verified-https')
+    } finally {
+      t.diagnostic(JSON.stringify({ calls, errors }))
+    }
+    assert.deepEqual(calls, [
+      ['main', '/one', 'TLSv1.3'],
+      ['rsa', '/two', 'TLSv1.2'],
+      ['main', '/down', 'TLSv1.3'],
+      ['main', '/again', 'TLSv1.3']
+    ])
+    for (const name of ['unknown', 'wrong', 'expired'])
+      assert.ok(
+        errors.some((e) => e[0] === name),
+        'TLS rejected before HTTP for ' + name
+      )
+  }
+)
+
+if (process.argv.includes('--public'))
+  test('OVMF · optional public DNS and HTTPS round trip', { timeout: 110000 }, async (t) => {
+    // The default CI suite is loopback-only. This opt-in request includes no
+    // device identifiers, cookies, addresses from the Wi-Fi profile or tokens.
+    const vm = await boot(
+      t,
+      `<script setup>
+    const net=useNetwork()
+    const note=ref('DNS and HTTPS')
+    const failed=ref(false)
+    onMounted(async()=>{
+      try{
+        const r=await fetch('https://example.com/',{timeout:20000})
+        if(!r.ok)throw new Error('Public HTTP '+r.status)
+        const page=await r.text()
+        if(!page.includes('Example Domain'))throw new Error('Unexpected public document')
+        note.value='All checks passed'
+      }catch(e){note.value=e.message;failed.value=true}
+    })
+  ` + screen,
+      'internet'
+    )
+    await verify(vm, 'public-https')
+  })
+
+test(
+  'OVMF · weather starter receives a local sample and can switch to public HTTPS',
+  { timeout: 140000 },
+  async (t) => {
+    const log = []
+    const demo = await demoServer(0, (line) => log.push(line))
+    t.after(() => demo.close())
+    const source = (await fs.readFile(path.join(example('weather'), 'App.vue'), 'utf8'))
+      .replaceAll(':8181', ':' + demo.port)
+      .replace(
+        '</article>',
+        `
+      <div v-if="!busy && city==='Sample' && wind==='7.3' && temperature==='18.5' && humidity==='64'" style="width:28px;height:7px;background:#a4f5c2"/>
+      <div v-if="!busy && city==='Paris' && measured!=='' && temperature!=='' && wind!==''" style="width:28px;height:7px;background:#ca7f7d"/>
+      <div v-if="error" style="width:28px;height:7px;background:#decade"/>
+    </article>`
+      )
+    const vm = await boot(t, source, 'weather', { timeout: 20000 }, 0x10233d)
+    async function press(id, marker) {
+      const btn = vm.ui.id(id)
+      await vm.move(btn.x + btn.w / 2, btn.y + btn.h / 2)
+      await vm.input('mouse_button 1')
+      await vm.input('mouse_button 0')
+      const frame = await vm.until(
+        (f) => f.rgb.includes(marker) || f.rgb.includes(0xdecade),
+        'weather for ' + id
+      )
+      await vm.capture('weather-' + id, frame)
+      assert.ok(frame.rgb.includes(marker))
+    }
+    await press('sample', 0xa4f5c2)
+    assert.deepEqual(log, ['GET /weather'])
+    if (process.argv.includes('--public')) await press('paris', 0xca7f7d)
+  }
+)

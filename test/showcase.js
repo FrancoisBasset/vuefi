@@ -40,6 +40,7 @@ const apps = [
   ['network', 0x101e29],
   ['wifi', 0x101f26],
   ['http-client', 0x101927],
+  ['weather', 0x10233d],
   ['studio', 0x10181b],
   ['testcard', 0xe6e5dc]
 ]

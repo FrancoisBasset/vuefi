@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.68.0 · Verified HTTPS from firmware
+
+- Ship the native Mbed TLS 4.1.2 client, UEFI clock and entropy adapters, a trust snapshot from Node.js and optional project CA files. No system SDK, extra package or download is required at build time.
+- Try the weather starter with Open-Meteo or a local sample. Test TLS 1.2 and 1.3, incorrect hostname, expiry, untrusted issuer and HTTPS downgrade on a loopback server under OVMF.
+- Public DNS, HTTPS and live forecast requests can be tested explicitly with `npm run test:fetch -- --public`.
+
 ## 0.67.0 · Native fetch and JSON
 
 - Compile async lifecycle hooks and handlers into native continuations. Add requests, cancellation, progress, response metadata, byte buffers and bounded JSON projection into reactive lists.

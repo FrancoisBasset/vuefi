@@ -109,3 +109,32 @@ test('network · config diagnostics never print input values', async (t) => {
     (e) => !e.message.includes(secret) && e.message.includes('JSON')
   )
 })
+
+test('network · TLS trust is scoped to the app and rejects private keys and paths outside it', async (t) => {
+  const dir = await scratch(
+    t,
+    `<script setup>
+    onMounted(async()=>{ await fetch('https://example.com/') })
+  </script><template><p>HTTPS</p></template>`
+  )
+  const set = (ca) => fs.writeFile(path.join(dir, 'vuefi.config.json'), JSON.stringify({ network: { ca } }))
+  const { rootCertificates } = await import('node:tls')
+  assert.equal(compile(dir).tls, true)
+  assert.equal(compile(example('network')).tls, false)
+  const file = path.join(dir, 'roots.pem')
+  await fs.writeFile(file, rootCertificates[0])
+  await set('./roots.pem')
+  const program = compile(dir)
+  assert.equal(program.anchors.length, 1)
+  assert.ok(program.files.includes(file))
+  for (const name of ['../roots.pem', '/tmp/other.crt', '.env', true, 'missing.crt']) {
+    await set(name)
+    assert.throws(() => compile(dir), /network.ca/)
+  }
+  await set('roots.pem')
+  await fs.writeFile(file, rootCertificates[0] + '\n-----BEGIN PRIVATE KEY-----\nPRIVATE_SENTINEL')
+  assert.throws(
+    () => compile(dir),
+    (err) => err.message.includes('network.ca') && !err.message.includes('PRIVATE_SENTINEL')
+  )
+})

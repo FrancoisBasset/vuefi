@@ -137,6 +137,11 @@ try {
   ])
     assert.ok(paths.has('runtime/vendor/' + file), 'Missing decoder file ' + file)
   for (const name of [
+    'runtime/vendor/mbedtls/LICENSE',
+    'runtime/vendor/mbedtls/tf-psa-crypto/LICENSE',
+    'runtime/net/tls/sources.list',
+    'runtime/net/tls/session.c',
+    'runtime/vendor/mbedtls/library/ssl_tls.c',
     'runtime/vendor/lwip/COPYING',
     'runtime/vendor/lwip/core/tcp.c',
     'runtime/net/port/arch/cc.h',
@@ -163,6 +168,13 @@ try {
   assert.match(await fs.readFile(path.join(radio, '.gitignore'), 'utf8'), /WIFI\.CFG/)
   inspectEFI(await fs.readFile(path.join(radio, 'dist/EFI/BOOT/BOOTX64.EFI')))
   console.log('✓ Installed CLI built Wi-Fi and the native TCP/IP stack without credentials')
+  await npm(cwd, 'exec', '--offline', '--', 'vuefi', 'new', 'weather-lab', '-t', 'weather', '-y')
+  const weather = path.join(cwd, 'weather-lab')
+  await npm(weather, 'exec', '--offline', '--', 'vuefi', 'build')
+  const web = await fs.readFile(path.join(weather, 'dist/EFI/BOOT/BOOTX64.EFI'))
+  inspectEFI(web)
+  assert.ok(web.includes('Mbed TLS files'))
+  console.log('✓ Installed CLI compiled HTTPS and its trust store offline')
   await npm(cwd, 'exec', '--offline', '--', 'vuefi', 'new', 'orbit', '-t', 'dashboard', '-y')
   const child = path.join(cwd, 'orbit')
   await checkDev(child)

@@ -26,7 +26,7 @@ function fingerprint(root) {
       if (entry.isDirectory()) scan(file)
       else if (
         entry.isFile() &&
-        /(vuefi\.config\.json|\.(vue|html?|txt|css|svg|jpe?g|bmp|webp|png|mp4|mov|m4v|webm|mkv|avi|gif|wav|mp3|aac|m4a|ogg|ogv|oga|opus|flac|vtt|vfm|ttf|otf|woff))$/i.test(
+        /(vuefi\.config\.json|\.(vue|html?|txt|css|pem|crt|svg|jpe?g|bmp|webp|png|mp4|mov|m4v|webm|mkv|avi|gif|wav|mp3|aac|m4a|ogg|ogv|oga|opus|flac|vtt|vfm|ttf|otf|woff))$/i.test(
           file
         )
       ) {

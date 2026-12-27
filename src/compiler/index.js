@@ -138,6 +138,7 @@ export function compile(project, { check = false, mediaCache, editable = false, 
   const repeated = Math.min(16 - build.players, build.repeatedPlayers)
   if (build.repeatedPlayers && !repeated)
     throw new Error('Reserve at least one of the 16 media players for v-for.')
+  if (build.features.has('WEB')) build.features.add('TLS')
   if (build.features.has('OUTPUTS')) build.features.add('MEDIA')
   if (build.features.has('VOLUMES')) build.features.add('STORAGE')
   if (build.features.has('FILES')) build.features.add('STORAGE')
@@ -368,6 +369,7 @@ export function compile(project, { check = false, mediaCache, editable = false, 
     movies: build.features.has('MOVIE'),
     web: build.features.has('WEB'),
     tls: build.features.has('TLS'),
+    anchors: build.anchors,
     network: build.features.has('NETWORK'),
     audio: build.features.has('AUDIO'),
     stream: build.features.has('STREAM'),

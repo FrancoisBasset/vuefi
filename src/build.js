@@ -137,6 +137,9 @@ async function linkProject(project, { preview = false, onStage, storage, preview
         'LICENSE',
         'THIRD_PARTY.md',
         ...(program.network ? ['runtime/vendor/lwip/COPYING'] : []),
+        ...(program.tls
+          ? ['runtime/vendor/mbedtls/LICENSE', 'runtime/vendor/mbedtls/tf-psa-crypto/LICENSE']
+          : []),
         ...(program.wuffs ? ['runtime/vendor/LICENSE-MIT'] : []),
         ...(program.mp3 ? ['runtime/vendor/LICENSE-CC0'] : []),
         ...(program.vorbis ? ['runtime/vendor/LICENSE-stb'] : []),
@@ -282,6 +285,11 @@ async function targetBuild(
       opts
     )
     link.push('stack.o')
+    if (program.tls) {
+      onStage('Compiling HTTPS and trusted certificates')
+      const { buildTls } = await import('./tls.js')
+      link.push(...(await buildTls({ runtime, tools, machine, opts, native, anchors: program.anchors })))
+    }
   }
   if (styles?.length) link.push('values.o')
   if (program.movies) link.push('avc.o')

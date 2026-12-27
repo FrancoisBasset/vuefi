@@ -1,3 +1,4 @@
+import { readAuthorities } from './trust.js'
 import fs from 'node:fs'
 import path from 'node:path'
 import { isIP } from 'node:net'
@@ -48,6 +49,7 @@ export function validateNetwork(config) {
       'gateway',
       'dns',
       'wifi',
+      'ca',
       'preferredInterface'
     ],
     'network'
@@ -99,6 +101,11 @@ export function networkConfig(build) {
   const { config, file } = readConfig(build.root)
   if (file) build.dependencies.add(file)
   const n = validateNetwork(config)
+  if ('ca' in n) {
+    const bundle = readAuthorities(build.root, n.ca)
+    build.dependencies.add(bundle.path)
+    build.anchors = bundle.certs
+  }
   if (!build.features.has('NETWORK')) return []
   // Only booleans, integers and validated address literals reach native code.
   const flags = {

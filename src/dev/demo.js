@@ -65,6 +65,12 @@ export async function demoServer(port = 8181, report = () => {}) {
       report(req.method + ' /status')
       return send({ message: 'Hello from the other side!', status: 'online', version: 1 })
     }
+    if (req.url === '/weather') {
+      report(req.method + ' /weather')
+      return send({
+        current: { time: 'Sample', temperature_2m: 18.5, wind_speed_10m: 7.3, relative_humidity_2m: 64 }
+      })
+    }
     if (req.url === '/videos') {
       const base = 'http://' + host
       report(req.method + ' /videos')

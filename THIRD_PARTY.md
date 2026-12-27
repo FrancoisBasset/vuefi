@@ -118,3 +118,18 @@ UEFI programs that use networking link the Ethernet and TCP/IP modules of
 [lwIP 2.2.1](https://github.com/lwip-tcpip/lwip/tree/STABLE-2_2_1_RELEASE)
 under its [BSD license](runtime/vendor/lwip/COPYING). The notice is also
 included in the native application's `.vuefi` section.
+
+## Mbed TLS and TF-PSA-Crypto
+
+The HTTPS client uses selected unmodified files from
+[Mbed TLS 4.1.2](https://github.com/Mbed-TLS/mbedtls/releases/tag/mbedtls-4.1.2)
+and its bundled TF-PSA-Crypto source, under Apache-2.0. The archive is
+`mbedtls-4.1.2.tar.bz2`, SHA-256
+`392215e5e4846df04e2f4c4516079303bd73edde837d8f3e68fb4d4d7ddf0126`.
+See [Mbed TLS license](runtime/vendor/mbedtls/LICENSE) and
+[TF-PSA-Crypto license](runtime/vendor/mbedtls/tf-psa-crypto/LICENSE).
+Both files are included in the EFI notice section when linked.
+The port configuration and source manifest live in `runtime/net/tls`.
+By default the build uses Node.js's [bundled Mozilla root certificates](https://nodejs.org/api/tls.html#tlsrootcertificates).
+The weather starter optionally displays [Open-Meteo](https://open-meteo.com/)
+data under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).

@@ -256,4 +256,7 @@ static void web_release(WebRequest *r) {
 static void web_shutdown(void) {
     for (int i = 0; i < COUNT(web_channels); i++)
         web_release(web_channels + i);
+#if USE_TLS && !defined(PREVIEW)
+    secure_shutdown();
+#endif
 }
