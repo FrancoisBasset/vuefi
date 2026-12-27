@@ -36,7 +36,7 @@ async function boot(t, name, background, media = 'folder', pointing = 'tablet') 
     await makeAvi(project, 'detail.avi', { audio: false })
   } else if (name === 'playlist') await makePlaylist(project)
   else if (name === 'mp3') await makeMP3(project)
-  else if (['flex', 'relations'].includes(name)) await makeRecipe(project, name)
+  else if (['flex', 'relations', 'timetable'].includes(name)) await makeRecipe(project, name)
   else if (name === 'photos') await makePhotos(project)
   else if (name === 'fill') await makeFraming(project)
   else if (name === 'typeface') await makeTypeProject(project)
@@ -1494,5 +1494,39 @@ test(
     assert.ok(ui.find('Départ autorisé') && ui.rgb.includes(0x126045) && ui.rgb.includes(0xdaf6e7))
     await sync(['tab', 9], ['ret', 13])
     assert.ok(ui.find('Contrôles en attente') && ui.rgb.includes(0x87460a) && !ui.rgb.includes(0xdaf6e7))
+  }
+)
+
+test(
+  'OVMF · collapsed table borders, dynamic row groups and captions from the timetable guide',
+  { timeout: 90000 },
+  async (t) => {
+    const { ui, keys, shot, capture, move, input } = await boot(t, 'timetable', 0xe8eef4, 'usb')
+    const board = ui.id('board')
+    assert.equal(ui.id('am').h, 84)
+    assert.equal(ui.id('am').x, ui.id('pm').x)
+    await capture('timetable-start', await waitForFrame(shot, ui))
+    await keys('ret')
+    ui.app.key(13)
+    assert.equal(ui.id('am').h, 126)
+    assert.equal(ui.id('bay').y + 42, ui.id('pm').y)
+    await capture('timetable-joined', await waitForFrame(shot, ui))
+    await keys('tab', 'ret')
+    ui.app.key(9)
+    ui.app.key(13)
+    assert.equal(ui.id('am').h, 134)
+    assert.equal(ui.id('caption').y, board.y)
+    await capture('timetable-separated', await waitForFrame(shot, ui))
+    const button = ui.find('Retirer')
+    const x = button.x + button.w - 9,
+      y = button.y + button.h - 11
+    await move(x, y)
+    ui.app.pointer(x, y, 0)
+    for (const down of [1, 0]) {
+      await input('mouse_button ' + down)
+      ui.app.pointer(x, y, down)
+    }
+    assert.ok(ui.find('3 prises prévues'))
+    await waitForFrame(shot, ui, { x, y })
   }
 )

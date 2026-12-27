@@ -134,8 +134,9 @@ export function semantics(ctx, el, a, node, kind, isFlow) {
     if (!p) continue
     const limit = name === 'rowspan' ? 512 : 64
     const v = a.value(p, 'number')
-    if (p.type === 6 && (Number(v) < 1 || Number(v) > limit))
-      source.fail(p, `Use a ${name} between 1 and ${limit}.`)
+    const minimum = name === 'rowspan' ? 0 : 1
+    if (p.type === 6 && (Number(v) < minimum || Number(v) > limit))
+      source.fail(p, `Use a ${name} between ${minimum} and ${limit}.`)
     set(name === 'rowspan' ? 'cell.rows' : 'cell.cols', v)
   }
   if (tag === 'th') {
@@ -153,6 +154,8 @@ export function semantics(ctx, el, a, node, kind, isFlow) {
     if (width) build.view.push(`if(!${node}->s.width)${node}->s.width=clamp(${width},1,8192);`)
   }
   if (tag === 'table') {
+    build.features.add('TABLES')
+    build.features.add('INTRINSIC')
     const v = a.get('border', 'number')
     if (v) set('cell.border', `clamp(${v},0,16)`)
   }

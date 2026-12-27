@@ -334,6 +334,10 @@ export function cascade(ctx, el, a, node, kind, inherited, root, type) {
       )
         build.features.add('GRID')
       if (key === 'ratio_x') build.features.add('RATIO')
+      if (key === 'collapse' && value) {
+        build.features.add('COLLAPSE')
+        build.features.add('EDGES')
+      }
       if (
         (key === 'layout' && [1, 7].includes(value)) ||
         value === 'BASIS_CONTENT' ||

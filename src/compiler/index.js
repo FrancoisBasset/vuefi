@@ -164,6 +164,8 @@ export function compile(project, { check = false } = {}) {
     'GRID',
     'BOX_MODEL',
     'INTRINSIC',
+    'TABLES',
+    'COLLAPSE',
     'RATIO',
     'FIT_POSITION',
     'SURFACES',

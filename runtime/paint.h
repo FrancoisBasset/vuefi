@@ -284,6 +284,9 @@ static void draw_picture(Node *n) {
 #include "listbox.h"
 #endif
 #include "widgets.h"
+#if USE_COLLAPSE && USE_TABLES
+#include "collapsed.h"
+#endif
 static void draw_formula(Node *n, int y) {
     int width = n->math_span, x = n->x + n->s.px + offset(n->s.text_align, n->w - pad_x(&n->s) - width);
     y += n->s.py;
@@ -370,6 +373,9 @@ static void paint(void) {
             }
 #endif
             draw_surface(n, y, bg);
+#if USE_COLLAPSE && USE_TABLES
+            if (n->role == ROLE_CELL && s->collapse && n->w > 0 && n->h > 0) draw_cell_edges(n, y);
+#endif
             if (n->kind == INPUT)
                 draw_control(n, y, i == focus);
             else if (n->kind == GAUGE)

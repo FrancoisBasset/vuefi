@@ -90,6 +90,17 @@ static void draw_surface(Node *n, int y, u32 bg) {
     Style *s = &n->s;
     int x = n->x, w = n->w, h = n->h;
     if (w <= 0 || h <= 0) return;
+#if USE_TABLES
+    if (n->role == ROLE_CELL && s->empty_hide && !s->collapse && (!n->font || !pool[n->start]) &&
+        !n->flow_count)
+        return;
+#endif
+#if USE_COLLAPSE && USE_TABLES
+    int joint = n->role == ROLE_CELL && s->collapse;
+#else
+    int joint = 0;
+#endif
+    int border = joint ? 0 : s->border;
 #if USE_SURFACES
     if (s->shadow) draw_shadow(n, y);
     int custom = s->gradient || s->wallpaper || s->radius_tl >= 0 || s->radius_br >= 0 || s->radius_bl >= 0 ||
@@ -99,16 +110,16 @@ static void draw_surface(Node *n, int y, u32 bg) {
 #endif
 #if USE_EDGES
     Edges edges = {0};
-    if (s->detailed) {
+    if (s->detailed && !joint) {
         edges = shape_edges(s, w, h);
         custom = 1;
     }
 #endif
     if (!custom && s->bg_alpha == 255 && s->stroke_alpha == 255) {
-        rect(x, y, w, h, s->radius, bg, s->border, s->stroke);
+        rect(x, y, w, h, s->radius, bg, border, s->stroke);
         return;
     }
-    if (!custom && bg == TRANSPARENT && !s->border) return;
+    if (!custom && bg == TRANSPARENT && !border) return;
 #if USE_SURFACES
     Fit fit = {0};
     if (s->wallpaper) fit = fit_image(s, 1, w, h, s->wallpaper->width, s->wallpaper->height);
@@ -127,15 +138,15 @@ static void draw_surface(Node *n, int y, u32 bg) {
             }
 #endif
 #if USE_EDGES
-            if (s->detailed) {
+            if (s->detailed && !joint) {
                 edge_pixel(s, &edges, x, y, i, j, w, h, r, a);
                 continue;
             }
 #endif
-            if (s->border) {
-                int dx = i - s->border, dy = j - s->border, iw = w - s->border * 2, ih = h - s->border * 2;
+            if (border) {
+                int dx = i - border, dy = j - border, iw = w - border * 2, ih = h - border * 2;
                 int inner = dx >= 0 && dx < iw && dy >= 0 && dy < ih
-                                ? coverage(dx, dy, iw, ih, max_i(0, r - s->border))
+                                ? coverage(dx, dy, iw, ih, max_i(0, r - border))
                                 : 0;
                 dot(x + i, y + j, s->stroke, min_i(a, 255 - inner) * s->stroke_alpha / 255);
             }

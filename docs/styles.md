@@ -65,7 +65,8 @@ Les feuilles restent locales au composant. Le moteur classe les sélecteurs par 
 | `overflow`, `overflow-x`, `overflow-y` | `visible`, `hidden`, `clip`, `scroll` ou `auto`. Pour deux valeurs, axe horizontal puis vertical. Défilement imbriqué, barres déplaçables et première colonne fixe dans le [guide des tableaux](table.md). |
 | `visibility`, `pointer-events`, `cursor` | `visible` ou `hidden`, `auto` ou `none`, puis [curseurs natifs et images avec point actif](input.md#souris-et-tactile). |
 | `list-style-type`, `list-style` | `disc`, `circle`, `square`, `decimal`, `lower-alpha`, `upper-alpha`, `lower-roman`, `upper-roman` ou `none`. |
-| `border-spacing`, `border-collapse`, `vertical-align` | Espacement horizontal et vertical des cellules. `collapse` annule l’espacement sans fusion des traits. `top`, `middle` ou `bottom` pour le contenu des cellules et éléments en ligne. |
+| `border-spacing`, `border-collapse`, `vertical-align` | Espacement horizontal et vertical des cellules. `collapse` partage la bordure entre les cellules. `top`, `middle` ou `bottom` pour le contenu des cellules et éléments en ligne. |
+| `table-layout`, `caption-side`, `empty-cells` | Colonnes `auto` ou `fixed`, légende `top` ou `bottom`, cellules vides `show` ou `hide`. [Planning interactif](timetable.md). |
 
 ### Dimensions et calculs
 

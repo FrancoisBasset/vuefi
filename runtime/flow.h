@@ -365,10 +365,12 @@ static void size_children(int i, int fixed) {
         return;
     }
     if (n->math) return;
+#if USE_TABLES
     if (n->role == ROLE_TABLE) {
         size_table(i, w, fixed);
         return;
     }
+#endif
     if (n->field.type == FIELD_RADIO || n->field.type == FIELD_CHECKBOX || n->field.type == FIELD_RANGE)
         return;
 #if USE_LISTBOX

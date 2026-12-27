@@ -171,6 +171,7 @@ typedef struct {
     int order, shrink, basis, content_align, justify_self, justify_items, ellipsis, marker;
     int radius_tl, radius_tr, radius_br, radius_bl;
     int border_spacing_x, border_spacing_y, vertical;
+    u8 collapse, fixed_columns, caption_bottom, empty_hide;
     int opacity, bg_alpha, color_alpha, stroke_alpha;
     int shadow_x, shadow_y, blur, spread, text_shadow_x, text_shadow_y;
     u32 shadow, text_shadow;
@@ -337,6 +338,10 @@ static Node *begin_node(int kind, Node *parent, int site, u64 path) {
         s->family = parent->s.family;
         s->color = parent->s.color;
         s->color_alpha = parent->s.color_alpha;
+#if USE_TABLES
+        s->caption_bottom = parent->s.caption_bottom;
+        s->empty_hide = parent->s.empty_hide;
+#endif
         s->casing = parent->s.casing;
         s->invisible = parent->s.invisible;
         s->cursor = parent->s.cursor;

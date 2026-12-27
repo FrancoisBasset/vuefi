@@ -63,8 +63,8 @@ thead th:first-child { background: #226356; color: white; }
 ## Définir les colonnes
 
 - `caption` fournit le titre du tableau. Utilisez `thead`, `tbody` et `tfoot` dans l’ordre souhaité. Chaque `tr` porte des cellules `th` ou `td`. Les attributs `colspan` et `rowspan` étendent les cellules voisines. Un `rowspan` s’arrête à la fin de son groupe de lignes.
-- Les largeurs des `col` ou des cellules simples sont réservées en premier. Les colonnes automatiques partagent le reste. Quand toutes les colonnes ont une largeur donnée, leur somme est ramenée à la largeur du tableau. Fixez la largeur du tableau pour que les colonnes puissent dépasser le cadre.
-- `border-spacing: 6px 4px` laisse six pixels entre les colonnes et quatre entre les lignes. `border-collapse: collapse` supprime l’espace. Les traits voisins gardent chacun leur couleur et leur épaisseur. Pour un seul trait, appliquez par exemple `border-bottom` à une seule rangée.
+- [Le planning de prises de vue](timetable.md) montre comment placer la légende en dessous, fusionner des bordures, adapter les largeurs au contenu ou figer les colonnes sur la première ligne.
+- `border-spacing: 6px 4px` laisse six pixels entre les colonnes et quatre entre les lignes. `border-collapse: collapse` supprime les intervalles et fusionne les traits voisins des cellules. `separate` rétablit les intervalles et les traits indépendants.
 - Utilisez `text-align` et `vertical-align` pour les contenus. Chaque application dispose de 512 éléments, dont les cellules, et chaque tableau de 64 colonnes. Pour une longue liste, changez de page dans le composant.
 
 ## Contrôler le défilement

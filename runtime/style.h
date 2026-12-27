@@ -8,7 +8,7 @@ static int border_pattern(const Style *s, int side) {
 static int border_at(const Style *s, int side) {
 #if USE_EDGES
     if (s->detailed) {
-        if (border_pattern(s, side) == 1) return 0;
+        if (border_pattern(s, side) == 1 || border_pattern(s, side) == 5) return 0;
         if (s->edge[side].border >= 0) return s->edge[side].border;
     }
 #endif

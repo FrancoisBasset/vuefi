@@ -413,4 +413,28 @@ test('VirtualBox · media, paths and stereo capture', { timeout: 240000 }, async
       await vm.close()
     }
   })
+
+  await t.test('compare merged and separate borders across a changing row group', async (t) => {
+    const project = path.join(dir, 'timetable')
+    await fs.mkdir(project)
+    await makeRecipe(project, 'timetable')
+    const { iso } = await build(project)
+    const vm = await virtualMachine(path.join(dir, 'timetable-vm'), iso, 'hda', profile)
+    try {
+      const first = await vm.waitFor((f) => pixel(f, 0, 0) === 0xe8eef4, 'timetable ISO', 30000)
+      const ui = await preview(project, first.width, first.height)
+      await vm.waitFor(comparePanels(ui, ['plan']), 'fixed layout')
+      await vm.key('1c', '9c')
+      ui.app.key(13)
+      assert.equal(ui.id('am').h, 126)
+      await vm.waitFor(comparePanels(ui, ['plan']), 'extra row')
+      await vm.key('0f', '8f', '1c', '9c')
+      ui.app.key(9)
+      ui.app.key(13)
+      assert.equal(ui.id('caption').y, ui.id('board').y)
+      await vm.waitFor(comparePanels(ui, ['plan']), 'separate borders and caption above')
+    } finally {
+      await vm.close()
+    }
+  })
 })

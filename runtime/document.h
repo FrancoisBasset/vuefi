@@ -132,4 +132,6 @@ static void size_inline(int i, int w, int fixed) {
     align_line(first, n->end, y, h, x, w, &n->s);
     natural_height(i, y + h, fixed);
 }
+#if USE_TABLES
 #include "table.h"
+#endif

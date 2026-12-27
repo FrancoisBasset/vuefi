@@ -1,7 +1,7 @@
 // Only allow validated sides in generated field names. Negative edge
 // values mean "use the common field", including while animating it.
 const sides = ['top', 'right', 'bottom', 'left']
-const kinds = { solid: 0, none: 1, hidden: 1, dashed: 2, dotted: 3, double: 4 }
+const kinds = { solid: 0, none: 1, hidden: 5, dashed: 2, dotted: 3, double: 4 }
 const widths = { thin: 1, medium: 3, thick: 5 }
 
 export function edgeIndex(prop) {
@@ -21,7 +21,7 @@ export function borderDeclaration(prop, value, px, parts, color, invalid) {
   function single(axis, type, s) {
     if (type === 'width') return field(axis, 'border', width(s))
     if (type === 'style') {
-      if (!Object.hasOwn(kinds, s)) invalid('solid, dashed, dotted, double or none')
+      if (!Object.hasOwn(kinds, s)) invalid('solid, dashed, dotted, double, hidden or none')
       return field(axis, 'pattern', kinds[s])
     }
     const ink = color('stroke', s)

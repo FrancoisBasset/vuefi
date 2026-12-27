@@ -62,7 +62,7 @@ Utilisez `font-family: monospace` ou `sans-serif`, `font-style: italic` ou `norm
 `table` accepte `caption`, `colgroup`, `col`, `thead`, `tbody`, `tfoot` et `tr`. Écrivez les groupes dans l’ordre de lecture. Utilisez `th` pour les en-têtes et `td` pour les données. Le moteur partage les largeurs entre les lignes et recalcule les hauteurs après le retour à la ligne.
 
 - Fixez une largeur de colonne avec `<col width="96" />`. Les colonnes libres se répartissent l’espace restant.
-- `colspan` et `rowspan` étendent les cellules. Une fusion verticale se termine au plus tard à la fin du groupe. Les chevauchements sont signalés.
+- `colspan` et `rowspan` étendent les cellules. Une fusion verticale se termine au plus tard à la fin du groupe. `rowspan="0"` couvre toutes ses lignes restantes. Voir le [planning avec bordures fusionnées](timetable.md). Les chevauchements sont signalés.
 - Pour un en-tête fixe, placez le tableau dans une boîte de hauteur limitée avec `overflow: auto` et donnez à `thead` un fond opaque, `position: sticky` et `top: 0`. La première colonne peut aussi rester visible avec `left: 0`. Voir le [guide des tableaux défilants](table.md).
 - Limites par tableau de 64 colonnes et par écran de 512 nœuds, en comptant les groupes de lignes, cellules et contenus.
 

@@ -211,11 +211,13 @@ export function declaration(prop, raw, fail) {
       return { border_spacing_x: px(x), border_spacing_y: px(y) }
     }
     case 'border-collapse':
-      return value === 'collapse'
-        ? { border_spacing_x: 0, border_spacing_y: 0 }
-        : value === 'separate'
-          ? {}
-          : invalid('collapse or separate')
+      return { collapse: oneOf({ separate: 0, collapse: 1 }) }
+    case 'table-layout':
+      return { fixed_columns: oneOf({ auto: 0, fixed: 1 }) }
+    case 'caption-side':
+      return { caption_bottom: oneOf({ top: 0, bottom: 1 }) }
+    case 'empty-cells':
+      return { empty_hide: oneOf({ show: 0, hide: 1 }) }
     case 'vertical-align':
       return { vertical: oneOf({ top: 0, middle: 1, bottom: 2 }) }
     case 'text-overflow':

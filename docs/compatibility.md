@@ -109,7 +109,8 @@ La référence des [styles](styles.md) donne les valeurs admises, les unités et
 | `visibility`, `pointer-events` | 🟡 | Visible ou caché, interactions activées ou neutralisées. |
 | `cursor` | ✅ | [Formes natives, image et point actif](input.md#souris-et-tactile). |
 | `list-style`, `list-style-type` | 🟡 | Marqueurs géométriques, lettres, nombres, chiffres romains ou aucun. |
-| `border-spacing`, `border-collapse`, `vertical-align` | 🟡 | Espacements des cellules et alignement haut, centre ou bas. `collapse` annule l’espacement. |
+| `border-spacing`, `vertical-align`, `empty-cells`, `caption-side` | ✅ | Espacements, alignement, masquage des cellules vides et légende au-dessus ou au-dessous du tableau. |
+| `table-layout`, `border-collapse` | 🟡 | [Colonnes automatiques ou fixes et fusion des traits](timetable.md). La résolution des conflits porte sur les bordures des cellules. |
 | `color`, `background-color` | ✅ | Hexadécimal, noms usuels, RGB, HSL et canal alpha. |
 | `accent-color` | 🟡 | Couleur opaque ou `auto` pour les cases, radios, curseurs, jauges et lecteurs. |
 | `background`, `background-image` | 🟡 | Couleur ou une seule couche, image, dégradé linéaire ou radial centré. |

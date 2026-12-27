@@ -105,6 +105,15 @@ const recipes = {
     ui.click('Écran 5')
     assert.ok(ui.find('Choix 5'))
   },
+  timetable(ui) {
+    assert.equal(ui.id('am').h, 84)
+    ui.click('Ajouter')
+    assert.equal(ui.id('am').h, 126)
+    assert.equal(ui.id('pm').x, ui.id('am').x)
+    ui.click('Séparer')
+    assert.equal(ui.id('am').h, 134)
+    assert.equal(ui.id('caption').y, ui.id('board').y)
+  },
   table(ui) {
     ui.click('Fin')
     ui.click('Ouvrir 8')
@@ -217,7 +226,7 @@ test('all documented Vue components compile, including the two-file example', as
     }
   }
   assert.deepEqual(tested, new Set(Object.keys(recipes)))
-  assert.ok(total >= 43, 'Documentation unexpectedly lost a component example')
+  assert.ok(total >= 44, 'Documentation unexpectedly lost a component example')
 })
 
 test('repository documentation has no missing relative links', async () => {

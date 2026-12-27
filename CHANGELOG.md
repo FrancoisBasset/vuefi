@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.39.0 · Tables with shared borders
+
+- Keep vertical spans inside their row group. Use `rowspan="0"` to follow the remaining rows of a dynamic group. Choose `table-layout: fixed` to size tracks from columns and the first visible row or leave automatic sizing to account for long words.
+- Resolve collapsed cell borders one segment at a time. Honor hidden edges, stroke widths, patterns, transparency and merged cells. Restore `border-spacing` when switching back to separate borders.
+- Add `caption-side`, `empty-cells` and a [shooting schedule](docs/timetable.md). Exercise the same keyboard sequence in the preview and in both virtual machines. Omit table layout code and collapsed border maps from unrelated applications.
+
 ## 0.38.0 · Styling groups of controls
 
 - Select an ancestor or an earlier sibling using `:has()`, including direct children, adjacent or later siblings and nested paths. Compile each component’s paths once and match them together in reverse tree order.
