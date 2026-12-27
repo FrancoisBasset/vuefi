@@ -152,7 +152,7 @@ Le compilateur active le module réseau à la demande. Un composant qui utilise 
 ```
 
 - `enabled: false` garde la connexion fermée même sur demande. `autoConnect: false` attend un appel explicite.
-- `timeout` fixe le délai d’attribution en millisecondes, de 1 000 à 300 000. Après une erreur, `autoReconnect` programme une tentative après cinq secondes. Une déconnexion volontaire reste en vigueur.
+- `timeout` fixe le délai d’attribution en millisecondes, de 1 000 à 300 000. Après une erreur, `autoReconnect` programme une tentative après cinq secondes, sauf quand `needsAction` est vrai. Une déconnexion volontaire annule ce délai.
 - `preferredInterface` accepte `auto`, `ethernet`, `wifi` et `usb`. Consultez les guides [Wi-Fi](wifi.md) et [USB RNDIS](#adaptateur-usb-rndis). Le mode automatique utilise les interfaces réseau fournies par le firmware.
 - Le serveur DNS provient normalement de DHCP ou d’une annonce de routeur IPv6. `dns` permet d’indiquer une adresse IPv4 ou IPv6.
 - Pour une adresse statique, fournissez `dhcp: false`, `ip`, `netmask` et `gateway`. Utilisez les paramètres de votre réseau. L’exemple ci-dessous concerne exclusivement le NAT par défaut de QEMU.
@@ -176,6 +176,7 @@ Le compilateur active le module réseau à la demande. Un composant qui utilise 
 | `status` | `disabled`, `idle`, `connecting`, `connected`, `disconnected` ou `error` |
 | `enabled`, `available` | Option de projet et présence de l’interface |
 | `connected`, `connecting`, `attempts`, `error` | État, nombre de tentatives et dernier diagnostic |
+| `needsAction` | Vrai après un [refus Wi-Fi ou la perte d’une liaison manuelle](wifi.md#reprendre-après-un-refus). Une nouvelle connexion doit être demandée explicitement. |
 | `interface`, `ip`, `ipv6`, `netmask`, `gateway`, `dns` | Chaînes vides quand l’information est indisponible |
 | `connect()`, `disconnect()`, `reconnect()`, `refresh()` | Connexion, fermeture, redémarrage ou nouvelle lecture de l’état |
 | `onConnecting(fn)`, `onOnline(fn)`, `onOffline(fn)`, `onNetworkError(fn)` | Callbacks sur la boucle de l’application. Les alias `onConnected` et `onDisconnected` sont aussi acceptés. |

@@ -100,7 +100,11 @@ export async function check(project, { onStage = () => {} } = {}) {
 }
 
 export async function checkMovie(file, size) {
+  let details
   const entry = {
+    onMovie(info) {
+      details = info
+    },
     file,
     size,
     video: true,
@@ -118,6 +122,7 @@ export async function checkMovie(file, size) {
       () => file
     )
   )
+  return details
 }
 async function verifyOriginals(job, checks, onStage, input) {
   onStage('Checking original media')

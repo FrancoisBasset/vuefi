@@ -12,6 +12,16 @@ Démarrez `dist/vuefi.iso` ou copiez le dossier **`dist/EFI` entier** sur un [su
 
 Pour commencer, prenez un MP4 H.264 Baseline sans images B, avec une piste AAC-LC stéréo, ou une vidéo Motion JPEG compatible. Vérifiez le [profil exact du lecteur](mp4.md). Si le fichier est en H.265, AV1, VP9, H.264 High ou dans un conteneur différent, passez par la conversion ci-dessous. Elle utilise les décodeurs installés sur l’ordinateur de développement.
 
+## Vérifier son fichier avant de le copier
+
+```sh
+vuefi media "Mon film.mp4" --inspect
+```
+
+La commande accepte les MP4, M4V et MOV sans conversion. Elle lit le fichier par plages, analyse les index et vérifie le décodage de la première et de la dernière image avec le lecteur de VueFI. Elle affiche le codec vidéo, les dimensions, le nombre d’images, la durée, la piste audio, la taille et la nécessité éventuelle de découper le film. Elle ne modifie pas le fichier et ne requiert ni FFmpeg ni projet ouvert.
+
+Ce contrôle ne parcourt pas toute la vidéo et ne mesure pas la vitesse de lecture du PC cible. Il peut donc manquer un paquet défectueux au milieu d’un film. Utilisez `--inspect` seul. Lancez ensuite `--split` pour le découpage FAT32 ou `--compression h264` pour convertir une source incompatible.
+
 ## Compiler son propre film
 
 Dans le projet, placez le média près de `App.vue`. Choisissez une seule des trois variantes.

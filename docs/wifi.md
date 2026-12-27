@@ -68,6 +68,7 @@ Les projets générés ignorent `.env`, `.vuefi/` et `WIFI.CFG` dans Git. Dans u
 | `scan()`, `scanning`, `wifiAvailable`, `wifiError` | Lancer un relevé, suivre sa progression et obtenir un diagnostic |
 | `networks` | Jusqu’à 32 entrées comprenant `ssid`, `signal` (0 à 100), `security`, `secure` et `supported` |
 | `connect(index, password)` | Indice dans le dernier relevé et référence de chaîne mutable. Le gestionnaire efface la référence après lecture. |
+| `needsAction` | Une nouvelle action est nécessaire pour rétablir la connexion |
 | `reconnect()` | Recharger le profil USB si configuré |
 | `ssid`, `signal`, `security` | Réseau associé et dernière qualité de réception fournie par le pilote |
 | `onWifiScan(fn)` | Fin du relevé. Vérifiez aussi `wifiError`. |
@@ -76,8 +77,16 @@ Un nouveau relevé pendant la connexion actualise la qualité de réception sans
 
 Le modèle [wifi/App.vue](../examples/wifi/App.vue) contient l’interface complète. La connexion IP passe ensuite par le même [module réseau](network.md) que pour Ethernet.
 
+## Reprendre après un refus
+
+Si le firmware annonce `Wi-Fi connection refused`, le point d’accès a refusé la connexion. Vérifiez le réseau choisi, son mode de sécurité et sa politique d’accès. Le message `Firmware refused Wi-Fi credentials` signifie que le pilote a rejeté les paramètres avant l’association. Une fois associé, le pilote doit également fournir une interface SNP utilisable sur la radio.
+
+Après un refus explicite ou la perte d’une connexion établie par saisie manuelle, `needsAction` vaut vrai. VueFI suspend les tentatives automatiques, y compris celles provenant de `fetch` et de la lecture de médias. Cette précaution évite de répéter les mêmes identifiants ou de basculer d’une saisie manuelle à un autre profil. En cas d’échec générique que le pilote ne précise pas, un profil automatique peut encore être réessayé.
+
+Pour reprendre, corrigez le profil et demandez `reconnect()` ou sélectionnez un réseau et utilisez `connect(index, password)`. Le modèle propose ces actions avec **F5** et **Join**. Les appels programmés par votre propre composant à `connect()`, `refresh()` ou `reconnect()` constituent aussi des demandes explicites.
+
 ## État des vérifications
 
-Les [tests de profil](../test/wifi.test.js) vérifient notamment l’absence des identifiants dans l’EFI, l’ISO et l’aperçu. Le [test sous OVMF](../test/wifi.qemu.js) observe l’absence de pilote puis utilise un double des interfaces [Wi-Fi 2](https://github.com/tianocore/edk2/blob/master/MdePkg/Include/Protocol/WiFi2.h) et [Supplicant](https://github.com/tianocore/edk2/blob/master/MdePkg/Include/Protocol/Supplicant.h). Les événements, la lecture du profil sur le volume et l’interface Ethernet sont ceux de la machine virtuelle. Le [test du modèle](../test/connectivity.qemu.js) utilise cette même simulation pour vérifier que **F5** lance l’association puis le vrai client DHCP, et que **F6** déclenche une requête TLS 1.3 avec vérification du certificat du serveur de test. **Aucune authentification avec un véritable point d’accès n’a été validée.**
+Les [tests de profil](../test/wifi.test.js) vérifient notamment l’absence des identifiants dans l’EFI, l’ISO et l’aperçu. Le [test sous OVMF](../test/wifi.qemu.js) observe l’absence de pilote puis utilise un double des interfaces [Wi-Fi 2](https://github.com/tianocore/edk2/blob/master/MdePkg/Include/Protocol/WiFi2.h) et [Supplicant](https://github.com/tianocore/edk2/blob/master/MdePkg/Include/Protocol/Supplicant.h). Un refus simulé avec reconnexion activée vérifie aussi le blocage de la tentative suivante et de `fetch`, puis la reprise manuelle. Les événements, la lecture du profil sur le volume et l’interface Ethernet sont ceux de la machine virtuelle. Le [test du modèle](../test/connectivity.qemu.js) utilise cette même simulation pour vérifier que **F5** lance l’association puis le vrai client DHCP, et que **F6** déclenche une requête TLS 1.3 avec vérification du certificat du serveur de test. **Aucune authentification avec un véritable point d’accès n’a été validée.**
 
 Le firmware doit fournir les interfaces Wi-Fi et Ethernet sur le même contrôleur. Un pilote peut retarder la sortie de l’application si une requête radio est en cours. VueFI attend la notification finale avant de libérer le code de rappel.

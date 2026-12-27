@@ -9,6 +9,7 @@ import { inspectEFI } from '../src/build.js'
 import { audioDevices } from '../src/qemu.js'
 import { templates } from '../src/scaffold.js'
 import { makePhrases } from './phrases.js'
+import { makeLargeFilm } from './large-film.js'
 
 const exec = promisify(execFile)
 const cli = (cwd, ...args) =>
@@ -16,6 +17,27 @@ const cli = (cwd, ...args) =>
     cwd,
     env: { ...process.env, CI: 'true' }
   })
+
+test('media --inspect uses the VueFI decoder across 4 GiB without producing a file', async (t) => {
+  const dir = await scratch(t)
+  const size = 2 ** 32 + 425000
+  const file = await makeLargeFilm(dir, size)
+  const before = await fs.stat(file)
+  const files = (await fs.readdir(dir)).sort()
+  const { stdout } = await cli(dir, 'media', 'wide.mp4', '--inspect')
+  assert.match(stdout, /first and last frames/)
+  assert.match(stdout, /H\.264 · 384 × 216 · 288 frames · 12\.000 s/)
+  assert.match(stdout, /AAC-LC · 48000 Hz · 2 ch/)
+  assert.ok(stdout.includes(size + ' bytes'))
+  assert.match(stdout, /FAT32 needs 5 parts.*--split/)
+  assert.equal((await fs.stat(file)).mtimeMs, before.mtimeMs)
+  assert.deepEqual((await fs.readdir(dir)).sort(), files)
+  await assert.rejects(cli(dir, 'media', file, '--inspect', '--split'), /--inspect alone/)
+  await assert.rejects(cli(dir, 'media', file, '--inspect', '--quality', 'hd'), /--inspect alone/)
+  await assert.rejects(cli(dir, 'build', '--inspect'), /Option unavailable/)
+  await fs.writeFile(path.join(dir, 'bad.mov'), 'not a movie')
+  await assert.rejects(cli(dir, 'media', 'bad.mov', '--inspect'), /vuefi media <file> --compression h264/)
+})
 
 test('help, version, diagnostics and invalid options work without a project', async (t) => {
   const dir = await scratch(t)

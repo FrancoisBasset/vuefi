@@ -53,7 +53,10 @@ static Status test_set(Supplicant *s, u32 field, void *data, u64 size) {
         return !supplied_ssid;
     }
     if (field == 3 && (supplied_ssid == 1 || supplied_ssid == 2)) {
+        // A syntactically valid key can be accepted by the driver but
+        // rejected by the network when association completes.
         supplied_psk = size == 12 && !memcmp(data, "test-token!", 12);
+        if (size == 12 && !memcmp(data, "denied-key!", 12)) supplied_psk = 2;
         return !supplied_psk;
     }
     return 1;
@@ -72,10 +75,10 @@ static Status test_join(WifiProtocol *w, JoinToken *j) {
     if (j->options->seconds < 5 || associated || ap->bss != 0) return 1;
     int success = 0;
     if (same_ssid(&ap->ssid, &test_names[0])) {
-        success = supplied_ssid == 1 && supplied_psk && contains_suite(ap->auth, 2) &&
+        success = supplied_ssid == 1 && supplied_psk == 1 && contains_suite(ap->auth, 2) &&
                   contains_suite(ap->cipher, 4);
     } else if (same_ssid(&ap->ssid, &test_names[1])) {
-        success = supplied_ssid == 2 && supplied_psk && contains_suite(ap->auth, 8) &&
+        success = supplied_ssid == 2 && supplied_psk == 1 && contains_suite(ap->auth, 8) &&
                   contains_suite(ap->cipher, 4) && left;
     } else if (same_ssid(&ap->ssid, &test_names[2])) {
         success = !ap->auth && !ap->cipher && !supplied_psk && !supplied_ssid && left;

@@ -56,6 +56,7 @@ static void web_start(WebRequest *r, Text url, int method, int timeout, int limi
     r->limit = limit;
     r->redirect_limit = redirects;
     if (!net.enabled) return web_fail(r, L"Network disabled by project");
+    if (net.needs_action) return web_fail(r, L"Reconnect Wi-Fi explicitly");
     if (!net.connected && !net.connecting) network_connect();
 }
 static int web_reserved(const char *key) {

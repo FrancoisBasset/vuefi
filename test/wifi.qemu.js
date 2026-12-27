@@ -1,4 +1,5 @@
 import test from 'node:test'
+import { setTimeout as delay } from 'node:timers/promises'
 import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
 import path from 'node:path'
@@ -88,4 +89,78 @@ test('OVMF · scripted Wi-Fi 2 and supplicant tokens, real events, boot-side pro
   await marker('s', 0x25aaec, 'sae')
   await marker('o', 0xba8ff1, 'open')
   await marker('d', 0xff689a, 'gone')
+})
+
+test('OVMF · a rejected Wi-Fi profile stops automatic retries and fetch until an explicit join', async (t) => {
+  const project = await scratch(
+    t,
+    `<script setup>
+    const net=useNetwork()
+    const password=ref('')
+    const result=ref('')
+    async function check() {
+      try {
+        const response=await fetch('http://10.0.2.2:1/test')
+        result.value=response.statusText
+      } catch(e) {
+        result.value=e.message
+      }
+    }
+    function join() {
+      password.value='test-token!'
+      net.connect(0,password)
+    }
+    function reject() {
+      password.value='wrong-key!'
+      net.connect(0,password)
+    }
+  </script>
+  <template><main @keydown.g="check" @keydown.j="join" @keydown.k="reject">
+    <h1>Wi-Fi recovery</h1>
+    <p>{{ net.status }} · {{ net.attempts }} · {{ net.error }}</p>
+    <p>{{ result }}</p>
+    <div v-if="net.needsAction && net.error==='Wi-Fi connection refused' && net.attempts===1" class="denied"/>
+    <div v-if="net.needsAction && result==='Reconnect Wi-Fi explicitly' && net.attempts===1" class="blocked"/>
+    <div v-if="net.connected && !net.needsAction && net.attempts===2 && net.ssid==='Beacon'" class="joined"/>
+    <div v-if="net.needsAction && password==='' && net.attempts===3 && net.error==='Firmware refused Wi-Fi credentials'" class="failed"/>
+  </main></template>
+  <style>main{background:#101f26;color:white;padding:40px}
+  div{width:80px;height:20px}
+  .denied{background:#eeb384}.blocked{background:#ffbc09}.joined{background:#46dc9b}.failed{background:#bc874a}
+  </style>`
+  )
+  await fs.writeFile(
+    path.join(project, 'vuefi.config.json'),
+    JSON.stringify({
+      network: {
+        preferredInterface: 'wifi',
+        autoReconnect: true,
+        dhcp: false,
+        ip: '10.0.2.42',
+        netmask: '255.255.255.0',
+        gateway: '10.0.2.2',
+        wifi: { ssid: '${WIFI_SSID}', password: '${WIFI_PASSWORD}' }
+      }
+    })
+  )
+  await fs.writeFile(path.join(project, '.env'), 'WIFI_SSID=Beacon\nWIFI_PASSWORD=denied-key!\n')
+  await buildFixture(project, 'wifi')
+  const disk = path.join(project, 'disk')
+  await fs.copyFile(await prepareWifi(project), path.join(disk, 'EFI', 'WIFI.CFG'))
+  const vm = machine(disk, options, 'folder', 'nat')
+  const { until, capture, keys, shot } = await openVM(t, vm, {
+    name: 'wifi-reject',
+    background: 0x101f26,
+    media: 'folder',
+    project
+  })
+  await until((f) => f.rgb.includes(0xeeb384), 'association explicitly refused')
+  await keys('g')
+  await capture('wifi-no-retry', await until((f) => f.rgb.includes(0xffbc09), 'blocked fetch'))
+  await delay(6000)
+  assert.ok((await shot()).rgb.includes(0xffbc09), 'no retry after five seconds')
+  await keys('j')
+  await until((f) => f.rgb.includes(0x46dc9b), 'explicit input allows reconnection')
+  await keys('k')
+  await until((f) => f.rgb.includes(0xbc874a), 'driver rejected and cleared a manual key')
 })

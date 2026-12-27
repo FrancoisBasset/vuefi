@@ -13,9 +13,10 @@ Sur un PC physique, vous pouvez créer le même projet avec `vuefi new salle -t 
 
 Si vous avez déjà une URL directe, saisissez-la à la place du catalogue et choisissez **Play URL**. Le serveur doit renvoyer le film, avec le profil de lecture et les plages HTTP décrits plus bas. Utilisez des URL publiques sans identifiants. Une page de partage ou de lecteur web ne convient pas.
 
-Pour un fichier déjà présent sur votre PC de développement, fermez le serveur précédent et lancez la commande suivante avec un fichier compatible.
+Pour un fichier déjà présent sur votre PC de développement, fermez le serveur précédent. [Contrôlez son format](large-video.md) avant de le proposer à la machine virtuelle.
 
 ```sh
+npx vuefi media "./Mon film.mp4" --inspect
 npx vuefi network --demo --video "./Mon film.mp4"
 ```
 

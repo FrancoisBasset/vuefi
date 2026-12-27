@@ -14,7 +14,7 @@ static struct {
     int pending;
     Text status, interface_name, error;
     int enabled, available, connected, connecting, attempts;
-    int elapsed, retry, opening, check;
+    int elapsed, retry, opening, check, needs_action;
     u32 now, generation;
     u16 ip[16], ipv6[48], dns[48], gateway[16], netmask[16];
 } net;
@@ -73,6 +73,11 @@ static void network_disconnect(void) {
     net.error = L"";
 }
 static void network_failed(Text error) {
+#if NET_WIFI && !defined(PREVIEW)
+    // A manual key has been erased. A retry could switch to a different
+    // stored profile. Never repeat credentials explicitly refused by the AP.
+    if (radio.manual || radio.rejected) net.needs_action = 1;
+#endif
     network_disconnect();
 #ifndef PREVIEW
     adapter_close();
@@ -80,13 +85,13 @@ static void network_failed(Text error) {
     net.pending |= NET_ERROR;
     net.status = L"error";
     net.error = error;
-    if (NET_RETRY) net.retry = 5000;
+    if (NET_RETRY && !net.needs_action) net.retry = 5000;
 }
 static void network_connect(void) {
     if (!NET_ENABLED || net.connecting || net.connected) return;
     net.pending |= NET_CONNECTING;
     ++net.attempts;
-    net.retry = net.elapsed = 0;
+    net.needs_action = net.retry = net.elapsed = 0;
     net.opening = net.connecting = 1;
     net.error = L"";
     net.status = L"connecting";
@@ -197,6 +202,10 @@ static int network_update(int ms) {
             net.available = protocol(0, &snp_id) != 0;
         }
         if (!adapter_open(target, &config)) {
+            if (target) {
+                network_failed(L"Wi-Fi associated but no usable SNP on the radio");
+                return 1;
+            }
             network_failed(net.available ? L"Cannot start Ethernet adapter"
                                          : L"No UEFI network driver (SNP)");
             return 1;
@@ -216,7 +225,13 @@ static int network_update(int ms) {
     }
     if (!adapter_connected()) {
         if (net.connected || net.elapsed >= NET_TIMEOUT) {
+#if NET_USB
+            network_failed(L"USB tethering link lost");
+#elif NET_WIFI
+            network_failed(radio.active ? L"Wi-Fi link lost" : L"Network cable unplugged");
+#else
             network_failed(L"Network cable unplugged");
+#endif
             return 1;
         }
         return 0;

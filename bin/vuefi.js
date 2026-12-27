@@ -42,6 +42,7 @@ ${badge}     From a Vue component to bare metal.
   --quality        Video size for media (compact, standard, high, hd or fullhd)
   --fps            Frame rate for media (1 to 50, default 24)
   --compression    Video storage for media (adaptive, jpeg or h264)
+  --inspect        Test original video playback and FAT32 limits without converting
   --split          Verify and split an original MP4 into 1 GiB parts for FAT
   --vfm1           Create media for players built before VueFI 0.25
   --media          Boot the ISO as usb (default) or cdrom, or use folder to expose dist
@@ -134,6 +135,7 @@ async function main() {
       compression: { type: 'string' },
       vfm1: { type: 'boolean' },
       split: { type: 'boolean' },
+      inspect: { type: 'boolean' },
       'media-storage': { type: 'string' },
       help: { type: 'boolean', short: 'h' },
       version: { type: 'boolean', short: 'v' }
@@ -157,7 +159,8 @@ async function main() {
         values.fps !== undefined ||
         values.compression !== undefined ||
         values.vfm1 ||
-        values.split)) ||
+        values.split ||
+        values.inspect)) ||
     (command !== 'run' && (values.media !== undefined || values.audio !== undefined)) ||
     (!['dev', 'run', 'new'].includes(command) && values.network !== undefined) ||
     (!['run', 'build'].includes(command) && values['media-storage'] !== undefined)
@@ -214,18 +217,54 @@ async function main() {
   }
   if (command === 'media') {
     if (!arg) throw new Error('Choose a local file, e.g. vuefi media sunrise.mp4.')
-    if (values.split) {
-      if (values.quality || values.fps || values.compression || values.vfm1)
-        throw new Error('Use --split alone to keep an original movie.')
-      const { isMovie } = await import('../src/media/parts.js')
+    if (values.split || values.inspect) {
+      const mode = values.inspect ? '--inspect' : '--split'
+      if (
+        values.quality !== undefined ||
+        values.fps !== undefined ||
+        values.compression !== undefined ||
+        values.vfm1 ||
+        (values.inspect && values.split)
+      )
+        throw new Error('Use ' + mode + ' alone to keep an original movie.')
+      const { isMovie, videoLimit, partSize } = await import('../src/media/parts.js')
       const { checkMovie } = await import('../src/build.js')
       const { exportMovie } = await import('../src/media/film.js')
       const { stat } = await import('node:fs/promises')
       const file = path.resolve(arg)
       if (!isMovie(path.extname(file).slice(1).toLowerCase()))
-        throw new Error('Use --split with a compatible MP4, MOV or M4V movie.')
-      const { size } = await stat(file)
-      await checkMovie(file, size)
+        throw new Error('Use ' + mode + ' with a compatible MP4, MOV or M4V movie.')
+      const before = await stat(file)
+      const { size } = before
+      if (!before.isFile() || !size || size > videoLimit)
+        throw new Error('Choose a nonempty regular movie up to 128 GiB.')
+      const spinner = progress()
+      let info
+      try {
+        spinner.set('Reading the index and checking the first and last frames')
+        info = await checkMovie(file, size)
+      } finally {
+        spinner.stop()
+      }
+      const after = await stat(file)
+      if (
+        after.size !== size ||
+        after.mtimeMs !== before.mtimeMs ||
+        after.ino !== before.ino ||
+        after.ctimeMs !== before.ctimeMs
+      )
+        throw new Error('Media changed during verification. Retry after saving.')
+      if (values.inspect) {
+        const { codec, width, height, frames, duration, sampleRate, channels } = info
+        log('  ' + mint('✓') + '  VueFI decoded the first and last frames')
+        log(`  ${codec} · ${width} × ${height} · ${frames} frames · ${(duration / 1000).toFixed(3)} s`)
+        log(sampleRate ? `  AAC-LC · ${sampleRate} Hz · ${channels} ch` : '  No audio track')
+        log(`  ${size} bytes · ${(size / 1024 ** 2).toFixed(2)} MiB`)
+        if (size > 0xffffffff) {
+          log(`  FAT32 needs ${Math.ceil(size / partSize)} parts. Run vuefi media <file> --split.`)
+        } else log('  Fits in one FAT32 file.')
+        return
+      }
       const target = await exportMovie(file, file, size, true)
       return log(
         '  ' +

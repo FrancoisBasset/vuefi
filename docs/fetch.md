@@ -37,7 +37,7 @@ onMounted(async () => {
 <template><main><p>{{ message }}</p></main></template>
 ```
 
-Une requête demande la connexion si elle est nécessaire. L’appel explicite à `connect()` permet de traiter une erreur de liaison avant le premier envoi. `network.enabled: false` dans `vuefi.config.json` interdit les connexions. Les délais incluent la configuration du réseau si elle est encore en cours.
+Une requête demande la connexion si elle est nécessaire. Si `needsAction` est vrai après un [échec Wi-Fi](wifi.md#reprendre-après-un-refus), rétablissez explicitement la connexion avant de recommencer. L’appel explicite à `connect()` permet de traiter une erreur de liaison avant le premier envoi. `network.enabled: false` dans `vuefi.config.json` interdit les connexions. Les délais incluent la configuration du réseau si elle est encore en cours.
 
 ## Options et réponse
 

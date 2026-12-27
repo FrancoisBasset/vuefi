@@ -134,6 +134,7 @@ export function networkObject(ctx) {
 export function networkField(ctx, n, key) {
   if (['status', 'interface', 'ip', 'ipv6', 'netmask', 'gateway', 'dns', 'error'].includes(key))
     return str('net.' + (key === 'interface' ? 'interface_name' : key))
+  if (key === 'needsAction') return bool('net.needs_action')
   if (['connected', 'connecting', 'available', 'enabled'].includes(key)) return bool('net.' + key)
   if (['ssid', 'wifiError', 'security', 'wifiAvailable', 'scanning', 'networks', 'signal'].includes(key)) {
     ctx.build.features.add('WIFI')
@@ -162,7 +163,7 @@ export function networkField(ctx, n, key) {
   if (key === 'attempts') return num('net.attempts')
   ctx.source.fail(
     n,
-    'Unknown network field. Read status, interface, connected, connecting, available, enabled, ip, ipv6, netmask, gateway, dns, attempts, error or a network counter documented in docs/network.md.'
+    'Unknown network field. Read status, interface, connected, connecting, available, enabled, needsAction, ip, ipv6, netmask, gateway, dns, attempts, error or a network counter documented in docs/network.md.'
   )
 }
 export function networkAction(ctx, n, key) {

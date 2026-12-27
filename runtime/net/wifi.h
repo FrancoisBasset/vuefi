@@ -43,7 +43,7 @@ static struct {
     JoinOptions request;
     JoinToken join;
     WirelessToken leave;
-    int active, phase, join_after_scan, manual, ready, cancelled, failed, age, signal;
+    int active, phase, join_after_scan, manual, ready, cancelled, failed, rejected, age, signal;
     volatile int done;
 } radio;
 
@@ -197,8 +197,10 @@ static Text wifi_start_join(void) {
         radio.association.cipher = &radio.cipher;
         Supplicant *s = radio.supplicant;
         if (s->set(s, 4, &p->ssid, sizeof(Ssid)) ||
-            s->set(s, 3, p->password, strlen((char *)p->password) + 1))
+            s->set(s, 3, p->password, strlen((char *)p->password) + 1)) {
+            radio.rejected = 1;
             return L"Firmware refused Wi-Fi credentials";
+        }
     }
     radio.request = (JoinOptions){&radio.association, max_i(5, (NET_TIMEOUT + 999) / 1000)};
     radio.join = (JoinToken){.options = &radio.request};
@@ -216,7 +218,7 @@ static void wifi_leave(void) {
     radio.ready = 0;
     radio.join_after_scan = 0;
     radio.manual = 0;
-    radio.failed = 0;
+    radio.failed = radio.rejected = 0;
     net_clear(radio.profile.password, sizeof radio.profile.password);
     if (radio.phase) {
         if (radio.phase != WLAN_LEAVE) radio.cancelled = 1;
@@ -278,9 +280,14 @@ static int wifi_poll(int ms) {
     } else if (radio.phase == WLAN_ASSOCIATE) {
         wifi_finish(&radio.join.token);
         if (radio.join.token.status || radio.join.result) {
-            if (!cancelled)
-                wifi_failed(radio.join.result == 3 ? L"Wi-Fi association timed out"
-                                                   : L"Wi-Fi association failed");
+            if (!cancelled) {
+                // EFI_80211_CONNECT_NETWORK_RESULT_CODE. A rejection can
+                // also mean access policy, not necessarily a wrong key.
+                radio.rejected = radio.join.result == 1;
+                wifi_failed(radio.rejected           ? L"Wi-Fi connection refused"
+                            : radio.join.result == 3 ? L"Wi-Fi association timed out"
+                                                     : L"Wi-Fi association failed");
+            }
         } else {
             radio.active = 1;
             if (cancelled)

@@ -120,7 +120,26 @@ export async function checkDirect(checks, data, input, ranges) {
         const ptr = input
           ? check_media(index, entry.ranged ? 0 : start, entry.size, Math.floor(entry.size / 2 ** 32))
           : check_media(index)
-        if (!ptr) continue
+        if (!ptr) {
+          if (entry.onMovie) {
+            const fields = instance.exports.movie_details()
+            const [width, height, frames, duration, avc, sampleRate, channels] = new Uint32Array(
+              memory.buffer,
+              fields,
+              7
+            )
+            entry.onMovie({
+              width,
+              height,
+              frames,
+              duration,
+              codec: avc ? 'H.264' : 'Motion JPEG',
+              sampleRate,
+              channels
+            })
+          }
+          continue
+        }
         const msg = new Uint16Array(memory.buffer, ptr)
         let n = 0
         while (n < msg.length && n < 256 && msg[n]) n++
@@ -129,7 +148,12 @@ export async function checkDirect(checks, data, input, ranges) {
         if (!(e instanceof WebAssembly.RuntimeError)) throw e
         error = 'The decoder could not read this source'
       }
-      entry.fail(error + '. Check the file or remove direct to use automatic conversion.')
+      entry.fail(
+        error +
+          (entry.onMovie
+            ? '. Check the file or convert with vuefi media <file> --compression h264 --quality hd.'
+            : '. Check the file or remove direct to use automatic conversion.')
+      )
     }
   } finally {
     await close()

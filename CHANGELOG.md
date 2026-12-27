@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.85.0 · Vérifier un film et reprendre une connexion Wi-Fi
+
+- `vuefi media film.mp4 --inspect` vérifie les index et les images aux deux extrémités, puis indique les pistes et le nombre de parties nécessaires sur FAT32. Ce contrôle en lecture seule utilise le décodeur de VueFI sans FFmpeg.
+- Après un refus explicite du Wi-Fi ou la perte d’une liaison manuelle, `useNetwork().needsAction` signale qu’il faut demander une nouvelle connexion. Le minuteur de reconnexion et les requêtes `fetch` laissent le profil au repos. Les diagnostics distinguent la radio, la liaison USB et le câble Ethernet.
+
 ## 0.84.0 · Vérifier les pilotes sur son PC
 
 Le modèle `devices` montre les protocoles réseau et audio détectés au démarrage. **F8** demande au firmware de lier ses pilotes réseau, sans lancer de connexion, et actualise les indicateurs. Le [rapport texte](docs/devices.md) précise les cinq résultats. Les composants peuvent lire `uefi.drivers` et appeler `uefi.detectNetworkDrivers()` indépendamment de la pile TCP/IP.

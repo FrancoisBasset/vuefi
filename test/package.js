@@ -256,6 +256,13 @@ try {
   await fs.mkdir(reel)
   const cove = await fs.readFile(path.join(base, 'library', 'cove.mp4'))
   await fs.writeFile(path.join(reel, 'cove.mp4'), cove)
+  const checked = await exec(process.execPath, [cli, 'media', 'cove.mp4', '--inspect'], {
+    cwd: reel,
+    env: { ...process.env, VUEFI_FFMPEG: absent, VUEFI_FFPROBE: absent }
+  })
+  assert.match(checked.stdout, /H\.264 · 384 × 216 · 288 frames/)
+  assert.match(checked.stdout, /Fits in one FAT32 file/)
+  assert.deepEqual(await fs.readdir(reel), ['cove.mp4'])
   await fs.writeFile(path.join(reel, 'App.vue'), aviProject(['cove.mp4']).replace('.avi"', '.mp4"'))
   await exec(process.execPath, [cli, 'build'], {
     cwd: reel,
