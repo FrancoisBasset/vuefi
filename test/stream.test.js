@@ -75,7 +75,7 @@ test('a local .vfm path can be selected, released and reopened with media errors
   </script>
   <template><main>
   <video v-if="false" storage="external" src="./clip.mp4"/>
-  <video ref="player" :file="path" controls width="480" @error="status=$event.error" @loadedmetadata="status='Ready'"/>
+  <video ref="player" :file="path" formats="vfm" controls width="480" @error="status=$event.error" @loadedmetadata="status='Ready'"/>
   <button @click="uefi.open(0)">Browse</button>
   <button @click="path=uefi.path+'\\\\'+uefi.files[1].name">Open</button>
   <button @click="path='\\\\EFI\\\\gone.vfm'">Missing</button>
@@ -97,7 +97,7 @@ test('a local .vfm path can be selected, released and reopened with media errors
   ui.click('Reload')
   assert.ok(ui.find('Media file missing 0'))
   ui.click('Invalid')
-  assert.ok(ui.find('Use an absolute .vfm or .avi path 0'))
+  assert.ok(ui.find('Use an absolute .vfm path 0'))
   ui.click('Open')
   assert.ok(ui.find('Ready 2000'))
   assert.ok(ui.rgb.includes(0xff0000))

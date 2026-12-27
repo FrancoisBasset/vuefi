@@ -55,22 +55,37 @@ static Stream *file_open(Player *p, Text path, int format, int *error) {
     static Stream streams[PLAYER_COUNT];
     Stream *s = &streams[p - players];
     if (!reader_open(&s->source, path)) return 0;
+    // A player can only have one active source. Reuse its decoder
+    // storage on a track switch, just as the firmware reuses its pool.
+#if USE_AAC || USE_MP3 || USE_VORBIS || USE_AVI
+    static union {
 #if USE_AAC
-    static AacStream aac[PLAYER_COUNT];
-    s->aac = stream_uses_aac(format) ? &aac[p - players] : 0;
+        AacStream aac;
 #endif
 #if USE_MP3
-    static struct Mp3Stream decoders[PLAYER_COUNT];
-    s->mp3 = format == STREAM_MP3 ? &decoders[p - players] : 0;
+        struct Mp3Stream mp3;
 #endif
 #if USE_VORBIS
-    static VorbisStream vorbis[PLAYER_COUNT];
-    s->vorbis = format == STREAM_VORBIS ? &vorbis[p - players] : 0;
+        VorbisStream vorbis;
+#endif
+#if USE_AVI
+        struct AviStream avi;
+#endif
+    } decoders[PLAYER_COUNT];
+    int i = (int)(p - players);
+#if USE_AAC
+    s->aac = stream_uses_aac(format) ? &decoders[i].aac : 0;
+#endif
+#if USE_MP3
+    s->mp3 = format == STREAM_MP3 ? &decoders[i].mp3 : 0;
+#endif
+#if USE_VORBIS
+    s->vorbis = format == STREAM_VORBIS ? &decoders[i].vorbis : 0;
     if (s->vorbis) s->vorbis->input = s->source.handle;
 #endif
-#if USE_FILE_VIDEO
-    static struct AviStream movies[PLAYER_COUNT];
-    s->avi = format == STREAM_AVI ? &movies[p - players] : 0;
+#if USE_AVI
+    s->avi = format == STREAM_AVI ? &decoders[i].avi : 0;
+#endif
 #endif
     return s;
 }

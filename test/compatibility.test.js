@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import test from 'node:test'
 import { supportedEvents } from '../src/compiler/attributes.js'
 import { declaration } from '../src/compiler/declarations.js'
@@ -8,6 +8,13 @@ import { decoders } from '../src/compiler/images.js'
 import { mediaEvents } from '../src/compiler/media.js'
 import { tags } from '../src/compiler/template.js'
 import { formats } from '../src/media/convert.js'
+
+test('the local runner imports every CI test file exactly once', () => {
+  const files = readdirSync(new URL('.', import.meta.url)).filter((name) => name.endsWith('.test.js'))
+  const source = readFileSync(new URL('./index.js', import.meta.url), 'utf8')
+  const modules = [...source.matchAll(/import ['"]\.\/([^'"]+\.test\.js)['"]/g)].map((m) => m[1])
+  assert.deepEqual(modules.sort(), files.sort())
+})
 
 const matrix = readFileSync(new URL('../docs/compatibility.md', import.meta.url), 'utf8')
 

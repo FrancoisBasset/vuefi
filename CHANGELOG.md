@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.53.0 · Choose file decoders
+
+- Set `formats="wav,mp3"` on `<audio :file>` or `formats="vfm"` on `<video :file>` to limit the extensions that a player can open. Omit it for the original behavior. Each reader has its own list, including in repeated components.
+- Omit unrelated decoder sources and licenses from the EFI and reuse memory across track changes in the preview. [Compare sizes and audio samples](docs/performance.md#sélection-des-décodeurs).
+- Exercise individual decoders with the installed package and both virtual machines. Check the same track after changing codecs several times.
+- Fix a short AAC transient when the encoder switches window shape before a block of short transforms. A [regression test](test/aac.test.js) covers the exact bitstream across multiple loops.
+- Run two independent test modules at a time in CI. Verify that the local runner includes every module once.
+
 ## 0.52.0 · Soundtracks on disk
 
 - Play the first AAC-LC soundtrack from a local M4A, MP4 or MOV. The [library](examples/library/App.vue) opens original files from mounted volumes. The preview and firmware use the same code.

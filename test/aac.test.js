@@ -47,6 +47,29 @@ test('ADTS AAC-LC mono and stereo at six rates match independent decoded PCM aft
   }
 })
 
+// An FFmpeg 6.1.1 export switches window shape at a LONG_START frame.
+// Newer encoders need not choose that transition for the same input.
+test('a change in AAC window shape keeps the preceding long overlap through the loop', async (t) => {
+  const dir = await scratch(t, reader(['window.m4a']))
+  const data = await fs.readFile(new URL('./fixtures/window.m4a', import.meta.url))
+  assert.equal(
+    createHash('sha256').update(data).digest('hex'),
+    '83cb60634f0742cc70af1f1ba362266c82dc66262969976f94579e8e28745599'
+  )
+  await fs.writeFile(path.join(dir, 'window.m4a'), data)
+  await ffmpeg(dir, ['-i', 'window.m4a', '-f', 's16le', 'out.pcm'])
+  const reference = await fs.readFile(path.join(dir, 'out.pcm'))
+  const ui = await preview(dir)
+  for (const at of [0, 4096, 8192]) {
+    const block = samples(ui.app, 4096, at)
+    for (let i = 0; i < 4096; i++) {
+      const expected = reference.readInt16LE(2 * ((at + i) % 5201))
+      if (Math.abs(block[2 * i] - expected) > 4 || block[2 * i] !== block[2 * i + 1])
+        assert.fail(`sample ${at + i} = ${block[2 * i]} versus ${expected}`)
+    }
+  }
+})
+
 test('native AAC packages the original ID3 and ADTS bytes and links the decoder only for file playback', async (t) => {
   const dir = await scratch(t, '<template><p>Hello</p></template>')
   const vendor = path.join(root, 'runtime', 'vendor')
@@ -54,7 +77,7 @@ test('native AAC packages the original ID3 and ADTS bytes and links the decoder 
   const code = await fs.readFile(path.join(vendor, 'maac.h'))
   assert.equal(
     createHash('sha256').update(code).digest('hex'),
-    'ab3cacc10dc7199f5889bcbf30c27d7f79c37cb8f3df49489f0e1ec57e22babe'
+    'b6da49159813b917649eb7fdf9a4a18eb91138115efd4bc6b72c92d8744558db'
   )
   assert.equal(
     createHash('sha256').update(license).digest('hex'),

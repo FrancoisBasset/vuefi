@@ -32,7 +32,7 @@ struct Stream {
 #if USE_VORBIS
     struct VorbisStream *vorbis;
 #endif
-#if USE_FILE_VIDEO
+#if USE_AVI
     struct AviStream *avi;
 #endif
 };
@@ -136,7 +136,7 @@ static int stream_header(Stream *s, int video) {
     return 1;
 }
 #include "wave.h"
-#if USE_FILE_VIDEO
+#if USE_AVI
 #include "avi.h"
 #endif
 #if USE_MP3 || USE_AAC
@@ -156,6 +156,8 @@ static u32 id3_start(Stream *s) {
 #endif
 #if USE_AAC
 #include "aac.h"
+#endif
+#if USE_M4A
 #include "m4a.h"
 #endif
 #if USE_MP3
@@ -164,34 +166,23 @@ static u32 id3_start(Stream *s) {
 #if USE_VORBIS
 #include "vorbis.h"
 #endif
-static int stream_format(Text path, int video) {
-    if (valid_file(path, L"vfm")) return STREAM_VFM;
-    if (video) {
-#if USE_FILE_VIDEO
-        if (valid_file(path, L"avi")) return STREAM_AVI;
-#endif
-        return STREAM_UNKNOWN;
-    }
-    if (valid_file(path, L"wav")) return STREAM_WAVE;
-#if USE_MP3
-    if (valid_file(path, L"mp3")) return STREAM_MP3;
-#endif
-#if USE_VORBIS
-    if (valid_file(path, L"ogg") || valid_file(path, L"oga")) return STREAM_VORBIS;
-#endif
-#if USE_AAC
-    if (valid_file(path, L"aac")) return STREAM_AAC;
-    if (valid_file(path, L"m4a") || valid_file(path, L"mp4") || valid_file(path, L"mov")) return STREAM_M4A;
-#endif
+static int stream_format(Text path, const FilePolicy *policy) {
+    // All external sources chosen at build time are VFM, even when
+    // mixed with players reading other formats from a volume.
+    if (!policy) return valid_file(path, L"vfm") ? STREAM_VFM : STREAM_UNKNOWN;
+    for (int i = 0; i < policy->count; i++)
+        if (valid_file(path, policy->types[i].extension)) return policy->types[i].format;
     return STREAM_UNKNOWN;
 }
 static int read_track(Stream *s, int format, int video) {
     s->pcm_float = 0;
     s->pcm_mask = 65535;
     switch (format) {
+#if USE_WAVE
     case STREAM_WAVE:
         return wave_header(s) ? 0 : BAD_WAVE;
-#if USE_FILE_VIDEO
+#endif
+#if USE_AVI
     case STREAM_AVI:
         return avi_header(s) ? 0 : BAD_AVI;
 #endif
@@ -203,9 +194,11 @@ static int read_track(Stream *s, int format, int video) {
     case STREAM_VORBIS:
         return vorbis_header(s) ? 0 : BAD_OGG;
 #endif
-#if USE_AAC
+#if USE_M4A
     case STREAM_M4A:
         return m4a_header(s) ? 0 : BAD_M4A;
+#endif
+#if USE_AAC
     case STREAM_AAC:
         return aac_header(s) ? 0 : BAD_AAC;
 #endif
@@ -221,7 +214,7 @@ static const Clip *stream_open(Player *p, Text path, int video) {
     if (!path || !path[0]) return &empty;
     if (length(path) < TEXT_CAP) copy(p->file, path, TEXT_CAP);
     int error = BAD_PATH;
-    int format = stream_format(path, video);
+    int format = stream_format(path, p->policy);
     if (format) {
         error = FILE_MISSING;
         Stream *s = file_open(p, path, format, &error);
@@ -251,7 +244,7 @@ static u32 stream_sample(Player *p, u32 t) {
 #if USE_VORBIS
     if (s->vorbis) return vorbis_sample(p, t);
 #endif
-#if USE_FILE_VIDEO
+#if USE_AVI
     if (s->avi) at = avi_audio_offset(s->avi, at);
 #endif
     const u8 *src = audio_window(s, s->base + at, s->channels * s->byte_width);

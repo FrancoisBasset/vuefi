@@ -6,9 +6,6 @@
 #define MINIMP3_ONLY_MP3
 #define MINIMP3_NO_SIMD
 #include "vendor/minimp3.h"
-#if !USE_VECTOR && !USE_COMPOSITE && !USE_VORBIS && !defined(PREVIEW)
-int _fltused = 0;
-#endif
 
 // At the fastest rate (400%), the display's peak meter and the tail of
 // the 320 ms audio queue can be 54 Layer III frames apart. A FIFO keeps

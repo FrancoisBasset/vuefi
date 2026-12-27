@@ -162,3 +162,9 @@ Avec Node 24 et le même projet compilé sous Linux x64, voici le poids de `BOOT
 | `library` avec `<audio :file>` | 556 544 | 593 408 |
 
 Dans la médiathèque, la différence de 36 Kio couvre le décodeur, sa licence et les nouveaux libellés. Le champ `SizeOfImage` passe de 6 488 064 à 6 524 928 octets. L’ouverture d’un [Ogg Vorbis](audio.md#ouvrir-un-ogg-vorbis) réserve en plus le fichier et le cache du lecteur jusqu’à la fermeture de cette piste.
+
+## Sélection des décodeurs
+
+Sur un lecteur qui ouvre un seul fichier WAV, l’ajout de `formats="wav"` à `<audio :file="file">` a retiré **129 024 octets** de l’EFI et **2 621 440 octets** de la mémoire linéaire de l’aperçu. Ces valeurs comparent deux compilations du même composant sous Linux x64 avec Node 24, dans la version 0.53.0. Les échantillons fournis au mixeur sont identiques.
+
+Reproduisez la comparaison avec `node test/formats.test.js`. Le test compare les octets PE, les licences incluses, la mémoire initiale WebAssembly et le signal stéréo. Les tailles exactes varient selon le compilateur. Les lecteurs qui permettent plusieurs types de fichier partagent la réserve de décodage entre les pistes successives d’un même élément dans l’aperçu. Le firmware réserve la mémoire du format ouvert à chaque changement de source.

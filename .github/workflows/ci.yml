@@ -9,6 +9,7 @@ permissions:
 jobs:
   compiler:
     runs-on: ubuntu-24.04
+    timeout-minutes: 35
     strategy:
       matrix:
         node: [20, 24]
@@ -21,12 +22,14 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       - run: npm run format:check
-      - run: npm test
+      # Each test file owns its scratch directory and preview server.
+      - name: Test compiler and preview
+        run: node --test --test-concurrency=2 test/*.test.js
       - run: npm run test:package
 
   firmware:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

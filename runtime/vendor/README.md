@@ -49,5 +49,11 @@ The [AAC reader](../aac.h) uses John Regan’s [Miniaac 1.0.1](https://buffering
 ### Updating Miniaac
 
 1. Review the [upstream release archive](https://buffering.party/software/miniaac/miniaac-1.0.1.tar.gz) and its license. Version 1.0.1 has SHA-256 `a1e3e5bc6c6c66961b332431c955528577163113535831483ac285e6602d07a8`. The original `maac.h` has SHA-256 `a3b9f2bff81a1c4a3393dbf94d842ef73fdb5f336f8abbe8c54d522bd72bc1cf`.
-2. Keep `LICENSE` as `LICENSE-maac`. Drop just the unused `#include <stdio.h>` line from the release header. Verify the resulting digest in `test/aac.test.js`. No generated table or decoding code was changed.
+2. Keep `LICENSE` as `LICENSE-maac`. From this directory apply [the two changes](maac.patch) with `patch -p1 < maac.patch` to an unmodified header. This removes an unused stdio include and corrects the left half of a LONG_START frame to use the previous long window shape. The right half uses the current short shape. Compare the [reference implementation](https://ffmpeg.org/doxygen/6.1/aacdec__template_8c_source.html). Verify the resulting digest in [the AAC tests](../../test/aac.test.js).
 3. Run `node test/aac.test.js`, `npm run test:package`, `npm run test:uefi` and `npm run test:virtualbox`. The comparisons use separate FFmpeg decoding. For deterministic PCM comparisons, the test encoder disables synthesized noise. The sound-card tests use the default encoder settings. Confirm the notice is in the EFI for the file reader and absent from a simple app.
+
+The mono [window transition fixture](../../test/fixtures/window.m4a) contains 5,201 samples of a generated 600 Hz test signal at 48 kHz. We retain the exact bytes because later encoders can choose a different window sequence. The command used FFmpeg 6.1.1.
+
+```sh
+ffmpeg -f lavfi -i "sine=frequency=600:sample_rate=48000:duration=1" -af atrim=end_sample=5201 -c:a aac -aac_pns 0 -movie_timescale 48000 window.m4a
+```

@@ -218,6 +218,15 @@ const recipes = {
     assert.ok(!ui.texts().some((line) => line.startsWith('Image ')))
   },
   media(ui) {
+    if (ui.find('Écouter un WAV')) {
+      ui.tap('piste')
+      const picker = ui.rgb.slice()
+      ui.app.key(65540)
+      assert.ok(ui.id('piste').focused)
+      assert.ok(ui.rgb.some((pixel, i) => pixel !== picker[i]))
+      assert.ok(ui.find('Choose file...'))
+      return
+    }
     if (ui.find('Inverser')) {
       assert.ok(ui.find('Premier canal · -100'))
       ui.click('Gauche')

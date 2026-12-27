@@ -68,6 +68,36 @@ Pour choisir un média après le démarrage, utilisez `<video :file="path" contr
 
 Un fichier manquant, illisible ou mal formé déclenche `@error` et renseigne `$event.error`. Les autres contrôles restent utilisables. Remettez le fichier au bon endroit et appelez `player.value.load()` pour réessayer. L’aperçu inclut dans sa mémoire les fichiers externes déterminés au build et les présente dans son faux répertoire `\\EFI`. Il ne découvre aucun volume de la machine hôte.
 
+## Choisir les décodeurs
+
+Un lecteur sans `formats` accepte par défaut tous les formats de fichiers prévus pour sa balise. Si votre application ne lit qu’un type de fichier, indiquez-le dans le template pour limiter la taille de l’exécutable et la mémoire de l’aperçu. Voici un lecteur WAV autonome.
+
+```vue
+<script setup>
+const chemin = ref('')
+const lecteur = ref(null)
+</script>
+<template>
+  <main>
+    <h1>Écouter un WAV</h1>
+    <label for="piste">Choisir une piste</label>
+    <input id="piste" type="file" accept=".wav" v-model="chemin" />
+    <audio ref="lecteur" :file="chemin" formats="wav" controls autoplay />
+    <p v-if="lecteur.error">{{ lecteur.error }}</p>
+    <button v-if="chemin" @click="chemin = ''">Fermer le fichier</button>
+  </main>
+</template>
+<style>
+main { padding: 20px; gap: 12px; }
+audio { width: 440px; }
+</style>
+```
+
+- `accept` filtre le sélecteur. `formats` limite les extensions autorisées par ce lecteur, y compris si un autre lecteur de la même application ouvre d’autres formats.
+- Pour l’audio, choisissez parmi `wav, mp3, aac, m4a, mp4, mov, ogg, oga, vfm`. Pour la vidéo, utilisez `vfm, avi`. Les majuscules et le point initial sont facultatifs. `formats=".OGG, .OGA"` inclut les deux extensions, avec un seul décodeur Vorbis.
+- La liste est littérale. Sa modification demande une nouvelle compilation. Une extension inconnue, répétée ou absente est signalée à la compilation. Un chemin exclu déclenche `@error` et le message cite les extensions admises. Le décodeur vérifie aussi le contenu réel.
+- L’attribut s’utilise exclusivement avec `:file`. Pour `src` et `:src`, VueFI connaît déjà les médias du projet et sélectionne automatiquement le code utile. Les [mesures de taille](performance.md#sélection-des-décodeurs) montrent le gain sur un lecteur de fichiers.
+
 ## Compatibilité des fichiers VFM
 
 Les lecteurs construits avec VueFI 0.35 acceptent VFM1, VFM2 et VFM3. Le format VFM3 est réservé à `compression="jpeg"` et ne peut pas être combiné avec `--vfm1`. VueFI 0.25 à 0.34 accepte VFM1 et VFM2. Par défaut, la conversion compare plusieurs encodages de chaque image et ne passe à VFM2 que si des instructions étendues gagnent de la place. Le build automatise le choix, que le média soit incorporé à l’exécutable ou livré sur le disque. La conversion en RGB565 conserve 5 bits de rouge, 6 de vert et 5 de bleu. La compression supplémentaire préserve exactement ces pixels.

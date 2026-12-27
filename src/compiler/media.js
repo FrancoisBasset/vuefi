@@ -1,3 +1,4 @@
+import { fileFormats } from './formats.js'
 import { captions } from './captions.js'
 import { canvasContext } from './canvas.js'
 import { identify } from '../media/convert.js'
@@ -29,6 +30,7 @@ const options = new Set([
   'compression',
   'fps',
   'storage',
+  'formats',
   'ref',
   'width',
   'height',
@@ -335,21 +337,17 @@ export function compileMedia(ctx, el, node, picture) {
       source.fail(compression || rate || quality || el, e.message)
     }
   }
+  const formats = attr(el, 'formats')
+  if (formats && !file) source.fail(formats, 'Use formats only with :file. A src is converted at build time.')
   let clipCode,
+    policy = '0',
     fileCode = '0'
   if (file) {
     if (store) source.fail(store, ':file reads from the volume directly. Omit storage.')
     fileCode = expect(ctx, file, expr(ctx, source.expr(file.exp)), 'string')
     clipCode = '0'
     build.features.add('STREAM')
-    if (video) {
-      build.features.add('FILE_VIDEO')
-      build.features.add('MJPEG')
-    } else {
-      build.features.add('MP3')
-      build.features.add('VORBIS')
-      build.features.add('AAC')
-    }
+    policy = fileFormats(ctx, formats, video)
     build.features.add('VOLUMES')
     build.features.add('AUDIO')
   } else if (dynamicSrc) {
@@ -489,7 +487,8 @@ export function compileMedia(ctx, el, node, picture) {
     values['caption-track'],
     values.balance,
     flagsCode,
-    listeners.join('|') || 0
+    listeners.join('|') || 0,
+    policy
   ].join(',')
   const bind = ctx.loop
     ? `queue_row_media(${group},(MediaBinding){${args}});`

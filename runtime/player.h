@@ -15,6 +15,7 @@ typedef struct {
     const CaptionList *tracks;
     int controls, autoplay, loop, muted, volume, rate, seconds, track, balance, mask;
     u32 listeners;
+    const FilePolicy *policy;
 } MediaBinding;
 static void media_bind(Player *p, MediaBinding b) {
     Node *n = b.node;
@@ -28,7 +29,8 @@ static void media_bind(Player *p, MediaBinding b) {
 #if USE_STREAM
     Text path = clip ? clip->path : b.file;
     if (path && length(path) >= TEXT_CAP) path = L"?";
-    int fresh = !p->clip || p->reload || p->source != clip || (!clip && !equal(p->file, path ? path : L""));
+    int fresh = !p->clip || p->reload || p->source != clip || p->policy != b.policy ||
+                (!clip && !equal(p->file, path ? path : L""));
 #else
     int fresh = p->clip != clip;
 #endif
@@ -37,7 +39,7 @@ static void media_bind(Player *p, MediaBinding b) {
         if (fullscreen == p) fullscreen = 0;
 #if USE_STREAM
         stream_close(p);
-        *p = (Player){.source = clip};
+        *p = (Player){.source = clip, .policy = b.policy};
         if (!clip || path) clip = stream_open(p, path, video);
 #else
         *p = (Player){0};
@@ -132,7 +134,7 @@ static int read_frame(Player *p, int frame) {
         const u8 *ptr;
 #if USE_STREAM
         if (p->stream) {
-#if USE_FILE_VIDEO
+#if USE_AVI
             if (p->stream->avi) length = p->stream->avi->sizes[index];
 #endif
             ptr = stream_frame(p->stream, start, length);
@@ -364,9 +366,9 @@ static void draw_media(Node *n) {
 #if USE_STREAM
     if (!p->duration || p->error > NO_AUDIO) {
         rect(x, y, w, h, 0, 0x151515, 0, 0);
-        player_caption(p->error   ? media_error(p)
-                       : p->video ? L"Select a .vfm or .avi file"
-                                  : L"Select WAV, MP3, AAC, M4A, Ogg or VFM",
+        player_caption(p->error    ? media_error(p)
+                       : p->policy ? p->policy->select
+                                   : L"Select a VFM",
                        x, y + max_i(0, (h - 26) / 2), w);
         return;
     }

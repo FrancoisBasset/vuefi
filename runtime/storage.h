@@ -241,7 +241,7 @@ static Stream *file_open(Player *p, Text path, int format, int *error) {
 #if USE_VORBIS
     if (format == STREAM_VORBIS) bytes += sizeof(VorbisStream);
 #endif
-#if USE_FILE_VIDEO
+#if USE_AVI
     if (format == STREAM_AVI) bytes += sizeof(struct AviStream);
 #endif
     if (bs->alloc(2, bytes, &buffer)) {
@@ -271,7 +271,7 @@ static Stream *file_open(Player *p, Text path, int format, int *error) {
         }
     }
 #endif
-#if USE_FILE_VIDEO
+#if USE_AVI
     s->avi = format == STREAM_AVI ? (struct AviStream *)(s + 1) : 0;
 #endif
     return s;

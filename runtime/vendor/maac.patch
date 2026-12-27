@@ -1,0 +1,7 @@
+--- a/maac.h
++++ b/maac.h
+@@ -4929 +4929 @@
+-            window_prev = window_shape == 1 ? maac_window_kbd_1024 : maac_window_sin_1024;
++            window_prev = window_shape_prev == 1 ? maac_window_kbd_1024 : maac_window_sin_1024;
+@@ -8286 +8285,0 @@
+-#include <stdio.h>

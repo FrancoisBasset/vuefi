@@ -17,6 +17,15 @@ typedef struct {
     int bins;
 #endif
 } Clip;
+typedef struct {
+    Text extension;
+    int format;
+} FileType;
+typedef struct {
+    Text select, invalid;
+    const FileType *types;
+    int count;
+} FilePolicy;
 #if USE_STREAM
 typedef struct Stream Stream;
 #endif
@@ -46,6 +55,7 @@ typedef struct {
 #if USE_STREAM
     const Clip *source;
     Stream *stream;
+    const FilePolicy *policy;
     u16 file[TEXT_CAP];
     int reload;
 #endif
@@ -133,25 +143,31 @@ static Text media_error(Player *p) {
         return L"Media file missing";
     case BAD_MEDIA:
         return L"Invalid VFM media";
+#if USE_WAVE
     case BAD_WAVE:
         return L"Use mono or stereo WAV (PCM or float)";
-#if USE_FILE_VIDEO
+#endif
+#if USE_AVI
     case BAD_AVI:
         return L"Use MJPEG AVI with optional PCM audio";
 #endif
     case BAD_PATH:
-#if USE_MP3
-        return p->video ? L"Use an absolute .vfm or .avi path" : L"Use WAV, MP3, AAC, M4A, Ogg Vorbis or VFM";
+        return p->policy ? p->policy->invalid : L"Use an absolute .vfm path";
+#if USE_M4A
     case BAD_M4A:
         return L"Use AAC-LC in a local, non-fragmented M4A or MP4";
+#endif
+#if USE_AAC
     case BAD_AAC:
         return L"Use mono or stereo AAC-LC in ADTS";
+#endif
+#if USE_VORBIS
     case BAD_OGG:
         return L"Use mono or stereo Ogg Vorbis up to 16 MiB";
+#endif
+#if USE_MP3
     case BAD_MP3:
         return L"Invalid or unsupported MP3";
-#else
-        return p->video ? L"Use an absolute .vfm or .avi path" : L"Use a .wav or .vfm path";
 #endif
     case READ_FAILED:
         return L"Media read failed";
@@ -173,7 +189,7 @@ static Text media_error(Player *p) {
 static int media_period(Player *p) {
     const Clip *clip = p->clip;
 #if USE_STREAM
-#if USE_FILE_VIDEO
+#if USE_AVI
     if (p->stream && p->stream->avi) return p->stream->avi->period;
 #endif
     if (p->stream && p->stream->source_rate != 48000) {
@@ -191,7 +207,7 @@ static void media_position(Player *p, int ms) {
 }
 static int media_rate(Player *p, int denominator) {
     if (!p->clip || !p->clip->frames) return 0;
-#if USE_FILE_VIDEO
+#if USE_AVI
     if (p->stream && p->stream->avi) {
         const struct AviStream *a = p->stream->avi;
         return denominator ? a->scale : a->rate;
@@ -201,7 +217,7 @@ static int media_rate(Player *p, int denominator) {
 }
 static int media_frame(Player *p) {
     if (!p->clip || !p->clip->frames) return 0;
-#if USE_FILE_VIDEO
+#if USE_AVI
     if (p->stream && p->stream->avi) {
         const struct AviStream *a = p->stream->avi;
         return min_i(p->clip->frames - 1,

@@ -42,7 +42,7 @@ export async function makeTrack(dir, format) {
 </script>
 <template><main>
   <link rel="attachment" href="./${name}"/>
-  <audio ref="sound" :file="path" loop autoplay @seeked="skips++"/>
+  <audio ref="sound" :file="path" formats="${format}" loop autoplay @seeked="skips++"/>
   <h1 :class="{active:sound.playing}">${title}</h1>
   <p>{{sound.playing ? 'Playing' : 'Paused'}} / {{sound.durationMs}} ms / {{skips}} seeks</p>
   <p v-if="sound.error">{{sound.error}}</p>

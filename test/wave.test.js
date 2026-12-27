@@ -11,7 +11,7 @@ function app(names) {
   const file=ref('\\\\EFI\\\\${names[0].toUpperCase()}')</script>
   <template><main>
   ${names.map((n) => `<link rel="attachment" href="./${n}"/>`).join('')}
-  <audio ref="sound" :file="file" controls autoplay/>
+  <audio ref="sound" :file="file" formats="wav" controls autoplay/>
   <p>{{sound.durationMs}} ms {{ sound.error }}</p>
   ${names.map((n) => `<button @click="file='\\\\EFI\\\\${n.toUpperCase()}'">${n}</button>`).join('')}
   <button @click="sound.value.seekMs(1600)">Seek</button>

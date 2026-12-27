@@ -36,7 +36,7 @@ cd my-first-app
 npx vuefi dev
 ```
 
-Without Git, use `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master` or `npm install ./vuefi-0.52.0.tgz` at the installation step. For an existing app, run `npm install -D FrancoisBasset/vuefi` inside the project and check `npx vuefi --version`.
+Without Git, use `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master` or `npm install ./vuefi-0.53.0.tgz` at the installation step. For an existing app, run `npm install -D FrancoisBasset/vuefi` inside the project and check `npx vuefi --version`.
 
 Open the URL printed in your terminal. Type your name and watch the heading change. The default [minimal starter](examples/minimal/App.vue) has no CSS. Try adding `<style>h1 { color: #234567; }</style>` and save. Compatible style edits keep the name you typed. Stop the server with Ctrl+C, or open a second terminal in the app directory.
 
@@ -104,6 +104,8 @@ For [VirtualBox](docs/uefi.md#virtualbox), choose **EFI 64-bit**, **USB Tablet**
 **Measure a real frame.** Try `npx vuefi new monitor -t pulse` or run `npm run benchmark` from a checkout. [Compare update rates and memory use](docs/performance.md) on the same component in OVMF and WebAssembly.
 
 **Explore the control gallery.** With FFmpeg installed, run `npx vuefi new kit -t widgets`. [Field kit](examples/widgets/App.vue) has eight pages, 22 input types and a live table. Press F6 and try reordering rows with F10 while editing. See [reactive records, lists, effects and dynamic views](docs/reactivity.md).
+
+**Keep a file reader small.** Use `<audio :file="path" formats="wav,mp3" controls />` to open WAV and MP3 from a drive. [Choose which decoders to include](docs/media.md#choisir-les-décodeurs) or omit `formats` for the full selection. A player with a project `src` already includes only the code needed for its prepared media.
 
 **Open media from a volume.** Run `npx vuefi new shelf -t library` with FFmpeg installed. [Media library](examples/library/App.vue) reads the boot image and other mounted drives. Try F2 for video, F3 for a picture and F4 for sound. The native readers can open [Motion JPEG AVI with optional PCM audio](docs/avi.md), [integer and floating-point WAV](docs/audio.md#précision-des-fichiers-wav), [MP3](docs/audio.md#ouvrir-un-mp3-depuis-une-clé), [AAC-LC in ADTS](docs/audio.md#ouvrir-un-aac-depuis-une-clé), [M4A and AAC-LC soundtracks in MP4 or MOV](docs/audio.md#ouvrir-un-m4a) or [Ogg Vorbis](docs/audio.md#ouvrir-un-ogg-vorbis) directly from a mounted volume. Run `npx vuefi new photos -t viewer` to pan, zoom and rotate PNG, JPEG, BMP or GIF files. In [the viewer](docs/images.md), press **G** to open or pause the bundled northern lights GIF. This starter runs without FFmpeg. Try `audio` for [playlists and stereo levels](docs/audio.md).
 

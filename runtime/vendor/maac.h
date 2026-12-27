@@ -4926,7 +4926,7 @@ maac_filterbank(maac_flt* samples, maac_flt* overlap, const maac_filterbank_para
                between an ONLY_LONG and an EIGHT_SHORT, so our current window
                is a short window */
             window = window_shape == 1 ? maac_window_kbd_128 : maac_window_sin_128;
-            window_prev = window_shape == 1 ? maac_window_kbd_1024 : maac_window_sin_1024;
+            window_prev = window_shape_prev == 1 ? maac_window_kbd_1024 : maac_window_sin_1024;
 
             /* add windowed overlap from previous long frame to our output */
             for(i=0;i<long_len;i++) {

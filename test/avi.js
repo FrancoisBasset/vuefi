@@ -41,7 +41,7 @@ const errors=ref(0)
 </script>
 <template><main>
 ${names.map((n) => `<link rel="attachment" href="./${n}"/>`).join('')}
-<video ref="v" :file="file" id="film" autoplay loop @error="errors++"/>
+<video ref="v" :file="file" formats=".avi" id="film" autoplay loop @error="errors++"/>
 <p>{{v.videoWidth}} × {{v.videoHeight}} / {{v.frameCount}} frames / {{v.durationMs}} ms</p>
 <p>{{v.frameRateNumerator}}/{{v.frameRateDenominator}} · {{v.frameRate}} fps · frame {{v.currentFrame}}</p>
 <p>Errors {{errors}} {{v.error}}</p>

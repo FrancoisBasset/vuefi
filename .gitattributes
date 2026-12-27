@@ -5,5 +5,5 @@ runtime/vendor/LICENSE-CC0 -text whitespace=-blank-at-eof
 # Two local port hooks are recorded in runtime/vendor/vorbis.patch.
 runtime/vendor/stb_vorbis.c -text linguist-vendored=true -diff
 runtime/vendor/vorbis.patch -text whitespace=-blank-at-eol
-# Freestanding Miniaac release with the unused stdio include removed.
+# The two changes to Miniaac are recorded in runtime/vendor/maac.patch.
 runtime/vendor/maac.h -text linguist-vendored=true -diff

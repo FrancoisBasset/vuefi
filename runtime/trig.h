@@ -1,8 +1,8 @@
 #pragma once
-#if USE_VECTOR || USE_COMPOSITE || USE_VORBIS
-#ifndef PREVIEW
+#if (USE_VECTOR || USE_COMPOSITE || USE_VORBIS || USE_MP3 || USE_AAC) && !defined(PREVIEW)
 int _fltused = 0;
 #endif
+#if USE_VECTOR || USE_COMPOSITE || USE_VORBIS
 #define V_PI 3.14159265358979323846
 static double v_bound(double v, double low, double high) {
     return v >= low ? (v <= high ? v : high) : low;
