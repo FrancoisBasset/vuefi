@@ -42,6 +42,9 @@ test('HTTP framing, URL resolution, redirects and 64-bit ranges', (t) => runNati
 test('HD Audio negotiates speaker and headphone routes, selectors and input mutes on an ALC255 replay', (t) =>
   runNative(t, 'routes'))
 
+test('USB audio refuses malformed routes, restores alt zero and stops on removal', (t) =>
+  runNative(t, 'usbaudio'))
+
 test('UEFI Audio I/O checks revision, port order, resampling, and keeps buffers until stop', (t) =>
   runNative(t, 'audioio'))
 

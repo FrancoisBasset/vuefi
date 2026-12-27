@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.71.1 · USB audio detection
+
+- Probe idle USB Audio Class 1 streaming interfaces. Only expose a compatible 48 kHz stereo output after the firmware accepts a silent isochronous transfer. Restore the alternate setting on exit and stop on removal.
+- Report USB status on the audio bus and in the diagnostic export. OVMF detects the QEMU USB audio device and rejects unsupported transfers. Positive packet delivery is covered by a protocol double and still needs a capable physical host.
+
 ## 0.71.0 · Firmware audio outputs
 
 - Prefer existing Audio I/O revision 4 output ports. The driver owns the controller and DMA. Keep the native HDA and AC97 paths for machines without that protocol.

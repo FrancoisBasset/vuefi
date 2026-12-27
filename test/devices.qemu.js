@@ -77,3 +77,30 @@ for (const pointing of ['hda', 'audio'])
     t.diagnostic('Left / right / stereo frames · ' + counts.slice(1).join(' / '))
     for (const frames of counts.slice(1)) assert.ok(frames > 10000, 'expected at least 200 ms of signal')
   })
+
+test('OVMF · a USB speaker is detected but never advertised when isochronous I/O is unavailable', async (t) => {
+  const source = (await fs.readFile(path.join(example('audio-test'), 'App.vue'), 'utf8')).replace(
+    '</article>',
+    `
+ <div v-if="!sound.available && sound.usbStatus === 'USB audio needs isochronous I/O'" style="width:60px;height:7px;background:#b87e21" />
+ </article>`
+  )
+  const project = await scratch(t, source)
+  const { iso } = await build(project)
+  const vm = machine(iso, ['-display', 'none', '-qmp', 'stdio', '-monitor', 'none'], 'usb')
+  vm.args.push('-audiodev', 'none,id=silent', '-device', 'usb-audio,audiodev=silent,id=headset')
+  const { screen, keys, shot, capture, command, until } = await openVM(t, vm, {
+    name: 'usb-audio',
+    media: 'usb',
+    project,
+    background: 0x131d25
+  })
+  const detected = (f) => f.rgb.includes(0xb87e21)
+  assert.ok(detected(screen), 'USB Audio was not diagnosed')
+  await keys('f5')
+  await capture('usb-audio-repeat', await shot())
+  assert.ok(detected(await shot()))
+  await command('device_del', { id: 'headset' })
+  await keys('f5')
+  await capture('usb-removed', await until((f) => !detected(f), 'headset removal'))
+})

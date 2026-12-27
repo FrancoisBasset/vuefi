@@ -140,7 +140,7 @@ typedef struct {
     int boot, read_only, capacity, available;
 } VolumeEntry;
 static struct {
-    Text vendor, status, audio_device;
+    Text vendor, status, audio_device, usb_audio;
     int audio;
     u16 version[24], clock[12], date[16], path[512];
     int width, height, memory, pointer, file_count, exit_requested;

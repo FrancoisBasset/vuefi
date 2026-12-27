@@ -66,6 +66,10 @@ static void report_build(void) {
     report_number(sys.height);
     report_text(L"\r\nAudio output: ");
     report_text(sys.audio_device);
+    if (sys.usb_audio) {
+        report_text(L"\r\nUSB audio: ");
+        report_text(sys.usb_audio);
+    }
     report_text(L"\r\nPCI devices: ");
     report_number(num_pci_devices);
     if (device_limit) report_text(L" (truncated)");

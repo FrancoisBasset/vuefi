@@ -266,6 +266,7 @@ La présence d’une extension dans ce tableau ne garantit pas la disponibilité
 | QEMU et OVMF x64 | ✅ | [Démarrages et interactions automatisés](../test/firmware.qemu.js), comparaison de pixels, fichiers, vidéo et captures PCM. |
 | VirtualBox EFI x64 | ✅ | [Lecture vidéo et vérification des deux canaux](../test/virtualbox.js) sur Intel HD Audio et AC97. |
 | PC physique UEFI x64 | ⚠️ | [Procédure d’essai](uefi.md). Les nouveaux pilotes et le rendu sur matériel réel restent à valider. |
+| USB Audio Class 1 | 🧪 | [Sous-ensemble stéréo 48 kHz](audio.md#casque-et-haut-parleurs-usb). Émission vérifiée par double de protocole. OVMF refuse le transfert isochrone. |
 | Audio I/O du firmware | 🧪 | [Révision 4](audio.md#si-le-firmware-fournit-déjà-une-sortie), stéréo 16 bits à 48 ou 44,1 kHz. Mesure analogique sous OVMF avec AudioDxe 1.0.8. |
 | Audio Intel HD Audio et AC97 | 🧪 | [Pilotes natifs](audio.md) vérifiés sur contrôleurs émulés. En l’absence de sortie, les interactions et la vidéo restent disponibles. |
 | Écran tactile et souris physiques | ⚠️ | Protocole absolu, relatif ou souris USB HID accessible. Le firmware détermine les données disponibles. |

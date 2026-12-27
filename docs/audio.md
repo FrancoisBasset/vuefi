@@ -116,7 +116,7 @@ Le choix de la carte se fait au lancement de QEMU.
 | `npx vuefi run --audio hda` | Contrôleur Intel HD Audio et codec de sortie. |
 | `npx vuefi run --audio none` | Test de l’application en l’absence de matériel compatible. |
 
-Pour VirtualBox, activez la sortie et choisissez **Intel HD Audio** ou **ICH AC97**. Vérifiez le nom du périphérique dans `uefi.audioDevice`. Les valeurs sont `Intel HD Audio`, `AMD HD Audio`, `AC97`, `UEFI Audio I/O`, `Web Audio` en prévisualisation ou `Unavailable`. Le volume du lecteur est appliqué au mixage. Si l’image avance sans le son, vérifiez l’icône muette, le volume, la sortie de l’émulateur et, dans l’aperçu, cliquez une première fois sur la page.
+Pour VirtualBox, activez la sortie et choisissez **Intel HD Audio** ou **ICH AC97**. Vérifiez le nom du périphérique dans `uefi.audioDevice`. Les valeurs sont `Intel HD Audio`, `AMD HD Audio`, `AC97`, `UEFI Audio I/O`, `USB Audio`, `Web Audio` en prévisualisation ou `Unavailable`. Le volume du lecteur est appliqué au mixage. Si l’image avance sans le son, vérifiez l’icône muette, le volume, la sortie de l’émulateur et, dans l’aperçu, cliquez une première fois sur la page.
 
 Sur PC, le pilote analogique est expérimental. La détection d’un contrôleur ne garantit pas la présence d’une sortie audible. Le pilote ne lit aucune entrée micro. Voir [les configurations vérifiées et leurs limites](media.md).
 
@@ -130,6 +130,7 @@ Le [composant complet](../examples/audio-test/App.vue) utilise `const sound = ue
 
 | API | Utilisation |
 | --- | --- |
+| `sound.usbStatus` | Résultat de la détection USB, y compris si aucun transfert audio n’est possible. |
 | `sound.available`, `sound.devices`, `sound.selected` | Disponibilité, sorties du contrôleur choisi et indice actif, ou −1 en l’absence de sortie. |
 | `sound.devices[i]` | `name`, `driver`, `rate` (Hz), `pin` (nœud HDA), `active`, `present` (détection positive de prise lorsque disponible). Les haut-parleurs fixes peuvent ne pas déclarer de présence. |
 | `sound.select(i)`, `sound.refresh()` | Sélectionner une sortie ou fermer le pilote et relancer sa détection. Les réglages du codec sont restaurés avant le changement. |
@@ -142,6 +143,17 @@ Le [composant complet](../examples/audio-test/App.vue) utilise `const sound = ue
 VueFI cherche d’abord le [protocole Audio I/O révision 4](https://github.com/acidanthera/OpenCorePkg/blob/1.0.8/Include/Acidanthera/Protocol/AudioIo.h). S’il est utilisable, le pilote du firmware garde le contrôle du matériel. VueFI choisit la première interface proposant une sortie PCM 16 bits à 48 ou 44,1 kHz. Les haut-parleurs sont prioritaires. **N** permet de choisir une autre sortie, y compris une sortie numérique ou HDMI si le pilote la déclare. Ici `pin` est l’indice du port du pilote. Le protocole ne renseigne pas la présence d’une fiche.
 
 Le [lecteur asynchrone](../runtime/audioio.h) conserve son tampon jusqu’à l’arrêt confirmé. L’horloge du mixeur commande les transitions. Selon le contrôleur, des coupures de quelques dizaines de millisecondes peuvent s’entendre entre les blocs de 1,5 s. Le [test sous OVMF](../test/audioio.qemu.js) charge dans une VM de test le pilote AudioDxe d’OpenCorePkg 1.0.8 et mesure la sortie analogique émulée. La sortie HDMI et les haut-parleurs physiques restent à vérifier. Les applications distribuées n’installent et ne chargent aucun pilote externe. Si le protocole est absent, VueFI essaie directement AC97 puis HD Audio.
+
+### Casque et haut-parleurs USB
+
+Branchez le périphérique, lancez le modèle `audio-test` et appuyez sur **F5**. Si une sortie native est déjà disponible, utilisez **N** pour atteindre **USB speakers**. La présence d’un périphérique USB compatible dans Linux ne prouve pas qu’il soit utilisable avant le démarrage.
+
+- `No USB audio interface` indique l’absence d’interface AudioStreaming publiée par le firmware.
+- `Needs USB Audio 1, stereo 48 kHz` signale un profil hors du sous-ensemble testé. Le [pilote expérimental](../runtime/usbaudio.h) demande une interface inactive USB 1.x à configuration unique, [Audio Class 1](https://www.usb.org/sites/default/files/audio10.pdf), sortie PCM Type I 16 bits stéréo à fréquence fixe de 48 kHz, paquets de 192 octets chaque milliseconde sans retour d’horloge. Les micros, les profils composés avec réglage de fréquence et les interfaces déjà réservées sont ignorés.
+- `USB audio needs isochronous I/O` signifie que l’interface a été reconnue, mais que l’envoi de son demande un transfert que le firmware ne fournit pas. Le [pilote USB d’EDK II](https://github.com/tianocore/edk2/blob/master/MdeModulePkg/Bus/Usb/UsbBusDxe/UsbBus.c#L489-L537) renvoie `EFI_UNSUPPORTED`. C’est le cas observé dans OVMF avec le casque virtuel de QEMU.
+- `USB audio ready` n’apparaît qu’après l’envoi réussi d’un paquet silencieux. Le lecteur transmet ensuite le PCM au rythme des attentes de l’interface. Une opération de dessin ou de lecture lente peut créer des coupures. Débranchez le casque après l’arrêt du son. Relancez la détection avec **F5** en cas de changement.
+
+Le test [sous OVMF](../test/devices.qemu.js) vérifie la détection, le refus et le retrait. Le chemin de lecture positive a été testé avec un [double de protocole](../test/usbaudio.c) qui vérifie les échantillons stéréo, l’ordre des changements d’interface et la déconnexion. Aucune sortie USB physique n’a été validée.
 
 ### Si le PC reste silencieux
 

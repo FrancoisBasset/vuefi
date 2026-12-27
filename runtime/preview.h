@@ -58,6 +58,7 @@ EXPORT(init) u32 *init(int width, int height) {
     sys.pointer = 1;
     sys.audio = 1;
     sys.audio_device = L"Web Audio";
+    sys.usb_audio = L"USB audio unavailable in preview";
 #if USE_OUTPUTS
     master_volume = 100;
     master_muted = 0;

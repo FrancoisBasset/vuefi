@@ -43,7 +43,7 @@ function mute() {
               {{ uefi.audioDevice }} · {{ ports[sound.selected].rate }} Hz · Pin
               {{ ports[sound.selected].pin }}
             </p>
-            <p v-else>Use the hardware report to check the driver.</p>
+            <p v-else>{{ sound.usbStatus }}</p>
           </div>
           <p>{{ sound.selected + 1 }} / {{ ports.length }}</p>
           <button id="next" @click="next" :disabled="ports.length < 2">N Next</button>

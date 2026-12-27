@@ -123,11 +123,12 @@ function member(ctx, n) {
     if (p === 'devices')
       return { type: 'array', item: 'output', code: 'outputs', length: 'output_count', firmware: true }
     if (p === 'available') return bool('sys.audio')
+    if (p === 'usbStatus') return str('sys.usb_audio')
     if (p === 'selected') return num('current_output')
     if (p === 'volume') return num('master_volume')
     if (p === 'muted') return bool('master_muted')
     if (p === 'testing') return bool('(test_frames > 0)')
-    ctx.source.fail(n, 'Read audio.devices, selected, available, volume, muted or testing.')
+    ctx.source.fail(n, 'Read audio.devices, selected, available, usbStatus, volume, muted or testing.')
   }
   if (object.type === 'accessPoint') {
     if (['ssid', 'security'].includes(p)) return str(object.code + '.' + p)

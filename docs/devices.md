@@ -21,6 +21,8 @@ Sous Linux, ces commandes d’inspection lisent les classes et identifiants PCI,
 
 ![Diagnostic d’un contrôleur HDA et confirmation après deux exports sur un support de test OVMF](images/devices.png)
 
+Le rapport inclut aussi le [diagnostic USB audio](audio.md#casque-et-haut-parleurs-usb) si le pilote audio a interrogé les interfaces. Un transfert refusé ne compte pas comme une sortie utilisable.
+
 Le [modèle](../examples/devices/App.vue) fonctionne sans écriture au démarrage. Pour conserver le résultat sur une **clé FAT de test inscriptible**, appuyez sur **F5** après insertion. **F6** fait défiler les volumes. Vérifiez le nom du support choisi. **F7** demande confirmation, un deuxième **F7** enregistre un fichier texte à sa racine. **F5** annule la confirmation. Le bouton reste désactivé sur un volume en lecture seule. La VM de `vuefi run` présente le support de démarrage en lecture seule.
 
 Le fichier porte le premier nom libre entre `VUEFI001.TXT` et `VUEFI999.TXT`. Le pilote ne réutilise aucun fichier existant. En cas d’erreur d’écriture, le dernier fichier peut être incomplet. Le rapport contient la version UEFI, la résolution, les identifiants matériels et les résultats des pilotes. Il ne contient ni adresse MAC, ni nom de volume, ni secret réseau.

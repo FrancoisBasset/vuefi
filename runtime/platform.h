@@ -169,7 +169,10 @@ static Status run(void) {
         if (timer && burst)
             which = bs->check(events[0]) != 0;
         else if (timer) {
-            result = bs->wait(events[1] ? 2 : 1, events, &which);
+#if USE_AUDIO && USE_MEDIA
+            if (!uac.selected || !usb_audio_wait(events, &which))
+#endif
+                result = bs->wait(events[1] ? 2 : 1, events, &which);
             if (result) break;
         } else
             bs->stall(20000);
@@ -223,7 +226,8 @@ static Status run(void) {
             revision = audio_revision;
         }
         if (!fault && audio_active()) pump_audio();
-        if (firmware_audio.error || dac.error || hd.error) {
+        if (uac.error || firmware_audio.error || dac.error || hd.error) {
+            if (uac.error) sys.status = sys.usb_audio;
             if (firmware_audio.error) sys.status = L"UEFI Audio I/O playback failed";
 #if USE_DEVICES
             if (hd.error) hw_stage(hd.handle, L"HD Audio", L"Output setup or DMA stalled");
