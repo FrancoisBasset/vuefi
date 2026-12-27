@@ -7,8 +7,8 @@ import fs from 'node:fs'
 function digest(file) {
   const fd = fs.openSync(file, 'r')
   try {
-    const size = fs.fstatSync(fd).size
-    if (size > 256 * 1024 * 1024) throw new Error('Use local media up to 256 MiB.')
+    const { size, mtimeMs, ctimeMs, ino, dev } = fs.fstatSync(fd)
+    if (size > 16 * 1024 ** 2) return JSON.stringify([size, mtimeMs, ctimeMs, ino, dev])
     const block = Buffer.allocUnsafe(Math.min(size, 262144))
     const hash = createHash('sha256')
     let remaining = size

@@ -16,14 +16,21 @@ static const u32 aac_rates[] = {96000, 88200, 64000, 48000, 44100, 32000, 24000,
 typedef struct AacStream {
     maac_raw decoder;
     maac_channel channels[2];
-    u32 offsets[AAC_PACKETS];
-    u16 sizes[AAC_PACKETS];
+    u64 *offsets;
+    u16 *sizes;
     u32 count, next, frequency, skip, lead;
     u32 samples[AAC_CACHE][AAC_FRAMES];
     u32 index[AAC_CACHE], current, oldest;
 } AacStream;
 _Static_assert(_Alignof(Stream) >= _Alignof(AacStream), "AAC storage follows Stream");
 
+static int aac_index(Stream *s, u32 count) {
+    AacStream *a = s->aac;
+    a->offsets = track_index(s, 1, count * (sizeof(u64) + sizeof(u16)));
+    if (!a->offsets) return 0;
+    a->sizes = (u16 *)(a->offsets + count);
+    return 1;
+}
 static void aac_reset(AacStream *a) {
     maac_raw_init(&a->decoder);
     a->decoder.sf_index = (u8)a->frequency;
@@ -103,14 +110,14 @@ static int aac_configure(Stream *s, u32 frequency, u32 channels, u32 frames, u32
     AacStream *a = s->aac;
     if (frequency >= COUNT(aac_rates) || !channels || channels > 2 || !frames ||
         skip > a->count * AAC_FRAMES || frames > a->count * AAC_FRAMES - skip ||
-        frames + lead > aac_rates[frequency] * MEDIA_SECONDS)
+        (u64)frames + lead > (u64)aac_rates[frequency] * MOVIE_SECONDS)
         return 0;
     s->channels = channels;
     s->byte_width = 2;
     s->source_rate = aac_rates[frequency];
     a->lead = lead;
     frames += lead;
-    s->source_bytes = frames * channels * 2;
+    s->source_bytes = (u64)frames * channels * 2;
     a->frequency = frequency;
     a->next = a->oldest = a->current = 0;
     a->skip = skip;
@@ -124,7 +131,7 @@ static int aac_header(Stream *s) {
     // ADTS with a single raw data block and no CRC, fixed configuration.
     AacStream *a = s->aac;
     u32 end = s->source.size, frequency = 0, channels = 0;
-    if (end < 10 || end > 16u * 1024 * 1024) return 0;
+    if (end < 10 || end > 16u * 1024 * 1024 || !aac_index(s, AAC_PACKETS)) return 0;
     a->count = 0;
     u32 pos = id3_start(s);
     while (pos < end) {
@@ -144,7 +151,8 @@ static int aac_header(Stream *s) {
         a->sizes[a->count++] = (u16)(bytes - 7);
         pos += bytes;
     }
-    return aac_configure(s, frequency, channels, a->count * AAC_FRAMES, 0, 0);
+    return a->count && a->count * AAC_FRAMES <= aac_rates[frequency] * MEDIA_SECONDS &&
+           aac_configure(s, frequency, channels, a->count * AAC_FRAMES, 0, 0);
 }
 static u32 aac_sample(Player *p, u32 t) {
     AacStream *a = p->stream->aac;

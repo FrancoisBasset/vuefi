@@ -4,8 +4,11 @@ import { spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
-import { profile, videoSize, streamLead, timeLimit } from './profile.js'
+import { profile, videoSize, streamLead, timeLimit, movieSeconds } from './profile.js'
 import { frameEncoder, frameTypes } from './frames.js'
+import { planMovie, videoLimit } from './parts.js'
+import { encodeMovie, exportMovie } from './film.js'
+import { sameData } from './extent.js'
 import { jpegFrames } from './jpeg.js'
 export { encodeFrame } from './frames.js'
 
@@ -44,7 +47,8 @@ export function identify(filename, video, options = {}) {
   const format = formats.get(path.extname(filename).toLowerCase())
   if (!format)
     throw new Error('Use a local MP4, MOV, WebM, AVI, MKV, GIF, Ogg, WAV, FLAC, AAC or MP3 source.')
-  if (fs.statSync(filename).size > 256 * 1024 * 1024) throw new Error('Use local media up to 256 MiB.')
+  const sourceSize = fs.statSync(filename).size
+  if (sourceSize > videoLimit) throw new Error('Use a video up to 128 GiB.')
   const input = [...common, '-f', format, '-i', filename]
   const probe = spawnSync(
     process.env.VUEFI_FFPROBE || 'ffprobe',
@@ -77,14 +81,41 @@ export function identify(filename, video, options = {}) {
   if (video === 'auto') video = !!film
   if (video ? !film : !audio)
     throw new Error(video ? 'No video stream in this file.' : 'No audio stream in this file.')
-  if (Number(info.format?.duration) > timeLimit)
-    throw new Error(`Media duration exceeds ${timeLimit} seconds. Use a shorter clip.`)
+  const duration = Math.max(
+    ...[info.format?.duration, film?.duration, sound?.duration].map((d) => Number(d) || 0)
+  )
+  if (!film && (duration > timeLimit || sourceSize > totalLimit))
+    throw new Error('Use audio up to 256 MiB and 240 seconds.')
+  if (duration > movieSeconds) throw new Error('Use video up to six hours.')
   if (
     !film &&
     (options.quality !== undefined || options.fps !== undefined || options.compression !== undefined)
   )
     throw new Error('Use quality, fps and compression only with a video source.')
   const { width, height } = film ? videoSize(film, quality) : { width: 0, height: 0 }
+  const projected = duration * (width * height * fps * 2 + (audio ? 192000 : 0))
+  if (
+    film &&
+    (compression === 'h264' ||
+      duration > timeLimit ||
+      sourceSize > totalLimit ||
+      quality === 'fullhd' ||
+      (projected > totalLimit && compression === 'adaptive' && !options.legacy))
+  ) {
+    if (options.legacy) throw new Error('This movie is too large for VFM1. Remove --vfm1.')
+    if (compression === 'jpeg')
+      throw new Error('For large videos use compression="h264" or automatic conversion.')
+    return {
+      input,
+      width: Math.max(2, width & ~1),
+      height: Math.max(2, height & ~1),
+      audio,
+      fps,
+      duration,
+      compression: 'h264',
+      movie: true
+    }
+  }
   const { audioLead, videoLead } = streamLead(film, sound, fps)
   // Some codecs (notably Theora) omit identical trailing frames. The
   // stream's presentation duration still includes that final held image.
@@ -321,10 +352,49 @@ export async function embedMedia(clips, dir, stage, storage, preview, attachment
     (a, b) => Number(placementFor(b) === 'embedded') - Number(placementFor(a) === 'embedded')
   )
   for (const media of order) {
-    const { id, file, width, height, fps } = media
-    if (media.direct) {
-      stage('Keeping ' + path.basename(file))
+    const { id, width, height, fps } = media
+    let file = media.file
+    if (media.movie) {
+      if (placementFor(media) === 'embedded')
+        media.fail('Long movies are read from disk. Use storage="external".')
+      if (media.peaks) media.fail('peakAt() needs a VFM waveform. Use a short clip or remove the waveform.')
+      try {
+        const prepared = await encodeMovie(file, media, stage)
+        file = prepared.file
+        media.prepared = { ...prepared, fail: media.fail, id, video: true, ext: 'mp4', ranged: true }
+        media.size = prepared.size
+        media.ranged = true
+        media.ext = 'mp4'
+      } catch (e) {
+        media.fail(e.message)
+      }
+    }
+    if (media.direct || media.movie) {
+      if (!media.movie) stage('Keeping ' + path.basename(file))
       const mode = placementFor(media)
+      if (media.ranged && mode !== 'embedded') {
+        const plan = await planMovie(file, media.ext, media.size, preview, media.file)
+        const location = `L"\\\\EFI\\\\${plan.name}"`
+        for (const { name, data } of plan.entries) {
+          const previous = external.get(name)
+          if (previous && !sameData(previous.data, data))
+            media.fail('Another attachment already uses ' + name)
+          if (!previous)
+            external.set(name, {
+              name,
+              data,
+              id,
+              location,
+              media: true,
+              range: preview ? plan.whole : undefined
+            })
+        }
+        media.digest = plan.digest
+        header += `static const Clip ${id} = { .path=${location} };\n`
+        continue
+      }
+      if (mode === 'embedded' && media.size > limit)
+        media.fail('Embedded media exceed 48 MiB. Use storage="external".')
       if (media.size > remaining) media.fail('Attachments and media exceed 256 MiB per application.')
       const data = await fs.promises.readFile(file)
       if (data.length !== media.size) media.fail('Media changed during the build. Retry after saving.')
@@ -335,7 +405,7 @@ export async function embedMedia(clips, dir, stage, storage, preview, attachment
       if (cache) media.digest = createHash('sha256').update(data).digest('hex')
       if (deliver) {
         const previous = external.get(name)
-        if (previous && !previous.data.equals(data)) media.fail('Another attachment already uses ' + name)
+        if (previous && !sameData(previous.data, data)) media.fail('Another attachment already uses ' + name)
         if (!previous) external.set(name, { name, data, id, location, media: true })
       } else {
         embedded += data.length
@@ -403,9 +473,14 @@ static const Clip ${id} = { ${id}_data, sizeof(${id}_data), ${id}_offsets, ${wid
   if (preview) {
     const items = [...external.values()]
     header += '#if USE_PACKAGED\n'
-    for (const { id } of items) header += `static const u8 ${id}_vfm[] = {\n#embed "${id}.bin"\n};\n`
+    for (const { id, range } of items)
+      if (!range) header += `static const u8 ${id}_vfm[] = {\n#embed "${id}.bin"\n};\n`
     header += 'static const Packaged packaged[] = {\n'
-    for (const { id, location } of items) header += `{${location},${id}_vfm,sizeof(${id}_vfm)},\n`
+    let rangeId = 0
+    for (const { id, location, range } of items)
+      header += range
+        ? `{${location},0,${range.length}ULL,${++rangeId}},\n`
+        : `{${location},${id}_vfm,sizeof(${id}_vfm)},\n`
     header += '{0}};\n#endif\n'
   }
   return { header, external }
@@ -422,6 +497,20 @@ export async function makeMedia(name, options = {}) {
     ['.wav', '.mp3', '.aac', '.m4a', '.ogg', '.oga', '.opus', '.flac'].includes(ext) ? false : 'auto',
     options
   )
+  if (media.movie) {
+    const encoded = await encodeMovie(file, media, options.stage)
+    const result = await exportMovie(encoded.file, file, encoded.size)
+    options.report?.({
+      version: 'MP4',
+      bytes: encoded.size,
+      width: media.width,
+      height: media.height,
+      fps: media.fps,
+      duration: Math.round(media.duration * 1000),
+      audio: media.audio
+    })
+    return result
+  }
   const clip = await convert({ ...media, legacy: options.legacy }, totalLimit, totalLimit)
   const target = path.join(path.dirname(file), path.parse(file).name + '.vfm')
   const buffer = packMedia(media, clip)

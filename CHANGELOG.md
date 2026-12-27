@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.64.0 · Read long movies from disk, including beyond 4 GiB
+
+- [Long distance](docs/large-video.md) opens a native MP4, M4V, MOV or VFS movie. Support 64-bit box and chunk offsets, a six-hour clock, bounded packet indexes, independent sound and picture seek, and 1080p input within the decoder profile.
+- Convert long sources with FFmpeg on the development machine. Feed the player from an external MP4 or a set of 1 GiB parts. Verify and preview large originals through bounded reads.
+- Write large images incrementally using a shared FAT32, El Torito and ISO layout. Test a real GiB of JPEG packets, a two-hour H.264 and AAC timeline, and a sparse movie that crosses 4 GiB in USB and optical OVMF boots.
+
 ## 0.63.0 · Route analog audio through mixers and selectors
 
 - Trace stereo output paths, set input amplifiers, prefer a detected headphone and restore the codec when switching or quitting. Support independent CORB/RIRB lengths and 64-bit DMA on capable idle HD Audio controllers.

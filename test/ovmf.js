@@ -127,6 +127,7 @@ export async function openVM(t, vm, { name, background, media, project, pointing
   )
   await capture(media === 'folder' ? name : name + '-' + media, screen)
   const ui = await preview(project, screen.w, screen.h)
+  if (ui.close) t.after(ui.close)
   async function move(x, y) {
     const axis = (name, value, extent) => ({
       type: 'abs',

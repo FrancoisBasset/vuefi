@@ -245,6 +245,7 @@ function member(ctx, n) {
     if (p === 'path') return str(`entry_path(${object.code}.name)`)
     if (p === 'name') return str(object.code + '.name')
     if (p === 'size') return num(object.code + '.size')
+    if (p === 'sizeMiB') return num(object.code + '.size_mib')
     if (p === 'directory') return bool(object.code + '.directory')
   }
   ctx.source.fail(n, `Unsupported property on ${object.type}.`)

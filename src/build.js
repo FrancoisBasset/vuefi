@@ -7,7 +7,8 @@ import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { compile } from './compiler/index.js'
 import { bytes } from './compiler/font.js'
-import { createISO } from './media/iso.js'
+import { planISO } from './media/iso.js'
+import { sameData, writePayload } from './media/extent.js'
 import { embedMedia } from './media/convert.js'
 import { checkDirect, decoderProgram } from './media/probe.js'
 
@@ -98,6 +99,26 @@ export async function check(project, { onStage = () => {} } = {}) {
   return { files: sources.size, originals: checks.length }
 }
 
+export async function checkMovie(file, size) {
+  const entry = {
+    file,
+    size,
+    video: true,
+    ext: path.extname(file).slice(1).toLowerCase(),
+    ranged: true,
+    fail(message) {
+      throw new Error(message)
+    }
+  }
+  await workspace((job) =>
+    verifyOriginals(
+      job,
+      [entry],
+      () => {},
+      () => file
+    )
+  )
+}
 async function verifyOriginals(job, checks, onStage, input) {
   onStage('Checking original media')
   const program = decoderProgram(checks)
@@ -134,10 +155,14 @@ async function linkProject(project, { preview = false, onStage, storage, preview
     )
     const header = program.assets + '\n' + media + (preview ? '' : metadata)
     await fs.writeFile(path.join(cwd, 'assets.h'), header)
-    if (!preview && program.checks.length) {
+    const prepared = [...program.clips.values()].flatMap((media) => (media.prepared ? [media.prepared] : []))
+    const originals = preview ? [] : program.checks
+    if (originals.length || (prepared.length && !previewCache)) {
       // Read back the exact bytes that will be shipped. The temporary
-      // verifier has no application code, assets or host imports.
-      await verifyOriginals(job, program.checks, onStage, (entry) => path.join(cwd, entry.id + '.bin'))
+      // verifier can only read the original resources being checked.
+      await verifyOriginals(job, [...originals, ...prepared], onStage, (entry) =>
+        entry.ranged ? entry.file : path.join(cwd, entry.id + '.bin')
+      )
     }
     return targetBuild(job, program, { preview, onStage, external, header, previewCache })
   })
@@ -151,7 +176,9 @@ async function targetBuild(
   await fs.writeFile(path.join(cwd, 'app.c'), program.body)
   const target = preview ? 'wasm' : 'efi'
   if (!probe) onStage(preview ? 'Rendering preview' : 'Compiling x86-64 code')
+  const ranges = preview ? [...external.values()].map((item) => item.range).filter(Boolean) : []
   const flags = [
+    '-DUSE_HOST_FILES=' + Number(!!program.hostFiles || ranges.length > 0),
     program.clips?.size || (preview && external.size) ? '-std=c23' : '-std=c11',
     '-DUSE_PACKAGED=' + Number(preview && !probe && (external.size > 0 || program.stream)),
     '-DUSE_STREAM=' +
@@ -235,7 +262,8 @@ async function targetBuild(
   if (preview) {
     if (!WebAssembly.validate(data)) throw new Error('Invalid WebAssembly preview.')
   } else inspectEFI(data)
-  if (preview && !previous && program.checks?.length) await checkDirect(program.checks, data)
+  if (preview && !previous && program.checks?.length)
+    await checkDirect(program.checks, data, undefined, ranges)
   if (previewCache && !previous) await previewCache.remember(signature, cwd)
   return {
     data,
@@ -243,6 +271,7 @@ async function targetBuild(
     files: program.files,
     stateLayout: program.stateLayout,
     audio: program.audio,
+    ranges,
     external
   }
 }
@@ -286,7 +315,7 @@ async function save(project, file, data) {
   }
   const tmp = await fs.mkdtemp(path.join(dir, '.vuefi-'))
   try {
-    await fs.writeFile(path.join(tmp, 'image'), data)
+    await writePayload(path.join(tmp, 'image'), data)
     await fs.rename(path.join(tmp, 'image'), output)
   } finally {
     await fs.rm(tmp, { recursive: true, force: true })
@@ -326,7 +355,7 @@ export async function build(
         external: files
       } = await linkProject(dir, { onStage, storage: mediaStorage, prefix: path.relative(project, dir) })
       for (const [name, file] of files) {
-        if (external.has(name) && !external.get(name).data.equals(file.data))
+        if (external.has(name) && !sameData(external.get(name).data, file.data))
           throw new Error('Multiple applications provide different attachments named ' + name)
         external.set(name, file)
       }
@@ -336,7 +365,7 @@ export async function build(
     let image
     if (iso) {
       onStage('Building hybrid UEFI ISO')
-      image = createISO(main.data, [...children, ...external.values()])
+      image = planISO(main.data, [...children, ...external.values()])
     }
     for (const { name, data } of external.values()) assets.push(await save(project, 'EFI/' + name, data))
     for (const { name, data } of children) outputs.push(await save(project, 'EFI/' + name, data))

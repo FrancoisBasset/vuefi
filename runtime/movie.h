@@ -3,27 +3,28 @@
 
 // One track index per open movie. The audio and video use separate
 // windows on the same file. Timestamps are converted once at open time.
-#define MOVIE_FRAMES (VIDEO_MAX_FPS * MEDIA_SECONDS)
+#define MOVIE_FRAMES (VIDEO_MAX_FPS * MOVIE_SECONDS)
 #define MOVIE_GROUP 250
 typedef struct MovieStream {
-    u32 sizes[MOVIE_FRAMES], start[MOVIE_FRAMES];
-    u16 key[MOVIE_FRAMES];
-    u32 width, height, rate, scale, period, matrix, range;
+    u64 *offsets, *start, period;
+    u32 *sizes;
+    u8 *back;
+    u32 width, height, rate, scale, matrix, range;
     IsoBox config;
     void *state;
     u32 capacity;
     int decoded, active;
     AvcSurface surface;
 } MovieStream;
-_Static_assert(MOVIE_FRAMES < 65536, "key frame index fits u16");
+_Static_assert(MOVIE_GROUP <= 256, "sync frame distance fits u8");
 _Static_assert(_Alignof(Stream) >= _Alignof(MovieStream), "Movie storage follows Stream");
 _Static_assert(_Alignof(MovieStream) >= _Alignof(AacStream), "AAC storage follows MovieStream");
 
 static int movie_reserve(MovieStream *m, u32 bytes);
 
-static int movie_packet(Stream *s, u32 id, u32 start, u32 size) {
+static int movie_packet(Stream *s, u32 id, u64 start, u32 size) {
     if (id >= MOVIE_FRAMES || size > MAX_FRAME_BYTES || size < 2) return 0;
-    s->offsets[id] = start;
+    s->movie->offsets[id] = start;
     s->movie->sizes[id] = size;
     return 1;
 }
@@ -33,7 +34,7 @@ static int movie_packet(Stream *s, u32 id, u32 start, u32 size) {
 static int movie_keys(IsoMovie *iso, IsoTrack *t, MovieStream *m) {
     if (!m->config.start || !t->sync.start) {
         for (u32 j = 0; j < t->count; j++)
-            m->key[j] = (u16)j;
+            m->back[j] = 0;
         return 1;
     }
     u32 count = iso_entries(iso, t->sync, 4), prev = 0;
@@ -51,7 +52,7 @@ static int movie_keys(IsoMovie *iso, IsoTrack *t, MovieStream *m) {
         }
         if (next <= prev || next - prev > MOVIE_GROUP) return 0;
         for (u32 k = prev; k < next; k++)
-            m->key[k] = (u16)prev;
+            m->back[k] = (u8)(k - prev);
         prev = next;
     }
     return 1;
@@ -65,8 +66,8 @@ static u64 movie_gcd(u64 a, u64 b) {
     }
     return a;
 }
-static u32 movie_ticks(u64 time, u32 scale) {
-    return (u32)((time * MEDIA_TICKS_SECOND + scale - 1) / scale);
+static u64 movie_ticks(u64 time, u32 scale) {
+    return time / scale * MEDIA_TICKS_SECOND + (time % scale * MEDIA_TICKS_SECOND + scale - 1) / scale;
 }
 // stts is enough for all supported pictures. Reordered presentation
 // and multiple edits are rejected by iso_table and iso_edits.
@@ -79,7 +80,7 @@ static int movie_timing(IsoMovie *iso, IsoTrack *t, MovieStream *m) {
         if (!p) return 0;
         u32 run = iso_u32(p), step = iso_u32(p + 4);
         if (!run || run > t->count - count || !step || (u64)step * VIDEO_MAX_FPS < t->scale ||
-            sum + (u64)step * run > (u64)t->scale * MEDIA_SECONDS)
+            sum + (u64)step * run > (u64)t->scale * MOVIE_SECONDS)
             return 0;
         for (u32 k = 0; k < run; k++) {
             m->start[count++] = movie_ticks(sum, t->scale);
@@ -98,7 +99,7 @@ static int movie_timing(IsoMovie *iso, IsoTrack *t, MovieStream *m) {
     m->period = movie_ticks(sum, t->scale);
     return 1;
 }
-static int movie_frame(Stream *s, u32 phase) {
+static int movie_frame(Stream *s, u64 phase) {
     int a = 0, b = s->clip.frames;
     while (a + 1 < b) {
         int mid = (a + b) / 2;
@@ -124,7 +125,7 @@ static int movie_geometry(IsoMovie *iso, IsoTrack *t, MovieStream *m, IsoBox ext
         p = iso_part(iso, pasp, 0, 8);
         if (!p || !iso_u32(p) || iso_u32(p) != iso_u32(p + 4)) return 0;
     }
-    return m->width && m->height && m->width <= 1280 && m->height <= 1280 &&
+    return m->width && m->height && m->width <= VIDEO_MAX_EDGE && m->height <= VIDEO_MAX_EDGE &&
            m->width * m->height <= VIDEO_CAPACITY;
 }
 static int movie_description(IsoMovie *iso, IsoTrack *t, MovieStream *m) {
@@ -171,7 +172,7 @@ static int movie_description(IsoMovie *iso, IsoTrack *t, MovieStream *m) {
 
 static int movie_reset(Stream *s) {
     MovieStream *m = s->movie;
-    u32 n = iso_length(m->config);
+    u64 n = iso_length(m->config);
     // h264bsd removes emulation-prevention bytes in place. Invalidate
     // the whole packed window before revisiting a group of pictures.
     packed.owner = 0;
@@ -186,8 +187,15 @@ static int movie_header(Stream *s) {
     if (!iso_movie(&iso, s)) return BAD_MOVIE;
     int found = iso_track(&iso, &t, "vide", MOVIE_FRAMES);
     if (found < 0) return BAD_MOVIE;
-    if (!found || !movie_description(&iso, &t, m) || !movie_timing(&iso, &t, m) || !movie_keys(&iso, &t, m) ||
-        !iso_index(&iso, &t, movie_packet))
+    if (!found || !movie_description(&iso, &t, m)) return BAD_VIDEO_TRACK;
+    // A six-hour 50 fps track needs at most 21.7 MiB. Short clips
+    // reserve only their own table, even on a large data volume.
+    m->offsets = track_index(s, 0, t.count * (2 * sizeof(u64) + sizeof(u32) + sizeof(u8)));
+    if (!m->offsets) return NO_SPACE;
+    m->start = m->offsets + t.count;
+    m->sizes = (u32 *)(m->start + t.count);
+    m->back = (u8 *)(m->sizes + t.count);
+    if (!movie_timing(&iso, &t, m) || !movie_keys(&iso, &t, m) || !iso_index(&iso, &t, movie_packet))
         return BAD_VIDEO_TRACK;
     s->base = s->source_bytes = 0;
     s->channels = s->byte_width = 2;
@@ -197,7 +205,7 @@ static int movie_header(Stream *s) {
     if (sound < 0) s->aac = 0;
     u32 samples = sound > 0 ? s->clip.samples : 0;
     if (sound > 0) {
-        u32 audio = movie_ticks(s->source_bytes / (s->channels * s->byte_width), s->source_rate);
+        u64 audio = movie_ticks(s->source_bytes / (s->channels * s->byte_width), s->source_rate);
         if (audio > m->period) m->period = audio;
     }
     if (m->config.start) {
@@ -208,7 +216,6 @@ static int movie_header(Stream *s) {
         if (!movie_reset(s)) return BAD_VIDEO_TRACK;
     }
     s->clip = (Clip){.bytes = s->source.size,
-                     .offsets = s->offsets,
                      .width = m->width,
                      .height = m->height,
                      .fps = (m->rate + m->scale / 2) / m->scale,

@@ -17,7 +17,7 @@ static int read_frame(Player *p, int frame) {
     if (total > COUNT(video_frame)) return 0;
 #if USE_MOVIE
     if (p->stream && p->stream->movie) {
-        u32 offset = p->stream->offsets[frame];
+        u32 offset = (u32)frame; // 64-bit movie byte positions live in the per-track index.
         if (cached_player == p && cached_offset == offset) return 1;
         cached_player = 0;
         if (!movie_decode(p->stream, frame)) return 0;

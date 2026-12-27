@@ -8,7 +8,7 @@ typedef struct {
 } AvcSurface;
 
 #define AVC_RESERVE(blocks) (65536u + 2200u * (blocks))
-#define AVC_MAX_BLOCKS 3600u
+#define AVC_MAX_BLOCKS 8192u
 #define AVC_MAX_BYTES AVC_RESERVE(AVC_MAX_BLOCKS)
 
 int avc_start(void *space, unsigned int capacity, unsigned width, unsigned height, uint8_t *config,

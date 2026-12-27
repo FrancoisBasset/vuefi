@@ -22,11 +22,13 @@ export function stringAt(memory, ptr) {
   return result
 }
 export async function preview(dir, width = 1280, height = 800) {
-  const { data } = await build(dir, { preview: true })
-  return simulate(data, width, height)
+  const { data, ranges } = await build(dir, { preview: true })
+  return simulate(data, width, height, ranges)
 }
-export async function simulate(data, width = 1280, height = 800) {
-  const { instance } = await WebAssembly.instantiate(data)
+export async function simulate(data, width = 1280, height = 800, ranges = []) {
+  const { instance, close } = ranges.length
+    ? await (await import('../src/media/probe.js')).openPreview(data, ranges)
+    : await WebAssembly.instantiate(data)
   const app = instance.exports
   app.tick(2026, 12, 25, 16, 15, 0, 0)
   const buffer = app.init(width, height)
@@ -73,7 +75,7 @@ export async function simulate(data, width = 1280, height = 800) {
   function type(text) {
     for (const c of text) app.key(c.charCodeAt(0))
   }
-  return { app, rgb, nodes, texts, find, click, fault, id, tap, type }
+  return { app, rgb, nodes, texts, find, click, fault, id, tap, type, close }
 }
 
 // Let firmware tests boot the exact component shown in a guide.

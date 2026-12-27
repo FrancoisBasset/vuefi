@@ -1,6 +1,7 @@
 // ISO 9660 / Joliet for browsing, El Torito for optical boot, and an MBR
 // EFI system partition for a raw USB write. All three views share one FAT.
 import { createHash } from 'node:crypto'
+import { writeAt, writeExtent } from './extent.js'
 import { attachmentName } from './attachments.js'
 import { blockSize, sectorsPerBlock, makeVolume } from './fat.js'
 
@@ -24,16 +25,24 @@ function descriptor(image, block, type) {
   return buffer
 }
 
-function bootRecords(image) {
-  const sectors = (image.length / blockSize - start) * sectorsPerBlock
+function bootRecords({ image, blocks, fat32, files }) {
+  const sectors = (blocks - start) * sectorsPerBlock
   const lba = start * sectorsPerBlock
-  const id = createHash('sha256')
-    .update(image.subarray(start * blockSize))
-    .digest()
-  id.copy(image, 440, 0, 4) // MBR disk signature
-  id.copy(image, start * blockSize + 39, 4, 8) // FAT volume serial
+  const hash = createHash('sha256').update(image.subarray(start * blockSize))
+  if (blocks * blockSize > image.length) {
+    for (const { data } of files) hash.update(Buffer.isBuffer(data) ? data : data.digest)
+  }
+  const id = hash.digest()
+  id.copy(image, 440, 0, 4)
+  const offset = start * blockSize + (fat32 ? 67 : 39)
+  id.copy(image, offset, 4, 8)
+  if (fat32) id.copy(image, offset + 6 * 512, 4, 8)
   // The MBR contains no legacy boot code. UEFI identifies the ESP by type EF.
-  const chs = (sector) => [Math.floor(sector / 63) % 255, (sector % 63) + 1, Math.floor(sector / (63 * 255))]
+  const chs = (sector) => {
+    const cylinder = Math.floor(sector / (63 * 255))
+    if (cylinder > 1023) return [254, 255, 255]
+    return [Math.floor(sector / 63) % 255, ((sector % 63) + 1) | ((cylinder >>> 2) & 0xc0), cylinder & 255]
+  }
   image.set([0, ...chs(lba), 0xef, ...chs(lba + sectors - 1)], 446)
   image.writeUInt32LE(lba, 454)
   image.writeUInt32LE(sectors, 458)
@@ -68,7 +77,7 @@ function directoryRecord(target, pos, node, id) {
   id.copy(target, pos + 33)
 }
 
-function writeTree(image, extents, firstBlock, joliet) {
+function writeTree({ image, extents, blocks }, firstBlock, joliet) {
   const encode = (name) => (joliet ? Buffer.from(name, 'utf16le').swap16() : Buffer.from(name, 'ascii'))
   const zero = Buffer.of(0)
   const root = { directory: true, id: zero, parent: 1 }
@@ -80,7 +89,9 @@ function writeTree(image, extents, firstBlock, joliet) {
     // and VFAT preserve every original filename, including long app names.
     const upper = file.name.toUpperCase()
     const base =
-      attachmentName.test(upper) || /^[A-Z0-9_]{1,25}\.EFI$/.test(upper) ? upper : '_VF' + i + '.EFI'
+      attachmentName.test(upper) || /^[A-Z0-9_]{1,25}\.(EFI|VFS|V[0-7][A-F0-9])$/.test(upper)
+        ? upper
+        : '_VF' + i + '.EFI'
     return { ...file, id: encode(joliet ? file.name : base + ';1') }
   })
   root.children = [efi]
@@ -125,7 +136,7 @@ function writeTree(image, extents, firstBlock, joliet) {
   const volume = joliet ? descriptor(image, 18, 2) : descriptor(image, 16, 1)
   volume.fill(encode(' '), 8, 72)
   encode('VUEFI').copy(volume, 40)
-  both32(volume, 80, image.length / blockSize)
+  both32(volume, 80, blocks)
   if (joliet) volume.write('%/E', 88)
   both16(volume, 120, 1)
   both16(volume, 124, 1)
@@ -142,11 +153,33 @@ function writeTree(image, extents, firstBlock, joliet) {
   return next
 }
 
+function format(volume) {
+  bootRecords(volume)
+  const next = writeTree(volume, catalog + 1, false)
+  writeTree(volume, next, true)
+  descriptor(volume.image, 19, 255)
+  return volume.image
+}
+
+// In-memory utility for small fixtures. Project builds use the incremental
+// writer for disk-backed assets and whenever contents exceed 32 MiB.
 export function createISO(main, children = []) {
-  const { image, extents } = makeVolume(start, main, children)
-  bootRecords(image)
-  const next = writeTree(image, extents, catalog + 1, false)
-  writeTree(image, extents, next, true)
-  descriptor(image, 19, 255)
-  return image
+  return format(makeVolume(start, main, children))
+}
+export function planISO(main, children = []) {
+  if (
+    children.every((f) => Buffer.isBuffer(f.data)) &&
+    children.reduce((n, f) => n + f.data.length, main.length) <= 32 * 1024 ** 2
+  )
+    return createISO(main, children)
+  const layout = makeVolume(start, main, children, true)
+  const header = format(layout)
+  return {
+    length: layout.blocks * blockSize,
+    async write(output) {
+      await writeAt(output, header, 0)
+      for (const [index, file] of layout.files.entries())
+        await writeExtent(output, file.data, layout.extents[index].block * blockSize)
+    }
+  }
 }

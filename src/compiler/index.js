@@ -219,6 +219,7 @@ export function compile(project, { check = false, mediaCache, editable = false, 
         video,
         file: c.file,
         ext: c.ext,
+        ranged: c.ranged,
         size: c.size
       }))
     )

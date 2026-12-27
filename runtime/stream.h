@@ -21,8 +21,12 @@ struct Stream {
 #if USE_DIRECT
     const u8 *memory;
 #endif
-    u32 base, window_offset, window_bytes;
-    u32 source_bytes, source_rate, channels, byte_width;
+    u64 window_offset, source_bytes;
+    u32 base, window_bytes, source_rate, channels, byte_width;
+#if USE_AAC
+    void *index[2];
+    u32 index_bytes[2];
+#endif
     u16 pcm_mask, pcm_float;
     Clip clip;
     u32 offsets[VIDEO_MAX_FPS * MEDIA_SECONDS];
@@ -62,7 +66,7 @@ static void close_reader(Stream *s) {
 #endif
     reader_close(&s->source);
 }
-static int file_read(Stream *s, u32 offset, u32 bytes, void *out) {
+static int file_read(Stream *s, u64 offset, u32 bytes, void *out) {
 #if USE_DIRECT
     if (s->memory) {
         if (offset > s->source.size || bytes > s->source.size - offset) return 0;
@@ -74,12 +78,12 @@ static int file_read(Stream *s, u32 offset, u32 bytes, void *out) {
 }
 // Keep the preceding samples on a miss, so interpolation across a page
 // boundary or a short backward seek doesn't cause repeated disk reads.
-static const u8 *audio_window(Stream *s, u32 offset, u32 bytes) {
+static const u8 *audio_window(Stream *s, u64 offset, u32 bytes) {
     if (offset > s->source.size || bytes > s->source.size - offset) return 0;
     if (offset < s->window_offset || offset + bytes > s->window_offset + s->window_bytes) {
         s->window_bytes = 0;
-        s->window_offset = offset < 4096 ? 0 : (offset - 4096) & ~4095u;
-        u32 available = s->source.size - s->window_offset;
+        s->window_offset = offset < 4096 ? 0 : (offset - 4096) & ~4095ULL;
+        u64 available = s->source.size - s->window_offset;
         u32 size = available > sizeof(s->window) ? sizeof(s->window) : available;
         if (offset - s->window_offset + bytes > size || !file_read(s, s->window_offset, size, s->window))
             return 0;
@@ -92,7 +96,8 @@ static int stream_dirty;
 #if USE_VIDEO
 static struct {
     Stream *owner;
-    u32 offset, bytes;
+    u64 offset;
+    u32 bytes;
     u8 data[MAX_FRAME_BYTES];
 } packed;
 #endif
@@ -187,6 +192,9 @@ static u32 id3_start(Stream *s) {
 }
 #endif
 #if USE_AAC
+// Metadata grows with packet count, never with the size of the mdat box.
+#define MOVIE_SECONDS (6 * 60 * 60)
+static void *track_index(Stream *s, int slot, u32 bytes);
 #include "aac.h"
 #endif
 #if USE_M4A
@@ -204,12 +212,22 @@ static u32 id3_start(Stream *s) {
 static int stream_format(Text path, const FilePolicy *policy) {
     // All external sources chosen at build time are VFM, even when
     // mixed with players reading other formats from a volume.
-    if (!policy) return valid_file(path, L"vfm") ? STREAM_VFM : STREAM_UNKNOWN;
-    for (int i = 0; i < policy->count; i++)
+    if (!policy) {
+#if USE_MOVIE
+        if (valid_file(path, L"mp4") || valid_file(path, L"vfs")) return STREAM_MOVIE;
+#endif
+        return valid_file(path, L"vfm") ? STREAM_VFM : STREAM_UNKNOWN;
+    }
+    for (int i = 0; i < policy->count; i++) {
         if (valid_file(path, policy->types[i].extension)) return policy->types[i].format;
+        if ((policy->types[i].format == STREAM_MOVIE || policy->types[i].format == STREAM_M4A) &&
+            valid_file(path, L"vfs"))
+            return policy->types[i].format;
+    }
     return STREAM_UNKNOWN;
 }
 static int read_track(Stream *s, int format, int video) {
+    if (format != STREAM_MOVIE && format != STREAM_M4A && s->source.size > 0xffffffffu) return BAD_MEDIA;
     s->pcm_float = 0;
     s->pcm_mask = 65535;
     switch (format) {
@@ -272,7 +290,7 @@ static const Clip *stream_open(Player *p, Text path, int video) {
 }
 static u32 stream_sample(Player *p, u32 t) {
     Stream *s = p->stream;
-    u32 at = t * s->channels * s->byte_width;
+    u64 at = (u64)t * s->channels * s->byte_width;
     if (at >= s->source_bytes) return 0;
 #if USE_MP3
     if (s->mp3) return mp3_sample(p, t);
@@ -296,21 +314,21 @@ static u32 stream_sample(Player *p, u32 t) {
     u32 right = pcm_word(s, src + s->byte_width);
     return left | (right << 16);
 }
-static u32 stream_pair(Player *p, u32 phase) {
+static u32 stream_pair(Player *p, u64 phase) {
     Stream *s = p->stream;
     u64 index = (u64)phase * s->source_rate;
     u32 whole = index / MEDIA_TICKS_SECOND, frac = index % MEDIA_TICKS_SECOND;
     u32 a = stream_sample(p, whole);
     if (!frac || !p->playing) return a;
     u32 next = whole + 1;
-    u32 end = next * s->channels * s->byte_width;
+    u64 end = (u64)next * s->channels * s->byte_width;
     if (end >= s->source_bytes) {
         // Only wrap at the end of the last audible frame. A movie may
         // continue after its PCM ends. Use the same upward rounding as
         // media_period for files lasting a fractional mixer tick.
         if (!p->loop || end > s->source_bytes) return a;
         u64 ticks = ((u64)next * MEDIA_TICKS_SECOND + s->source_rate - 1) / s->source_rate;
-        if (ticks < (u32)p->period) return a;
+        if (ticks < (u64)p->period) return a;
         next = 0;
     }
     u32 b = stream_sample(p, next);

@@ -30,7 +30,9 @@ L’attribut booléen `direct` accepte un `src` local, un `:src` conditionnel av
 
 Les [formats natifs](compatibility.md#formats) sont les mêmes qu’avec `:file`. Vérifiez le codec interne. Un MP4 en H.264 High demande la conversion normale, un [MP4 Baseline](mp4.md) compatible peut garder ses octets d’origine. Retirez `direct` pour utiliser `fps`, `quality`, `compression` ou `peakAt`. Les niveaux instantanés, les commandes, les références et les sous-titres restent disponibles avec `direct`. Réservez `formats` au lecteur `:file`.
 
-Le choix `storage` s’applique aussi aux originaux. Par défaut, les premiers 16 Mio de médias peuvent être intégrés. Un fichier qui ne tient pas dans le budget restant passe en entier sur le volume. `embedded` limite l’ensemble intégré à 48 Mio. `external` ajoute les originaux dans `dist/EFI` avec une empreinte et leur extension. Copiez le dossier complet ou utilisez l’ISO. Le budget de 256 Mio inclut les pièces jointes et les médias convertis. Les autres limites dépendent du [lecteur vidéo](mp4.md) ou du [lecteur audio](audio.md). Un même original utilisé comme film et comme piste sonore avec le même réglage de stockage tient en un seul exemplaire.
+Consultez le [guide des vidéos volumineuses](large-video.md) pour les fichiers de plusieurs Gio, la conversion H.264, le fractionnement FAT32 et les tests.
+
+Le choix `storage` s’applique aussi aux originaux. Par défaut, les premiers 16 Mio de médias peuvent être intégrés. Un fichier qui ne tient pas dans le budget restant passe sur le volume. Au-delà de 4 Gio moins un octet, VueFI découpe les films MP4, MOV et M4V en parties de 1 Gio. `embedded` limite l’ensemble intégré à 48 Mio. `external` ajoute les originaux dans `dist/EFI` avec une empreinte et leur extension. Copiez le dossier complet ou utilisez l’ISO. Le budget de 256 Mio concerne les pièces jointes, les conversions en VFM et les originaux courts. Les grands films sont traités séparément. Les autres limites dépendent du [lecteur vidéo](mp4.md) ou du [lecteur audio](audio.md). Un même original utilisé comme film et comme piste sonore avec le même réglage de stockage tient en un seul exemplaire.
 
 ## Choisir la qualité
 
@@ -46,7 +48,8 @@ Le choix `storage` s’applique aussi aux originaux. Par défaut, les premiers 1
 | `compact` | 320 × 180 | Petites vignettes, support lent ou budget limité. |
 | `standard` | 480 × 270 | Réglage par défaut. |
 | `high` | 800 × 450 | Interface avec une zone vidéo importante. |
-| `hd` | 1280 × 720 | Séquences courtes et détaillées, sur une machine suffisamment rapide. |
+| `hd` | 1280 × 720 | Séquences détaillées, sur une machine suffisamment rapide. |
+| `fullhd` | 1920 × 1080 | MP4 H.264 externe. Évaluez la cadence sur la machine cible. |
 
 La conversion conserve les proportions, tient compte des pixels non carrés et des rotations par quarts de tour. Les deux limites sont inversées pour le portrait. Les petites images à pixels carrés ne sont pas agrandies pendant la conversion. Un profil haut ne crée aucun détail absent de l’original.
 
@@ -75,7 +78,7 @@ Pour ajouter un film après le build, utilisez `npx vuefi media mon-film.mp4 --c
 | --- | --- |
 | `storage="auto"` ou rien | VueFI intègre les petits clips dans la limite de 16 Mio cumulés. Ceux qui dépassent ce budget sont placés dans `dist/EFI`. |
 | `storage="embedded"` | L’exécutable doit contenir cette ressource. Le build traite les demandes explicites en premier et indique si elles dépassent 48 Mio. |
-| `storage="external"` | VueFI indexe ce clip en fichier `.VFM` dans `dist/EFI`. Le code natif le lit par blocs. |
+| `storage="external"` | VueFI place ce clip dans `dist/EFI` au format VFM, MP4 ou dans le format original avec `direct`. Le code natif le lit par blocs. |
 
 `npx vuefi build --media-storage external` force le stockage séparé pour le projet et ses applications secondaires. Les valeurs `auto` et `embedded` fonctionnent aussi. L’option peut être passée à `run`. **L’ISO inclut tous les fichiers générés pour ce build.** Si vous copiez les fichiers sur un volume FAT, copiez le dossier `dist/EFI` entier à la racine. Gardez les noms et les chemins. `--no-iso` conserve les fichiers nécessaires au démarrage.
 
@@ -249,7 +252,7 @@ function trigger(i) {
 - **VirtualBox** demande d’activer la sortie dans les paramètres audio de la machine. Les deux contrôleurs **Intel HD Audio** et **ICH AC97** ont été vérifiés sous VirtualBox 7.2. Le test lit les échantillons stéréo produits par la carte virtuelle et contrôle une tonalité de 600 Hz sur les deux canaux. Aucun micro ni haut-parleur physique n’est utilisé.
 - **PC physique** reste à valider. Le pilote accepte Intel AC’97 `8086:2415` ou un contrôleur Intel ou AMD HD Audio libre de classe 040300 avec une sortie analogique stéréo directe ou passant par des mélangeurs et sélecteurs standards. Les chemins nécessitant un DSP ou une configuration propriétaire, les sorties HDMI et les casques USB restent hors périmètre. Sans périphérique compatible, la vidéo avance, l’icône du son est barrée et `@error` permet d’afficher un message. `uefi.audio` signale la disponibilité du périphérique et `uefi.audioDevice` son nom. [Tester et diagnostiquer le son](audio.md).
 - **Aperçu**. Le même décodeur et le même mixeur sont compilés en WebAssembly. Web Audio transmet les échantillons au navigateur après interaction. Le matériel du poste de développement est indépendant du contrôleur disponible au démarrage.
-- Avec `src` sans `direct`, les conteneurs MP4, MOV, WebM, MKV, AVI, GIF, Ogg, WAV, FLAC, AAC, M4A, Opus et MP3 passent par les codecs installés sur le poste de développement. Première piste vidéo et première piste audio, sans flux réseau, listes de lecture, DRM ou capture micro. Chaque fichier source est limité à 256 Mio et 240 secondes, avec un maximum de 16 lecteurs. Le poids total des médias convertis par application est limité à 256 Mio, dont 48 Mio maximum intégrés. Une scène photographique détaillée peut occuper environ 6 Mio par seconde au profil standard. Essayez `compression="jpeg"` ou réduisez sa résolution ou sa durée. Les projets sans médias restent indépendants de FFmpeg.
+- Avec `src` sans `direct`, les conteneurs MP4, MOV, WebM, MKV, AVI, GIF, Ogg, WAV, FLAC, AAC, M4A, Opus et MP3 passent par les codecs installés sur le poste de développement. Première piste vidéo et première piste audio, sans flux réseau, listes de lecture, DRM ou capture micro. Le moteur accepte jusqu’à 16 lecteurs, selon la mémoire disponible. Le format VFM accepte 240 secondes et le budget classique atteint 256 Mio, dont 48 Mio maximum intégrés. Pour les [films plus volumineux](large-video.md), utilisez la conversion automatique H.264 ou le profil natif MP4. Une scène photographique détaillée peut occuper environ 6 Mio par seconde au profil standard. Essayez `compression="jpeg"` ou réduisez sa résolution ou sa durée. Les projets sans médias restent indépendants de FFmpeg.
 - Le compilateur prépare des [images à la résolution choisie](#choisir-la-qualité) et du PCM stéréo 16 bits à 48 kHz. Un index localise chaque image RGB565. Lors d’un saut, le décodeur lit au plus une image complète puis huit mises à jour. La fluidité réelle dépend de la vitesse du GOP et du processeur. En cas de cadence insuffisante, réduisez les dimensions affichées ou le profil de conversion.
 
 ## Pourquoi cette architecture

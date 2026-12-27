@@ -3,7 +3,7 @@
 // half-open intervals in the original file. Never keep a pointer into
 // the shared I/O window across a second read.
 typedef struct {
-    u32 start, end;
+    u64 start, end;
 } IsoBox;
 typedef struct {
     Stream *stream;
@@ -14,7 +14,8 @@ typedef struct {
 typedef struct {
     IsoBox desc, sizes, times, chunks, offsets, sync, track;
     u32 codec, scale, count, unit, chunk_count, map_count, offset_width;
-    u32 skip, duration, lead;
+    u64 duration;
+    u32 skip, lead;
 } IsoTrack;
 static u32 iso_u32(const u8 *p) {
     return (u32)p[0] << 24 | (u32)p[1] << 16 | (u32)p[2] << 8 | p[3];
@@ -25,7 +26,7 @@ static u32 iso_u16(const u8 *p) {
 static int iso_is(u32 type, const char *name) {
     return type == iso_u32((const u8 *)name);
 }
-static u32 iso_length(IsoBox box) {
+static u64 iso_length(IsoBox box) {
     return box.end - box.start;
 }
 static const u8 *iso_part(IsoMovie *m, IsoBox box, u32 offset, u32 size) {
@@ -36,13 +37,13 @@ static int iso_next(IsoMovie *m, IsoBox *parent, u32 *type, IsoBox *box) {
     if (++m->examined > 4096) return 0;
     const u8 *h = iso_part(m, *parent, 0, 8);
     if (!h) return 0;
-    u32 n = iso_u32(h), prefix = 8;
+    u64 n = iso_u32(h), prefix = 8;
     *type = iso_u32(h + 4);
     if (!n) n = iso_length(*parent);
     if (n == 1) {
         h = iso_part(m, *parent, 8, 8);
-        if (!h || iso_u32(h)) return 0;
-        n = iso_u32(h + 4);
+        if (!h) return 0;
+        n = ((u64)iso_u32(h) << 32) | iso_u32(h + 4);
         prefix = 16;
     }
     if (n < prefix || n > iso_length(*parent)) return 0;
@@ -73,7 +74,7 @@ static u32 iso_clock(IsoMovie *m, IsoBox b) {
     return scale <= 1000000000 ? scale : 0;
 }
 static int iso_movie(IsoMovie *m, Stream *s) {
-    if (s->source.size > 256u * 1024 * 1024) return 0;
+    if (s->source.size > (128ULL << 30)) return 0;
     m->stream = s;
     IsoBox f = {0, s->source.size};
     while (iso_length(f)) {
@@ -116,18 +117,23 @@ static int iso_edits(IsoMovie *m, IsoTrack *t, IsoBox track) {
     for (u32 i = 0; i < n; i++) {
         p = iso_part(m, list, 8 + i * size, size);
         if (!p || iso_u32(p + 2 * width) != 65536) return 0;
-        u32 length = iso_u32(p + width - 4), start = iso_u32(p + 2 * width - 4);
-        if (width == 8 && (iso_u32(p) || iso_u32(p + width) != (start == 0xffffffffu ? 0xffffffffu : 0)))
-            return 0;
-        u64 duration = ((u64)length * t->scale + m->scale / 2) / m->scale;
-        if (duration > (u64)MEDIA_SECONDS * t->scale || duration > 0x7fffffffu) return 0;
+        u64 length = iso_u32(p + width - 4);
+        u32 start = iso_u32(p + 2 * width - 4);
+        if (width == 8) {
+            length |= (u64)iso_u32(p) << 32;
+            if (iso_u32(p + width) != (start == 0xffffffffu ? 0xffffffffu : 0)) return 0;
+        }
+        if (length > (u64)MOVIE_SECONDS * m->scale) return 0;
+        u64 duration =
+            length / m->scale * t->scale + (length % m->scale * t->scale + m->scale / 2) / m->scale;
         if (n == 2 && i == 0) {
+            if (duration > 0x7fffffffu) return 0;
             if (start != 0xffffffffu) return 0;
             t->lead = (u32)duration;
         } else {
             if (start > 0x7fffffffu || !duration) return 0;
             t->skip = start;
-            t->duration = (u32)duration;
+            t->duration = duration;
         }
     }
     return 1;
@@ -190,38 +196,62 @@ static int iso_track(IsoMovie *m, IsoTrack *t, const char *handler, u32 max) {
     }
     return -1;
 }
-static int iso_contains(IsoMovie *m, u32 begin, u32 end) {
+static int iso_contains(IsoMovie *m, u64 begin, u64 end) {
     for (int k = 0; k < m->data_count; k++)
         if (begin >= m->data[k].start && end <= m->data[k].end) return 1;
     return 0;
 }
 // Expand the run-length encoded sample-to-chunk map once, then discard
 // the metadata. Every packet must fit fully within a local mdat payload.
-typedef int (*IsoPacket)(Stream *, u32, u32, u32);
+// Interleaved tracks regularly alternate between three distant metadata
+// tables. Read each table sequentially even if their span exceeds the PCM
+// cache. Indexing runs on the main thread, one track at a time.
+typedef struct {
+    u32 at, bytes;
+    u8 data[16384];
+} IsoPage;
+static const u8 *iso_table_read(IsoMovie *m, IsoPage *page, IsoBox box, u32 offset, u32 bytes) {
+    u64 size = iso_length(box);
+    if (offset > size || bytes > size - offset) return 0;
+    if (!page->bytes || offset < page->at || offset + bytes > page->at + page->bytes) {
+        page->at = offset;
+        page->bytes = size - offset < sizeof(page->data) ? size - offset : sizeof(page->data);
+        if (bytes > page->bytes || !file_read(m->stream, box.start + offset, page->bytes, page->data))
+            return 0;
+    }
+    return page->data + (offset - page->at);
+}
+typedef int (*IsoPacket)(Stream *, u32, u64, u32);
 static int iso_index(IsoMovie *m, IsoTrack *t, IsoPacket emit) {
-    u32 next = 1, map = 0, per = 0, id = 0, last = 0;
+    static IsoPage chunks, offsets, sizes;
+    chunks.bytes = offsets.bytes = sizes.bytes = 0;
+    u32 next = 1, map = 0, per = 0, id = 0;
+    u64 last = 0;
     for (u32 chunk = 1; chunk <= t->chunk_count; chunk++) {
         if (chunk == next) {
-            const u8 *p = iso_part(m, t->chunks, 8 + map * 12, 12);
+            const u8 *p = iso_table_read(m, &chunks, t->chunks, 8 + map * 12, 12);
             if (!p || iso_u32(p) != chunk || iso_u32(p + 8) != 1) return 0;
             per = iso_u32(p + 4);
             if (!per) return 0;
             if (++map < t->map_count) {
-                p = iso_part(m, t->chunks, 8 + map * 12, 4);
+                p = iso_table_read(m, &chunks, t->chunks, 8 + map * 12, 4);
                 if (!p) return 0;
                 next = iso_u32(p);
                 if (next <= chunk || next > t->chunk_count) return 0;
             }
         }
         if (per > t->count - id) return 0;
-        const u8 *p = iso_part(m, t->offsets, 8 + (chunk - 1) * t->offset_width, t->offset_width);
-        if (!p || (t->offset_width == 8 && iso_u32(p))) return 0;
-        u32 at = iso_u32(p + t->offset_width - 4), base = at;
+        const u8 *p =
+            iso_table_read(m, &offsets, t->offsets, 8 + (chunk - 1) * t->offset_width, t->offset_width);
+        if (!p) return 0;
+        u64 at = iso_u32(p + t->offset_width - 4);
+        if (t->offset_width == 8) at |= (u64)iso_u32(p) << 32;
+        u64 base = at;
         if (at < last || at >= m->stream->source.size) return 0;
         for (u32 j = 0; j < per; j++) {
             u32 n = t->unit;
             if (!n) {
-                p = iso_part(m, t->sizes, 12 + id * 4, 4);
+                p = iso_table_read(m, &sizes, t->sizes, 12 + id * 4, 4);
                 if (!p) return 0;
                 n = iso_u32(p);
             }

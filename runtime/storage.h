@@ -92,6 +92,7 @@ static void read_dir(void) {
         copy(entry->name, info.name, TEXT_CAP);
         entry->directory = !!(info.attributes & 16);
         entry->size = info.size > 2147483647 ? -1 : (int)info.size;
+        entry->size_mib = (info.size >> 20) > 2147483647 ? -1 : (int)(info.size >> 20);
     }
     dir->close(dir);
 }
@@ -187,7 +188,7 @@ static void launch(Text path) {
 
 // Firmware file positions are absolute. Seek to the end once to measure
 // the actual file, then reject all partial reads, including device removal.
-static int reader_open(Reader *r, Text path) {
+static int disk_open(Reader *r, Text path) {
     Handle target = path_handle(&path);
     Volume *volume = target ? protocol(target, &volume_id) : 0;
     File *root = 0, *f = 0;
@@ -196,15 +197,15 @@ static int reader_open(Reader *r, Text path) {
     root->close(root);
     if (result) return 0;
     u64 size = 0;
-    if (!f->seek || !f->position || f->seek(f, ~0ULL) || f->position(f, &size) || size > 0xffffffffu) {
+    if (!f->seek || !f->position || f->seek(f, ~0ULL) || f->position(f, &size) || size > (128ULL << 30)) {
         f->close(f);
         return 0;
     }
     r->handle = f;
-    r->size = (u32)size;
+    r->size = size;
     return 1;
 }
-static int reader_read(Reader *r, u32 offset, u32 bytes, void *out) {
+static int disk_read(Reader *r, u64 offset, u32 bytes, void *out) {
     File *f = r->handle;
     u64 got = bytes;
     return offset <= r->size && bytes <= r->size - offset && !f->seek(f, offset) && !f->read(f, &got, out) &&
@@ -212,9 +213,77 @@ static int reader_read(Reader *r, u32 offset, u32 bytes, void *out) {
 }
 static void reader_close(Reader *r) {
     File *f = r->handle;
-    f->close(f);
+    if (f) f->close(f);
     r->handle = 0;
 }
+static int reader_open(Reader *r, Text path) {
+    if (!disk_open(r, path)) return 0;
+#if USE_MOVIE || USE_M4A
+    r->part_bytes = 0;
+    if (valid_file(path, L"vfs")) {
+        // The manifest carries dimensions only. Every part is a sibling
+        // sharing the stem, so it cannot redirect reads to another path.
+        struct {
+            u8 magic[8];
+            u64 total;
+            u32 bytes, count;
+        } manifest;
+        int valid = r->size == sizeof(manifest) && disk_read(r, 0, sizeof(manifest), &manifest);
+        reader_close(r);
+        if (!valid || memcmp(manifest.magic, "VUEFIFS1", 8) || !manifest.total ||
+            manifest.bytes != (1u << 30) || !manifest.count || manifest.count > 128 ||
+            (manifest.total - 1) / manifest.bytes + 1 != manifest.count)
+            return 0;
+        r->size = manifest.total;
+        r->current_part = ~0u;
+        r->part_bytes = manifest.bytes;
+        copy(r->part_name, path, TEXT_CAP);
+    }
+#endif
+    return 1;
+}
+static int reader_read(Reader *r, u64 offset, u32 bytes, void *out) {
+#if USE_MOVIE || USE_M4A
+    if (r->part_bytes) {
+        if (offset > r->size || bytes > r->size - offset) return 0;
+        while (bytes) {
+            u32 part = offset / r->part_bytes, at = offset % r->part_bytes;
+            u32 take = min_i(bytes, r->part_bytes - at);
+            if (!r->handle || part != r->current_part) {
+                reader_close(r);
+                int n = length(r->part_name);
+                r->part_name[n - 3] = 'V';
+                r->part_name[n - 2] = L"0123456789ABCDEF"[part >> 4];
+                r->part_name[n - 1] = L"0123456789ABCDEF"[part & 15];
+                Reader file = {0};
+                if (!disk_open(&file, r->part_name)) return 0;
+                u64 remaining = r->size - (u64)part * r->part_bytes;
+                if (file.size != (remaining < r->part_bytes ? remaining : r->part_bytes)) {
+                    reader_close(&file);
+                    return 0;
+                }
+                r->handle = file.handle;
+                r->current_part = part;
+            }
+            if (!disk_read(r, at, take, out)) return 0;
+            offset += take;
+            bytes -= take;
+            out = (u8 *)out + take;
+        }
+        return 1;
+    }
+#endif
+    return disk_read(r, offset, bytes, out);
+}
+#if USE_AAC
+static void *track_index(Stream *s, int slot, u32 bytes) {
+    void *array = 0;
+    if (!bytes || s->index[slot] || bs->alloc(2, bytes, &array)) return 0;
+    s->index_bytes[slot] = bytes;
+    s->index[slot] = array;
+    return array;
+}
+#endif
 #if USE_STREAM
 #if USE_MOVIE
 static int movie_reserve(MovieStream *m, u32 bytes) {
@@ -266,6 +335,9 @@ static Stream *file_open(Player *p, Text path, int format, int *error) {
         return 0;
     }
     Stream *s = buffer;
+#if USE_AAC
+    s->index[0] = s->index[1] = 0;
+#endif
     if (!stream_reader(s, p, path)) {
         bs->free(buffer);
         return 0;
@@ -301,6 +373,10 @@ static Stream *file_open(Player *p, Text path, int format, int *error) {
     return s;
 }
 static void file_close(Stream *s) {
+#if USE_AAC
+    for (int i = 0; i < 2; ++i)
+        if (s->index[i]) bs->free(s->index[i]);
+#endif
 #if USE_MOVIE
     if (s->movie && s->movie->state) bs->free(s->movie->state);
 #endif

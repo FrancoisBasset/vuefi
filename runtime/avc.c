@@ -84,7 +84,7 @@ static int avc_config(AvcState *a, u8 *p, u32 n) {
     return h264bsdCheckValidParamSets(&a->d) != 0;
 }
 int avc_start(void *space, unsigned capacity, unsigned width, unsigned height, u8 *config, unsigned length) {
-    if (!space || !width || !height || width > 1280 || height > 1280 || ((width | height) & 1)) return 0;
+    if (!space || !width || !height || width > 1920 || height > 1920 || ((width | height) & 1)) return 0;
     unsigned blocks = ((width + 15) / 16) * ((height + 15) / 16);
     if (blocks > AVC_MAX_BLOCKS || capacity < AVC_RESERVE(blocks)) return 0;
     AvcState *a = space;

@@ -36,6 +36,7 @@ const apps = [
   ['boot', 0x101725],
   ['devices', 0x10232c],
   ['audio-test', 0x131d25],
+  ['large-video', 0x121c24],
   ['studio', 0x10181b],
   ['testcard', 0xe6e5dc]
 ]

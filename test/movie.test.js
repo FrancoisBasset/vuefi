@@ -258,7 +258,7 @@ test('a video reader rejects incompatible tracks, a damaged group and non-local 
     else copy[at + 4 + pos] = value
     await fs.writeFile(path.join(dir, name), copy)
   }
-  const video = 'Use H.264 Baseline or Motion JPEG, up to 720p'
+  const video = 'Use H.264 Baseline or Motion JPEG, up to 1080p'
   const container = 'Use a local MP4 or MOV with a video track'
   const failures = [
     ['high.mp4', video],

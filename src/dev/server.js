@@ -42,6 +42,57 @@ function fingerprint(root) {
   return JSON.stringify(result)
 }
 
+// The preview can only read ranges of the specific media compiled into
+// its current revision. Never interpret a request path as a local path.
+async function readMedia(req, res, range) {
+  const request = /^bytes=(\d+)-(\d+)$/.exec(req.headers.range || '')
+  const start = Number(request?.[1]),
+    end = Number(request?.[2])
+  if (!range) return res.writeHead(404).end()
+  const { file, original, length } = range
+  if (
+    !Number.isSafeInteger(start) ||
+    !Number.isSafeInteger(end) ||
+    start > end ||
+    end >= length ||
+    end - start >= 8 * 1024 ** 2
+  )
+    return res.writeHead(416, { 'Content-Range': 'bytes */' + length }).end()
+  let input
+  try {
+    input = await fs.promises.open(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0))
+    const now = await input.stat()
+    if (
+      !now.isFile() ||
+      now.size !== length ||
+      now.dev !== original.dev ||
+      now.ino !== original.ino ||
+      now.mtimeMs !== original.mtimeMs
+    )
+      return res.writeHead(409).end()
+    const bytes = Buffer.allocUnsafe(end - start + 1)
+    let n = 0
+    while (n < bytes.length) {
+      const { bytesRead } = await input.read(bytes, n, bytes.length - n, start + n)
+      if (!bytesRead) return res.writeHead(409).end()
+      n += bytesRead
+    }
+    res
+      .writeHead(206, {
+        'Content-Type': 'application/octet-stream',
+        'Content-Range': `bytes ${start}-${end}/${length}`,
+        'Accept-Ranges': 'bytes',
+        'Cross-Origin-Resource-Policy': 'same-origin'
+      })
+      .end(bytes)
+  } catch {
+    if (!res.headersSent) res.writeHead(409)
+    res.end()
+  } finally {
+    await input?.close()
+  }
+}
+
 export async function serve(root, { port = 5173, autoPort = false, report = () => {} } = {}) {
   const clients = new Set()
   const previewCache = new PreviewCache()
@@ -52,6 +103,7 @@ export async function serve(root, { port = 5173, autoPort = false, report = () =
     epoch = 0
   let state = { phase: 'building' },
     wasm,
+    ranges = [],
     busy = false,
     pending = false,
     stopped = false,
@@ -78,6 +130,7 @@ export async function serve(root, { port = 5173, autoPort = false, report = () =
         if (stopped) return
         if (changes() || inputs !== last) continue
         wasm = result.data
+        ranges = result.ranges
         // Compare with the last *published* code. A newer compile may
         // already be cached even when an intermediate save was discarded.
         if (styleCode !== result.styleCode) ++edition
@@ -121,6 +174,8 @@ export async function serve(root, { port = 5173, autoPort = false, report = () =
       res.writeHead(403).end()
       return
     }
+    const media = /^\/media\/(\d+)\?v=(\d+)$/.exec(req.url)
+    if (media && Number(media[2]) === revision) return void readMedia(req, res, ranges[Number(media[1]) - 1])
     if (req.url === '/events') {
       res.writeHead(200, { 'Content-Type': 'text/event-stream', Connection: 'keep-alive' })
       res.write('retry: 1000\ndata: ' + JSON.stringify(state) + '\n\n')

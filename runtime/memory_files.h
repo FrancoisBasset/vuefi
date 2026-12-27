@@ -9,20 +9,42 @@ static int same_name(Text a, Text b) {
     }
     return *a == *b;
 }
+#if USE_HOST_FILES
+__attribute__((import_module("vuefi"), import_name("read"))) int host_file_read(int id, u64 offset, u32 bytes,
+                                                                                void *target);
+#if HOST_PROBE
+static int probe_id;
+static u64 probe_size;
+#endif
+#endif
 static int reader_open(Reader *r, Text path) {
+#if USE_HOST_FILES && HOST_PROBE
+    if (probe_id) {
+        r->handle = 0;
+        r->size = probe_size;
+        r->range_id = probe_id;
+        return 1;
+    }
+#endif
 #if USE_PACKAGED
     if (path[0] != '\\' && path_volume(&path) != 0) return 0;
     for (const Packaged *f = packaged; f->path; f++)
         if (same_name(f->path, path)) {
             r->handle = (void *)f->data;
             r->size = f->size;
+#if USE_HOST_FILES
+            r->range_id = f->range_id;
+#endif
             return 1;
         }
 #endif
     return 0;
 }
-static int reader_read(Reader *r, u32 offset, u32 bytes, void *out) {
+static int reader_read(Reader *r, u64 offset, u32 bytes, void *out) {
     if (offset > r->size || bytes > r->size - offset) return 0;
+#if USE_HOST_FILES
+    if (r->range_id) return host_file_read(r->range_id, offset, bytes, out);
+#endif
     memcpy(out, (const u8 *)r->handle + offset, bytes);
     return 1;
 }
@@ -30,6 +52,30 @@ static void reader_close(Reader *r) {
     r->handle = 0;
 }
 #if USE_STREAM
+#if USE_AAC
+// Avoid tying a fixed per-player reservation to the length of the
+// longest possible movie. Pages are shared across the development VM.
+#if USE_M4A
+enum { INDEX_PAGE = 16384, INDEX_PAGES = 3072 };
+#else
+enum { INDEX_PAGE = 16384, INDEX_PAGES = PLAYER_COUNT * 16 };
+#endif
+static u64 table_pages[INDEX_PAGES][INDEX_PAGE / 8];
+static u8 table_used[INDEX_PAGES];
+static void *track_index(Stream *s, int slot, u32 bytes) {
+    if (!bytes || s->index[slot]) return 0;
+    int need = (bytes + INDEX_PAGE - 1) / INDEX_PAGE;
+    for (int i = 0, free = 0; i < INDEX_PAGES; ++i) {
+        free = table_used[i] ? 0 : free + 1;
+        if (free < need) continue;
+        int start = i + 1 - need;
+        memset(table_used + start, 1, need);
+        s->index_bytes[slot] = bytes;
+        return s->index[slot] = table_pages[start];
+    }
+    return 0;
+}
+#endif
 #if USE_MOVIE
 // Reserve one slot per possible file-backed movie. Other media, including
 // converted films, never need this memory.
@@ -97,6 +143,14 @@ static Stream *file_open(Player *p, Text path, int format, int *error) {
     return s;
 }
 static void file_close(Stream *s) {
+#if USE_AAC
+    for (int i = 0; i < 2; ++i)
+        if (s->index[i]) {
+            usize start = ((usize)s->index[i] - (usize)table_pages) / INDEX_PAGE;
+            memset(table_used + start, 0, (s->index_bytes[i] + INDEX_PAGE - 1) / INDEX_PAGE);
+            s->index[i] = 0;
+        }
+#endif
 #if USE_MOVIE
     if (s->movie) s->movie->active = 0;
 #endif
@@ -139,7 +193,8 @@ static void read_dir(void) {
         for (const Packaged *f = packaged; f->path && sys.file_count < FILE_CAP; f++) {
             FileEntry *e = sys.files + sys.file_count++;
             copy(e->name, f->path + 5, TEXT_CAP);
-            e->size = f->size;
+            e->size = f->size > 2147483647 ? -1 : (int)f->size;
+            e->size_mib=(int)(f->size>>20);
             e->directory = 0;
         }
 #endif

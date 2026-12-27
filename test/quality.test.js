@@ -157,7 +157,7 @@ test('video options are validated before conversion and frame capacity follows t
   await put('<video src="./clip.mp4" quality="hd" fps="50"/>')
   assert.match(compile(dir).body, /#define VIDEO_CAPACITY 14400\n/)
   await put('<video :file="\'\'"/>')
-  assert.match(compile(dir).body, /#define VIDEO_CAPACITY 921600\n/)
+  assert.match(compile(dir).body, /#define VIDEO_CAPACITY 2073600\n/)
   await put('<main><video src="./clip.mp4" fps="25"/><video src="./clip.mp4" fps="30"/></main>')
   assert.equal(compile(dir).clips.size, 2)
 })

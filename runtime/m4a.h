@@ -11,7 +11,7 @@ static int iso_descriptor(IsoMovie *m, IsoBox parent, int tag, IsoBox *out) {
         if (!p) return 0;
         n = (n << 7) | (*p & 127);
         if (!(*p & 128)) {
-            u32 start = parent.start + i + 1;
+            u64 start = parent.start + i + 1;
             if (n > parent.end - start) return 0;
             *out = (IsoBox){start, start + n};
             return 1;
@@ -49,7 +49,7 @@ static int aac_description(IsoMovie *m, IsoTrack *t, u32 *frequency, u32 *channe
     if (!p || (p[0] != 64 && p[0] != 103) || p[1] != 0x15) return 0;
     decoder.start += 13;
     if (!iso_descriptor(m, decoder, 5, &config)) return 0;
-    u32 n = iso_length(config);
+    u64 n = iso_length(config);
     if (n != 2 && n != 5) return 0;
     p = iso_part(m, config, 0, n);
     if (!p || (p[0] >> 3) != 2 || (p[1] & 7)) return 0;
@@ -79,24 +79,25 @@ static u32 aac_length(IsoMovie *m, IsoTrack *t) {
         // time up to the next tick. Never play encoder padding past stts.
         u32 tolerance = (t->scale + m->scale - 1) / m->scale;
         if (t->duration > duration + tolerance) return 0;
-        duration = min_i(duration, t->duration);
+        if (t->duration < duration) duration = t->duration;
     }
     return duration;
 }
-static int iso_aac_packet(Stream *s, u32 id, u32 start, u32 size) {
-    if (id >= AAC_PACKETS || size > 8191) return 0;
+enum { ISO_AAC_LIMIT = MOVIE_SECONDS * 96000 / AAC_FRAMES + 2 };
+static int iso_aac_packet(Stream *s, u32 id, u64 start, u32 size) {
+    if (id >= ISO_AAC_LIMIT || size > 8191) return 0;
     s->aac->offsets[id] = start;
     s->aac->sizes[id] = (u16)size;
     return 1;
 }
 static int iso_aac_track(IsoMovie *m) {
     IsoTrack t = {0};
-    int found = iso_track(m, &t, "soun", AAC_PACKETS);
+    int found = iso_track(m, &t, "soun", ISO_AAC_LIMIT);
     if (found != 1) return found;
     u32 frequency, channels;
     if (!aac_description(m, &t, &frequency, &channels)) return 0;
     u32 frames = aac_length(m, &t);
-    if (!frames || !iso_index(m, &t, iso_aac_packet)) return 0;
+    if (!frames || !aac_index(m->stream, t.count) || !iso_index(m, &t, iso_aac_packet)) return 0;
     Stream *s = m->stream;
     s->aac->count = t.count;
     return aac_configure(s, frequency, channels, frames, t.skip, t.lead);

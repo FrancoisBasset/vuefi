@@ -1,8 +1,9 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { fileFormats, directFormat } from './formats.js'
+import { fileFormats, directFormat, includeReader } from './formats.js'
 import { captions } from './captions.js'
 import { canvasContext } from './canvas.js'
+import { isMovie, videoLimit, rangeThreshold } from '../media/parts.js'
 import { identify } from '../media/convert.js'
 import { profile } from '../media/profile.js'
 import { expect, expr, property, bool, num, str } from './expressions.js'
@@ -169,6 +170,7 @@ export function mediaValue(code, p, video = false) {
       return num(`(${code}.cue ? ${code}.cue->panels[0]->${p === 'cueStartMs' ? 'start' : 'end'} : 0)`)
     if (p === 'cueText') return str(`(${code}.cue ? ${code}.cue->text : L"")`)
   }
+  if (p === 'sizeMiB') return num(`(${code}.clip ? (int)(${code}.clip->bytes >> 20) : 0)`)
   if (p === 'currentTime') return num(`(${code}.ms/1000)`)
   if (p === 'duration') return num(`((${code}.duration+999)/1000)`)
   if (p === 'paused') return bool(`(!${code}.playing)`)
@@ -238,11 +240,26 @@ function clip(ctx, src, video, storage, options, waveform, direct) {
     const key = storage + ':direct:' + file
     if (!build.clips.has(key)) {
       const stat = fs.statSync(file)
-      if (!stat.isFile() || !stat.size || stat.size > 256 * 1024 * 1024)
-        source.fail(src, 'Use a nonempty local file up to 256 MiB.')
+      const movie = isMovie(ext) || ext === 'm4a'
+      const ranged = movie && stat.size > rangeThreshold
+      if (!stat.isFile() || !stat.size || stat.size > (movie ? videoLimit : 256 * 1024 * 1024))
+        source.fail(
+          src,
+          movie ? 'Use a nonempty local movie up to 128 GiB.' : 'Use a nonempty local file up to 256 MiB.'
+        )
       const id = build.id('direct')
       const fail = (message) => source.fail(src, message)
-      build.clips.set(key, { file, id, fail, storage, direct: true, size: stat.size, ext, checks: new Map() })
+      build.clips.set(key, {
+        file,
+        id,
+        fail,
+        storage,
+        direct: true,
+        size: stat.size,
+        ext,
+        ranged,
+        checks: new Map()
+      })
       build.dependencies.add(file)
     }
     const item = build.clips.get(key)
@@ -256,6 +273,11 @@ function clip(ctx, src, video, storage, options, waveform, direct) {
     (video ? `video:${options.quality}:${options.fps}:${options.compression}:` : 'audio:') +
     file
   function use(entry) {
+    if (entry.movie) {
+      includeReader(build.features, true, 'mp4')
+      build.features.add('STREAM')
+      build.movies += build.occurrences(ctx.loop)
+    }
     if (waveform) {
       waveform.clips.add(entry)
       if (waveform.requested) entry.peaks = true

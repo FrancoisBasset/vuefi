@@ -4,18 +4,22 @@ const sizes = new Map([
   ['compact', [320, 180]],
   ['standard', [480, 270]],
   ['high', [800, 450]],
-  ['hd', [1280, 720]]
+  ['hd', [1280, 720]],
+  ['fullhd', [1920, 1080]]
 ])
-export const maxEdge = 1280
-export const maxPixels = 1280 * 720
+export const maxEdge = 1920
+export const maxPixels = 1920 * 1080
+export const movieSeconds = 6 * 60 * 60
 export const maxFps = 50
 export const timeLimit = 240
 
 export function profile({ quality = 'standard', fps = 24, compression = 'adaptive', legacy = false } = {}) {
-  if (!sizes.has(quality)) throw new Error('Choose a video quality of compact, standard, high or hd.')
+  if (!sizes.has(quality)) throw new Error('Choose a video quality of compact, standard, high, hd or fullhd.')
   if (!/^[1-9]\d?$/.test(String(fps)) || Number(fps) > maxFps)
     throw new Error(`Use an integer video fps between 1 and ${maxFps}.`)
-  if (!['adaptive', 'jpeg'].includes(compression)) throw new Error('Choose compression="adaptive" or "jpeg".')
+  if (!['adaptive', 'jpeg', 'h264'].includes(compression))
+    throw new Error('Choose compression="adaptive", "jpeg" or "h264".')
+  if (legacy && compression === 'h264') throw new Error('H.264 output requires MP4. Remove --vfm1.')
   if (legacy && compression === 'jpeg') throw new Error('JPEG video requires VFM3. Remove --vfm1.')
   return { quality, fps: Number(fps), compression }
 }

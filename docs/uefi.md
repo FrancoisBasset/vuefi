@@ -119,7 +119,7 @@ Le build crée des fichiers dans le projet. Il ne formate aucune clé et ne modi
 | `uefi.volume` | entier | Indice courant dans la liste des volumes. |
 | `uefi.volumes` | liste | Volumes accessibles au moment de la détection. |
 | `uefi.filePage`, `uefi.moreFiles` | entier, booléen | Numéro du lot courant à partir de zéro, et présence du suivant. |
-| `uefi.files` | liste | Entrées du répertoire. Chaque entrée expose `name`, `path`, `directory` et `size`. |
+| `uefi.files` | liste | Entrées du répertoire. Chaque entrée expose `name`, `path`, `directory`, `size` (octets, −1 au-delà de 2 Gio moins un octet) et `sizeMiB` (Mio entiers). |
 | `uefi.status` | chaîne | État du dernier accès au répertoire ou lancement d’image. |
 
 Utilisez `onTick(nomDeFonction)` pour recevoir une impulsion environ chaque seconde. Le rappel ne prend aucun paramètre. Le moteur redessine aussi la vue pendant les animations et la lecture multimédia. La cadence est indicative, notamment quand le firmware attend un périphérique ou exécute une autre application.

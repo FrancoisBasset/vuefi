@@ -130,7 +130,28 @@ function tick(step) {
 }
 async function restart(keep = false, next = program, id = ++generation) {
   if (!next) return
-  const { instance } = await WebAssembly.instantiate(next.bytes)
+  const { instance } = await WebAssembly.instantiate(next.bytes, {
+    vuefi: {
+      read(file, position, bytes, pointer) {
+        // Only a declared large movie imports this synchronous local IO.
+        // Keep binary bytes intact without decoding them as Unicode.
+        try {
+          const request = new XMLHttpRequest()
+          request.open('GET', `/media/${file}?v=${next.revision}`, false)
+          request.overrideMimeType('text/plain; charset=x-user-defined')
+          request.setRequestHeader('Range', `bytes=${position}-${position + BigInt(bytes) - 1n}`)
+          request.send()
+          if (request.status !== 206 || request.responseText.length !== bytes) return 0
+          const destination = new Uint8Array(instance.exports.memory.buffer, pointer, bytes)
+          const text = request.responseText
+          for (let i = 0; i < bytes; i++) destination[i] = text.charCodeAt(i)
+          return 1
+        } catch {
+          return 0
+        }
+      }
+    }
+  })
   if (generation !== id) return
   if (next.styles && !applyStyles(instance.exports, next.styles, false))
     throw new Error('Invalid style update.')
@@ -304,6 +325,7 @@ events.onmessage = async (event) => {
       if (generation !== id) return
       if (table?.byteLength === update.styleBytes && applyStyles(app, table)) {
         program.styles = table
+        program.revision = update.revision
         epoch = program.epoch = update.epoch
         status('Styles · ' + update.ms + ' ms', 'ready')
         display()
@@ -314,7 +336,11 @@ events.onmessage = async (event) => {
     if (!response.ok) throw new Error('This preview has changed. Waiting for the next update.')
     const bytes = await response.arrayBuffer()
     if (generation !== id) return
-    await restart(epoch === update.epoch, { bytes, epoch: update.epoch, edition: update.edition }, id)
+    await restart(
+      epoch === update.epoch,
+      { bytes, epoch: update.epoch, edition: update.edition, revision: update.revision },
+      id
+    )
     if (generation === id) status('Live · ' + update.ms + ' ms', 'ready')
   } catch (e) {
     if (generation !== id) return

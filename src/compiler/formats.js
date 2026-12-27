@@ -17,7 +17,8 @@ const movies = new Map([
   ['avi', 'AVI'],
   ['mp4', 'MOVIE'],
   ['mov', 'MOVIE'],
-  ['m4v', 'MOVIE']
+  ['m4v', 'MOVIE'],
+  ['vfs', 'MOVIE']
 ])
 
 function names(list) {
@@ -26,10 +27,10 @@ function names(list) {
 
 export function directFormat({ source }, src, video, extension) {
   const options = video ? movies : audio
-  if (!options.has(extension))
+  if (!options.has(extension) || extension === 'vfs')
     source.fail(
       src,
-      `The direct reader accepts ${names([...options.keys()])}. Remove direct for automatic conversion.`
+      `The direct reader accepts ${names([...options.keys()].filter((e) => e !== 'vfs'))}. Remove direct for automatic conversion.`
     )
   return extension
 }

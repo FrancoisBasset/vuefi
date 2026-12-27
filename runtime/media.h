@@ -7,7 +7,7 @@ _Static_assert(EV_CUECHANGE < 32, "media event mask capacity");
 enum { VFM_PLAIN, VFM_ADAPTIVE, VFM_JPEG };
 typedef struct {
     const u8 *data;
-    u32 bytes;
+    u64 bytes;
     const u32 *offsets;
     int width, height, fps, frames, samples, duration;
     Text path;
@@ -65,7 +65,8 @@ typedef struct {
     int track;
     Image bounds;
     int visible, node, video, controls, autoplay, playing, ended, started;
-    int loop, muted, volume, rate, ms, duration, phase, period, fullscreen, error;
+    int loop, muted, volume, rate, ms, duration, fullscreen, error;
+    long long phase, period;
     int balance, bound[7];
     u32 pending;
 } Player;
@@ -180,7 +181,7 @@ static Text media_error(Player *p) {
     case BAD_MOVIE:
         return L"Use a local MP4 or MOV with a video track";
     case BAD_VIDEO_TRACK:
-        return L"Use H.264 Baseline or Motion JPEG, up to 720p";
+        return L"Use H.264 Baseline or Motion JPEG, up to 1080p";
     case BAD_AVC:
         return L"Unsupported H.264 frame or damaged video";
     case BAD_SOUND_TRACK:
@@ -203,7 +204,7 @@ static Text media_error(Player *p) {
 #if USE_STREAM
 #include "stream.h"
 #endif
-static int media_period(Player *p) {
+static long long media_period(Player *p) {
     const Clip *clip = p->clip;
 #if USE_STREAM
 #if USE_AVI
@@ -215,15 +216,17 @@ static int media_period(Player *p) {
     if (p->stream && p->stream->source_rate != 48000) {
         Stream *s = p->stream;
         int frames = s->source_bytes / (s->channels * s->byte_width);
-        return (int)(((u64)frames * MEDIA_TICKS_SECOND + s->source_rate - 1) / s->source_rate);
+        return (long long)(((u64)frames * MEDIA_TICKS_SECOND + s->source_rate - 1) / s->source_rate);
     }
 #endif
-    int film = clip->frames ? (int)(((u64)clip->frames * MEDIA_TICKS_SECOND + clip->fps - 1) / clip->fps) : 0;
-    return max_i(clip->samples * 100, film);
+    long long film = clip->frames ? ((u64)clip->frames * MEDIA_TICKS_SECOND + clip->fps - 1) / clip->fps : 0;
+    long long audio = (long long)clip->samples * 100;
+    return audio > film ? audio : film;
 }
 static void media_position(Player *p, int ms) {
     p->ms = clamp(ms, 0, p->duration);
-    p->phase = min_i(p->period, p->ms * MEDIA_TICKS_MS);
+    p->phase = (long long)p->ms * MEDIA_TICKS_MS;
+    if (p->phase > p->period) p->phase = p->period;
 }
 static int media_rate(Player *p, int denominator) {
     if (!p->clip || !p->clip->frames) return 0;
@@ -287,7 +290,7 @@ static void media_command(Player *p, int command, int value) {
         break;
     case MEDIA_SEEK:
     case MEDIA_SEEK_MS:
-        if (command == MEDIA_SEEK) value = 1000 * clamp(value, 0, 241);
+        if (command == MEDIA_SEEK) value = 1000 * clamp(value, 0, (p->duration + 999) / 1000);
         media_position(p, value);
         p->started = 1;
         p->ended = p->ms == p->duration;
@@ -420,7 +423,7 @@ static u32 player_samples(Player *p, int sample) {
     if ((u32)sample >= (u32)p->clip->samples) return 0;
 #if USE_STREAM
     if (p->stream)
-        return p->stream->source_rate == 48000 ? stream_sample(p, sample) : stream_pair(p, sample * 100);
+        return p->stream->source_rate == 48000 ? stream_sample(p, sample) : stream_pair(p, (u64)sample * 100);
 #endif
     const u8 *pcm = p->clip->data + 4 * sample;
     return pcm[0] | (pcm[1] << 8) | (pcm[2] << 16) | ((u32)pcm[3] << 24);
@@ -461,7 +464,8 @@ static void audio_mix(short *out, int frames, int offset) {
     // slightly before this update, or several loop lengths in the future.
 #if USE_MEDIA
     Player *active[PLAYER_COUNT];
-    int phase[PLAYER_COUNT], voices = 0;
+    long long phase[PLAYER_COUNT];
+    int voices = 0;
     int gain_left[PLAYER_COUNT], gain_right[PLAYER_COUNT];
     for (int i = 0; i < PLAYER_COUNT; i++) {
         Player *p = players + i;
@@ -472,7 +476,7 @@ static void audio_mix(short *out, int frames, int offset) {
             if (start < 0) start += p->period;
         } else if (start >= p->period || start + (long long)frames * p->rate <= 0)
             continue;
-        phase[voices] = (int)start;
+        phase[voices] = start;
         gain_left[voices] = channel_gain(p, 0);
         gain_right[voices] = channel_gain(p, 1);
         active[voices++] = p;
@@ -484,7 +488,7 @@ static void audio_mix(short *out, int frames, int offset) {
 #if USE_MEDIA
         for (int i = 0; i < voices; ++i) {
             Player *p = active[i];
-            int t = phase[i], next = t + p->rate;
+            long long t = phase[i], next = t + p->rate;
             if (p->loop && next >= p->period) next %= p->period;
             phase[i] = next;
             if (!p->playing || t < 0 || t >= p->period) continue;
@@ -503,7 +507,7 @@ static void audio_mix(short *out, int frames, int offset) {
             int left = (short)pair, right = (short)(pair >> 16);
             if (fraction && p->playing) {
                 int neighbor = sample + 1;
-                if (neighbor * 100 >= p->period) neighbor = p->loop ? 0 : sample;
+                if ((long long)neighbor * 100 >= p->period) neighbor = p->loop ? 0 : sample;
                 u32 b = player_samples(p, neighbor);
                 left = (left * (100 - fraction) + (short)b * fraction) / 100;
                 right = (right * (100 - fraction) + (short)(b >> 16) * fraction) / 100;

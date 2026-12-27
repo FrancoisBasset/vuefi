@@ -23,7 +23,7 @@ ${badge}     From a Vue component to bare metal.
   ${mint('vuefi check')} [dir]                      Check syntax, types and assets
   ${mint('vuefi build')} [dir] [--no-iso]           Write dist/EFI/BOOT/BOOTX64.EFI and dist/vuefi.iso
   ${mint('vuefi run')} [dir] [--media usb]          Build and boot under QEMU + OVMF
-  ${mint('vuefi media')} <file>                     Create a .vfm for a runtime file picker
+  ${mint('vuefi media')} <file>                     Prepare a VFM or MP4 for a file picker
   ${mint('vuefi devices')}                          List host audio and network controllers
   ${mint('vuefi audio')}                            Inspect audio devices and codecs
   ${mint('vuefi network')}                          Inspect network controllers
@@ -34,9 +34,10 @@ ${badge}     From a Vue component to bare metal.
   -y, --yes        Skip questions (defaults to my-first-app and ${defaultTemplate})
   --no-iso         Write EFI files and sidecars, leaving an existing ISO untouched
   --media-storage  Override video and audio placement for build/run (auto, embedded or external)
-  --quality        Video size for media (compact, standard, high or hd)
+  --quality        Video size for media (compact, standard, high, hd or fullhd)
   --fps            Frame rate for media (1 to 50, default 24)
-  --compression    Video storage for media (adaptive or jpeg)
+  --compression    Video storage for media (adaptive, jpeg or h264)
+  --split          Verify and split an original MP4 into 1 GiB parts for FAT
   --vfm1           Create media for players built before VueFI 0.25
   --media          Boot the ISO as usb (default) or cdrom, or use folder to expose dist
   --audio          Choose a QEMU sound card for run (auto, ac97, hda or none)
@@ -119,6 +120,7 @@ async function main() {
       fps: { type: 'string' },
       compression: { type: 'string' },
       vfm1: { type: 'boolean' },
+      split: { type: 'boolean' },
       'media-storage': { type: 'string' },
       help: { type: 'boolean', short: 'h' },
       version: { type: 'boolean', short: 'v' }
@@ -137,7 +139,8 @@ async function main() {
       (values.quality !== undefined ||
         values.fps !== undefined ||
         values.compression !== undefined ||
-        values.vfm1)) ||
+        values.vfm1 ||
+        values.split)) ||
     (command !== 'run' && (values.media !== undefined || values.audio !== undefined)) ||
     (!['run', 'build'].includes(command) && values['media-storage'] !== undefined)
   )
@@ -154,6 +157,27 @@ async function main() {
   }
   if (command === 'media') {
     if (!arg) throw new Error('Choose a local file, e.g. vuefi media sunrise.mp4.')
+    if (values.split) {
+      if (values.quality || values.fps || values.compression || values.vfm1)
+        throw new Error('Use --split alone to keep an original movie.')
+      const { isMovie } = await import('../src/media/parts.js')
+      const { checkMovie } = await import('../src/build.js')
+      const { exportMovie } = await import('../src/media/film.js')
+      const { stat } = await import('node:fs/promises')
+      const file = path.resolve(arg)
+      if (!isMovie(path.extname(file).slice(1).toLowerCase()))
+        throw new Error('Use --split with a compatible MP4, MOV or M4V movie.')
+      const { size } = await stat(file)
+      await checkMovie(file, size)
+      const target = await exportMovie(file, file, size, true)
+      return log(
+        '  ' +
+          mint('✓') +
+          '  ' +
+          path.relative(process.cwd(), target) +
+          '  Keep the VFS file and each V00, V01… part together.'
+      )
+    }
     const { makeMedia } = await import('../src/media/convert.js')
     const spinner = progress()
     let file, summary
@@ -164,8 +188,12 @@ async function main() {
         fps: values.fps,
         compression: values.compression,
         legacy: values.vfm1,
+        stage: (label) => spinner.set(label),
         report({ version, bytes, width, height, fps, duration, audio }) {
-          const parts = ['VFM' + version, (duration / 1000).toFixed(2) + ' s']
+          const parts = [
+            version === 'MP4' ? 'H.264 / MP4' : 'VFM' + version,
+            (duration / 1000).toFixed(2) + ' s'
+          ]
           if (width) parts.push(width + ' × ' + height + ' · ' + fps + ' fps')
           if (audio) parts.push('48 kHz stereo')
           parts.push(

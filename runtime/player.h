@@ -57,7 +57,7 @@ static void media_bind(Player *p, MediaBinding b) {
         p->balance = clamp(balance, -100, 100);
         p->rate = clamp(rate, 25, 400);
         p->period = media_period(p);
-        media_position(p, clamp(seconds, 0, 241) * 1000);
+        media_position(p, clamp(seconds, 0, (p->duration + 999) / 1000) * 1000);
         p->autoplay = b.autoplay;
         if (p->ms) p->started = 1;
         p->bounds = (Image){video ? clip->width : 320, video ? clip->height : 36, 0};
@@ -216,7 +216,8 @@ static Bar media_bar(Player *p, int x, int y, int w, int h) {
     int full = p->video && w >= 128 ? 32 : 0;
     int cc = p->tracks && w >= 320 ? 32 : 0;
     int sound = p->clip->samples && w - full - cc >= 160 ? (w - full - cc >= 245 ? 92 : 32) : 0;
-    int clock = w >= 380 && h >= 28 ? 116 : 0;
+    int wide_time = p->duration > 599000;
+    int clock = w >= (wide_time ? 460 : 380) && h >= 28 ? (wide_time ? 188 : 116) : 0;
     return (Bar){x,
                  y + h - size,
                  w,
@@ -228,7 +229,14 @@ static Bar media_bar(Player *p, int x, int y, int w, int h) {
                  clock,
                  x + w - full - cc};
 }
-static void format_seconds(u16 *to, int seconds) {
+static void format_seconds(u16 *to, int seconds, int wide) {
+    if (wide) {
+        to[0] = '0' + seconds / 3600;
+        to[1] = ':';
+        to[2] = '0' + seconds / 60 % 60 / 10;
+        seconds %= 600;
+        to += 3;
+    }
     to[0] = '0' + seconds / 60;
     to[2] = '0' + seconds % 60 / 10;
     to[3] = '0' + seconds % 10;
@@ -248,9 +256,11 @@ static void draw_controls(Player *p, Bar bar, u32 accent) {
     }
     if (w >= 160) rect(x + 42, cy - 6, 12, 12, 1, white, 0, 0);
     if (bar.clock) {
-        u16 stamp[] = L"0:00 / 0:00";
-        format_seconds(stamp, p->ms / 1000);
-        format_seconds(stamp + 7, (p->duration + 999) / 1000);
+        u16 stamp[18];
+        int wide = bar.clock > 116;
+        copy(stamp, wide ? L"0:00:00 / 0:00:00" : L"0:00 / 0:00", COUNT(stamp));
+        format_seconds(stamp, p->ms / 1000, wide);
+        format_seconds(stamp + (wide ? 10 : 7), (p->duration + 999) / 1000, wide);
         if (used + COUNT(stamp) < COUNT(pool)) {
             Node label = {.font = fonts, .x = x + 56, .y = y + scroll, .w = bar.clock, .h = h, .start = used};
             label.s.size = fonts->size;

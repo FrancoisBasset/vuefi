@@ -132,7 +132,7 @@ static int index_of(int i, int count) {
 
 typedef struct {
     u16 name[TEXT_CAP];
-    int directory, size;
+    int directory, size, size_mib;
 } FileEntry;
 typedef struct {
     void *handle;
@@ -305,16 +305,26 @@ static Text concat(Text left, Text right) {
 }
 typedef struct {
     void *handle;
-    u32 size;
+    u64 size;
+#if (USE_MOVIE || USE_M4A) && !defined(PREVIEW)
+    u16 part_name[TEXT_CAP];
+    u32 part_bytes, current_part;
+#endif
+#if USE_HOST_FILES
+    int range_id;
+#endif
 } Reader;
 static int reader_open(Reader *r, Text path);
-static int reader_read(Reader *r, u32 offset, u32 bytes, void *out);
+static int reader_read(Reader *r, u64 offset, u32 bytes, void *out);
 static void reader_close(Reader *r);
 #if USE_PACKAGED
 typedef struct {
     Text path;
     const u8 *data;
-    u32 size;
+    u64 size;
+#if USE_HOST_FILES
+    int range_id;
+#endif
 } Packaged;
 #endif
 #include "volumes.h"

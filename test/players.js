@@ -43,14 +43,18 @@ export async function testStudio({ ui, shot, keys, input, move, capture, until, 
   await capture('studio-mark', await waitForFrame(shot, ui))
   const ruler = ui.id('ruler')
   const y = ruler.y + 38
-  let x = ruler.x + (ruler.w >> 1)
+  // Target the middle of a frame, not the exact boundary. Older tablet
+  // firmwares round the absolute coordinate down by one display pixel.
+  const atFrame = (n) => ruler.x + Math.floor(((n + 0.5) * ruler.w) / 288)
+  let x = atFrame(144)
   await move(x, y)
   ui.app.pointer(x, y, 0)
+  await waitForFrame(shot, ui, { x, y })
   await input('mouse_button 1')
   ui.app.pointer(x, y, 1)
   assert.equal(ui.id('time').text, '06:00')
   await waitForFrame(shot, ui, { x, y })
-  x = ruler.x + Math.floor(ruler.w / 4)
+  x = atFrame(72)
   await move(x, y)
   ui.app.pointer(x, y, 1)
   await input('mouse_button 0')

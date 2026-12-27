@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises'
+import { readSync } from 'node:fs'
 import { includeReader } from '../compiler/formats.js'
 import { maxEdge, maxFps, maxPixels, timeLimit } from './profile.js'
 
@@ -14,6 +15,7 @@ export function decoderProgram(checks) {
   const movies = features.has('MOVIE')
   const body =
     [
+      '#define HOST_PROBE 1',
       ...Array.from(features, (f) => '#define USE_' + f + ' 1'),
       ...(!features.has('MJPEG') ? ['#define USE_MJPEG 0'] : []),
       '#define PLAYER_COUNT 1',
@@ -30,7 +32,14 @@ export function decoderProgram(checks) {
       '};',
       '#include "probe.h"'
     ].join('\n') + '\n'
-  return { body, stream: true, wuffs: features.has('MJPEG'), mp3: features.has('MP3'), movies }
+  return {
+    body,
+    hostFiles: checks.some((c) => c.ranged),
+    stream: true,
+    wuffs: features.has('MJPEG'),
+    mp3: features.has('MP3'),
+    movies
+  }
 }
 
 // Read directly into the verifier's import-free linear memory. This uses
@@ -52,25 +61,77 @@ async function readInto(memory, start, entry, file) {
   }
 }
 
-export async function checkDirect(checks, data, input) {
-  const { instance } = await WebAssembly.instantiate(data)
-  const { memory, check_media } = instance.exports
-  const start = memory.buffer.byteLength
-  if (input) memory.grow(Math.ceil(checks.reduce((n, entry) => Math.max(n, entry.size), 0) / 65536))
-  for (const [index, entry] of checks.entries()) {
-    if (input) await readInto(memory, start, entry, input(entry))
-    let error
-    try {
-      const ptr = input ? check_media(index, start, entry.size) : check_media(index)
-      if (!ptr) continue
-      const msg = new Uint16Array(memory.buffer, ptr)
-      let n = 0
-      while (n < msg.length && n < 256 && msg[n]) n++
-      error = String.fromCharCode(...msg.subarray(0, n))
-    } catch (e) {
-      if (!(e instanceof WebAssembly.RuntimeError)) throw e
-      error = 'The decoder could not read this source'
+export async function openPreview(data, ranges = []) {
+  const handles = []
+  try {
+    for (const range of ranges) {
+      if (!range) {
+        handles.push(null)
+        continue
+      }
+      const handle = await fs.open(range.file, 'r')
+      handles.push(handle)
+      const now = await handle.stat()
+      if (
+        now.size !== range.length ||
+        (range.original && (range.original.ino !== now.ino || range.original.mtimeMs !== now.mtimeMs))
+      )
+        throw new Error('Media changed during the build. Retry after saving.')
     }
-    entry.fail(error + '. Check the file or remove direct to use automatic conversion.')
+    const { instance } = await WebAssembly.instantiate(data, {
+      vuefi: {
+        read(id, at, bytes, ptr) {
+          const handle = handles[id - 1],
+            range = ranges[id - 1]
+          const offset = Number(at)
+          if (!handle || offset < 0 || bytes <= 0 || offset > range.length - bytes) return 0
+          const destination = new Uint8Array(instance.exports.memory.buffer, ptr, bytes)
+          let done = 0
+          while (done < bytes) {
+            const n = readSync(handle.fd, destination, done, bytes - done, offset + done)
+            if (!n) return 0
+            done += n
+          }
+          return 1
+        }
+      }
+    })
+    return { instance, close: () => Promise.all(handles.map((h) => h?.close())) }
+  } catch (e) {
+    await Promise.all(handles.map((h) => h?.close()))
+    throw e
+  }
+}
+
+export async function checkDirect(checks, data, input, ranges) {
+  if (input) ranges = checks.map((c) => (c.ranged ? { file: input(c), length: c.size } : null))
+  const { instance, close } = await openPreview(data, ranges)
+  try {
+    const { memory, check_media } = instance.exports
+    const start = memory.buffer.byteLength
+    if (input)
+      memory.grow(
+        Math.ceil(checks.reduce((n, entry) => (entry.ranged ? n : Math.max(n, entry.size)), 0) / 65536)
+      )
+    for (const [index, entry] of checks.entries()) {
+      if (input && !entry.ranged) await readInto(memory, start, entry, input(entry))
+      let error
+      try {
+        const ptr = input
+          ? check_media(index, entry.ranged ? 0 : start, entry.size, Math.floor(entry.size / 2 ** 32))
+          : check_media(index)
+        if (!ptr) continue
+        const msg = new Uint16Array(memory.buffer, ptr)
+        let n = 0
+        while (n < msg.length && n < 256 && msg[n]) n++
+        error = String.fromCharCode(...msg.subarray(0, n))
+      } catch (e) {
+        if (!(e instanceof WebAssembly.RuntimeError)) throw e
+        error = 'The decoder could not read this source'
+      }
+      entry.fail(error + '. Check the file or remove direct to use automatic conversion.')
+    }
+  } finally {
+    await close()
   }
 }

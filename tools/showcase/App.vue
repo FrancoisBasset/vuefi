@@ -29,7 +29,8 @@ const apps = [
   { name: 'Night Shift', note: 'A logic puzzle', tint: '#e9c688' },
   { name: 'Boot menu', note: 'Launch other EFI tools', tint: '#9ac6ef' },
   { name: 'Hardware report', note: 'PCI devices and audio', tint: '#90e3c4' },
-  { name: 'Sound check', note: 'Outputs and volume', tint: '#f5bc8d' }
+  { name: 'Sound check', note: 'Outputs and volume', tint: '#f5bc8d' },
+  { name: 'Long distance', note: 'Multi-part movie player', tint: '#8ce5c8' }
 ]
 
 function open(index) {
@@ -59,6 +60,7 @@ function open(index) {
   if (index === 23) uefi.launch('/EFI/boot.efi')
   if (index === 24) uefi.launch('/EFI/devices.efi')
   if (index === 25) uefi.launch('/EFI/audio-test.efi')
+  if (index === 26) uefi.launch('/EFI/large-video.efi')
 }
 
 function shortcut(key) {

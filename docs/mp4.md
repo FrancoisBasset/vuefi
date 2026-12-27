@@ -59,10 +59,10 @@ Les extensions `.mp4`, `.m4v` et `.mov` désignent ici des conteneurs. Pour le l
 
 | Partie | Ce que lit `:file` |
 | --- | --- |
-| Conteneur | Fichier local non fragmenté, jusqu’à 256 Mio et 240 secondes. Le lecteur choisit la première piste vidéo et, si elle existe, la première piste audio. Les données peuvent être entrelacées sur disque. |
+| Conteneur | Fichier local non fragmenté, jusqu’à six heures et 128 Gio pour le lecteur [de grands fichiers](large-video.md). Le lecteur choisit la première piste vidéo et, si elle existe, la première piste audio. Les données peuvent être entrelacées sur disque. |
 | Vidéo H.264 | Profil Baseline, y compris Constrained Baseline, entrée `avc1`, 8 bits 4:2:0, progressif. Une configuration SPS/PPS fixe, au plus quatre images de référence et 250 images entre deux accès indépendants. Pas de profil Main ou High, de trames B ou de réordonnancement. |
 | Vidéo Motion JPEG | Portrait ou paysage, une image JPEG séquentielle complète par paquet, entrée `jpeg` ou `mp4v` avec type JPEG. |
-| Géométrie | Pixels carrés, sans rotation de piste. Au plus 1 280 pixels par côté, 921 600 pixels par image et 3 600 blocs de 16 × 16 pour H.264. La conversion YUV accepte les matrices usuelles BT.601 et BT.709 en plage limitée ou complète. |
+| Géométrie | Pixels carrés, sans rotation de piste. Au plus 1 920 pixels par côté, 2 073 600 pixels par image et 8 192 blocs de 16 × 16 pour H.264. La conversion YUV accepte les matrices usuelles BT.601 et BT.709 en plage limitée ou complète. |
 | Cadence | Durées fixes ou variables, jusqu’à 50 images par seconde et 12 000 images par piste. Le film commence au temps zéro. Les montages vidéo complexes sont exclus. |
 | Son | Aucune piste ou [AAC-LC](audio.md#ouvrir-un-m4a) mono ou stéréo. Les silences initiaux et le retrait du délai d’encodage suivent la liste de montage audio. Une piste incompatible déclenche une erreur même si le volume est à zéro. |
 
@@ -70,7 +70,7 @@ Les extensions `.mp4`, `.m4v` et `.mov` désignent ici des conteneurs. Pour le l
 
 Le [lecteur](../runtime/movie.h) construit un index des paquets, des instants d’affichage et des images indépendantes. Les données audio et vidéo avancent sur la même horloge. Pour un saut arrière, le [décodeur](../runtime/movie_frame.h) repart de l’image indépendante précédente et reconstruit les références nécessaires. Un film contenant de longues séquences entre deux images indépendantes peut donc réagir moins vite. Pour les commandes de montage, préférez des intervalles courts ou le [format VFM](vfm.md).
 
-Le firmware ne conserve pas le film décompressé en mémoire. Le décodeur H.264 réserve environ 0,77 Mio pour Cove et jusqu’à 7,62 Mio au format 720p, en plus des index, du son et des surfaces partagées. Le changement de fichier ou la suppression du lecteur libère cet espace. Le rythme obtenu dépend du processeur, du stockage et du firmware. Voir les [mesures](performance.md).
+Le firmware ne conserve pas le film décompressé en mémoire. Le décodeur H.264 réserve environ 0,77 Mio pour Cove et jusqu’à 17,26 Mio au format 1080p, en plus des index, du son et des surfaces partagées. Le changement de fichier ou la suppression du lecteur libère cet espace. Le rythme obtenu dépend du processeur, du stockage et du firmware. Voir les [mesures](performance.md).
 
 Un fichier absent, une piste incompatible ou une erreur pendant le décodage renseigne `film.error` et déclenche `@error`. La page reste disponible pour choisir un autre fichier. Utilisez des médias locaux de confiance. Les [tests du lecteur](../test/movie.test.js) couvrent les images, le son, les changements de position et les erreurs. Aucun essai sur PC physique n’est revendiqué ici.
 

@@ -155,3 +155,39 @@ test('preview uploads only changed pixels and handles a fresh black framebuffer'
   paintFrame(context, frame, pixels)
   assert.deepEqual(regions.at(-1), [91, 82, 1, 1])
 })
+
+test(
+  'large preview delivers only checked ranges of the current film to its own origin',
+  { timeout: 60000 },
+  async (t) => {
+    const { makeLargeFilm } = await import('./large-film.js')
+    const dir = await scratch(t)
+    const length = 2 ** 32 + 425000
+    const file = await makeLargeFilm(dir, length)
+    const events = new EventEmitter()
+    const server = await serve(dir, { port: 0, report: (s) => events.emit('phase:' + s.phase, s) })
+    t.after(() => server.close())
+    const [ready] = await once(events, 'phase:ready')
+    const url = server.url + '/media/1?v=' + ready.revision
+    const headers = { Range: 'bytes=' + 2 ** 32 + '-' + (2 ** 32 + 1023) }
+    const response = await fetch(url, { headers })
+    assert.equal(response.status, 206)
+    assert.equal(response.headers.get('content-range'), 'bytes 4294967296-4294968319/' + length)
+    const fd = await fs.open(file, 'r')
+    const expected = Buffer.alloc(1024)
+    try {
+      await fd.read(expected, 0, 1024, 2 ** 32)
+    } finally {
+      await fd.close()
+    }
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()), expected)
+    assert.equal((await fetch(url, { headers: { ...headers, Origin: 'https://other.invalid' } })).status, 403)
+    assert.equal((await fetch(url.replace('/1?', '/2?'), { headers })).status, 404)
+    assert.equal((await fetch(url)).status, 416)
+    assert.equal((await fetch(url, { headers: { Range: 'bytes=0-9000000' } })).status, 416)
+    assert.equal((await fetch(url, { headers: { Range: 'bytes=1-' + length } })).status, 416)
+    await fs.rename(file, file + '.old')
+    await fs.writeFile(file, 'changed')
+    assert.ok([404, 409].includes((await fetch(url, { headers })).status))
+  }
+)
