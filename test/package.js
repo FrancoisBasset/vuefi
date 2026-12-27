@@ -6,12 +6,23 @@ import os from 'node:os'
 import { execFile, spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { createInterface } from 'node:readline'
-import { promisify } from 'node:util'
+import { parseArgs, promisify } from 'node:util'
+import { exportKit } from './kit.js'
 import { root, simulate, makeRecipe } from './support.js'
 import { inspectEFI } from '../src/build.js'
 import { makeAvi, aviProject } from './avi.js'
 import { makeTrack } from './compressed.js'
 
+const { values } = parseArgs({ options: { export: { type: 'string' } } })
+if (values.export !== undefined) {
+  if (!values.export.trim()) throw new Error('Choose a directory name for --export.')
+  try {
+    await fs.lstat(values.export)
+    throw new Error('Choose a new directory for the kit. The destination already exists.')
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error
+  }
+}
 const exec = promisify(execFile)
 const cwd = await fs.mkdtemp(path.join(os.tmpdir(), 'vuefi package '))
 const npm = (dir, ...args) =>
@@ -157,7 +168,8 @@ try {
   const desk = await fs.readFile(path.join(studio, 'dist/EFI/BOOT/BOOTX64.EFI'))
   assert.ok(inspectEFI(desk).bytes > 3000000)
   assert.deepEqual(await fs.readdir(path.join(studio, 'dist/EFI')), ['BOOT'])
-  assert.ok((await fs.readFile(path.join(studio, 'dist/vuefi.iso'))).includes(desk))
+  const studioImage = await fs.readFile(path.join(studio, 'dist/vuefi.iso'))
+  assert.ok(studioImage.includes(desk))
   console.log('✓ Installed CLI built the complete Cue Studio starter into one EFI')
   const component = path.join(cinema, 'App.vue')
   const template = await fs.readFile(component, 'utf8')
@@ -242,7 +254,8 @@ try {
   for (const name of ['card.mp4', 'tone.wav'])
     assert.ok(check.includes(await fs.readFile(path.join(signal, name))))
   assert.deepEqual(await fs.readdir(path.join(signal, 'dist/EFI')), ['BOOT'])
-  assert.ok((await fs.readFile(path.join(signal, 'dist/vuefi.iso'))).includes(check))
+  const signalImage = await fs.readFile(path.join(signal, 'dist/vuefi.iso'))
+  assert.ok(signalImage.includes(check))
   console.log('✓ Installed CLI embedded a test movie and stereo signal without a converter')
   const journal = path.join(cwd, 'flight-log')
   await fs.mkdir(journal)
@@ -253,6 +266,20 @@ try {
   assert.ok((await fs.readFile(path.join(journal, 'dist/vuefi.iso'))).includes(log))
   console.log('✓ Installed CLI rasterized Unicode pictograms into the flight log')
   console.log(`✓ ${tarball.filename} built a ${bytes}-byte dashboard and a ${image.length}-byte ISO`)
+  if (values.export) {
+    const installed = path.join(cwd, 'node_modules', 'vuefi')
+    await exportKit(path.resolve(values.export), {
+      [tarball.filename]: await fs.readFile(path.join(cwd, tarball.filename)),
+      'studio.efi': desk,
+      'studio.iso': studioImage,
+      'testcard.efi': check,
+      'testcard.iso': signalImage,
+      'README.md': await fs.readFile(path.join(installed, 'docs', 'kit.md')),
+      LICENSE: await fs.readFile(path.join(installed, 'LICENSE')),
+      'THIRD_PARTY.md': await fs.readFile(path.join(installed, 'THIRD_PARTY.md'))
+    })
+    console.log(`✓ Exported the tested kit to ${path.resolve(values.export)}`)
+  }
 } finally {
   await fs.rm(cwd, { force: true, recursive: true })
 }

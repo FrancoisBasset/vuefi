@@ -406,3 +406,18 @@ test('repository documentation has no missing relative links', async () => {
     }
   }
 })
+
+test('the guide index covers every documentation page and installation examples use the packed version', async () => {
+  const read = (name) => fs.readFile(path.join(root, name), 'utf8')
+  const guide = await read('docs/README.md')
+  const links = new Set([...guide.matchAll(/\]\(([^)#/\s]+\.md)\)/g)].map((m) => m[1]))
+  const pages = (await fs.readdir(path.join(root, 'docs'))).filter(
+    (name) => name.endsWith('.md') && name !== 'README.md'
+  )
+  assert.deepEqual([...links].sort(), pages.sort())
+  const { name, version } = JSON.parse(await read('package.json'))
+  for (const file of ['README.md', 'docs/guide.md', 'docs/kit.md']) {
+    const archives = (await read(file)).match(/vuefi-\d+\.\d+\.\d+\.tgz/g) ?? []
+    assert.deepEqual([...new Set(archives)], [name + '-' + version + '.tgz'], file)
+  }
+})

@@ -18,7 +18,7 @@ function help() {
 ${badge}     From a Vue component to bare metal.
 
   ${mint('vuefi new')} [name] [-t template] [-y]    Create a project
-  ${mint('vuefi new --list')}                      Browse starter projects by category
+  ${mint('vuefi new --list')}                       Browse starter projects by category
   ${mint('vuefi dev')} [dir] [--port 5173]          Start the local live preview
   ${mint('vuefi check')} [dir]                      Check syntax, types and assets
   ${mint('vuefi build')} [dir] [--no-iso]           Write dist/EFI/BOOT/BOOTX64.EFI and dist/vuefi.iso

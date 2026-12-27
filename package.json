@@ -1,6 +1,6 @@
 {
   "name": "vuefi",
-  "version": "0.60.0",
+  "version": "0.61.0",
   "description": "Build standalone UEFI applications from Vue-style components",
   "type": "module",
   "license": "MIT",
@@ -55,6 +55,7 @@
     "benchmark:media": "node test/compression.js",
     "test:showcase": "npm run showcase && node test/showcase.js",
     "test:package": "node test/package.js",
+    "test:kit": "node test/kit.qemu.js",
     "format:check": "prettier --check bin src tools test",
     "format": "prettier --write bin src tools test"
   },

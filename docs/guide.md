@@ -4,6 +4,8 @@ Un ordinateur doté d’un firmware UEFI sait lancer des programmes avant de cha
 
 [Compatibilité](compatibility.md) · [Référence du langage](syntax.md) · [Services UEFI](uefi.md) · [Exemples et modèles](examples.md) · [Architecture](architecture.md) · [Contribuer](../CONTRIBUTING.md)
 
+Vous souhaitez d’abord voir une application tourner ? Le [kit de démarrage](kit.md) contient deux ISO, leurs exécutables EFI et l’archive npm correspondante. Le [sommaire](README.md) réunit les références et les exemples.
+
 ## 1. Installer le framework
 
 Vous avez besoin de Node.js à partir de 20.19 et de npm. Vérifiez votre installation avec `node --version` et `npm --version`. La chaîne de compilation Zig, qui fournit Clang et LLD, arrive avec les dépendances npm. Prévoyez environ 420 Mio pour une installation Linux x64. Aucun SDK firmware à configurer. Pour convertir une [vidéo ou un son](media.md) du projet, installez aussi FFmpeg et ffprobe sur le poste de développement. Les lecteurs de fichiers [MP4, M4V, MOV](mp4.md), [AVI Motion JPEG](avi.md), [WAV, MP3, AAC et Ogg Vorbis](audio.md) fonctionnent aussi sans ces outils avec `direct` ou `:file`. Essayez `npx vuefi new signal -t testcard` pour un premier [diagnostic vidéo et stéréo](testcard.md).
@@ -18,7 +20,7 @@ npm install FrancoisBasset/vuefi
 npx vuefi doctor
 ```
 
-La commande courte utilise Git. Sans Git, remplacez la ligne d’installation par `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master`. Si vous avez déjà l’archive, utilisez `npm install ./vuefi-0.60.0.tgz`, en adaptant son chemin. Avec un clone Git, utilisez `npm ci` à la racine du dépôt puis `npm run dev` pour ouvrir le serveur de l’exemple compteur, ou `node bin/vuefi.js help` pour voir toutes les commandes.
+La commande courte utilise Git. Sans Git, remplacez la ligne d’installation par `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master`. Si vous avez déjà l’archive, utilisez `npm install ./vuefi-0.61.0.tgz`, en adaptant son chemin. Avec un clone Git, utilisez `npm ci` à la racine du dépôt puis `npm run dev` pour ouvrir le serveur de l’exemple compteur, ou `node bin/vuefi.js help` pour voir toutes les commandes.
 
 **Installation globale.** Pour utiliser la commande `vuefi` depuis plusieurs dossiers sur Linux, installez l’archive GitHub dans le préfixe de la version active de Node. Cette commande inclut les dépendances facultatives de la chaîne de compilation.
 

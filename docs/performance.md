@@ -131,7 +131,7 @@ Les deux variantes indiquaient 191 Mio disponibles au démarrage. Il s’agit du
 
 ## Rechargement de l’aperçu
 
-Exécutez `npm run benchmark:dev` pour quatre projets ou `npm run benchmark:dev -- --all` pour les 25 modèles. Le [test](../test/reload.js) crée un dossier temporaire par projet. Il modifie la première couleur de fond cinq fois après le démarrage. Il contrôle ensuite les pixels, le texte et les positions à 800 × 600 et à 1280 × 800, à trois instants. Sur les 25 modèles, la mise à jour en place et le module lié avec le cache ont donné le même résultat qu’une compilation complète.
+Exécutez `npm run benchmark:dev` pour quatre projets ou `npm run benchmark:dev -- --all` pour tous les modèles. Le [test](../test/reload.js) crée un dossier temporaire par projet. Il modifie la première couleur de fond cinq fois après le démarrage. Il contrôle ensuite les pixels, le texte et les positions à 800 × 600 et à 1280 × 800, à trois instants. Sur les 25 modèles disponibles au moment de ce relevé (0.44.0), la mise à jour en place et le module lié avec le cache ont donné le même résultat qu’une compilation complète.
 
 Mesures sur Linux x64 avec Node 24, la chaîne native du paquet et FFmpeg. Chaque temps va de l’appel au compilateur jusqu’à la validation du module WebAssembly. Le relevé exclut la détection des fichiers, le réseau local et l’affichage. La colonne **Retouche** donne la médiane des cinq essais. La colonne **Sans cache** reprend la dernière couleur avec une compilation indépendante.
 

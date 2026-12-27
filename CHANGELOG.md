@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.61.0 · Try the native players before installing the tools
+
+- Download [the starter kit](docs/kit.md) from a successful GitHub Actions run. It contains the tested npm package, standalone EFI and ISO builds of Cue Studio and Signal check, licenses and SHA-256 checksums. The full 26-app image is a separate download.
+- Export the same files locally with `npm run test:package -- --export ./kit`. The test checks a project installation and an isolated global installation before writing to a new directory. Run `npm run test:kit -- ./kit` to boot all four outputs under QEMU with OVMF. GitHub runs this check before the upload.
+- Start with the [French guide index](docs/README.md) or browse the media and starter tables in the README. Check documentation coverage and archive versions in CI.
+
 ## 0.60.0 · Fit a grid to its text
 
 - Support `min-content`, `max-content` and `fit-content()` on grid tracks, including implicit tracks and spanning items. Give capped tracks their space before sharing it with fractional tracks. Respect weights below one and treat a default implicit column as 1fr.

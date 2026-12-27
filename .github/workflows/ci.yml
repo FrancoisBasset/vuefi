@@ -25,7 +25,19 @@ jobs:
       # Each test file owns its scratch directory and preview server.
       - name: Test compiler and preview
         run: node --test --test-concurrency=2 test/*.test.js
-      - run: npm run test:package
+      - run: npm run test:package -- --export "${{ runner.temp }}/vuefi-kit"
+      - name: Boot the exported ISO and standalone EFI files
+        if: matrix.node == 24
+        run: |
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 ovmf
+          (cd "$RUNNER_TEMP/vuefi-kit" && sha256sum -c SHA256SUMS)
+          npm run test:kit -- "${{ runner.temp }}/vuefi-kit"
+      - uses: actions/upload-artifact@v4
+        if: matrix.node == 24
+        with:
+          name: vuefi-starter-kit-x64
+          path: ${{ runner.temp }}/vuefi-kit/
+          if-no-files-found: error
 
   firmware:
     runs-on: ubuntu-24.04
