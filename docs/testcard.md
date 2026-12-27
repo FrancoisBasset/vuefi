@@ -23,6 +23,8 @@ Le premier nombre avant **/ 24 fps** estime les changements d’image observés 
 
 La présence d’un nom de contrôleur confirme sa détection. La sortie analogique, les haut-parleurs internes et les événements de souris dépendent du matériel et du firmware. Les essais automatisés utilisent des machines virtuelles. Une carte physique individuelle reste à vérifier. Pour signaler une difficulté, notez le modèle du PC, la résolution affichée, le mode de démarrage, le nom de la sortie et les compteurs qui répondent. Voir les [limites de l’audio](audio.md) et les [réglages du pointeur](input.md).
 
+Pour vérifier la mire avec QEMU et comparer douze éclairs au son produit par les cartes émulées, utilisez [`npm run benchmark:sync`](performance.md#comparer-la-cadence-du-son-et-de-limage) depuis un clone du dépôt.
+
 ## Intégrer la mire dans une application
 
 Pour essayer les deux lecteurs dans un composant minimal, gardez `card.mp4` et `tone.wav` dans le dossier du modèle et remplacez `App.vue` par ce code.

@@ -232,3 +232,36 @@ test('Signal check plays alternating AAC clicks and measures frames, keys, point
   assert.ok(ui.find('Key 0 Moves 0'))
   assert.equal(ui.fault(), '')
 })
+
+test('Signal check makes one turn per six-second loop with six synchronized stereo pulses', async () => {
+  const ui = await preview(example('testcard'), 800, 600)
+  const { x, y, w, h } = ui.id('card')
+  assert.deepEqual([w, h], [384, 216])
+  const pixel = (dx, dy) => ui.rgb[(y + 108 + dy) * 800 + x + 192 + dx]
+  ui.app.key(118)
+  let elapsed = 0
+  for (let frame = 0; frame <= 144; frame++) {
+    // Sample the middle of each frame, including the first after the loop.
+    const ms = Math.floor(((frame + 0.5) * 1000) / 24)
+    ui.app.advance(ms - elapsed)
+    elapsed = ms
+    assert.ok(ui.find(`Frame ${(frame % 144) + 1} / 144`))
+    const angle = (frame * Math.PI) / 72
+    const tip = pixel(Math.round(86 * Math.sin(angle)), Math.round(-86 * Math.cos(angle)))
+    assert.ok(
+      tip >> 16 > 180 && ((tip >> 8) & 255) < 125 && (tip & 255) < 100,
+      `missing red hand at frame ${frame}`
+    )
+    const pulse = frame % 24 < 3
+    assert.equal(pixel(0, -30) >> 16 > 180, pulse, `flash at frame ${frame}`)
+    const block = samples(ui.app, 480)
+    const peaks = [0, 0]
+    for (let i = 0; i < block.length; i++) peaks[i % 2] = Math.max(peaks[i % 2], Math.abs(block[i]))
+    const channel = Math.floor(frame / 24) % 2
+    for (let side = 0; side < 2; side++)
+      assert.ok(
+        pulse && side === channel ? peaks[side] > 2000 : peaks[side] < 100,
+        `audio at frame ${frame} · ${peaks.join(' / ')}`
+      )
+  }
+})

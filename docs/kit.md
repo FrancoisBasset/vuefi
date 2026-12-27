@@ -11,7 +11,7 @@ Dans VirtualBox, créez une machine x64 avec EFI activé, 512 Mio de mémoire et
 | `testcard.iso` | **V** démarre la vidéo. L’aiguille fait un tour en six secondes. Réglez le volume à un niveau faible et pressez **L**, **R** ou **B** pour vérifier les sorties gauche, droite ou les deux. Déplacez le pointeur et observez les coordonnées et les clics. [Signal check](https://github.com/FrancoisBasset/vuefi/blob/master/docs/testcard.md) |
 | `studio.iso` | **F1** lance le film. Déplacez la tête de lecture sur la forme d’onde. **F2** crée un repère, **Entrée** enregistre son nom en mémoire. **F3** et **F4** changent d’image. **F5** ouvre le plein écran. [Cue Studio](https://github.com/FrancoisBasset/vuefi/blob/master/docs/studio.md) |
 | `testcard.efi` et `studio.efi` | Les mêmes applications en exécutables autonomes, avec leurs médias. Utilisez un lanceur UEFI ou l’option de démarrage depuis un fichier du firmware. |
-| `vuefi-0.61.0.tgz` | Paquet du framework et des 26 modèles pour créer votre propre application. |
+| `vuefi-0.61.1.tgz` | Paquet du framework et des 26 modèles pour créer votre propre application. |
 | `SHA256SUMS` | Empreintes des fichiers décompressés. Depuis le répertoire du kit sous Linux, vérifiez-les avec `sha256sum -c SHA256SUMS`. |
 | `LICENSE` et `THIRD_PARTY.md` | Licence du framework et notices des dépendances. Les sources et licences complémentaires figurent dans l’archive npm. |
 
@@ -25,7 +25,7 @@ Sur le poste de développement, installez Node.js 20.19 ou plus récent avec npm
 mkdir atelier
 cd atelier
 npm init -y
-npm install --include=optional ../vuefi-0.61.0.tgz
+npm install --include=optional ../vuefi-0.61.1.tgz
 npx vuefi doctor
 npx vuefi new mire -t testcard -y
 cd mire
@@ -33,7 +33,7 @@ npx vuefi check
 npx vuefi build
 ```
 
-Le résultat se trouve dans `dist/EFI/BOOT/BOOTX64.EFI` et `dist/vuefi.iso`. Essayez `npx vuefi dev` pour modifier `App.vue` avec un aperçu local ou `npx vuefi run --audio hda` avec QEMU et OVMF installés. Une installation globale est également possible depuis la racine du kit avec `npm install --global --include=optional ./vuefi-0.61.0.tgz`.
+Le résultat se trouve dans `dist/EFI/BOOT/BOOTX64.EFI` et `dist/vuefi.iso`. Essayez `npx vuefi dev` pour modifier `App.vue` avec un aperçu local ou `npx vuefi run --audio hda` avec QEMU et OVMF installés. Une installation globale est également possible depuis la racine du kit avec `npm install --global --include=optional ./vuefi-0.61.1.tgz`.
 
 ## Retrouver les fichiers sur GitHub
 

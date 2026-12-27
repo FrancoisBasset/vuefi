@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.61.1 · Calibrate the six-second signal
+
+- Fix the [Signal check](docs/testcard.md) film so the hand makes one revolution per loop. Earlier versions showed three turns in the same six seconds.
+- Check every decoded frame, the illuminated center, the alternating left and right pulses and the first frame after looping.
+- Compare twelve flashes with the captured output of HD Audio and AC97 in QEMU using [`npm run benchmark:sync`](docs/performance.md#comparer-la-cadence-du-son-et-de-limage).
+
 ## 0.61.0 · Try the native players before installing the tools
 
 - Download [the starter kit](docs/kit.md) from a successful GitHub Actions run. It contains the tested npm package, standalone EFI and ISO builds of Cue Studio and Signal check, licenses and SHA-256 checksums. The full 26-app image is a separate download.

@@ -11,6 +11,18 @@ Lancez `npm run benchmark` dans un clone après `npm ci`, avec FFmpeg, QEMU et O
 - Pour l’aperçu, le test mesure 180 appels au même code compilé en WebAssembly avec un pas de 20 ms après 30 appels de chauffe. Ce temps inclut la génération des pixels. Le transfert final sur le Canvas du navigateur est mesuré séparément si vous utilisez les outils du navigateur.
 - Le poids du fichier EFI et le champ PE `SizeOfImage` distinguent les données distribuées de l’espace réservé pour le code et les données en mémoire. Les tampons de l’écran, les fichiers et le pilote audio demandent des allocations supplémentaires.
 
+## Comparer la cadence du son et de l’image
+
+Dans un clone avec QEMU et OVMF, exécutez `npm run benchmark:sync` pour compiler [Signal check](testcard.md) et démarrer son ISO avec Intel HD Audio puis AC97. Si vous avez déjà décompressé le [kit](kit.md), `npm run benchmark:sync -- ./kit/testcard.iso` lit cette image directement. La machine virtuelle utilise une sortie WAV temporaire. Elle n’ouvre ni microphone ni haut-parleur sur l’hôte.
+
+Le [test](../test/sync.js) échantillonne les couleurs de la mire et vérifie l’alternance des deux canaux. Comme la première image est déjà éclairée en pause, il écarte la première impulsion. Il suit les douze suivantes et vérifie l’ordre des six repères sur deux passages. Chaque impulsion lumineuse dure trois images, soit 125 ms.
+
+- `QMP` donne le temps observé entre le premier et le douzième éclair retenus, environ 11 000 ms. Le test place le début de l’éclair au milieu de l’intervalle entre les captures sombre et claire. `widest sampling bracket` donne la plus grande largeur de ces intervalles.
+- `WAV` donne la même durée dans le signal PCM enregistré sur la carte virtuelle, à 48 kHz. `max relative drift` indique le plus grand écart entre les temps écoulés depuis le premier repère de chaque série.
+- Cet écart inclut le temps de rendu et l’incertitude de capture. Il ne mesure pas le décalage initial entre les sorties, le retard d’un moniteur ou celui des haut-parleurs. Un hôte occupé peut manquer un éclair ou perdre des échantillons. Fermez les autres VM et les compilations avant de comparer plusieurs mesures.
+
+Le [test déterministe](../test/direct.test.js) parcourt également les 144 images dans l’aperçu à horloge contrôlée. Il contrôle la pointe de l’aiguille, l’allumage du centre et les deux canaux audio à chaque image, y compris au retour en début de boucle.
+
 ## Un exemple de comparaison
 
 Médianes de trois passages alternés par version sur le même poste Linux x64, QEMU 11.2 TCG, OVMF, 256 Mio, 1280 × 800, Node 24. Le même test a été exécuté avec le moteur 0.16.0 et avec le nouveau chemin de transfert et de mise à l’échelle de 0.17.0 en cours de développement. Aucune autre compilation n’était lancée en parallèle. Ces résultats illustrent le coût de cette scène dans cette VM. La cadence sur une autre machine dépend de son matériel et de son firmware.

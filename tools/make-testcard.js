@@ -64,7 +64,7 @@ function render(n) {
       y = 108 - 85 * Math.cos(a)
     circle(x, y, i % 4 === 0 ? 2 : 1, light)
   }
-  const angle = (tau * n) / (2 * rate)
+  const angle = (tau * n) / (seconds * rate)
   for (let r = 1; r < 80; r++)
     circle(192 + r * Math.sin(angle), 108 - r * Math.cos(angle), r > 66 ? 3 : 2, red)
   circle(192 + 86 * Math.sin(angle), 108 - 86 * Math.cos(angle), 5, red)

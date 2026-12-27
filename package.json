@@ -1,6 +1,6 @@
 {
   "name": "vuefi",
-  "version": "0.61.0",
+  "version": "0.61.1",
   "description": "Build standalone UEFI applications from Vue-style components",
   "type": "module",
   "license": "MIT",
@@ -53,6 +53,7 @@
     "benchmark": "node test/performance.js",
     "benchmark:dev": "node test/reload.js",
     "benchmark:media": "node test/compression.js",
+    "benchmark:sync": "node test/sync.js",
     "test:showcase": "npm run showcase && node test/showcase.js",
     "test:package": "node test/package.js",
     "test:kit": "node test/kit.qemu.js",
