@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.79.0 · Check Internet access from Wi-Fi and USB
+
+- Add the `usb-network` starter with on-demand DHCP and an explicit HTTPS check. Expose the same check in the Wi-Fi starter once an address is available.
+- Test both applications with a local TLS 1.3 server. Wi-Fi association uses a firmware protocol double. The USB test runs with QEMU USB Ethernet. Neither test establishes physical compatibility.
+
 ## 0.78.0 · Offline SVG and font imports from HTTPS
 
 - Add `vuefi asset <https-url> [--sha256 digest]`. Pin static SVG, TTF, OTF or WOFF files explicitly, verify their bytes on every build and keep the original URLs in components. Raster images, audio and video still load at runtime.

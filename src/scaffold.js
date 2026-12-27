@@ -46,7 +46,8 @@ export const templates = new Map([
   ['streaming', 'Screening room · MP4 over HTTP and a JSON catalog'],
   ['radio', 'Live MP3 · listen to a continuous HTTP stream'],
   ['downloads', 'Download a file · confirm a new copy or verify in memory'],
-  ['connected-dashboard', 'Link monitor · traffic, requests and response time']
+  ['connected-dashboard', 'Link monitor · traffic, requests and response time'],
+  ['usb-network', 'USB Ethernet · tethering, DHCP and HTTPS']
 ])
 const examples = fileURLToPath(new URL('../examples/', import.meta.url))
 // Keep the numbers shown in the wizard in sync with the standalone list.
@@ -70,7 +71,8 @@ const groups = [
       'streaming',
       'radio',
       'downloads',
-      'connected-dashboard'
+      'connected-dashboard',
+      'usb-network'
     ]
   ]
 ]

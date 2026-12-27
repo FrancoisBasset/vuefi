@@ -10,7 +10,9 @@ npx vuefi build
 
 Démarrez votre support. Le modèle demande un relevé des points d’accès. Choisissez un réseau, saisissez la phrase secrète dans le champ masqué puis sélectionnez **Join**. Laissez le champ vide pour un réseau ouvert. **Scan** actualise le relevé. **Disconnect** demande la déconnexion. Les paramètres de connexion sont limités à cette session.
 
-La présence de `No UEFI Wi-Fi 2 driver` signifie que VueFI n’a pas trouvé ce protocole. Essayez [Ethernet](network.md) ou vérifiez les options et les pilotes préamorçage fournis par le constructeur. Le contrôleur Virtio de `vuefi run --network nat` simule une carte Ethernet, même si le PC hôte utilise le Wi-Fi. Le navigateur de `vuefi dev` ne pilote pas la radio.
+**F5** charge le profil de la clé si vous en avez préparé un. Dès que l’adresse IP s’affiche, appuyez sur **F6** ou **Test HTTPS** pour appeler `https://example.com/` une seule fois. La réponse attendue est `HTTPS · HTTP 200 OK`. Une erreur de DNS ou de certificat après l’obtention d’une adresse indique l’étape à vérifier. Aucune requête HTTP de test ne part sans cette action.
+
+La présence de `No UEFI Wi-Fi 2 driver` signifie que VueFI n’a pas trouvé ce protocole. Essayez [Ethernet](network.md), [un partage USB RNDIS](network.md#adaptateur-usb-rndis) ou vérifiez les options et les pilotes préamorçage fournis par le constructeur. Le contrôleur Virtio de `vuefi run --network nat` simule une carte Ethernet, même si le PC hôte utilise le Wi-Fi. Le navigateur de `vuefi dev` ne pilote pas la radio.
 
 ## Profil facultatif sur une clé privée
 
@@ -72,6 +74,6 @@ Le modèle [wifi/App.vue](../examples/wifi/App.vue) contient l’interface compl
 
 ## État des vérifications
 
-Les [tests de profil](../test/wifi.test.js) vérifient notamment l’absence des identifiants dans l’EFI, l’ISO et l’aperçu. Le [test sous OVMF](../test/wifi.qemu.js) observe l’absence de pilote puis utilise un double des interfaces [Wi-Fi 2](https://github.com/tianocore/edk2/blob/master/MdePkg/Include/Protocol/WiFi2.h) et [Supplicant](https://github.com/tianocore/edk2/blob/master/MdePkg/Include/Protocol/Supplicant.h). Les événements, la lecture du profil sur le volume et l’interface Ethernet sont ceux de la machine virtuelle. **Aucune authentification avec un véritable point d’accès n’a été validée.**
+Les [tests de profil](../test/wifi.test.js) vérifient notamment l’absence des identifiants dans l’EFI, l’ISO et l’aperçu. Le [test sous OVMF](../test/wifi.qemu.js) observe l’absence de pilote puis utilise un double des interfaces [Wi-Fi 2](https://github.com/tianocore/edk2/blob/master/MdePkg/Include/Protocol/WiFi2.h) et [Supplicant](https://github.com/tianocore/edk2/blob/master/MdePkg/Include/Protocol/Supplicant.h). Les événements, la lecture du profil sur le volume et l’interface Ethernet sont ceux de la machine virtuelle. Le [test du modèle](../test/connectivity.qemu.js) utilise cette même simulation pour vérifier que **F5** lance l’association puis le vrai client DHCP, et que **F6** déclenche une requête TLS 1.3 avec vérification du certificat du serveur de test. **Aucune authentification avec un véritable point d’accès n’a été validée.**
 
 Le firmware doit fournir les interfaces Wi-Fi et Ethernet sur le même contrôleur. Un pilote peut retarder la sortie de l’application si une requête radio est en cours. VueFI attend la notification finale avant de libérer le code de rappel.

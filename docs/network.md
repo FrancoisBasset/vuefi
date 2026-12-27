@@ -73,6 +73,22 @@ Pour joindre le serveur local de démonstration depuis cette VM, l’option [`--
 
 Certains appareils de partage de connexion USB proposent un adaptateur **Remote NDIS**. VueFI peut l’utiliser directement si le firmware publie ses deux interfaces USB. Ce mode est expérimental et demande un choix explicite. Le PC n’a alors pas besoin d’un pilote Ethernet SNP pour cet adaptateur.
 
+Pour un premier essai, le modèle [usb-network](../examples/usb-network/App.vue) contient déjà la configuration.
+
+```sh
+npx vuefi new tether -t usb-network
+cd tether
+npx vuefi run --network nat
+```
+
+- **C** demande une adresse à l’adaptateur. Attendez l’affichage de l’IP et du DNS.
+- **T** envoie un GET à `https://example.com/` avec contrôle du certificat. Cette requête est facultative. Le modèle affiche le statut HTTP ou l’erreur.
+- **D** libère la connexion. Si le partage de connexion s’active après le démarrage, déconnectez puis relancez avec **C**.
+
+L’aperçu `vuefi dev` utilise le navigateur et appelle uniquement le serveur local démarré par `vuefi network --demo`. Le pilote RNDIS s’exécute dans l’application EFI. Dans la [galerie](examples.md), utilisez **F7** puis **5**. Le [test automatique](../test/connectivity.qemu.js) remplace l’adresse publique par un serveur HTTPS local.
+
+### Utiliser USB dans sa propre application
+
 1. Créez `vuefi new wired -t connected-dashboard` puis ouvrez le dossier `wired`.
 2. Créez `vuefi.config.json` au même niveau que `App.vue` avec le contenu suivant.
 
@@ -94,7 +110,7 @@ Le mode USB reste indépendant de la radio du PC. Il ne configure aucun point d�
 | `No USB RNDIS adapter` | L’appareil est-il en mode partage de connexion RNDIS, avec un câble de données ? Le firmware expose-t-il ses interfaces USB ? |
 | `Unsupported USB RNDIS interfaces` | Le pilote attend une paire de contrôle et de données de la même fonction, reliées par un descripteur CDC Union. Les profils CDC-ECM, NCM et les adaptateurs à protocole propriétaire ne sont pas pris en charge par ce pilote. |
 | `USB RNDIS interface already in use` | Essayez le mode Ethernet si le firmware réserve cette interface et la publie déjà avec SNP. |
-| `Network adapter stopped responding` | Vérifiez le câble et la disponibilité du partage, puis relancez la connexion. |
+| `USB RNDIS device stopped responding` | Vérifiez le câble et la disponibilité du partage, puis relancez la connexion. |
 
 Les [tests sous OVMF](../test/tether.qemu.js) couvrent le périphérique `usb-net` de QEMU, DHCP, les transferts JSON, une seconde connexion et le retrait. Le test facultatif `npm run test:fetch -- --usb-only --public` ajoute une résolution DNS et une requête HTTPS vers `example.com`. Le pilote a été testé en VM, sans appareil USB physique. Les transferts USB sont synchrones et peuvent réduire la fluidité de l’interface.
 

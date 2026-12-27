@@ -9,17 +9,15 @@ import { root } from './support.js'
 // This deliberately uses a separate build, so the double can never be
 // selected in the compiler or included in the release binary.
 export async function buildFixture(project, fixture) {
-  const { body, assets, network, stream } = compile(project)
+  const { body, assets, network, stream, tls, anchors } = compile(project)
   const { cc, efi, env } = toolchain()
   const src = path.join(root, 'runtime')
   const lwip = path.join(src, 'vendor', 'lwip')
   const image = path.join(project, 'disk', 'EFI', 'BOOT')
   await fs.mkdir(image, { recursive: true })
+  const machine = ['-target', 'x86_64-windows-msvc', '-mno-red-zone', '-mno-stack-arg-probe']
   const args = [
-    '-target',
-    'x86_64-windows-msvc',
-    '-mno-red-zone',
-    '-mno-stack-arg-probe',
+    ...machine,
     '-ffreestanding',
     '-fshort-wchar',
     '-fno-builtin',
@@ -67,6 +65,18 @@ export async function buildFixture(project, fixture) {
       '-o',
       'stack.o'
     ])
+  const secure = tls
+    ? await (
+        await import('../src/tls.js')
+      ).buildTls({
+        runtime: src,
+        tools: { cc },
+        machine,
+        opts: { cwd: project },
+        native: run,
+        anchors
+      })
+    : []
   await run(efi, [
     '/entry:efi_main',
     '/subsystem:efi_application',
@@ -75,6 +85,7 @@ export async function buildFixture(project, fixture) {
     '/opt:ref',
     '/out:disk/EFI/BOOT/BOOTX64.EFI',
     'app.o',
-    ...(network ? ['stack.o'] : [])
+    ...(network ? ['stack.o'] : []),
+    ...secure
   ])
 }

@@ -1,10 +1,10 @@
 # Applications pour apprendre
 
-## Les 38 applications sur une seule ISO
+## Les 39 applications sur une seule ISO
 
 Pour essayer la galerie sans la compiler, décompressez l’archive `vuefi-showcase-x64` depuis [GitHub Actions](kit.md#retrouver-les-fichiers-sur-github). Pour une seule application, le [kit de démarrage](kit.md) contient les ISO de Cue Studio et de Signal check.
 
-Depuis le dépôt, exécutez `npm ci` puis `npm run showcase` avec FFmpeg et ffprobe installés. L’image hybride se trouve dans `tools/showcase/dist/vuefi.iso`. Pour la lancer sur une clé USB virtuelle dans QEMU avec OVMF, utilisez `npm run showcase -- --run`. Le dossier `tools/showcase/dist/EFI` peut aussi être copié **en entier** sur un volume FAT32 préparé pour [le démarrage UEFI](uefi.md). Il contient le menu, les 38 applications, quatre utilitaires et les ressources de la bibliothèque.
+Depuis le dépôt, exécutez `npm ci` puis `npm run showcase` avec FFmpeg et ffprobe installés. L’image hybride se trouve dans `tools/showcase/dist/vuefi.iso`. Pour la lancer sur une clé USB virtuelle dans QEMU avec OVMF, utilisez `npm run showcase -- --run`. Le dossier `tools/showcase/dist/EFI` peut aussi être copié **en entier** sur un volume FAT32 préparé pour [le démarrage UEFI](uefi.md). Il contient le menu, les 39 applications, quatre utilitaires et les ressources de la bibliothèque.
 
 Dans [le menu](../tools/showcase/App.vue), choisissez un onglet avec **F1**, **F2**, **F3**, **F6** ou **F7**, puis une application avec **1** à **8**. Les flèches changent de page. **F4** ouvre directement [Cue Studio](studio.md) depuis chaque page. **F5** ouvre la [mire de diagnostic](testcard.md). Tab et Entrée ou la souris fonctionnent aussi. **Échap** revient au menu quand aucun dialogue ni écran plein format n’est ouvert. Essayez **F1 puis 2** pour la vidéo, **F1 puis 3** pour le son et **F1 puis 7** pour le jeu.
 
@@ -18,7 +18,7 @@ Lancez `npx vuefi new --list` pour parcourir les cinq catégories dans le termin
 | --- | --- |
 | [large-video](../examples/large-video/App.vue) | **M** saute au milieu du film. Ouvrez un fichier MP4 ou une [vidéo de plusieurs Go](large-video.md) depuis une clé. |
 | [network](../examples/network/App.vue) | Essayez `vuefi run --network nat`. **D** déconnecte et **R** redemande une adresse. Voir [le guide réseau](network.md). |
-| [wifi](../examples/wifi/App.vue) | Consultez les points d’accès du firmware et utilisez un profil privé. [Configurer le Wi-Fi](wifi.md). |
+| [wifi](../examples/wifi/App.vue) | Consultez les points d’accès du firmware. **F5** charge le profil privé puis **F6** teste HTTPS après connexion. [Configurer le Wi-Fi](wifi.md). |
 | [http-client](../examples/http-client/App.vue) | Lancez `vuefi network --demo` puis **Send** pour lire un [message JSON](fetch.md). |
 | [weather](../examples/weather/App.vue) | Choisissez une ville pour appeler Open-Meteo ou **Local sample** avec `vuefi network --demo`. [HTTPS et certificats](https.md). |
 | [remote-gallery](../examples/remote-gallery/App.vue) | Lancez `vuefi network --demo`, ouvrez **Open collection** puis choisissez une image. [Ressources distantes](remote.md). |
@@ -26,6 +26,7 @@ Lancez `npx vuefi new --list` pour parcourir les cinq catégories dans le termin
 | [radio](../examples/radio/App.vue) | Écoutez un flux MP3 en continu avec **Listen**. Le serveur `vuefi network --demo` diffuse de la [pluie synthétique](radio.md). |
 | [downloads](../examples/downloads/App.vue) | Inspectez la taille, testez sans écrire ou confirmez [une copie sur un volume](downloads.md). |
 | [connected-dashboard](../examples/connected-dashboard/App.vue) | Cliquez sur **Check** pour mesurer une requête. [Simulez une coupure](network.md#tester-un-réseau-lent-ou-interrompu) en mode développement. |
+| [usb-network](../examples/usb-network/App.vue) | Branchez un adaptateur [USB RNDIS](network.md#adaptateur-usb-rndis), utilisez **C** pour obtenir une adresse puis **T** pour tester HTTPS. |
 | [audio-test](../examples/audio-test/App.vue) | **N** change la sortie, **L**, **R** ou **B** testent le canal choisi. [Diagnostic sonore](audio.md). |
 | [devices](../examples/devices/App.vue) | **← →** parcourt les cartes PCI. [Enregistrez un rapport](devices.md) sur une clé de test. |
 | [testcard](../examples/testcard/App.vue) | **V** lance la mire. Testez chaque canal avec **L** et **R**, les deux avec **B**. [Vérifiez aussi votre souris et le clavier](testcard.md). Sans FFmpeg. |

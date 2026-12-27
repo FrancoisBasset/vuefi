@@ -1,0 +1,8 @@
+{
+  "network": {
+    "preferredInterface": "usb",
+    "autoConnect": false,
+    "autoReconnect": false,
+    "timeout": 30000
+  }
+}
