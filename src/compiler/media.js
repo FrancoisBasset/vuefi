@@ -231,8 +231,6 @@ export function mediaAssignment(ctx, object, n) {
 function clip(ctx, src, video, storage, options, waveform, direct) {
   const { source, build } = ctx
   if (!src?.value) source.fail(src, 'Provide a local src="./media.mp4" or a <source> element.')
-  if (!src.value.content.startsWith('.'))
-    source.fail(src, 'Use a local relative media path inside the project.')
   const file = source.resolve(src.value.content, src, '')
   if (direct) {
     const ext = directFormat(ctx, src, video, path.extname(file).slice(1).toLowerCase())

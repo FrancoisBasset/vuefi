@@ -18,7 +18,18 @@ npm install FrancoisBasset/vuefi
 npx vuefi doctor
 ```
 
-La commande courte utilise Git. Sans Git, remplacez la ligne d’installation par `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master`. Si vous avez déjà l’archive, utilisez `npm install ./vuefi-0.57.0.tgz`, en adaptant son chemin. Avec un clone Git, utilisez `npm ci` à la racine du dépôt puis `npm run dev` pour ouvrir le serveur de l’exemple compteur, ou `node bin/vuefi.js help` pour voir toutes les commandes.
+La commande courte utilise Git. Sans Git, remplacez la ligne d’installation par `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master`. Si vous avez déjà l’archive, utilisez `npm install ./vuefi-0.58.0.tgz`, en adaptant son chemin. Avec un clone Git, utilisez `npm ci` à la racine du dépôt puis `npm run dev` pour ouvrir le serveur de l’exemple compteur, ou `node bin/vuefi.js help` pour voir toutes les commandes.
+
+**Installation globale.** Pour utiliser la commande `vuefi` depuis plusieurs dossiers sur Linux, installez l’archive GitHub dans le préfixe de la version active de Node. Cette commande inclut les dépendances facultatives de la chaîne de compilation.
+
+```sh
+npm install --global --include=optional https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master
+vuefi --version
+vuefi doctor
+vuefi new --list
+```
+
+Si le terminal ne trouve pas la commande, vérifiez que le sous-dossier `bin` du chemin donné par `npm prefix -g` figure dans votre `PATH`. Si vous utilisez un gestionnaire de versions de Node, sélectionnez la même version dans les nouveaux terminaux. Dans un projet, comparez `vuefi --version` à `npx vuefi --version` pour identifier une dépendance locale plus ancienne. Avec l’installation globale seule, tapez `vuefi dev` puis `vuefi build` dans le projet.
 
 **Projet existant.** Dans le dossier de votre `App.vue`, exécutez `npm install -D FrancoisBasset/vuefi` puis `npx vuefi --version`. La version 0.3.0 apporte la [sensibilité adaptative de la souris](uefi.md#souris-et-pavé-tactile) et modifie les [styles par défaut](syntax.md#styles). Vérifiez l’aperçu, en particulier le contraste des textes sur les fonds sombres, puis relancez `npx vuefi build`.
 
@@ -127,9 +138,10 @@ Installez les outils facultatifs [QEMU et OVMF](uefi.md), puis utilisez `npx vue
 
 | Commande | Comportement |
 | --- | --- |
+| `new --list` | Affiche les modèles par catégorie et les besoins en FFmpeg, sans créer de dossier. |
 | `new [nom] [-t modèle] [-y]` | Assistant interactif. `--template` choisit le modèle. `--yes` ou une entrée non interactive utilise `my-first-app` et `minimal` par défaut. |
 | `dev [dossier] [--port 5173]` | Aperçu local. Sans option, le serveur essaie les ports 5173 à 5183. Une valeur explicite, entre 1 et 65535, impose le port. |
-| `check [dossier]` | Analyse les composants, styles et ressources des applications sans appeler le compilateur natif. |
+| `check [dossier]` | Analyse les composants, styles et ressources, y compris les utilitaires de `apps/`. Vérifie les médias `direct` avec leurs décodeurs natifs sans créer de dossier `dist`. |
 | `build [dossier] [--no-iso]` | Produit les EFI et l’ISO. `--no-iso` produit les EFI et leurs éventuels fichiers de médias et laisse toute ISO existante inchangée. |
 | `media fichier [--quality hd] [--fps 30] [--compression jpeg] [--vfm1]` | Prépare un média `.vfm` à ouvrir depuis le firmware. [Compatibilité avec les anciens lecteurs](media.md#compatibilité-des-fichiers-vfm). Les sources du template sont préparées automatiquement. |
 | `run [dossier] [--media usb] [--audio auto]` | Compile et lance QEMU en lecture seule. Choisissez `usb` (par défaut), `cdrom` ou `folder` pour présenter tout le dossier `dist`. Pour le [son](audio.md), choisissez `auto`, `ac97`, `hda` ou `none`. |
@@ -138,6 +150,8 @@ Installez les outils facultatifs [QEMU et OVMF](uefi.md), puis utilisez `npx vue
 | `-v`, `--version` | Affiche la version de VueFI. |
 
 Les commandes `build` et `run` acceptent aussi `--media-storage auto`, `embedded` ou `external`. Voir [la distribution des médias](media.md#distribuer-les-médias).
+
+Le contrôle des médias originaux lance la chaîne de compilation installée avec VueFI. Il lit les index nécessaires, le début et la fin de chaque piste, même derrière une condition. Il ne lance pas l’application. Les conversions complètes, l’assemblage des fichiers et la création de l’image sont réservés au build. Pour un média incompatible, retirez `direct` et laissez [la conversion automatique](media.md) préparer le fichier.
 
 Préfixez chaque commande par `npx vuefi`. Dans les projets générés, les équivalents sont `npm run dev`, `npm run check`, `npm run build` et `npm run qemu`. Une erreur de commande ou de compilation donne un code de sortie non nul. `CI=true` et `NO_COLOR=1` conviennent aux journaux automatisés.
 

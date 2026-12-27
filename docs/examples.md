@@ -10,6 +10,8 @@ Dans [le menu](../tools/showcase/App.vue), choisissez un onglet avec **F1**, **F
 
 ## Modèles de départ
 
+Lancez `npx vuefi new --list` pour parcourir les cinq catégories dans le terminal. Utilisez ensuite le **nom** du modèle, par exemple `npx vuefi new signal -t testcard`. Dans l’assistant interactif, vous pouvez également saisir le numéro affiché.
+
 | Modèle | À essayer |
 | --- | --- |
 | [testcard](../examples/testcard/App.vue) | **V** lance la mire. Testez chaque canal avec **L** et **R**, les deux avec **B**. [Vérifiez aussi votre souris et le clavier](testcard.md). Sans FFmpeg. |

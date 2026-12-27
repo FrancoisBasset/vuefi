@@ -9,6 +9,7 @@ import { compile } from './compiler/index.js'
 import { bytes } from './compiler/font.js'
 import { createISO } from './media/iso.js'
 import { embedMedia } from './media/convert.js'
+import { checkDirect, decoderProgram } from './media/probe.js'
 
 const exec = promisify(execFile)
 const runtime = fileURLToPath(new URL('../runtime', import.meta.url))
@@ -64,30 +65,7 @@ export function inspectEFI(data) {
   return { bytes: data.length, entry: data.readUInt32LE(opt + 16) }
 }
 
-async function checkDirect(checks, data) {
-  const { instance } = await WebAssembly.instantiate(data)
-  const { memory, check_media } = instance.exports
-  for (const [index, entry] of checks.entries()) {
-    let error
-    try {
-      const ptr = check_media(index)
-      if (!ptr) continue
-      const msg = new Uint16Array(memory.buffer, ptr)
-      let n = 0
-      while (n < msg.length && n < 256 && msg[n]) n++
-      error = String.fromCharCode(...msg.subarray(0, n))
-    } catch (e) {
-      if (!(e instanceof WebAssembly.RuntimeError)) throw e
-      error = 'The decoder could not read this source'
-    }
-    entry.fail(error + '. Check the file or remove direct to use automatic conversion.')
-  }
-}
-
-async function linkProject(project, preview, onStage, storage, previewCache) {
-  const mediaCache = previewCache?.media
-  onStage('Compiling components')
-  const program = compile(project, { mediaCache, editable: !!previewCache })
+async function workspace(task) {
   const tools = toolchain()
   const cwd = await fs.mkdtemp(path.join(os.tmpdir(), 'vuefi-'))
   const opts = {
@@ -99,7 +77,40 @@ async function linkProject(project, preview, onStage, storage, previewCache) {
     }
   }
   try {
-    await fs.writeFile(path.join(cwd, 'app.c'), program.body)
+    return await task({ tools, opts, cwd })
+  } finally {
+    await fs.rm(cwd, { force: true, recursive: true })
+  }
+}
+
+// Reuse one decoder across the entry point and companion applications.
+// Syntax-only projects never start a native toolchain during a check.
+export async function check(project, { onStage = () => {} } = {}) {
+  const sources = new Set(),
+    checks = []
+  for (const dir of [project, ...(await companions(project)).map((app) => app.dir)]) {
+    onStage('Checking components')
+    const program = compile(dir, { check: true, prefix: path.relative(project, dir) })
+    for (const file of program.files) sources.add(file)
+    checks.push(...program.checks)
+  }
+  if (checks.length) await workspace((job) => verifyOriginals(job, checks, onStage, (entry) => entry.file))
+  return { files: sources.size, originals: checks.length }
+}
+
+async function verifyOriginals(job, checks, onStage, input) {
+  onStage('Checking original media')
+  const program = decoderProgram(checks)
+  const { data } = await targetBuild(job, program, { preview: true, probe: true, onStage })
+  await checkDirect(checks, data, input)
+}
+
+async function linkProject(project, { preview = false, onStage, storage, previewCache, prefix }) {
+  const mediaCache = previewCache?.media
+  onStage('Compiling components')
+  const program = compile(project, { mediaCache, editable: !!previewCache, prefix })
+  return workspace(async (job) => {
+    const { cwd } = job
     const notices = await Promise.all(
       [
         'LICENSE',
@@ -123,122 +134,116 @@ async function linkProject(project, preview, onStage, storage, previewCache) {
     )
     const header = program.assets + '\n' + media + (preview ? '' : metadata)
     await fs.writeFile(path.join(cwd, 'assets.h'), header)
-    // Validate the actual decoders, including sources hidden behind
-    // v-if. The probe never initializes the application or its scripts.
-    const hostCheck = program.checks.length > 0
-    if (!preview && hostCheck) {
-      onStage('Checking original media')
-      const module = await targetBuild(true, true)
-      await checkDirect(program.checks, module.data)
+    if (!preview && program.checks.length) {
+      // Read back the exact bytes that will be shipped. The temporary
+      // verifier has no application code, assets or host imports.
+      await verifyOriginals(job, program.checks, onStage, (entry) => path.join(cwd, entry.id + '.bin'))
     }
-    const result = await targetBuild(preview, false)
-    return result
+    return targetBuild(job, program, { preview, onStage, external, header, previewCache })
+  })
+}
 
-    async function targetBuild(preview, probe) {
-      const target = preview ? 'wasm' : 'efi'
-      if (!probe) onStage(preview ? 'Rendering preview' : 'Compiling x86-64 code')
-      const flags = [
-        program.clips.size || (preview && external.size) ? '-std=c23' : '-std=c11',
-        '-DUSE_PACKAGED=' + Number(preview && !probe && (external.size > 0 || program.stream)),
-        '-DUSE_STREAM=' +
-          Number(
-            program.stream || (program.clips.size > 0 && [...external.values()].some((item) => item.media))
-          ),
-        '-ffreestanding',
-        '-fshort-wchar',
-        '-fno-builtin',
-        '-fno-stack-protector',
-        '-fwrapv',
-        '-fno-math-errno',
-        '-ffp-contract=off',
-        '-Oz',
-        '-g0',
-        '-I',
-        runtime,
-        ...(program.wuffs || program.mp3 ? ['-I', path.join(runtime, 'vendor', 'freestanding')] : []),
-        '-Werror',
-        '-Wno-parentheses-equality',
-        '-Wno-unused-function',
-        '-Wno-unused-variable',
-        '-Wno-unused-parameter'
-      ]
-      const machine = preview
-        ? ['-target', tools.cc.length > 1 ? 'wasm32-freestanding' : 'wasm32-unknown-unknown', '-DPREVIEW=1']
-        : ['-target', 'x86_64-windows-msvc', '-mno-red-zone', '-mno-stack-arg-probe']
-      const signature = previewCache?.signature(
-        program,
-        header,
-        [...tools.cc, ...machine, ...flags],
-        external
-      )
-      const previous = await previewCache?.reuse(signature, cwd)
-      if (!previous) await native(tools.cc, [...machine, ...flags, '-c', 'app.c', '-o', 'app.o'], opts)
-      if (program.movies) {
-        // A separate translation unit keeps codec macros local and allows
-        // the hot prediction/deblocking loops to optimize for throughput.
-        const decoder = path.join(runtime, 'avc.c')
-        const args = [
-          ...machine,
-          ...flags,
-          '-O2',
-          '-fno-strict-aliasing',
-          '-ffunction-sections',
-          '-fdata-sections',
-          '-c',
-          decoder,
-          '-o',
-          'avc.o'
-        ]
-        const key = previewCache && JSON.stringify([...tools.cc, ...args])
-        if (key && previewCache.decoder?.key === key) {
-          await fs.writeFile(path.join(cwd, 'avc.o'), previewCache.decoder.data)
-        } else {
-          await native(tools.cc, args, opts)
-          if (key) previewCache.decoder = { key, data: await fs.readFile(path.join(cwd, 'avc.o')) }
-        }
-      }
-      const styles = program.styleValues
-      if (styles?.length) {
-        await fs.writeFile(path.join(cwd, 'values.c'), `int vuefi_css[]={${styles.join(',')}};\n`)
-        await native(
-          tools.cc,
-          [...machine, '-ffreestanding', '-g0', '-O0', '-c', 'values.c', '-o', 'values.o'],
-          opts
-        )
-      }
-      if (!probe) onStage(preview ? 'Linking preview' : 'Linking EFI Application')
-      const link = preview
-        ? ['--no-entry', '--export-memory', '--strip-all', '-o', 'app.wasm', 'app.o']
-        : [
-            '/entry:efi_main',
-            '/subsystem:efi_application',
-            '/nodefaultlib',
-            '/machine:x64',
-            '/timestamp:0',
-            '/opt:ref',
-            '/out:app.efi',
-            'app.o'
-          ]
-      if (styles?.length) link.push('values.o')
-      if (program.movies) link.push('avc.o')
-      await native(tools[target], link, opts)
-      const data = await fs.readFile(path.join(cwd, 'app.' + target))
-      if (preview) {
-        if (!WebAssembly.validate(data)) throw new Error('Invalid WebAssembly preview.')
-      } else inspectEFI(data)
-      if (preview && !previous && hostCheck && !probe) await checkDirect(program.checks, data)
-      if (previewCache && !previous) await previewCache.remember(signature, cwd)
-      return {
-        data,
-        ...(previewCache ? { styleCode: signature, styleValues: styles, relinked: !!previous } : {}),
-        files: program.files,
-        stateLayout: program.stateLayout,
-        audio: program.audio,
-        external
-      }
+async function targetBuild(
+  { tools, opts, cwd },
+  program,
+  { preview, probe = false, onStage, external = new Map(), header, previewCache }
+) {
+  await fs.writeFile(path.join(cwd, 'app.c'), program.body)
+  const target = preview ? 'wasm' : 'efi'
+  if (!probe) onStage(preview ? 'Rendering preview' : 'Compiling x86-64 code')
+  const flags = [
+    program.clips?.size || (preview && external.size) ? '-std=c23' : '-std=c11',
+    '-DUSE_PACKAGED=' + Number(preview && !probe && (external.size > 0 || program.stream)),
+    '-DUSE_STREAM=' +
+      Number(
+        program.stream || (program.clips?.size > 0 && [...external.values()].some((item) => item.media))
+      ),
+    '-ffreestanding',
+    '-fshort-wchar',
+    '-fno-builtin',
+    '-fno-stack-protector',
+    '-fwrapv',
+    '-fno-math-errno',
+    '-ffp-contract=off',
+    '-Oz',
+    '-g0',
+    '-I',
+    runtime,
+    ...(program.wuffs || program.mp3 ? ['-I', path.join(runtime, 'vendor', 'freestanding')] : []),
+    '-Werror',
+    '-Wno-parentheses-equality',
+    '-Wno-unused-function',
+    '-Wno-unused-variable',
+    '-Wno-unused-parameter'
+  ]
+  const machine = preview
+    ? ['-target', tools.cc.length > 1 ? 'wasm32-freestanding' : 'wasm32-unknown-unknown', '-DPREVIEW=1']
+    : ['-target', 'x86_64-windows-msvc', '-mno-red-zone', '-mno-stack-arg-probe']
+  const signature = previewCache?.signature(program, header, [...tools.cc, ...machine, ...flags], external)
+  const previous = await previewCache?.reuse(signature, cwd)
+  if (!previous) await native(tools.cc, [...machine, ...flags, '-c', 'app.c', '-o', 'app.o'], opts)
+  if (program.movies) {
+    // A separate translation unit keeps codec macros local and allows
+    // the hot prediction/deblocking loops to optimize for throughput.
+    const decoder = path.join(runtime, 'avc.c')
+    const args = [
+      ...machine,
+      ...flags,
+      '-O2',
+      '-fno-strict-aliasing',
+      '-ffunction-sections',
+      '-fdata-sections',
+      '-c',
+      decoder,
+      '-o',
+      'avc.o'
+    ]
+    const key = previewCache && JSON.stringify([...tools.cc, ...args])
+    if (key && previewCache.decoder?.key === key) {
+      await fs.writeFile(path.join(cwd, 'avc.o'), previewCache.decoder.data)
+    } else {
+      await native(tools.cc, args, opts)
+      if (key) previewCache.decoder = { key, data: await fs.readFile(path.join(cwd, 'avc.o')) }
     }
-  } finally {
-    await fs.rm(cwd, { force: true, recursive: true })
+  }
+  const styles = program.styleValues
+  if (styles?.length) {
+    await fs.writeFile(path.join(cwd, 'values.c'), `int vuefi_css[]={${styles.join(',')}};\n`)
+    await native(
+      tools.cc,
+      [...machine, '-ffreestanding', '-g0', '-O0', '-c', 'values.c', '-o', 'values.o'],
+      opts
+    )
+  }
+  if (!probe) onStage(preview ? 'Linking preview' : 'Linking EFI Application')
+  const link = preview
+    ? ['--no-entry', '--export-memory', '--strip-all', '-o', 'app.wasm', 'app.o']
+    : [
+        '/entry:efi_main',
+        '/subsystem:efi_application',
+        '/nodefaultlib',
+        '/machine:x64',
+        '/timestamp:0',
+        '/opt:ref',
+        '/out:app.efi',
+        'app.o'
+      ]
+  if (styles?.length) link.push('values.o')
+  if (program.movies) link.push('avc.o')
+  await native(tools[target], link, opts)
+  const data = await fs.readFile(path.join(cwd, 'app.' + target))
+  if (preview) {
+    if (!WebAssembly.validate(data)) throw new Error('Invalid WebAssembly preview.')
+  } else inspectEFI(data)
+  if (preview && !previous && program.checks?.length) await checkDirect(program.checks, data)
+  if (previewCache && !previous) await previewCache.remember(signature, cwd)
+  return {
+    data,
+    ...(previewCache ? { styleCode: signature, styleValues: styles, relinked: !!previous } : {}),
+    files: program.files,
+    stateLayout: program.stateLayout,
+    audio: program.audio,
+    external
   }
 }
 
@@ -303,20 +308,23 @@ export async function build(
 ) {
   if (mediaStorage !== undefined && !['auto', 'embedded', 'external'].includes(mediaStorage))
     throw new Error('Choose --media-storage auto, embedded or external.')
-  const { external, ...main } = await linkProject(
-    project,
+  const { external, ...main } = await linkProject(project, {
     preview,
     onStage,
-    mediaStorage,
-    preview ? previewCache : undefined
-  )
+    storage: mediaStorage,
+    previewCache: preview ? previewCache : undefined
+  })
   const assets = []
   const outputs = []
   if (write && !preview) {
     // Validate and link all companions before replacing any working image.
     const children = []
     for (const { dir, name } of validateApps([...(await companions(project)), ...include])) {
-      const { data, audio, external: files } = await linkProject(dir, false, onStage, mediaStorage)
+      const {
+        data,
+        audio,
+        external: files
+      } = await linkProject(dir, { onStage, storage: mediaStorage, prefix: path.relative(project, dir) })
       for (const [name, file] of files) {
         if (external.has(name) && !external.get(name).data.equals(file.data))
           throw new Error('Multiple applications provide different attachments named ' + name)

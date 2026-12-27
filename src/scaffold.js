@@ -18,26 +18,46 @@ export const defaultTemplate = 'minimal'
 export const templates = new Map([
   [defaultTemplate, 'A name field and a button, no CSS'],
   ...galleryTemplates,
-  ['departure', 'Departures · video intro and two bootable utilities (requires FFmpeg)'],
-  ['pulse', 'Frame monitor · live timing charts and interactive inspection'],
-  ['lantern', 'Firefly ferry · Canvas game with keyboard and pointer controls'],
+  ['departure', 'Video intro and two EFI utilities · requires FFmpeg'],
+  ['pulse', 'Frame monitor · live charts and timing inspection'],
+  ['lantern', 'Firefly ferry · Canvas game with keyboard and pointer'],
   ['sketch', 'Ink and paper · draw, erase and undo on a Canvas'],
-  ['library', 'Media library · stream files from a volume (requires FFmpeg)'],
+  ['library', 'Stream files from a volume · requires FFmpeg'],
   ['viewer', 'Landscapes · zoom, rotate and open pictures from disk'],
-  ['audio', 'Field radio · stereo ambience, metering and playlists (requires FFmpeg)'],
+  ['audio', 'Field radio · meters and playlists · requires FFmpeg'],
   ['editor', 'Daybook · text selection, local clipboard and history'],
-  ['widgets', 'Field kit · interactive native control gallery (requires FFmpeg)'],
+  ['widgets', 'Field kit · native control gallery · requires FFmpeg'],
   ['motion', 'Form and time · CSS easing, transitions and playback'],
   ['setup', 'Axis · configure this session and inspect firmware'],
   ['orbits', 'Orbit lab · Canvas, SVG and MathML'],
   ['fieldbook', 'Shoreline trail · slots and a live table'],
   ['forms', 'Flight plan · controls, validation and modal review'],
-  ['cinema', 'First light · video and sound (requires FFmpeg)'],
-  ['studio', 'Cue Studio · scrub a waveform and mark video frames (requires FFmpeg)'],
-  ['testcard', 'Signal check · movie, stereo and pointer diagnostics without FFmpeg']
+  ['cinema', 'First light · video and sound · requires FFmpeg'],
+  ['studio', 'Waveform and frame markers · requires FFmpeg'],
+  ['testcard', 'Movie, stereo and pointer checks · no FFmpeg needed']
 ])
 const examples = fileURLToPath(new URL('../examples/', import.meta.url))
-const names = [...templates.keys()]
+// Keep the numbers shown in the wizard in sync with the standalone list.
+const groups = [
+  ['Start here', ['minimal', 'counter', 'hello', 'calculator']],
+  ['Video and audio', ['testcard', 'cinema', 'studio', 'audio', 'library']],
+  ['Forms and documents', ['forms', 'widgets', 'fieldbook', 'editor']],
+  ['Graphics and games', ['motion', 'orbits', 'sketch', 'viewer', 'game', 'lantern']],
+  ['Firmware tools', ['dashboard', 'diagnostics', 'pulse', 'explorer', 'setup', 'boot', 'departure']]
+]
+const names = groups.flatMap(([, items]) => items)
+
+export function listTemplates(log = console.log) {
+  let index = 0
+  for (const [category, items] of groups) {
+    log('\n  ' + category)
+    for (const key of items) {
+      const n = String(++index).padStart(2)
+      log(`   ${n}  ${key.padEnd(13)} ${templates.get(key)}`)
+    }
+  }
+  log('')
+}
 function nameError(name) {
   if (!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(name) || name === 'node_modules')
     return 'Use a project name of 1–64 lowercase letters, digits, hyphens or underscores. Start with a letter or digit and avoid node_modules.'
@@ -59,9 +79,7 @@ export async function scaffold(name, template, { yes = false, log = console.log 
         else name = answer
       }
       if (!template) {
-        log('')
-        names.forEach((key, index) => log(`     ${index + 1}  ${key.padEnd(14)} ${templates.get(key)}`))
-        log('')
+        listTemplates(log)
         while (!template) {
           const answer = await ask('Template name or number', defaultTemplate)
           const choice = names[Number(answer) - 1] ?? answer
@@ -75,7 +93,8 @@ export async function scaffold(name, template, { yes = false, log = console.log 
   }
   name ??= 'my-first-app'
   template ??= defaultTemplate
-  if (!templates.has(template)) throw new Error('Pick a template from ' + names.join(', ') + '.')
+  if (!templates.has(template))
+    throw new Error(`Unknown template "${template}". Run vuefi new --list to see all starters.`)
   const dir = path.resolve(name)
   try {
     await fs.mkdir(dir)
@@ -108,7 +127,7 @@ export async function scaffold(name, template, { yes = false, log = console.log 
       'Edit App.vue. If this project has moved away from the original VueFI installation, run `npm install` first.',
       '',
       '- `npm run dev` starts the live preview server. Compatible style edits preserve refs.',
-      '- `npm run check` checks components and styles.',
+      '- `npm run check` checks components, styles and original media.',
       '- `npm run build` writes `dist/EFI/BOOT/BOOTX64.EFI` and the hybrid UEFI image `dist/vuefi.iso`.',
       '- `npm run qemu -- --media usb` boots the ISO as a virtual USB drive in QEMU with OVMF.',
       '- `npm run qemu -- --media cdrom` uses the optical boot path.',

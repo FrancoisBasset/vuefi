@@ -341,16 +341,14 @@ export async function embedMedia(clips, dir, stage, storage, preview, attachment
         embedded += data.length
         if (embedded > limit) media.fail('Embedded media exceed 48 MiB. Use storage="external".')
       }
-      // A file selected for disk is still compiled into the temporary
-      // host-side decoder check. Only the preview has a packaged volume.
+      // Verify these exact bytes from the temporary directory. The
+      // preview reads external files through its packaged volume.
       await fs.promises.writeFile(path.join(dir, id + '.bin'), data)
       const onDisk = `static const Clip ${id} = { .path=${location} };\n`
-      if (deliver && preview) header += onDisk
+      if (deliver) header += onDisk
       else {
-        if (deliver) header += '#ifndef PREVIEW\n' + onDisk + '#else\n'
         header += `static const u8 ${id}_data[]={\n#embed "${id}.bin"\n};\n`
         header += `static const Clip ${id}={.data=${id}_data,.bytes=sizeof(${id}_data),.path=${location}};\n`
-        if (deliver) header += '#endif\n'
       }
       continue
     }

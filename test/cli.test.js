@@ -40,6 +40,26 @@ test('help, version, diagnostics and invalid options work without a project', as
   await assert.rejects(() => cli(dir, 'buid'), /Unknown command/)
 })
 
+test('new --list describes each available starter and never creates a directory', async (t) => {
+  const dir = await scratch(t)
+  const { stdout } = await cli(dir, 'new', '--list')
+  const rows = [...stdout.matchAll(/^ +([0-9]+)  ([a-z0-9_-]+) +(.+)$/gm)]
+  assert.deepEqual(
+    rows.map((row) => Number(row[1])),
+    Array.from({ length: templates.size }, (_, i) => i + 1)
+  )
+  assert.deepEqual(rows.map((row) => row[2]).sort(), [...templates.keys()].sort())
+  for (const [, , name, description] of rows) assert.equal(description, templates.get(name))
+  assert.match(stdout, /Video and audio/)
+  assert.match(stdout, /testcard.*no FFmpeg/)
+  assert.doesNotMatch(stdout, /\x1b/)
+  assert.ok(stdout.split('\n').every((row) => row.length <= 80))
+  await assert.rejects(cli(dir, 'new', 'x', '--list'), /on its own/)
+  await assert.rejects(cli(dir, 'new', '--list', '--yes'), /on its own/)
+  await assert.rejects(cli(dir, 'build', '--list'), /Option unavailable/)
+  assert.deepEqual(await fs.readdir(dir), [])
+})
+
 test('all templates scaffold, validate and exclude local build products', async (t) => {
   const dir = await scratch(t)
   for (const name of templates.keys()) {

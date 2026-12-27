@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.58.0 · Check the original files before building
+
+- Browse all 26 starters with `vuefi new --list`. Use the same categories and numbers in the project wizard.
+- Run `vuefi check` to validate direct media, even inside conditional views or companion applications. Report the responsible component, line and column. Accept project-relative media names with or without a leading `./`.
+- Build a separate verifier from just the required native readers, sharing one input window. Verify the bytes selected for the EFI and ISO before writing build outputs. See [the compiler architecture](docs/architecture.md).
+- Test a separate global npm installation of the packed archive alongside local installation in CI. Document the global GitHub tarball command and PATH checks.
+
 ## 0.57.0 · Open local files in a named frame
 
 - Direct links and image map regions to a named iframe in the same component. Load a native view, plain text, an image, a movie or an audio player from the project. Allow `direct` on links and embedded media.

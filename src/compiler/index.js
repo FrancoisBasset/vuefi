@@ -42,7 +42,7 @@ function textCapacity(build, entry) {
   }
   return (limit + 4) & ~3
 }
-export function compile(project, { check = false, mediaCache, editable = false } = {}) {
+export function compile(project, { check = false, mediaCache, editable = false, prefix = '' } = {}) {
   let root
   try {
     root = fs.realpathSync(project)
@@ -60,6 +60,7 @@ export function compile(project, { check = false, mediaCache, editable = false }
   let counter = 0
   const build = {
     root,
+    sourceName: (file) => path.join(prefix, path.relative(root, file)),
     id: (prefix) => prefix + ++counter,
     globals: [],
     init: [],
@@ -204,7 +205,16 @@ export function compile(project, { check = false, mediaCache, editable = false }
   const clips = [...build.clips.values()]
   const checks = clips
     .filter((c) => c.direct)
-    .flatMap((c) => [...c.checks].map(([video, binding]) => ({ ...binding, id: c.id, video })))
+    .flatMap((c) =>
+      [...c.checks].map(([video, binding]) => ({
+        ...binding,
+        id: c.id,
+        video,
+        file: c.file,
+        ext: c.ext,
+        size: c.size
+      }))
+    )
   const capacity = build.features.has('FILE_VIDEO')
     ? maxPixels
     : Math.max(1, ...clips.map((c) => (c.direct ? 0 : c.width * c.height)))

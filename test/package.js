@@ -20,6 +20,47 @@ const npm = (dir, ...args) =>
     timeout: 180000,
     env: { ...process.env, CI: 'true', npm_config_audit: 'false', npm_config_fund: 'false' }
   })
+// Exercise a global install without touching the user's prefix. A separate
+// root prevents the local node_modules above from rescuing a broken CLI.
+async function checkGlobal(tarball) {
+  const home = await fs.mkdtemp(path.join(os.tmpdir(), 'vuefi global '))
+  const prefix = path.join(home, 'prefix')
+  try {
+    await npm(
+      home,
+      'install',
+      '--global',
+      '--prefix',
+      prefix,
+      '--ignore-scripts',
+      '--prefer-offline',
+      path.join(cwd, tarball.filename)
+    )
+    const windows = process.platform === 'win32'
+    const bin = windows ? prefix : path.join(prefix, 'bin')
+    const cli = path.join(bin, windows ? 'vuefi.cmd' : 'vuefi')
+    await fs.access(cli)
+    const pkg = path.join(prefix, windows ? '' : 'lib', 'node_modules', 'vuefi')
+    assert.ok(!(await fs.lstat(pkg)).isSymbolicLink())
+    const env = { ...process.env, PATH: bin + path.delimiter + process.env.PATH, CI: 'true' }
+    const run = (dir, ...args) =>
+      windows
+        ? exec(process.execPath, [path.join(pkg, 'bin/vuefi.js'), ...args], { cwd: dir, env })
+        : exec('vuefi', args, { cwd: dir, env })
+    assert.equal((await run(home, '--version')).stdout.trim(), tarball.version)
+    assert.match((await run(home, 'new', '--list')).stdout, /testcard/)
+    await run(home, 'new', 'first', '-t', 'counter', '-y')
+    const project = path.join(home, 'first')
+    await run(project, 'build')
+    const efi = await fs.readFile(path.join(project, 'dist/EFI/BOOT/BOOTX64.EFI'))
+    inspectEFI(efi)
+    assert.ok((await fs.readFile(path.join(project, 'dist/vuefi.iso'))).includes(efi))
+    console.log('✓ Global CLI builds a bootable counter outside the local project')
+  } finally {
+    await fs.rm(home, { recursive: true, force: true })
+  }
+}
+
 // Run the installed CLI directly so shutdown targets the server, not a parent npm process.
 async function checkDev(dir) {
   const cli = path.join(cwd, 'node_modules/vuefi/bin/vuefi.js')
@@ -92,6 +133,7 @@ try {
       assert.ok(paths.has(name), 'Missing starter file ' + name)
   }
   await npm(cwd, 'install', './' + tarball.filename, '--ignore-scripts', '--prefer-offline')
+  await checkGlobal(tarball)
   await npm(cwd, 'exec', '--offline', '--', 'vuefi', 'new', 'orbit', '-t', 'dashboard', '-y')
   const child = path.join(cwd, 'orbit')
   await checkDev(child)
@@ -185,6 +227,12 @@ try {
   console.log('✓ Installed CLI built an H.264 and AAC player without a converter')
   await npm(cwd, 'exec', '--offline', '--', 'vuefi', 'new', 'signal', '-t', 'testcard', '-y')
   const signal = path.join(cwd, 'signal')
+  const preflight = await exec(process.execPath, [cli, 'check'], {
+    cwd: signal,
+    env: { ...process.env, VUEFI_FFMPEG: absent, VUEFI_FFPROBE: absent }
+  })
+  assert.match(preflight.stdout, /2 native media checks/)
+  await assert.rejects(fs.stat(path.join(signal, 'dist')), { code: 'ENOENT' })
   await exec(process.execPath, [cli, 'build'], {
     cwd: signal,
     env: { ...process.env, VUEFI_FFMPEG: absent, VUEFI_FFPROBE: absent }

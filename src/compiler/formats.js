@@ -34,12 +34,24 @@ export function directFormat({ source }, src, video, extension) {
   return extension
 }
 
+// The build-time verifier selects exactly the readers used by direct sources.
+// A file picker elsewhere in the program does not enlarge the verifier.
+export function includeReader(features, video, ext) {
+  const format = (video ? movies : audio).get(ext)
+  if (!format) throw new Error('Unsupported media extension.')
+  if (video) {
+    features.add('FILE_VIDEO')
+    features.add('MJPEG')
+    features.add('VIDEO')
+  }
+  if (format !== 'VFM') features.add(format)
+  if (format === 'MOVIE') features.add('M4A')
+  if (format === 'MOVIE' || format === 'M4A') features.add('AAC')
+  return format
+}
+
 export function fileFormats({ build, source, loop }, attr, video, direct) {
   const options = video ? movies : audio
-  if (video) {
-    build.features.add('FILE_VIDEO')
-    build.features.add('MJPEG')
-  }
   const allowed = [...options.keys()]
   const list = direct
     ? [...direct]
@@ -56,16 +68,10 @@ export function fileFormats({ build, source, loop }, attr, video, direct) {
     )
   }
   if (new Set(list).size !== list.length) source.fail(attr, 'List each file extension only once in formats.')
-  if (video && list.some((ext) => options.get(ext) === 'MOVIE')) {
-    build.movies += build.occurrences(loop)
-    build.features.add('M4A')
-    build.features.add('AAC')
-  }
+  if (video && list.some((ext) => options.get(ext) === 'MOVIE')) build.movies += build.occurrences(loop)
   const id = build.id('formats')
   const rows = list.map((ext) => {
-    const format = options.get(ext)
-    if (format !== 'VFM') build.features.add(format)
-    if (format === 'M4A') build.features.add('AAC')
+    const format = includeReader(build.features, video, ext)
     return `{L"${ext}",STREAM_${format}}`
   })
   // Both labels are constructed from checked ASCII extensions. The

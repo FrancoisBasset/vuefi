@@ -3,7 +3,7 @@ import { parseArgs } from 'node:util'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
-import { defaultTemplate, templates, scaffold } from '../src/scaffold.js'
+import { defaultTemplate, listTemplates, scaffold, templates } from '../src/scaffold.js'
 
 const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url)))
 const tty = process.stdout.isTTY && !process.env.CI
@@ -18,6 +18,7 @@ function help() {
 ${badge}     From a Vue component to bare metal.
 
   ${mint('vuefi new')} [name] [-t template] [-y]    Create a project
+  ${mint('vuefi new --list')}                      Browse starter projects by category
   ${mint('vuefi dev')} [dir] [--port 5173]          Start the local live preview
   ${mint('vuefi check')} [dir]                      Check syntax, types and assets
   ${mint('vuefi build')} [dir] [--no-iso]           Write dist/EFI/BOOT/BOOTX64.EFI and dist/vuefi.iso
@@ -26,7 +27,7 @@ ${badge}     From a Vue component to bare metal.
   ${mint('vuefi doctor')}                           Check installed tools
   ${mint('vuefi help')}                             Show this guide
 
-  -t, --template   ${[...templates.keys()].join(', ')}
+  -t, --template   Choose a starter by name, e.g. testcard for video and sound
   -y, --yes        Skip questions (defaults to my-first-app and ${defaultTemplate})
   --no-iso         Write EFI files and sidecars, leaving an existing ISO untouched
   --media-storage  Override video and audio placement for build/run (auto, embedded or external)
@@ -105,6 +106,7 @@ async function main() {
     strict: true,
     options: {
       template: { type: 'string', short: 't' },
+      list: { type: 'boolean' },
       yes: { type: 'boolean', short: 'y' },
       port: { type: 'string' },
       'no-iso': { type: 'boolean' },
@@ -125,7 +127,7 @@ async function main() {
   if (positionals.length > 2 || (command === 'doctor' && arg))
     throw new Error('Unexpected argument. See vuefi help.')
   if (
-    (command !== 'new' && (values.yes || values.template !== undefined)) ||
+    (command !== 'new' && (values.yes || values.template !== undefined || values.list)) ||
     (command !== 'dev' && values.port !== undefined) ||
     (command !== 'build' && values['no-iso']) ||
     (command !== 'media' &&
@@ -164,6 +166,13 @@ async function main() {
       spinner.stop()
     }
     return log(`  ${mint('✓')}  ${path.relative(process.cwd(), file)}  ${dim(summary)}`)
+  }
+  if (command === 'new' && values.list) {
+    if (arg !== undefined || values.template !== undefined || values.yes)
+      throw new Error('Use vuefi new --list on its own, without a project name or other options.')
+    log(`\n${badge}    ${templates.size} starter projects`)
+    listTemplates()
+    return log(`  ${mint('npx vuefi new signal -t testcard')}\n`)
   }
   if (command === 'new') {
     log('\n' + badge + '    Make UEFI development fun again.\n')
@@ -204,11 +213,17 @@ async function main() {
     return
   }
   if (command === 'check') {
-    const { compile } = await import('../src/compiler/index.js')
-    const { companions } = await import('../src/build.js')
-    const projects = [root, ...(await companions(root)).map((c) => c.dir)]
-    const files = projects.flatMap((dir) => compile(dir, { check: true }).files)
-    return log(`  ${mint('✓')}  Checked ${files.length} file(s)`)
+    const { check } = await import('../src/build.js')
+    const spinner = progress()
+    let result
+    try {
+      result = await check(root, { onStage: spinner.set })
+    } finally {
+      spinner.stop()
+    }
+    const { files, originals } = result
+    const tested = originals ? ` · ${originals} native media ${originals === 1 ? 'check' : 'checks'}` : ''
+    return log(`  ${mint('✓')}  Checked ${files} ${files === 1 ? 'file' : 'files'}${tested}`)
   }
   if (!['build', 'run'].includes(command)) throw new Error(`Unknown command "${command}". Try vuefi help.`)
   const media = values.media ?? 'usb'

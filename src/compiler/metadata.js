@@ -111,7 +111,7 @@ export function prepareDocument(source, build) {
       sheets.push({
         style: { source: css, start: { line: 1, column: 1 } },
         fail: (position, message) => {
-          throw new Diagnostic(path.relative(build.root, file), css, position, message)
+          throw new Diagnostic(build.sourceName(file), css, position, message)
         }
       })
     } else if (tag === 'script') {

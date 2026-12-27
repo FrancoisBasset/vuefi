@@ -28,7 +28,7 @@ export function projectFile(root, filename) {
 export function readComponent(root, filename, build) {
   let base = path.dirname(filename)
   const html = /\.html?$/i.test(filename)
-  const file = path.relative(root, filename)
+  const file = build.sourceName(filename)
   const code = fs.readFileSync(filename, 'utf8')
   function fail(node, message) {
     const loc = node?.loc ?? node
