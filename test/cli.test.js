@@ -43,6 +43,7 @@ test('help, version, diagnostics and invalid options work without a project', as
   await assert.rejects(() => cli(dir, 'check', 'missing-folder'), /Project directory not found/)
   await assert.rejects(() => cli(dir, 'build', '--port', '9999'), /Option unavailable/)
   await assert.rejects(() => cli(dir, 'build', '--media', 'usb'), /Option unavailable/)
+  await assert.rejects(() => cli(dir, 'run', '--network', 'wan'), /nat or none/)
   await assert.rejects(() => cli(dir, 'run', '--media', 'net'), /usb, cdrom or folder/)
   await assert.rejects(() => cli(dir, 'run', '--audio', 'host'), /ac97, hda or none/)
   await assert.rejects(() => cli(dir, 'build', '--audio', 'hda'), /Option unavailable/)

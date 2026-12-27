@@ -1,0 +1,90 @@
+# Connecter son application
+
+## Une première adresse
+
+```sh
+npx vuefi new link -t network
+cd link
+npx vuefi run --network nat
+```
+
+QEMU démarre l’ISO avec une carte Virtio et un réseau utilisateur NAT. La configuration ne redirige aucun port entrant. Le système invité peut ouvrir des connexions sortantes et accéder aux services de l’hôte exposés par QEMU. Utilisez cette option pour des applications de confiance. La commande `vuefi run` laisse le réseau coupé par défaut.
+
+Le voyant devient vert quand une adresse locale est disponible. L’attribution peut prendre plusieurs secondes pendant la vérification des conflits d’adresse. **D** libère la connexion et **R** relance la configuration. Les valeurs d’adresse et de DNS sont celles reçues par le firmware. Un serveur particulier peut être indisponible même si le voyant est vert.
+
+```vue
+<script setup>
+const link = useNetwork()
+const note = ref('')
+onOnline(() => { note.value = 'Connected' })
+onNetworkError(message => { note.value = message })
+</script>
+<template>
+  <main>
+    <p>{{ link.status }} · {{ link.ip }}</p>
+    <p>{{ note }}</p>
+    <button @click="link.reconnect()">Reconnect</button>
+    <button @click="link.disconnect()">Disconnect</button>
+  </main>
+</template>
+```
+
+## Options du projet
+
+Le compilateur active le module réseau à la demande. Un composant qui utilise `useNetwork()` ou `uefi.network` demande l’ouverture automatique de l’interface. Les autres applications ne paient aucun coût de pile réseau. Créez un fichier facultatif `vuefi.config.json` à côté d’`App.vue`. Ce bloc reprend les valeurs par défaut.
+
+```json
+{
+  "network": {
+    "enabled": true,
+    "autoConnect": true,
+    "preferredInterface": "auto",
+    "dhcp": true,
+    "timeout": 30000,
+    "autoReconnect": true
+  }
+}
+```
+
+- `enabled: false` garde la connexion fermée même sur demande. `autoConnect: false` attend un appel explicite.
+- `timeout` fixe le délai d’attribution en millisecondes, de 1 000 à 300 000. Après une erreur, `autoReconnect` programme une tentative après cinq secondes. Une déconnexion volontaire reste en vigueur.
+- `preferredInterface` accepte `auto` et `ethernet`. VueFI sélectionne une carte active disposant du protocole réseau du firmware.
+- Le serveur DNS provient normalement de DHCP ou d’une annonce de routeur IPv6. `dns` permet d’indiquer une adresse IPv4 ou IPv6.
+- Pour une adresse statique, fournissez `dhcp: false`, `ip`, `netmask` et `gateway`. Utilisez les paramètres de votre réseau. L’exemple ci-dessous concerne exclusivement le NAT par défaut de QEMU.
+
+```json
+{
+  "network": {
+    "dhcp": false,
+    "ip": "10.0.2.42",
+    "netmask": "255.255.255.0",
+    "gateway": "10.0.2.2",
+    "dns": "10.0.2.3"
+  }
+}
+```
+
+## Réactivité
+
+| Accès | Comportement |
+| --- | --- |
+| `status` | `disabled`, `idle`, `connecting`, `connected`, `disconnected` ou `error` |
+| `enabled`, `available` | Option de projet et présence de l’interface |
+| `connected`, `connecting`, `attempts`, `error` | État, nombre de tentatives et dernier diagnostic |
+| `interface`, `ip`, `ipv6`, `netmask`, `gateway`, `dns` | Chaînes vides quand l’information est indisponible |
+| `connect()`, `disconnect()`, `reconnect()`, `refresh()` | Connexion, fermeture, redémarrage ou nouvelle lecture de l’état |
+| `onConnecting(fn)`, `onOnline(fn)`, `onOffline(fn)`, `onNetworkError(fn)` | Callbacks sur la boucle de l’application. Les alias `onConnected` et `onDisconnected` sont aussi acceptés. |
+
+Avec `vuefi dev`, l’interface s’appelle `preview`. Elle reflète l’indication en ligne du navigateur, sans inventer d’adresse IP ni de signal radio. Démarrez le binaire pour essayer une vraie attribution d’adresse.
+
+## Dépannage sur une machine physique
+
+1. Lancez `vuefi network` dans le terminal pour connaître les contrôleurs PCI. Le modèle [devices](devices.md) permet de consulter ceux que voit le firmware.
+2. En présence du message `No UEFI network driver (SNP)`, vérifiez si le fabricant propose une pile réseau UEFI pour cette carte. La présence d’un contrôleur PCI et le bon fonctionnement de Linux sur la même machine ne garantissent pas la disponibilité d’un pilote UEFI.
+3. En cas de délai dépassé, vérifiez le câble, le serveur DHCP et les éventuels contrôles d’accès du réseau. Dans VirtualBox, utilisez le mode EFI et une carte en mode NAT, câble connecté. Vérifiez que le firmware dispose d’un pilote correspondant.
+
+## Architecture
+
+Le binaire utilise le [protocole SNP d’UEFI](https://uefi.org/specs/UEFI/2.11/24_Network_Protocols_SNP_PXE_BIS.html) pour les trames Ethernet. Il demande au firmware de lier ses pilotes réseau si un démarrage rapide les a ignorés. [lwIP](https://github.com/lwip-tcpip/lwip/tree/STABLE-2_2_1_RELEASE) fournit les protocoles IP, TCP et UDP, la configuration DHCPv4, l’autoconfiguration IPv6 et la résolution de noms A et AAAA. Ce choix évite de dépendre d’une pile HTTP spécifique à un firmware. Les paramètres restent en mémoire pendant l’application. VueFI ne modifie pas les variables réseau persistantes du firmware.
+
+L’application utilise une interface à la fois. IPv6 dépend du multicast et des annonces du routeur. Le module n’offre ni service d’écoute, ni routage de paquets, ni interface JavaScript à bas niveau. Voir les [tests de connexion](../test/network.qemu.js).

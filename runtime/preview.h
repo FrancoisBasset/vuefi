@@ -91,6 +91,9 @@ EXPORT(release_keys) void preview_release(void) {
 }
 EXPORT(unmount) void unmount(void) {
     if (!fault) app_unmount();
+#if USE_NETWORK
+    network_disconnect();
+#endif
 #if PICTURE_COUNT
     picture_begin();
     picture_end();
@@ -99,7 +102,7 @@ EXPORT(unmount) void unmount(void) {
     stream_close_all();
 #endif
 }
-#if USE_MEDIA || USE_ANIMATION
+#if USE_MEDIA || USE_ANIMATION || USE_NETWORK
 EXPORT(advance) int advance(int ms) {
     return pixels ? animate(clamp(ms, 0, 5000)) : 0;
 }

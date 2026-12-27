@@ -1,3 +1,4 @@
+import { networkConfig } from './network.js'
 import { geometryProgram } from './lengths.js'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -67,6 +68,7 @@ export function compile(project, { check = false, mediaCache, editable = false, 
     view: [],
     tick: [],
     mount: [],
+    netEvents: [],
     arrive: [],
     depart: [],
     unmount: [],
@@ -135,6 +137,7 @@ export function compile(project, { check = false, mediaCache, editable = false, 
   if (build.features.has('FILES')) build.features.add('STORAGE')
   if (build.fonts.size > 24) throw new Error('Use at most 24 combinations of font size and weight.')
   const flags = [
+    'NETWORK',
     'LOOPS',
     'HELD_KEYS',
     'DRAG',
@@ -229,6 +232,7 @@ export function compile(project, { check = false, mediaCache, editable = false, 
   const body =
     [
       ...flags,
+      ...networkConfig(build),
       ...relationFlags(build),
       '#define MAX_NODES ' + limit,
       '#define MOVIE_COUNT ' + Math.min(build.movies, build.players + repeated),
@@ -264,6 +268,9 @@ export function compile(project, { check = false, mediaCache, editable = false, 
       '#include "motion.h"',
       '#include "paint.h"',
       '#include "vector.h"',
+      '#if USE_NETWORK',
+      '#include "net/online.h"',
+      '#endif',
       '#include "events.h"',
       '#include "platform.h"',
       ...(build.styleValues?.length
@@ -297,6 +304,9 @@ export function compile(project, { check = false, mediaCache, editable = false, 
       ...build.init,
       ...build.watchInit,
       '}',
+      ...(build.features.has('NETWORK')
+        ? ['static void app_network(int event){loop_reset();next_string=0;', ...build.netEvents, '}']
+        : []),
       'static void app_mount(void){loop_reset();next_string=0;',
       ...build.mount,
       '}',
@@ -332,6 +342,7 @@ export function compile(project, { check = false, mediaCache, editable = false, 
     vorbis: build.features.has('VORBIS'),
     aac: build.features.has('AAC'),
     movies: build.features.has('MOVIE'),
+    network: build.features.has('NETWORK'),
     audio: build.features.has('AUDIO'),
     stream: build.features.has('STREAM'),
     files: [...sources.keys(), ...build.images.keys(), ...build.dependencies],

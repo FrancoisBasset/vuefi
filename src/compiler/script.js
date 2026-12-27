@@ -1,3 +1,4 @@
+import { networkObject, networkAction } from './network.js'
 import { container, storeScalar, arrayChange, arrayItem } from './state.js'
 import { vectorAssignment, vectorAction, localExpression } from './canvas.js'
 import { hook, hookNames } from './lifecycle.js'
@@ -9,6 +10,7 @@ function checkName(ctx, id) {
   if (id.type !== 'Identifier') ctx.source.fail(id, 'Use a single identifier here.')
   if (
     [
+      'useNetwork',
       'ref',
       'reactive',
       'computed',
@@ -73,6 +75,11 @@ function initial(ctx, init, id) {
     ['ref', 'reactive', 'computed', 'defineProps', 'defineEmits'].includes(callee.name)
   )
     source.fail(init, 'Expected one argument.')
+  if (named(callee, 'useNetwork')) {
+    if (init.arguments.length)
+      source.fail(init, 'Use useNetwork() and set network options in vuefi.config.json.')
+    return networkObject(ctx)
+  }
   if (named(callee, 'defineProps')) {
     if (ctx.propNames) source.fail(init, 'Declare props once.')
     return defineProps(ctx, arg)
@@ -183,7 +190,9 @@ export function setup(source, build, props, listeners, loop) {
           n.specifiers.some(
             (s) =>
               s.type !== 'ImportSpecifier' ||
-              !['ref', 'reactive', 'computed', 'uefi', ...hookNames].includes(s.imported.name) ||
+              !['ref', 'reactive', 'computed', 'uefi', 'useNetwork', ...hookNames].includes(
+                s.imported.name
+              ) ||
               s.local.name !== s.imported.name
           )
         )
@@ -398,6 +407,7 @@ function effect(ctx, n) {
     if (n.callee.type === 'MemberExpression' && named(n.callee.object, 'uefi')) return firmwareCall(ctx, n)
     if (n.callee.type === 'MemberExpression') {
       const object = expr(ctx, n.callee.object)
+      if (object.type === 'network') return networkAction(ctx, n, property(n.callee))
       if (object.audioBus) {
         ctx.build.features.add('OUTPUTS')
         const method = property(n.callee),

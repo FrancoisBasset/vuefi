@@ -37,7 +37,8 @@ export const templates = new Map([
   ['testcard', 'Movie, stereo and pointer checks · no FFmpeg needed'],
   ['devices', 'PCI audio and network report · export to a test drive'],
   ['audio-test', 'Sound check · outputs, channels and master volume'],
-  ['large-video', 'Long distance · disk player for movies and split files']
+  ['large-video', 'Long distance · disk player for movies and split files'],
+  ['network', 'Network status · addresses, DNS and reconnect']
 ])
 const examples = fileURLToPath(new URL('../examples/', import.meta.url))
 // Keep the numbers shown in the wizard in sync with the standalone list.
@@ -49,7 +50,8 @@ const groups = [
   [
     'Firmware tools',
     ['dashboard', 'diagnostics', 'pulse', 'explorer', 'setup', 'boot', 'departure', 'devices']
-  ]
+  ],
+  ['Connected', ['network']]
 ]
 const names = groups.flatMap(([, items]) => items)
 

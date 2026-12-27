@@ -111,3 +111,10 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 
 ```
+
+## lwIP
+
+UEFI programs that use networking link the Ethernet and TCP/IP modules of
+[lwIP 2.2.1](https://github.com/lwip-tcpip/lwip/tree/STABLE-2_2_1_RELEASE)
+under its [BSD license](runtime/vendor/lwip/COPYING). The notice is also
+included in the native application's `.vuefi` section.

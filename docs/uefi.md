@@ -42,7 +42,7 @@ VUEFI_QEMU=qemu-system-x86_64 \
 npx vuefi run
 ```
 
-La VM dispose de 256 Mio de RAM, d’une carte graphique virtuelle, d’un clavier et d’une tablette USB virtuelle. Elle n’a pas de carte réseau. La [tablette de QEMU](https://www.qemu.org/docs/master/system/qemu-manpage.html) transmet les coordonnées absolues de la souris. Aucun matériel supplémentaire à acheter. Cliquez dans la fenêtre pour lui donner le focus. Échap quitte l’application et rend la main au firmware ou au programme parent. Fermez la fenêtre QEMU pour terminer la session. Si QEMU capture le pointeur, utilisez le raccourci de libération indiqué par son interface.
+La VM dispose de 256 Mio de RAM, d’une carte graphique virtuelle, d’un clavier et d’une tablette USB virtuelle. La carte réseau est désactivée par défaut. Utilisez `vuefi run --network nat` pour activer le [réseau](network.md). La [tablette de QEMU](https://www.qemu.org/docs/master/system/qemu-manpage.html) transmet les coordonnées absolues de la souris. Aucun matériel supplémentaire à acheter. Cliquez dans la fenêtre pour lui donner le focus. Échap quitte l’application et rend la main au firmware ou au programme parent. Fermez la fenêtre QEMU pour terminer la session. Si QEMU capture le pointeur, utilisez le raccourci de libération indiqué par son interface.
 
 Chaque mode recompile le projet et présente un seul support en lecture seule à la VM.
 

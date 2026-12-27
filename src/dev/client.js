@@ -167,6 +167,7 @@ async function restart(keep = false, next = program, id = ++generation) {
   canvas.width = width
   canvas.height = height
   tick(0)
+  app.network_online?.(navigator.onLine ? 1 : 0)
   const offset = app.init(width, height)
   restore(app, saved)
   pixels = new Uint32Array(app.memory.buffer, offset, width * height)
@@ -179,6 +180,9 @@ async function restart(keep = false, next = program, id = ++generation) {
   }
   canvas.focus({ preventScroll: true })
 }
+
+for (const event of ['online', 'offline'])
+  window.addEventListener(event, () => app?.network_online?.(navigator.onLine ? 1 : 0))
 
 get('restart').onclick = () => restart()
 get('size').onchange = () => restart(true)

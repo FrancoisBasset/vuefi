@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.65.0 · Connect to a local network from firmware
+
+- Add [useNetwork()](docs/network.md) and the Network starter. Request DHCPv4, listen for IPv6 router advertisements, configure an IPv4 address or a resolver and react to connection changes.
+- Integrate the lwIP callback API with UEFI Simple Network adapters. Bind firmware drivers on demand after short USB boot paths. No network stack is linked into offline projects.
+- `vuefi run --network nat` provides a virtual Ethernet controller. Test address assignment, disconnect, reconnect, manual configuration and the missing-driver diagnostic in an actual EFI application.
+
 ## 0.64.0 · Read long movies from disk, including beyond 4 GiB
 
 - [Long distance](docs/large-video.md) opens a native MP4, M4V, MOV or VFS movie. Support 64-bit box and chunk offsets, a six-hour clock, bounded packet indexes, independent sound and picture seek, and 1080p input within the decoder profile.

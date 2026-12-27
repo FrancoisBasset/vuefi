@@ -1,3 +1,4 @@
+import { networkObject, networkField } from './network.js'
 import { validationTarget, validityMember } from './validity.js'
 import { dataId } from './dataset.js'
 import { pureCall } from './script.js'
@@ -27,6 +28,8 @@ export function truth(ctx, node, value = expr(ctx, node)) {
 function firmware(ctx, n, field) {
   const { features } = ctx.build
   switch (field) {
+    case 'network':
+      return networkObject(ctx)
     case 'selection':
     case 'selectionTruncated':
       features.add('SELECTION')
@@ -108,6 +111,7 @@ function member(ctx, n) {
   const p = property(n)
   if (named(n.object, 'uefi')) return firmware(ctx, n, p)
   const object = expr(ctx, n.object)
+  if (object.type === 'network') return networkField(ctx, n, p)
   if (object.audioBus) {
     ctx.build.features.add('OUTPUTS')
     if (p === 'devices')

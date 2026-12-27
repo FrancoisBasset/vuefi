@@ -885,6 +885,9 @@ static void redraw(void) {
     paint();
 }
 static void start_app(void) {
+#if USE_NETWORK
+    network_init();
+#endif
     app_init();
 #if HAS_MOUNT
     refresh_tree();
@@ -908,6 +911,9 @@ static int animate(int ms) {
 #endif
 #if USE_MEDIA
     changed |= media_step(ms);
+#endif
+#if USE_NETWORK
+    changed |= network_step(ms);
 #endif
 #if BITMAP_COUNT
     changed |= picture_step(ms);

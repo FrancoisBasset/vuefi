@@ -1,0 +1,172 @@
+#pragma once
+#include "stack.h"
+#ifndef PREVIEW
+#include "../efi.h"
+#include "adapter.h"
+#include "libc.h"
+#endif
+
+// The reactive view reports local connectivity, never an assumption that
+// a remote site is reachable. Timeouts use the event loop's monotonic clock.
+enum { NET_CONNECTING = 1, NET_CONNECTED = 2, NET_DISCONNECTED = 4, NET_ERROR = 8 };
+static void app_network(int event);
+static struct {
+    int pending;
+    Text status, interface_name, error;
+    int enabled, available, connected, connecting, attempts;
+    int elapsed, retry, opening, check;
+    u32 now, generation;
+    u16 ip[16], ipv6[48], dns[48], gateway[16], netmask[16];
+} net;
+
+static void clear_address(void) {
+    net.ip[0] = net.ipv6[0] = net.dns[0] = net.gateway[0] = net.netmask[0] = 0;
+}
+static void network_disconnect(void) {
+    if (net.connected || net.connecting) net.pending |= NET_DISCONNECTED;
+#ifndef PREVIEW
+    vf_net_stop();
+#endif
+    clear_address();
+    net.generation++;
+    net.connected = net.connecting = net.opening = net.retry = 0;
+    net.status = NET_ENABLED ? L"disconnected" : L"disabled";
+    net.error = L"";
+}
+static void network_failed(Text error) {
+    network_disconnect();
+#ifndef PREVIEW
+    adapter_close();
+#endif
+    net.pending |= NET_ERROR;
+    net.status = L"error";
+    net.error = error;
+    if (NET_RETRY) net.retry = 5000;
+}
+static void network_connect(void) {
+    if (!NET_ENABLED || net.connecting || net.connected) return;
+    net.pending |= NET_CONNECTING;
+    ++net.attempts;
+    net.retry = net.elapsed = 0;
+    net.opening = net.connecting = 1;
+    net.error = L"";
+    net.status = L"connecting";
+}
+static void network_reconnect(void) {
+    network_disconnect();
+    network_connect();
+}
+static void network_refresh(void) {
+    if (!net.connected) network_connect();
+    net.check = 0;
+}
+
+#ifdef PREVIEW
+static int preview_online = 1;
+__attribute__((export_name("network_online"))) void set_link(int available) {
+    preview_online = available;
+    if (available && net.retry) net.retry = 1;
+}
+#else
+static void net_text(u16 *to, const char *from, int count) {
+    int i = 0;
+    for (; i < count - 1 && from[i]; ++i)
+        to[i] = (u8)from[i];
+    to[i] = 0;
+}
+static NetAddress last_address;
+#endif
+
+static void network_init(void) {
+    net.enabled = NET_ENABLED;
+    net.error = L"";
+    net.status = NET_ENABLED ? L"idle" : L"disabled";
+#ifdef PREVIEW
+    net.available = NET_ENABLED;
+    net.interface_name = L"preview";
+#else
+    net.available = NET_ENABLED && protocol(0, &snp_id) != 0;
+    net.interface_name = L"ethernet";
+#endif
+    if (NET_AUTO) network_connect();
+}
+static int network_update(int ms) {
+    if (!net.enabled) return 0;
+    net.now += (u32)ms;
+    if (net.retry > 0) {
+        net.retry -= ms;
+        if (net.retry <= 0) {
+            network_connect();
+            return 1;
+        }
+    }
+    if (!net.connecting && !net.connected) return 0;
+    if (net.connecting) net.elapsed += ms;
+#ifdef PREVIEW
+    if (!preview_online) {
+        network_failed(L"Browser offline");
+        return 1;
+    }
+    if (net.connected) return 0;
+    net.opening = 0;
+#else
+    vf_net_tick(net.now);
+    if (net.opening) {
+        net.opening = 0;
+        NetOptions config = {NET_DHCP, NET_IP, NET_NETMASK, NET_GATEWAY, NET_DNS};
+        network_drivers();
+        net.available = protocol(0, &snp_id) != 0;
+        if (!adapter_open(0, &config)) {
+            network_failed(net.available ? L"Cannot start Ethernet adapter"
+                                         : L"No UEFI network driver (SNP)");
+            return 1;
+        }
+        net.check = 0;
+    }
+    if (adapter_poll(96) < 0) {
+        network_failed(L"Network adapter stopped responding");
+        return 1;
+    }
+    if (!adapter_connected()) {
+        if (net.connected || net.elapsed >= NET_TIMEOUT) {
+            network_failed(L"Network cable unplugged");
+            return 1;
+        }
+        return 0;
+    }
+    net.check -= ms;
+    if (net.check > 0) return 0;
+    net.check = net.connected ? 500 : 100;
+    NetAddress address;
+    int assigned = vf_net_address(&address);
+    // Give DHCP a chance before using an IPv6-only route. Routers often
+    // advertise their prefix while conflict detection is still running.
+    if (!assigned || (!address.ip[0] && net.connecting && net.elapsed < min_i(12000, NET_TIMEOUT - 100))) {
+        if (net.connected || net.elapsed >= NET_TIMEOUT) {
+            network_failed(net.connected ? L"Address expired" : L"Address configuration timed out");
+            return 1;
+        }
+        return 0;
+    }
+    if (net.connected && !memcmp(&last_address, &address, sizeof address)) return 0;
+    last_address = address;
+    net_text(net.ip, address.ip, COUNT(net.ip));
+    net_text(net.netmask, address.netmask, COUNT(net.netmask));
+    net_text(net.gateway, address.gateway, COUNT(net.gateway));
+    net_text(net.dns, address.dns, COUNT(net.dns));
+    net_text(net.ipv6, address.ipv6, COUNT(net.ipv6));
+#endif
+    net.pending |= NET_CONNECTED;
+    net.connected = 1;
+    net.connecting = 0;
+    net.status = L"connected";
+    return 1;
+}
+static int network_step(int ms) {
+    int changed = network_update(ms);
+    int flags = net.pending;
+    net.pending = 0;
+    for (int e = 1; e <= NET_ERROR; e <<= 1)
+        if (flags & e) app_network(e);
+    return changed || flags;
+}

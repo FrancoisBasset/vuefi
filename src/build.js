@@ -136,6 +136,7 @@ async function linkProject(project, { preview = false, onStage, storage, preview
       [
         'LICENSE',
         'THIRD_PARTY.md',
+        ...(program.network ? ['runtime/vendor/lwip/COPYING'] : []),
         ...(program.wuffs ? ['runtime/vendor/LICENSE-MIT'] : []),
         ...(program.mp3 ? ['runtime/vendor/LICENSE-CC0'] : []),
         ...(program.vorbis ? ['runtime/vendor/LICENSE-stb'] : []),
@@ -255,6 +256,33 @@ async function targetBuild(
         '/out:app.efi',
         'app.o'
       ]
+  if (program.network && !preview) {
+    onStage('Compiling Ethernet, IPv4 and IPv6')
+    const lwip = path.join(runtime, 'vendor', 'lwip')
+    const port = path.join(runtime, 'net', 'port')
+    await native(
+      tools.cc,
+      [
+        ...machine,
+        '-I',
+        port,
+        '-I',
+        lwip,
+        '-I',
+        path.join(lwip, 'include'),
+        ...flags,
+        '-fno-strict-aliasing',
+        '-ffunction-sections',
+        '-fdata-sections',
+        '-c',
+        path.join(runtime, 'net', 'stack.c'),
+        '-o',
+        'stack.o'
+      ],
+      opts
+    )
+    link.push('stack.o')
+  }
   if (styles?.length) link.push('values.o')
   if (program.movies) link.push('avc.o')
   await native(tools[target], link, opts)
@@ -270,6 +298,7 @@ async function targetBuild(
     ...(previewCache ? { styleCode: signature, styleValues: styles, relinked: !!previous } : {}),
     files: program.files,
     stateLayout: program.stateLayout,
+    network: program.network,
     audio: program.audio,
     ranges,
     external

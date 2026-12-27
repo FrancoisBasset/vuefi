@@ -1,8 +1,17 @@
 // Static hook registration is expanded once per component instance. All
 // callbacks run synchronously on the existing firmware event loop.
-import { expr, num, scalar } from './expressions.js'
+import { expr, num, scalar, str } from './expressions.js'
 import { callback } from './script.js'
+const networkEvents = new Map([
+  ['onConnecting', 'NET_CONNECTING'],
+  ['onConnected', 'NET_CONNECTED'],
+  ['onOnline', 'NET_CONNECTED'],
+  ['onDisconnected', 'NET_DISCONNECTED'],
+  ['onOffline', 'NET_DISCONNECTED'],
+  ['onNetworkError', 'NET_ERROR']
+])
 export const hookNames = [
+  ...networkEvents.keys(),
   'onMounted',
   'onUnmounted',
   'onTick',
@@ -22,6 +31,13 @@ export function hook(ctx, call, handle) {
   const timer = name === 'setInterval' || name === 'setTimeout'
   if (args.length !== (timer ? 2 : 1))
     source.fail(call, 'Expected ' + name + (timer ? '(handler, delayMs).' : '(handler).'))
+  if (networkEvents.has(name)) {
+    build.features.add('NETWORK')
+    const event = networkEvents.get(name)
+    const handle = callback(ctx, args[0], name === 'onNetworkError' ? [str('net.error')] : [])
+    build.netEvents.push(`if(event==${event}){${handle}}`)
+    return
+  }
   if (name === 'watchEffect') return effect(ctx, args[0])
   if (name === 'onFrame') {
     build.features.add('ANIMATION')

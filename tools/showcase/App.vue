@@ -30,7 +30,8 @@ const apps = [
   { name: 'Boot menu', note: 'Launch other EFI tools', tint: '#9ac6ef' },
   { name: 'Hardware report', note: 'PCI devices and audio', tint: '#90e3c4' },
   { name: 'Sound check', note: 'Outputs and volume', tint: '#f5bc8d' },
-  { name: 'Long distance', note: 'Multi-part movie player', tint: '#8ce5c8' }
+  { name: 'Long distance', note: 'Multi-part movie player', tint: '#8ce5c8' },
+  { name: 'Network', note: 'DHCP, IPv6 and DNS', tint: '#92cafd' }
 ]
 
 function open(index) {
@@ -61,6 +62,7 @@ function open(index) {
   if (index === 24) uefi.launch('/EFI/devices.efi')
   if (index === 25) uefi.launch('/EFI/audio-test.efi')
   if (index === 26) uefi.launch('/EFI/large-video.efi')
+  if (index === 27) uefi.launch('/EFI/network.efi')
 }
 
 function shortcut(key) {

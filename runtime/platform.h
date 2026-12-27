@@ -27,7 +27,7 @@ static void set_clock(int year, int month, int day, int hour, int minute, int se
 #include "output.h"
 #endif
 
-#if USE_MEDIA || USE_ANIMATION
+#if USE_MEDIA || USE_ANIMATION || USE_NETWORK
 // x86-64 timestamp counter calibrated against firmware Stall. Periodic
 // events can coalesce while the GOP is transferring a large frame.
 static u64 ticks_per_ms, last_frame;
@@ -155,7 +155,7 @@ static Status run(void) {
     Handle connected = watch_pointers();
     start_app();
     Status result = present(&c, 1);
-#if USE_MEDIA || USE_ANIMATION
+#if USE_MEDIA || USE_ANIMATION || USE_NETWORK
     clock_begin();
 #if USE_AUDIO && USE_MEDIA
     int revision = audio_revision;
@@ -178,7 +178,7 @@ static Status run(void) {
             event_timer(20);
             changed |= release_keys(20);
         }
-#if USE_MEDIA || USE_ANIMATION
+#if USE_MEDIA || USE_ANIMATION || USE_NETWORK
         int elapsed = which ? 0 : elapsed_ms();
 #if USE_AUDIO && USE_MEDIA
         if (!which) elapsed = device_elapsed(elapsed);
@@ -296,6 +296,10 @@ Status efi_main(Handle handle, System *system) {
 #endif
     result = run();
     if (!fault) app_unmount();
+#if USE_NETWORK
+    network_disconnect();
+    adapter_close();
+#endif
 #if PICTURE_COUNT
     picture_begin();
     picture_end();

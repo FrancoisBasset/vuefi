@@ -40,6 +40,7 @@ ${badge}     From a Vue component to bare metal.
   --split          Verify and split an original MP4 into 1 GiB parts for FAT
   --vfm1           Create media for players built before VueFI 0.25
   --media          Boot the ISO as usb (default) or cdrom, or use folder to expose dist
+  --network        Enable outbound QEMU networking for run (nat or none, default none)
   --audio          Choose a QEMU sound card for run (auto, ac97, hda or none)
   -h, --help       Show help             -v, --version   Show version
 
@@ -116,6 +117,7 @@ async function main() {
       'no-iso': { type: 'boolean' },
       media: { type: 'string' },
       audio: { type: 'string' },
+      network: { type: 'string' },
       quality: { type: 'string' },
       fps: { type: 'string' },
       compression: { type: 'string' },
@@ -141,7 +143,8 @@ async function main() {
         values.compression !== undefined ||
         values.vfm1 ||
         values.split)) ||
-    (command !== 'run' && (values.media !== undefined || values.audio !== undefined)) ||
+    (command !== 'run' &&
+      (values.media !== undefined || values.audio !== undefined || values.network !== undefined)) ||
     (!['run', 'build'].includes(command) && values['media-storage'] !== undefined)
   )
     throw new Error('Option unavailable for ' + command + '. See vuefi help.')
@@ -267,8 +270,11 @@ async function main() {
   }
   if (!['build', 'run'].includes(command)) throw new Error(`Unknown command "${command}". Try vuefi help.`)
   const media = values.media ?? 'usb'
-  const { audioDevices, run } = await import('../src/qemu.js')
-  if (command === 'run') audioDevices(false, values.audio)
+  const { audioDevices, networkDevices, run } = await import('../src/qemu.js')
+  if (command === 'run') {
+    audioDevices(false, values.audio)
+    networkDevices(values.network)
+  }
   if (!['usb', 'cdrom', 'folder'].includes(media)) throw new Error('Choose --media usb, cdrom or folder.')
   const { build } = await import('../src/build.js')
   const spinner = progress()
@@ -294,8 +300,16 @@ async function main() {
     )
   }
   if (command === 'run') {
-    log(`  Starting QEMU · ${media} · read-only · no network`)
-    await run(media === 'folder' ? path.join(root, 'dist') : result.iso, media, result.audio, values.audio)
+    if (result.network && values.network !== 'nat')
+      log('  Network disabled. Use vuefi run --network nat for Internet access.')
+    log(`  Starting QEMU · ${media} · read-only · ${values.network === 'nat' ? 'NAT' : 'no network'}`)
+    await run(
+      media === 'folder' ? path.join(root, 'dist') : result.iso,
+      media,
+      result.audio,
+      values.audio,
+      values.network
+    )
   }
 }
 
