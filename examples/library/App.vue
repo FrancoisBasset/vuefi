@@ -12,7 +12,11 @@ const sound = computed(() => soundOnly.value || isSound(file.value.toLowerCase()
 
 function isSound(name) {
   return name.endsWith('.wav') || name.endsWith('.mp3') || name.endsWith('.aac') || name.endsWith('.m4a')
-    || name.endsWith('.mp4') || name.endsWith('.mov') || name.endsWith('.ogg') || name.endsWith('.oga')
+    || name.endsWith('.ogg') || name.endsWith('.oga')
+}
+
+function isMovie(name) {
+  return name.endsWith('.mov') || name.endsWith('.mp4') || name.endsWith('.m4v')
 }
 
 function isPhoto(name) {
@@ -20,8 +24,8 @@ function isPhoto(name) {
 }
 
 function open(path, name) {
-  const lower = name.toLowerCase()
-  if (path !== '' && !lower.endsWith('.vfm') && !lower.endsWith('.avi') && !isSound(lower) && !isPhoto(lower)) {
+  const lower = path.toLowerCase()
+  if (path !== '' && !lower.endsWith('.vfm') && !lower.endsWith('.avi') && !isMovie(lower) && !isSound(lower) && !isPhoto(lower)) {
     note.value = 'Unsupported file. Choose an image, a movie or an audio track.'
     return
   }
@@ -77,11 +81,12 @@ onMounted(() => {
 </script>
 
 <template>
-  <main @keydown.f6="volume" @keydown.f5="refresh"
+  <main @keydown.f7="open('\\EFI\\COVE.MP4', 'Cove')" @keydown.f6="volume" @keydown.f5="refresh"
     @keydown.f2="open('', 'First light')" @keydown.f3="open('\\EFI\\ISLE.BMP', 'ISLE.BMP')"
     @keydown.f4="open('\\EFI\\TIDE.WAV', 'TIDE.WAV')">
     <link rel="attachment" href="./isle.bmp" />
     <link rel="attachment" href="./tide.wav" />
+    <link rel="attachment" href="./cove.mp4" />
     <article>
       <header>
         <h1>Media library</h1>
@@ -121,14 +126,14 @@ onMounted(() => {
               <p>{{ song.currentTime }} / {{ song.duration }} seconds</p>
               <audio ref="song" :file="file" autoplay controls loop/>
             </div>
-            <video v-else ref="movie" :file="file" autoplay controls />
+            <video v-else id="direct" ref="movie" :file="file" autoplay controls />
           </figure>
           <footer>
             <p v-if="image">{{ photo.error ? photo.error : (photo.naturalWidth + ' × ' + photo.naturalHeight) }}</p>
             <p v-else-if="sound">{{ song.error ? song.error : uefi.audioDevice }}</p>
             <p v-else-if="file">{{ movie.error ? movie.error : uefi.audioDevice }}</p>
             <p v-else>{{ uefi.audio ? uefi.audioDevice : 'No audio device' }}</p>
-            <button v-if="file.toLowerCase().endsWith('.vfm')" @click="soundOnly = !soundOnly">
+            <button v-if="file.toLowerCase().endsWith('.vfm') || isMovie(file.toLowerCase())" @click="soundOnly = !soundOnly">
               {{ soundOnly ? 'Video' : 'Audio only' }}
             </button>
             <button v-if="image && photo.animated" @click="photo.value.toggle()">{{ photo.playing ? 'Pause GIF' : 'Play GIF' }}</button>
@@ -139,9 +144,10 @@ onMounted(() => {
         <button @click="open('', 'First light')">F2  Film</button>
         <button @click="open('\\EFI\\ISLE.BMP', 'ISLE.BMP')">F3  Photo</button>
         <button @click="open('\\EFI\\TIDE.WAV', 'TIDE.WAV')">F4  Audio</button>
+        <button @click="open('\\EFI\\COVE.MP4', 'Cove')">F7  MP4</button>
         <div class="space"/>
         <p v-if="note">{{ note }}</p>
-        <p v-else>VFM AVI · WAV MP3 AAC M4A MP4 MOV Ogg · BMP PNG GIF JPEG</p>
+        <p v-else>VFM AVI MP4 MOV · WAV MP3 AAC M4A Ogg · BMP PNG GIF JPEG</p>
       </nav>
     </article>
   </main>
@@ -168,7 +174,7 @@ button {
   background: #2e4653; color: white; font-size: 15px; padding: 10px 15px;
   border-radius: 6px; border-width: 0; outline-color: #93e8ff;
 }
-article > nav p { width: 360px; text-align: right; }
+article > nav p { width: 280px; text-align: right; }
 aside nav button { flex: 1; padding: 10px 0; }
 button:disabled { color: #99acb5; background: #253842; }
 .entry { padding: 7px; background: #243a47; text-align: left; }

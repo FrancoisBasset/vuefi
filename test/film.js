@@ -141,6 +141,34 @@ export async function makeHD(dir, compression = 'adaptive') {
       'take.avi'
     ])
   }
+  if (compression === 'avc')
+    await ffmpeg(dir, [
+      '-i',
+      'hd.mov',
+      '-vf',
+      'fps=24,scale=480:270',
+      '-threads',
+      '1',
+      '-c:v',
+      'libx264',
+      '-profile:v',
+      'baseline',
+      '-pix_fmt',
+      'yuv420p',
+      '-refs',
+      '2',
+      '-g',
+      '12',
+      '-c:a',
+      'aac',
+      '-ar',
+      '44100',
+      '-ac',
+      '2',
+      '-movflags',
+      '+faststart',
+      'take.mp4'
+    ])
   const source = film
     .replace(
       '/>',
@@ -148,11 +176,13 @@ export async function makeHD(dir, compression = 'adaptive') {
     )
     .replace(
       'src="./clip.mp4" controls width="480"',
-      compression === 'avi'
-        ? `:file="'\\\\EFI\\\\TAKE.AVI'" controls width="800"`
-        : compression === 'jpeg'
-          ? 'src="./hd.mov" controls width="800" storage="external" compression="jpeg"'
-          : 'src="./hd.mov" controls width="800" storage="external" quality="hd" fps="30"'
+      compression === 'avc'
+        ? `:file="'\\\\EFI\\\\TAKE.MP4'" formats="mp4" controls width="800"`
+        : compression === 'avi'
+          ? `:file="'\\\\EFI\\\\TAKE.AVI'" formats="avi" controls width="800"`
+          : compression === 'jpeg'
+            ? 'src="./hd.mov" controls width="800" storage="external" compression="jpeg"'
+            : 'src="./hd.mov" controls width="800" storage="external" quality="hd" fps="30"'
     )
     .replace('Device {{ uefi.audioDevice }}', 'Frame {{ player.currentFrame }}/{{ player.frameCount }}')
     .replace(
@@ -161,7 +191,11 @@ export async function makeHD(dir, compression = 'adaptive') {
     )
     .replace(
       '<h1>VueFI / Cinema</h1>',
-      (compression === 'avi' ? '<link rel="attachment" href="./take.avi"/>' : '') +
+      (compression === 'avi'
+        ? '<link rel="attachment" href="./take.avi"/>'
+        : compression === 'avc'
+          ? '<link rel="attachment" href="./take.mp4"/>'
+          : '') +
         '<h1 :class="{looping:player.loop}">Cinema {{ player.videoWidth }} × {{ player.videoHeight }} · {{ player.frameRate }} fps</h1>'
     )
     .replace('</style>', '.looping{background:#a3c7f5}</style>')

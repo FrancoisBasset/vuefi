@@ -17,7 +17,7 @@ const balance = ref(0)
 <template>
   <main>
     <h1>Écoute</h1>
-    <input type="file" accept=".wav,.mp3,.aac,.m4a,.mp4,.mov,.ogg,.oga" v-model="file" />
+    <input type="file" accept=".wav,.mp3,.aac,.m4a,.mp4,.m4v,.mov,.ogg,.oga" v-model="file" />
     <audio ref="sound" :file="file" :balance="balance" autoplay controls />
     <label for="pan">Balance {{ balance }}</label>
     <input id="pan" type="range" min="-100" max="100" step="5" v-model="balance" />
@@ -35,7 +35,7 @@ audio { width: 460px; }
 </style>
 ```
 
-- `:file` accepte les chemins absolus vers un WAV RIFF, un MP3, un AAC-LC (ADTS, M4A, MP4 ou MOV), un Ogg Vorbis ou un VFM contenant du son. Pour les WAV, choisissez un ou deux canaux, entre 8 et 96 kHz et une durée maximale de 240 secondes. Le lecteur ignore les blocs de métadonnées inconnus dans la limite de 256 blocs examinés.
+- `:file` accepte les chemins absolus vers un WAV RIFF, un MP3, un AAC-LC (ADTS, M4A, MP4, M4V ou MOV), un Ogg Vorbis ou un VFM contenant du son. Pour les WAV, choisissez un ou deux canaux, entre 8 et 96 kHz et une durée maximale de 240 secondes. Le lecteur ignore les blocs de métadonnées inconnus dans la limite de 256 blocs examinés.
 - Le lecteur lit par blocs, rééchantillonne à 48 kHz par interpolation linéaire et duplique un canal mono sur les deux sorties. Pour de la musique ou un taux non entier, privilégiez la conversion au build pour bénéficier du rééchantillonneur de FFmpeg.
 - `peakLeft` et `peakRight` renvoient le pic de chaque canal sur 10 ms autour de la position de lecture, en pourcentage après application du volume et de la balance. Ce sont les données décodées du lecteur. Une absence de sortie matérielle reste signalée par `uefi.audio` et `@error`.
 - `play()`, `stop()`, `pause()`, `seekMs()`, `setVolume()`, la vitesse, les raccourcis et les événements sont identiques à ceux du [lecteur vidéo](media.md#programmer-les-commandes). Le volume est un entier entre 0 et 100.
@@ -64,7 +64,7 @@ Copiez un fichier MP3 dans un dossier de la clé, puis sélectionnez-le dans le 
 
 ## Ouvrir un M4A
 
-Sélectionnez un fichier `.m4a`, `.mp4` ou `.mov` dans le lecteur ci-dessus. Il lit la première piste audio AAC-LC. Par exemple, pour écouter le commentaire d’un film, vous pouvez ouvrir le MP4 directement avec `<audio :file="file" controls />`. Les images restent sur le volume. Pour embarquer le son du fichier, utilisez `<audio src="./film.mp4" controls />`.
+Sélectionnez un fichier `.m4a`, `.mp4`, `.m4v` ou `.mov` dans le lecteur ci-dessus. Il lit la première piste audio AAC-LC. Par exemple, pour écouter le commentaire d’un film, vous pouvez ouvrir le MP4 directement avec `<audio :file="file" controls />`. Les images restent sur le volume. Pour afficher les images et lire le son ensemble, utilisez [le lecteur vidéo](mp4.md). Pour embarquer le son du fichier, utilisez `<audio src="./film.mp4" controls />`.
 
 - Le [lecteur du conteneur](../runtime/isom.h) vérifie que les paquets appartiennent aux blocs locaux de données et enregistre leurs positions. Les tables peuvent précéder ou suivre le contenu. La lecture audio utilise une fenêtre de 64 Kio, y compris si le film est entrelacé avec le son.
 - La première piste audio doit être au format `mp4a`, AAC-LC à 1 024 échantillons par trame, mono ou stéréo, aux fréquences indexées de 7 350 à 96 000 Hz. Le fichier est limité à 256 Mio et la piste lue à 240 secondes. Le lecteur accepte les positions de paquets sur 32 ou 64 bits.

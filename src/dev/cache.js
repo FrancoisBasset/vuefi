@@ -8,6 +8,7 @@ import { PreviewMediaCache } from './media-cache.js'
 // evaluation of source expressions in the browser is required.
 export class PreviewCache {
   media = new PreviewMediaCache()
+  #decoder
   #signature
   #object
   #closed = false
@@ -26,8 +27,14 @@ export class PreviewCache {
     for (const name of program.attachments.keys()) feed(external.get(name).data)
     return hash.digest('hex')
   }
+  get decoder() {
+    return this.#decoder
+  }
+  set decoder(entry) {
+    if (!this.#closed) this.#decoder = entry
+  }
   get bytes() {
-    return this.#object?.bytes ?? 0
+    return (this.#object?.bytes ?? 0) + (this.decoder?.data.length ?? 0)
   }
   async reuse(key, dir) {
     const object = this.#object
@@ -91,6 +98,7 @@ export class PreviewCache {
   }
   close() {
     this.#closed = true
+    this.#decoder = undefined
     this.#signature = this.#object = undefined
     this.media.close()
   }

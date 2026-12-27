@@ -168,3 +168,22 @@ Dans la médiathèque, la différence de 36 Kio couvre le décodeur, sa licence 
 Sur un lecteur qui ouvre un seul fichier WAV, l’ajout de `formats="wav"` à `<audio :file="file">` a retiré **129 024 octets** de l’EFI et **2 621 440 octets** de la mémoire linéaire de l’aperçu. Ces valeurs comparent deux compilations du même composant sous Linux x64 avec Node 24, dans la version 0.53.0. Les échantillons fournis au mixeur sont identiques.
 
 Reproduisez la comparaison avec `node test/formats.test.js`. Le test compare les octets PE, les licences incluses, la mémoire initiale WebAssembly et le signal stéréo. Les tailles exactes varient selon le compilateur. Les lecteurs qui permettent plusieurs types de fichier partagent la réserve de décodage entre les pistes successives d’un même élément dans l’aperçu. Le firmware réserve la mémoire du format ouvert à chaque changement de source.
+
+## MP4 direct et VFM3 sur un même film
+
+Le film [Cove](mp4.md) pèse 903 271 octets en MP4. Il contient 288 images de 384 × 216 pixels en H.264 Baseline à 24 images/s et du son AAC-LC. Le test affiche une fenêtre de 800 × 450 sur un écran de 1280 × 800. Il utilise un disque optique virtuel en lecture seule et 256 Mio dans QEMU TCG avec OVMF, sans carte son. Les deux variantes lisent le support. Les résultats sont les médianes de trois passages alternés par variante avec d’autres compilations sur l’hôte.
+
+| Mesure | MP4 direct | Conversion en VFM3 |
+| --- | ---: | ---: |
+| Taille du lecteur EFI seul, en octets | 436 224 | 244 736 |
+| Mémoire libre signalée dans la VM, en Mio | 191 | 195 |
+| Rappels par seconde pendant le film seul | 37,0 | 28,4 |
+| Changements d’image par seconde, film seul | 24,0 | 23,5 |
+| Changements d’image par seconde avec Canvas et SVG animés | 21,3 | 20,0 |
+
+Sur un intervalle de quatre secondes, le MP4 atteint sa cadence nominale. Le lecteur VFM3 affiche deux images de moins sur les 96 attendues. Les tracés simultanés font sauter des images. Le résultat varie avec le contenu du film et les ressources de la machine. Un `<video :file>` réserve de quoi lire jusqu’à 720p. Le lecteur de la version convertie connaît la résolution exacte à la compilation. Le compteur, compilé à chaque passage, reste à 181 760 octets.
+
+```sh
+VUEFI_BENCH_VIDEO=avc npm run benchmark
+VUEFI_BENCH_VIDEO=cove-vfm npm run benchmark
+```

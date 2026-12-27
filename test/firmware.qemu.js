@@ -29,7 +29,7 @@ async function boot(t, name, background, media = 'folder', pointing = 'tablet') 
     if (name !== 'film')
       await fs.writeFile(path.join(project, 'App.vue'), film.replace('<video ', '<video storage="external" '))
   } else if (name === 'hd') await makeHD(project)
-  else if (name === 'jpeg' || name === 'avi') await makeHD(project, name)
+  else if (name === 'jpeg' || name === 'avi' || name === 'avc') await makeHD(project, name)
   else if (name === 'phrases') await makePhrases(project)
   else if (name === 'loop') await makeFloatLoop(project, 'pcm_f64le')
   else if (name === 'camera') {
@@ -810,6 +810,53 @@ test(
 )
 
 test(
+  'OVMF · direct MP4 from the library on USB matches the preview after a pointer seek',
+  { timeout: 120000 },
+  async (t) => {
+    const { ui, keys, move, input, until, capture, shot } = await boot(t, 'library', 0x10191f, 'usb', 'hda')
+    await keys('f7')
+    ui.app.key(65553)
+    const { x, y, w, h } = ui.id('direct')
+    const value = (f, i, j) => f.rgb[(y + j) * f.w + x + i]
+    await until((f) => value(f, 10, h - 18) === 0xf5f5f5, 'Cove playing')
+    async function clickAt(dx, dy) {
+      await move(x + dx, y + dy)
+      ui.app.pointer(x + dx, y + dy, 0)
+      await input('mouse_button 1')
+      ui.app.pointer(x + dx, y + dy, 1)
+      await input('mouse_button 0')
+      ui.app.pointer(x + dx, y + dy, 0)
+    }
+    await clickAt(15, h - 18)
+    await until((f) => value(f, 10, h - 18) === 0x242424, 'Cove paused')
+    // The timeline of the 460 px control spans [182,328] relative to its left edge.
+    await clickAt(255, h - 18)
+    await move(40, 40)
+    ui.app.pointer(40, 40, 0)
+    function match(frame) {
+      for (let j = 2; j < h - 2; j++)
+        for (let i = 2; i < w - 2; i++) {
+          const at = (y + j) * frame.w + x + i
+          if (frame.rgb[at] !== ui.rgb[at]) return false
+        }
+      return true
+    }
+    const image = await until(match, 'paused frame at six seconds')
+    await capture('library-cove', image)
+    await delay(350)
+    assert.ok(match(await shot()), 'a paused movie should not advance')
+    await clickAt(15, h - 18)
+    await until((f) => {
+      if (value(f, 10, h - 18) !== 0xf5f5f5) return false
+      let changed = 0
+      for (let j = 4; j < h - 38; j += 4)
+        for (let i = 4; i < w - 4; i += 4) if (value(f, i, j) !== value(image, i, j)) changed++
+      return changed > 100
+    }, 'Cove resumed')
+  }
+)
+
+test(
   'OVMF · clipped Canvas, masked SVG, tablet strokes, eraser and pixel undo',
   { timeout: 90000 },
   async (t) => {
@@ -1043,7 +1090,8 @@ test(
 for (const [kind, size, rate, target] of [
   ['hd', '1280 × 720', 30, '40/90'],
   ['jpeg', '480 × 270', 24, '32/72'],
-  ['avi', '480 × 270', 24, '32/72']
+  ['avi', '480 × 270', 24, '32/72'],
+  ['avc', '480 × 270', 24, '32/72']
 ])
   test(
     `OVMF · ${kind} media on ISO uses indexed ${rate} fps images with matching seek and moving overlay`,

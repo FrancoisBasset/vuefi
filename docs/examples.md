@@ -28,7 +28,7 @@ Dans [le menu](../tools/showcase/App.vue), choisissez un onglet avec **F1**, **F
 | [cinema](../examples/cinema/App.vue) | Lancez un film sous-titré et un son. [Superposez deux voix avec WebVTT](captions.md). [FFmpeg et audio stéréo](media.md). |
 | [audio](../examples/audio/App.vue) | **N** change de paysage sonore, **L** agit sur la boucle. [Lire et mixer du son](audio.md). FFmpeg requis. |
 | [viewer](../examples/viewer/App.vue) | **Z** agrandit, **R** tourne, **S** lance le diaporama et **G** ouvre ou suspend le GIF animé du disque. [Ouvrir une photo](images.md). |
-| [library](../examples/library/App.vue) | **F2**, **F3** et **F4** ouvrent respectivement la vidéo, la photo et le son du disque. **F5** actualise les entrées, **F6** change de volume. FFmpeg requis pour préparer le film fourni. Lecture directe des [AVI Motion JPEG](avi.md) du volume. |
+| [library](../examples/library/App.vue) | **F2**, **F3** et **F4** ouvrent respectivement la vidéo, la photo et le son du disque. **F5** actualise les entrées, **F6** change de volume. **F7** ouvre [Cove, un MP4 avec son AAC-LC](mp4.md) depuis le volume. Le lecteur accepte aussi les [AVI Motion JPEG](avi.md). La version fournie a besoin de FFmpeg pour le film de **F2**. |
 
 ## Essayer un modèle
 

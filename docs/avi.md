@@ -1,6 +1,6 @@
 # Lire un AVI depuis une clé
 
-Un lecteur `<video :file="path">` peut ouvrir un fichier AVI contenant des images Motion JPEG et, en option, une piste PCM. L'application lit les octets du disque elle-même. La machine de développement peut aussi compiler ce lecteur sans FFmpeg. Pour les fichiers MP4, WebM ou AVI utilisant un autre codec, utilisez [la conversion automatique par `src`](media.md) ou `vuefi media`.
+Un lecteur `<video :file="path">` peut ouvrir un fichier AVI contenant des images Motion JPEG et, en option, une piste PCM. L'application lit les octets du disque elle-même. La machine de développement peut aussi compiler ce lecteur sans FFmpeg. Pour les MP4, M4V et MOV compatibles, voir le [lecteur H.264 et Motion JPEG](mp4.md). Pour les fichiers WebM ou un autre codec, utilisez [la conversion automatique par `src`](media.md) ou `vuefi media`.
 
 ## Premier essai
 

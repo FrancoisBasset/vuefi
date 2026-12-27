@@ -7,3 +7,5 @@ runtime/vendor/stb_vorbis.c -text linguist-vendored=true -diff
 runtime/vendor/vorbis.patch -text whitespace=-blank-at-eol
 # The two changes to Miniaac are recorded in runtime/vendor/maac.patch.
 runtime/vendor/maac.h -text linguist-vendored=true -diff
+# Unmodified H.264 decoder sources and upstream notices.
+runtime/vendor/avc/** -text linguist-vendored=true -diff

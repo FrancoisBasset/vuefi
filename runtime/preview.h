@@ -51,10 +51,38 @@ static void reader_close(Reader *r) {
     r->handle = 0;
 }
 #if USE_STREAM
+#if USE_MOVIE
+// Reserve one slot per possible file-backed movie. Other media, including
+// converted films, never need this memory.
+static MovieStream movies[MOVIE_COUNT];
+static int movie_reserve(MovieStream *m, u32 bytes) {
+    static u64 workspace[MOVIE_COUNT][AVC_MAX_BYTES / 8];
+    if (bytes > AVC_MAX_BYTES) return 0;
+    m->state = workspace[m - movies];
+    return 1;
+}
+#endif
 static Stream *file_open(Player *p, Text path, int format, int *error) {
     static Stream streams[PLAYER_COUNT];
     Stream *s = &streams[p - players];
     if (!reader_open(&s->source, path)) return 0;
+#if USE_MOVIE
+    s->movie = 0;
+    if (format == STREAM_MOVIE) {
+        for (int idx = 0; idx < MOVIE_COUNT; idx++) {
+            if (!movies[idx].active) {
+                s->movie = &movies[idx];
+                s->movie->active = 1;
+                break;
+            }
+        }
+        if (!s->movie) {
+            reader_close(&s->source);
+            *error = NO_SPACE;
+            return 0;
+        }
+    }
+#endif
     // A player can only have one active source. Reuse its decoder
     // storage on a track switch, just as the firmware reuses its pool.
 #if USE_AAC || USE_MP3 || USE_VORBIS || USE_AVI
@@ -90,6 +118,9 @@ static Stream *file_open(Player *p, Text path, int format, int *error) {
     return s;
 }
 static void file_close(Stream *s) {
+#if USE_MOVIE
+    if (s->movie) s->movie->active = 0;
+#endif
     reader_close(&s->source);
 }
 #endif

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.54.0 · Open a movie from disk
+
+- Press **F7** in the [library](examples/library/App.vue) to play the supplied [Cove MP4](docs/mp4.md) directly on a bootable volume. Switch between film and soundtrack with the same file.
+- Open local MP4, M4V and MOV files with H.264 Baseline or Motion JPEG and optional AAC-LC. Read variable timestamps, seek from indexed frames and synchronize audio on one clock. Other profiles still work through the normal `src` conversion path when supported by FFmpeg.
+- Build the [freestanding decoder](runtime/vendor/README.md#h264bsd) in a separate object only for file readers that include these extensions. Reuse that object in development. To keep the earlier video reader set, specify `formats="vfm,avi"`.
+- Compare reference images, seeks and audio samples, read the unconverted attachment in QEMU and exercise motion and stereo HD Audio in VirtualBox.
+
 ## 0.53.0 · Choose file decoders
 
 - Set `formats="wav,mp3"` on `<audio :file>` or `formats="vfm"` on `<video :file>` to limit the extensions that a player can open. Omit it for the original behavior. Each reader has its own list, including in repeated components.

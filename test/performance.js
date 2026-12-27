@@ -30,7 +30,20 @@ test(
   async (t) => {
     const project = await scratch(t)
     let source = await fs.readFile(new URL('./fixtures/performance.vue', import.meta.url), 'utf8')
-    if (['adaptive', 'jpeg'].includes(process.env.VUEFI_BENCH_VIDEO)) {
+    if (['avc', 'cove-vfm'].includes(process.env.VUEFI_BENCH_VIDEO)) {
+      const mode = process.env.VUEFI_BENCH_VIDEO
+      await fs.copyFile(path.join(example('library'), 'cove.mp4'), path.join(project, 'cove.mp4'))
+      if (mode === 'avc') {
+        source = source
+          .replace('<h1>Refresh rate', '<link rel="attachment" href="./cove.mp4"/><h1>Refresh rate')
+          .replace('src="./flight.mp4"', `:file="'\\\\EFI\\\\COVE.MP4'" formats="mp4"`)
+      } else
+        source = source.replace(
+          'src="./flight.mp4"',
+          'src="./cove.mp4" storage="external" compression="jpeg"'
+        )
+      t.diagnostic('384 × 216, 24 fps external, Cove · ' + mode)
+    } else if (['adaptive', 'jpeg'].includes(process.env.VUEFI_BENCH_VIDEO)) {
       const mode = process.env.VUEFI_BENCH_VIDEO
       await ffmpeg(project, [
         '-f',

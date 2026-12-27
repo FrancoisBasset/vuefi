@@ -1,6 +1,6 @@
 # Vidéo et son dans une application EFI
 
-[Sous-titres](captions.md) · [Lecteur audio](audio.md) · [Lecteur AVI](avi.md) · [Images du disque](images.md) · [Médiathèque](../examples/library/App.vue)
+[Sous-titres](captions.md) · [Lecteur audio](audio.md) · [Lecteur AVI](avi.md) · [Lecteur MP4](mp4.md) · [Images du disque](images.md) · [Médiathèque](../examples/library/App.vue)
 
 Le modèle [cinema](../examples/cinema/App.vue) lit un court métrage original avec une piste sonore, des sous-titres WebVTT et un effet sonore WAV indépendant. L’animation, le poster et les sons sont reproductibles avec [le générateur](../tools/make-film.js).
 
@@ -64,7 +64,7 @@ Pour ajouter un film après le build, utilisez `npx vuefi media mon-film.mp4 --c
 
 `npx vuefi build --media-storage external` force le stockage séparé pour le projet et ses applications secondaires. Les valeurs `auto` et `embedded` fonctionnent aussi. L’option peut être passée à `run`. **L’ISO inclut tous les fichiers générés pour ce build.** Si vous copiez les fichiers sur un volume FAT, copiez le dossier `dist/EFI` entier à la racine. Gardez les noms et les chemins. `--no-iso` conserve les fichiers nécessaires au démarrage.
 
-Pour choisir un média après le démarrage, utilisez `<video :file="path" controls />` ou `<audio :file="path" controls />`. Une chaîne vide met le lecteur en attente. Pour la vidéo, la valeur de `path` doit être un chemin absolu de fichier VFM ou [AVI Motion JPEG](avi.md), éventuellement préfixé par le [volume](uefi.md#parcourir-le-volume), par exemple la valeur de `<input type="file" accept=".avi,.vfm" v-model="path" />`. Le lecteur vidéo attend des images et le lecteur audio une piste audio. `<audio :file>` accepte aussi les [WAV entiers ou flottants, MP3, AAC-LC (ADTS, M4A, MP4, MOV) et Ogg Vorbis](audio.md) du disque, sans étape de conversion. Avec `npx vuefi media mon-film.mp4`, créez un fichier `mon-film.vfm` près du fichier original pour un volume de test. Cette commande refuse d’écraser un fichier existant. Les sources `src` du template ne nécessitent aucune commande supplémentaire.
+Pour choisir un média après le démarrage, utilisez `<video :file="path" controls />` ou `<audio :file="path" controls />`. Une chaîne vide met le lecteur en attente. Pour la vidéo, la valeur de `path` doit être un chemin absolu de fichier VFM, [AVI Motion JPEG](avi.md) ou [MP4, M4V ou MOV](mp4.md), éventuellement préfixé par le [volume](uefi.md#parcourir-le-volume), par exemple la valeur de `<input type="file" accept=".avi,.mp4,.mov,.m4v,.vfm" v-model="path" />`. Le lecteur vidéo attend des images et le lecteur audio une piste audio. `<audio :file>` accepte aussi les [WAV entiers ou flottants, MP3, AAC-LC (ADTS, M4A, MP4, M4V, MOV) et Ogg Vorbis](audio.md) du disque, sans étape de conversion. Avec `npx vuefi media mon-film.mp4`, créez un fichier `mon-film.vfm` près du fichier original pour un volume de test. Cette commande refuse d’écraser un fichier existant. Les sources `src` du template ne nécessitent aucune commande supplémentaire.
 
 Un fichier manquant, illisible ou mal formé déclenche `@error` et renseigne `$event.error`. Les autres contrôles restent utilisables. Remettez le fichier au bon endroit et appelez `player.value.load()` pour réessayer. L’aperçu inclut dans sa mémoire les fichiers externes déterminés au build et les présente dans son faux répertoire `\\EFI`. Il ne découvre aucun volume de la machine hôte.
 
@@ -94,7 +94,7 @@ audio { width: 440px; }
 ```
 
 - `accept` filtre le sélecteur. `formats` limite les extensions autorisées par ce lecteur, y compris si un autre lecteur de la même application ouvre d’autres formats.
-- Pour l’audio, choisissez parmi `wav, mp3, aac, m4a, mp4, mov, ogg, oga, vfm`. Pour la vidéo, utilisez `vfm, avi`. Les majuscules et le point initial sont facultatifs. `formats=".OGG, .OGA"` inclut les deux extensions, avec un seul décodeur Vorbis.
+- Pour l’audio, choisissez parmi `wav, mp3, aac, m4a, mp4, m4v, mov, ogg, oga, vfm`. Pour la vidéo, utilisez `vfm, avi, mp4, m4v, mov`. Les majuscules et le point initial sont facultatifs. `formats=".OGG, .OGA"` inclut les deux extensions, avec un seul décodeur Vorbis.
 - La liste est littérale. Sa modification demande une nouvelle compilation. Une extension inconnue, répétée ou absente est signalée à la compilation. Un chemin exclu déclenche `@error` et le message cite les extensions admises. Le décodeur vérifie aussi le contenu réel.
 - L’attribut s’utilise exclusivement avec `:file`. Pour `src` et `:src`, VueFI connaît déjà les médias du projet et sélectionne automatiquement le code utile. Les [mesures de taille](performance.md#sélection-des-décodeurs) montrent le gain sur un lecteur de fichiers.
 
@@ -185,7 +185,7 @@ Dans le script, utilisez `film.value.play()`. Dans le template, `film.play()` es
 - `setBalance(n)` ou `film.value.balance = n` ajuste la balance. `@volumechange` transmet la valeur retenue. La propriété CSS `accent-color` personnalise les barres de lecture et de volume.
 - `seek(s)` et `seekMs(ms)` déplacent la tête de lecture. `currentTime` est en secondes entières et `duration` est arrondie à la seconde supérieure. Utilisez `currentTimeMs` et `durationMs` pour la précision.
 - `volume`, `muted`, `loop`, `playbackRate`, `currentTime` et `currentTimeMs` sont modifiables. Les quatre premiers disposent aussi de `setVolume(n)`, `setMuted(bool)`, `setLoop(bool)` et `setPlaybackRate(n)`.
-- `videoWidth`, `videoHeight`, `frameRate` et `frameCount` décrivent les images du lecteur. `frameRateNumerator` et `frameRateDenominator` permettent de retrouver la cadence exacte des AVI. `currentFrame` est l’indice courant, à partir de zéro. Ces propriétés en lecture seule renvoient zéro en l’absence de vidéo chargée.
+- `videoWidth`, `videoHeight`, `frameRate` et `frameCount` décrivent les images du lecteur. `frameRateNumerator` et `frameRateDenominator` permettent de retrouver la cadence exacte des AVI et la cadence moyenne du [lecteur MP4](mp4.md). Pour une cadence variable, `currentFrame` suit la table des durées. `currentFrame` est l’indice courant, à partir de zéro. Ces propriétés en lecture seule renvoient zéro en l’absence de vidéo chargée.
 - `playing`, `paused`, `ended`, `fullscreen`, `duration`, `durationMs`, `audioAvailable` et `error` sont en lecture seule.
 - `peakAt(i, colonnes, 'left')` lit la crête d’une portion de la piste préparée à la compilation. Contrairement aux indicateurs instantanés `peakLeft` et `peakRight`, cette valeur sert à dessiner la piste entière même à l’arrêt. [Forme d’onde et repères dans Cue Studio](studio.md).
 - Événements disponibles `@loadedmetadata`, `@play`, `@pause`, `@ended`, `@timeupdate`, `@seeking`, `@seeked`, `@volumechange`, `@ratechange` et `@error`. Par exemple, `@timeupdate="ms = $event.currentTimeMs"` met à jour une ref environ quatre fois par seconde. Les événements identiques sont regroupés par rendu. En boucle, la lecture repart sans événement de fin.

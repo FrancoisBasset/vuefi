@@ -88,7 +88,8 @@ async function linkProject(project, preview, onStage, storage, previewCache) {
         ...(program.wuffs ? ['runtime/vendor/LICENSE-MIT'] : []),
         ...(program.mp3 ? ['runtime/vendor/LICENSE-CC0'] : []),
         ...(program.vorbis ? ['runtime/vendor/LICENSE-stb'] : []),
-        ...(program.aac ? ['runtime/vendor/LICENSE-maac'] : [])
+        ...(program.aac ? ['runtime/vendor/LICENSE-maac'] : []),
+        ...(program.movies ? ['runtime/vendor/avc/NOTICE.md', 'runtime/vendor/avc/LICENSE-APACHE'] : [])
       ].map((name) => fs.readFile(new URL('../' + name, import.meta.url), 'utf8'))
     )
     const metadata = `__attribute__((used,section(".vuefi"))) const u8 vuefi_notices[] = ${bytes(notices.join('\n'))};\n`
@@ -135,6 +136,30 @@ async function linkProject(project, preview, onStage, storage, previewCache) {
     const signature = previewCache?.signature(program, header, [...tools.cc, ...machine, ...flags], external)
     const previous = await previewCache?.reuse(signature, cwd)
     if (!previous) await native(tools.cc, [...machine, ...flags, '-c', 'app.c', '-o', 'app.o'], opts)
+    if (program.movies) {
+      // A separate translation unit keeps codec macros local and allows
+      // the hot prediction/deblocking loops to optimize for throughput.
+      const decoder = path.join(runtime, 'avc.c')
+      const args = [
+        ...machine,
+        ...flags,
+        '-O2',
+        '-fno-strict-aliasing',
+        '-ffunction-sections',
+        '-fdata-sections',
+        '-c',
+        decoder,
+        '-o',
+        'avc.o'
+      ]
+      const key = previewCache && JSON.stringify([...tools.cc, ...args])
+      if (key && previewCache.decoder?.key === key) {
+        await fs.writeFile(path.join(cwd, 'avc.o'), previewCache.decoder.data)
+      } else {
+        await native(tools.cc, args, opts)
+        if (key) previewCache.decoder = { key, data: await fs.readFile(path.join(cwd, 'avc.o')) }
+      }
+    }
     const styles = program.styleValues
     if (styles?.length) {
       await fs.writeFile(path.join(cwd, 'values.c'), `int vuefi_css[]={${styles.join(',')}};\n`)
@@ -158,6 +183,7 @@ async function linkProject(project, preview, onStage, storage, previewCache) {
           'app.o'
         ]
     if (styles?.length) link.push('values.o')
+    if (program.movies) link.push('avc.o')
     await native(tools[target], link, opts)
     const data = await fs.readFile(path.join(cwd, 'app.' + target))
     if (preview) {

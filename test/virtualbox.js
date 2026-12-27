@@ -208,7 +208,8 @@ test('VirtualBox · media, paths and stereo capture', { timeout: 420000 }, async
     ['hda', 'hda'],
     ['ac97', 'ac97'],
     ['VFM3 / HDA', 'hda', 'jpeg'],
-    ['AVI / HDA', 'hda', 'avi']
+    ['AVI / HDA', 'hda', 'avi'],
+    ['H264 / HDA', 'hda', 'avc']
   ])
     await t.test(label, async (t) => {
       let image = iso

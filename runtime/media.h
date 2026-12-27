@@ -132,7 +132,11 @@ enum {
     BAD_AVI,
     BAD_OGG,
     BAD_AAC,
-    BAD_M4A
+    BAD_M4A,
+    BAD_MOVIE,
+    BAD_VIDEO_TRACK,
+    BAD_SOUND_TRACK,
+    BAD_AVC
 };
 static Text media_error(Player *p) {
     switch (p->error) {
@@ -169,6 +173,16 @@ static Text media_error(Player *p) {
     case BAD_MP3:
         return L"Invalid or unsupported MP3";
 #endif
+#if USE_MOVIE
+    case BAD_MOVIE:
+        return L"Use a local MP4 or MOV with a video track";
+    case BAD_VIDEO_TRACK:
+        return L"Use H.264 Baseline or Motion JPEG, up to 720p";
+    case BAD_AVC:
+        return L"Unsupported H.264 frame or damaged video";
+    case BAD_SOUND_TRACK:
+        return L"Use AAC-LC or a silent movie";
+#endif
     case READ_FAILED:
         return L"Media read failed";
     case NO_SPACE:
@@ -192,6 +206,9 @@ static int media_period(Player *p) {
 #if USE_AVI
     if (p->stream && p->stream->avi) return p->stream->avi->period;
 #endif
+#if USE_MOVIE
+    if (p->stream && p->stream->movie) return p->stream->movie->period;
+#endif
     if (p->stream && p->stream->source_rate != 48000) {
         Stream *s = p->stream;
         int frames = s->source_bytes / (s->channels * s->byte_width);
@@ -207,6 +224,12 @@ static void media_position(Player *p, int ms) {
 }
 static int media_rate(Player *p, int denominator) {
     if (!p->clip || !p->clip->frames) return 0;
+#if USE_MOVIE
+    if (p->stream && p->stream->movie) {
+        const struct MovieStream *m = p->stream->movie;
+        return denominator ? m->scale : m->rate;
+    }
+#endif
 #if USE_AVI
     if (p->stream && p->stream->avi) {
         const struct AviStream *a = p->stream->avi;
@@ -217,6 +240,9 @@ static int media_rate(Player *p, int denominator) {
 }
 static int media_frame(Player *p) {
     if (!p->clip || !p->clip->frames) return 0;
+#if USE_MOVIE
+    if (p->stream && p->stream->movie) return movie_frame(p->stream, p->phase);
+#endif
 #if USE_AVI
     if (p->stream && p->stream->avi) {
         const struct AviStream *a = p->stream->avi;

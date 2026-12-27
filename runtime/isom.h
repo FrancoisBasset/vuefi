@@ -12,7 +12,7 @@ typedef struct {
     u32 examined, scale;
 } IsoMovie;
 typedef struct {
-    IsoBox desc, sizes, times, chunks, offsets, sync;
+    IsoBox desc, sizes, times, chunks, offsets, sync, track;
     u32 codec, scale, count, unit, chunk_count, map_count, offset_width;
     u32 skip, duration, lead;
 } IsoTrack;
@@ -181,6 +181,7 @@ static int iso_track(IsoMovie *m, IsoTrack *t, const char *handler, u32 max) {
         const u8 *p = iso_part(m, hdlr, 0, 12);
         if (!p) return 0;
         if (!iso_is(iso_u32(p + 8), handler)) continue;
+        t->track = track;
         if (!iso_find(m, mdia, "mdhd", &mdhd, 0) || !(t->scale = iso_clock(m, mdhd)) ||
             !iso_find(m, mdia, "minf", &minf, 0) || !iso_local(m, minf) ||
             !iso_find(m, minf, "stbl", &stbl, 0) || !iso_edits(m, t, track) || !iso_table(m, t, stbl, max))

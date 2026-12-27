@@ -216,6 +216,14 @@ static void reader_close(Reader *r) {
     r->handle = 0;
 }
 #if USE_STREAM
+#if USE_MOVIE
+static int movie_reserve(MovieStream *m, u32 bytes) {
+    void *state = 0;
+    if (bs->alloc(2, bytes, &state)) return 0;
+    m->state = state;
+    return 1;
+}
+#endif
 #if USE_VORBIS
 static int vorbis_read(Stream *s) {
     void *input = 0;
@@ -232,6 +240,9 @@ static int vorbis_read(Stream *s) {
 static Stream *file_open(Player *p, Text path, int format, int *error) {
     void *buffer = 0;
     usize bytes = sizeof(Stream);
+#if USE_MOVIE
+    if (format == STREAM_MOVIE) bytes += sizeof(MovieStream);
+#endif
 #if USE_AAC
     if (stream_uses_aac(format)) bytes += sizeof(AacStream);
 #endif
@@ -271,12 +282,22 @@ static Stream *file_open(Player *p, Text path, int format, int *error) {
         }
     }
 #endif
+#if USE_MOVIE
+    s->movie = format == STREAM_MOVIE ? (MovieStream *)(s + 1) : 0;
+    if (s->movie) {
+        s->movie->state = 0;
+        s->aac = (AacStream *)(s->movie + 1);
+    }
+#endif
 #if USE_AVI
     s->avi = format == STREAM_AVI ? (struct AviStream *)(s + 1) : 0;
 #endif
     return s;
 }
 static void file_close(Stream *s) {
+#if USE_MOVIE
+    if (s->movie && s->movie->state) bs->free(s->movie->state);
+#endif
 #if USE_VORBIS
     if (s->vorbis) bs->free((void *)s->vorbis->input);
 #endif

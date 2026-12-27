@@ -71,6 +71,10 @@ try {
     'minimp3.h',
     'stb_vorbis.c',
     'maac.h',
+    'avc/NOTICE.md',
+    'avc/LICENSE-APACHE',
+    'avc/h264bsd_decoder.c',
+    'freestanding/memory.h',
     'LICENSE-maac',
     'vorbis.patch',
     'LICENSE-stb',
@@ -164,6 +168,21 @@ try {
   assert.deepEqual(await fs.readFile(path.join(movie, 'dist/EFI/DETAIL.AVI')), original)
   assert.ok((await fs.readFile(path.join(movie, 'dist/vuefi.iso'))).includes(original))
   console.log('✓ Installed CLI packaged a direct AVI player without a converter')
+  const reel = path.join(cwd, 'mp4-player')
+  await fs.mkdir(reel)
+  const cove = await fs.readFile(path.join(base, 'library', 'cove.mp4'))
+  await fs.writeFile(path.join(reel, 'cove.mp4'), cove)
+  await fs.writeFile(path.join(reel, 'App.vue'), aviProject(['cove.mp4']).replace('.avi"', '.mp4"'))
+  await exec(process.execPath, [cli, 'build'], {
+    cwd: reel,
+    env: { ...process.env, VUEFI_FFMPEG: absent, VUEFI_FFPROBE: absent }
+  })
+  assert.deepEqual(await fs.readFile(path.join(reel, 'dist/EFI/COVE.MP4')), cove)
+  const mp4 = await fs.readFile(path.join(reel, 'dist/EFI/BOOT/BOOTX64.EFI'))
+  inspectEFI(mp4)
+  assert.ok(mp4.includes('Sam Leitch'))
+  assert.ok((await fs.readFile(path.join(reel, 'dist/vuefi.iso'))).includes(cove))
+  console.log('✓ Installed CLI built an H.264 and AAC player without a converter')
   const journal = path.join(cwd, 'flight-log')
   await fs.mkdir(journal)
   await makeRecipe(journal, 'unicode')

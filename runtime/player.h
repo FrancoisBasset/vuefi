@@ -106,10 +106,24 @@ static u16 video_frame[VIDEO_CAPACITY];
 #if USE_MJPEG
 #include "mjpeg.h"
 #endif
+#if USE_MOVIE
+#include "movie_frame.h"
+#endif
 static int read_frame(Player *p, int frame) {
     const Clip *clip = p->clip;
     int total = clip->width * clip->height;
     if (total > COUNT(video_frame)) return 0;
+#if USE_MOVIE
+    if (p->stream && p->stream->movie) {
+        u32 offset = p->stream->offsets[frame];
+        if (cached_player == p && cached_offset == offset) return 1;
+        cached_player = 0;
+        if (!movie_decode(p->stream, frame)) return 0;
+        cached_player = p;
+        cached_offset = offset;
+        return 1;
+    }
+#endif
     // Keep only directory indices. Normal playback applies one patch
     // directly to the cached pixels. A seek or a second visible player
     // may require a key frame and up to VFM_MAX_PATCHES patches.
@@ -164,7 +178,12 @@ static int current_frame(Player *p) {
     if (frame < 0 || !read_frame(p, frame)) {
 #if USE_STREAM
         if (p->stream) {
-            stream_error(p, READ_FAILED);
+#if USE_MOVIE
+            if (p->stream->movie && p->stream->movie->config.start)
+                stream_error(p, BAD_AVC);
+            else
+#endif
+                stream_error(p, READ_FAILED);
             return 0;
         }
 #endif

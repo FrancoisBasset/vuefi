@@ -58,7 +58,7 @@ Les balises de structure créent des boîtes dans l’arbre de rendu. D’autres
 | `canvas` | 🟡 | [Contexte 2D](canvas.md), chemins, images, texte, transformations et pixels. Pas de WebGL. |
 | `svg` | 🟡 | [Formes, groupes et tracés réactifs](#svg). |
 | `math` | 🟡 | [MathML de présentation](#mathml). |
-| `video` | 🟡 | [Lecture native](media.md) d’un média préparé pendant la compilation ou [d’un AVI Motion JPEG](avi.md) sur disque. |
+| `video` | 🟡 | [Lecture native](media.md) d’un média préparé, d’un [AVI Motion JPEG](avi.md) ou d’un [MP4, M4V ou MOV](mp4.md) sur disque. |
 | `audio` | ⚠️ | [Lecteurs et mixage](audio.md), [crêtes des pistes préparées avec `peakAt`](studio.md). La sortie dépend d’un contrôleur compatible. |
 | `track` | 🟡 | Jusqu’à 8 pistes WebVTT locales, sélection, langue et libellé. [Quatre répliques simultanées, styles, position et voix](captions.md). |
 | `iframe` | 🟡 | [Vue locale compilée](documents.md#fichiers-et-métadonnées) avec événements isolés. Mémoire partagée avec l’application. |
@@ -204,12 +204,12 @@ Ajoutez le préfixe `@`. Les [gestes et raccourcis](input.md) dépendent du pilo
 
 ## Formats
 
-**`src`** désigne un fichier du projet à compiler. **`:file`** lit un chemin pendant l’exécution. Placer un MP4 brut sur une clé après la compilation ne le convertit pas. Utilisez [`vuefi media`](media.md) pour préparer un fichier VFM à ajouter plus tard. Ni FFmpeg ni un système d’exploitation ne sont nécessaires au démarrage.
+**`src`** désigne un fichier du projet à compiler. **`:file`** lit un chemin pendant l’exécution. Pour un codec non pris en charge par le [lecteur direct](mp4.md), utilisez [`vuefi media`](media.md) pour préparer un fichier VFM à ajouter plus tard. Ni FFmpeg ni un système d’exploitation ne sont nécessaires au démarrage.
 
 | Extensions | État | Chemin de lecture |
 | --- | --- | --- |
-| `.mp4`, `.mov` | ✅ | [Conversion avec FFmpeg](media.md) par `src` ou [lecture de la piste AAC-LC](audio.md#ouvrir-un-m4a) par `<audio :file>`. |
-| `.m4v`, `.webm`, `.mkv`, `.ogv` | ✅ | [Conversion vidéo avec FFmpeg](media.md) par `src`, lecture des images compressées dans le firmware. |
+| `.mp4`, `.mov`, `.m4v` | 🟡 | [Conversion avec FFmpeg](media.md) par `src`. En direct, [H.264 Baseline ou Motion JPEG](mp4.md) avec son AAC-LC facultatif, ou [piste AAC-LC seule](audio.md#ouvrir-un-m4a). |
+| `.webm`, `.mkv`, `.ogv` | ✅ | [Conversion vidéo avec FFmpeg](media.md) par `src`, lecture des images compressées dans le firmware. |
 | `.gif` | ✅ | Conversion vidéo par `src`, [animation et transparence sur disque](images.md#animer-un-gif-depuis-une-clé) avec `<img :file>`. |
 | `.mp3` | ✅ | Conversion par `src` ou [décodage natif à partir du disque](audio.md#ouvrir-un-mp3-depuis-une-clé) par `:file`. |
 | `.ogg`, `.oga` | ✅ | Conversion par `src` ou [lecture native de Vorbis](audio.md#ouvrir-un-ogg-vorbis) par `:file`. |

@@ -57,3 +57,15 @@ The mono [window transition fixture](../../test/fixtures/window.m4a) contains 5,
 ```sh
 ffmpeg -f lavfi -i "sine=frequency=600:sample_rate=48000:duration=1" -af atrim=end_sample=5201 -c:a aac -aac_pns 0 -movie_timescale 48000 window.m4a
 ```
+
+## h264bsd
+
+Only a `<video :file>` accepting MP4, MOV or M4V needs [h264bsd](https://github.com/oneam/h264bsd/tree/42bcb5d753ad86d84903354bf3c68423c28adb7b/src). This portable software decoder handles the Baseline profile without a platform media stack, system threads or disk APIs. The original Android sources use the [Apache License 2.0](avc/LICENSE-APACHE). The [upstream notice](avc/NOTICE.md) also covers the wrapper code under MIT. VueFI includes both texts in the reader’s executable. VueFI does not link a copy of FFmpeg.
+
+The [adapter](../avc.c) builds as a separate freestanding translation unit. It provides bounded allocation for one group of decoder structures, in-place packets and a fixed-point 4:2:0 conversion. It uses no global file or presentation state. The display thread sets a temporary allocator context for a synchronous call. The audio service operates independently. Reopening or seeking to an independent group resets the decoder. [Movie indexing](../movie.h), [streaming](../movie_frame.h) and the [AAC track](../m4a.h) are VueFI code.
+
+### Updating h264bsd
+
+1. Review the license and all source changes since `42bcb5d753ad86d84903354bf3c68423c28adb7b`. Copy the 52 C sources and headers from the upstream `src` directory without recoding them. Keep the upstream license as `avc/NOTICE.md` and the full Apache 2.0 text. Check the exact file names and SHA-256 digests in [the movie tests](../../test/movie.test.js).
+2. Review dependencies, allocation sizes, packet mutation, supported profiles and the cropping contract. The reader passes individual NAL units after checking their lengths. It rejects changing parameter sets, interlacing, B frames and streams with more than four references. Use trusted local media.
+3. Run `node test/movie.test.js` for independent reference images and PCM comparisons. Test the packaged build without FFmpeg, the raw attachment on a QEMU USB volume and stereo output in both QEMU and VirtualBox. Recheck `VUEFI_BENCH_VIDEO=avc npm run benchmark` before publishing a change to the decoder.

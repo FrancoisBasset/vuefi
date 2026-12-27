@@ -19,11 +19,13 @@ test('file format lists select native decoders independently of other elements',
     ['audio', 'mp4,MOV', ['aac']],
     ['audio', null, ['mp3', 'vorbis', 'aac']],
     ['video', 'avi', ['wuffs']],
-    ['video', 'vfm', ['wuffs']]
+    ['video', 'vfm', ['wuffs']],
+    ['video', 'mp4,m4v,mov', ['wuffs', 'aac', 'movies']],
+    ['video', null, ['wuffs', 'aac', 'movies']]
   ]) {
     await fs.writeFile(app, `<template><${type} :file="''" ${list ? `formats="${list}"` : ''}/></template>`)
     const program = compile(dir)
-    for (const key of ['wuffs', 'mp3', 'vorbis', 'aac'])
+    for (const key of ['wuffs', 'mp3', 'vorbis', 'aac', 'movies'])
       assert.equal(program[key], flags.includes(key), [list, key].join(' '))
   }
   for (const [attrs, pattern] of [

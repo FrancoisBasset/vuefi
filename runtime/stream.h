@@ -10,10 +10,11 @@ enum {
     STREAM_AVI,
     STREAM_VORBIS,
     STREAM_AAC,
-    STREAM_M4A
+    STREAM_M4A,
+    STREAM_MOVIE
 };
 static int stream_uses_aac(int format) {
-    return format == STREAM_AAC || format == STREAM_M4A;
+    return format == STREAM_AAC || format == STREAM_M4A || format == STREAM_MOVIE;
 }
 struct Stream {
     Reader source;
@@ -34,6 +35,9 @@ struct Stream {
 #endif
 #if USE_AVI
     struct AviStream *avi;
+#endif
+#if USE_MOVIE
+    struct MovieStream *movie;
 #endif
 };
 static Stream *file_open(Player *p, Text path, int format, int *error);
@@ -160,6 +164,9 @@ static u32 id3_start(Stream *s) {
 #if USE_M4A
 #include "m4a.h"
 #endif
+#if USE_MOVIE
+#include "movie.h"
+#endif
 #if USE_MP3
 #include "mp3.h"
 #endif
@@ -201,6 +208,10 @@ static int read_track(Stream *s, int format, int video) {
 #if USE_AAC
     case STREAM_AAC:
         return aac_header(s) ? 0 : BAD_AAC;
+#endif
+#if USE_MOVIE
+    case STREAM_MOVIE:
+        return movie_header(s);
 #endif
     case STREAM_VFM:
         return stream_header(s, video) ? 0 : BAD_MEDIA;

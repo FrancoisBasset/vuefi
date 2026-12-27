@@ -6,6 +6,7 @@ const audio = new Map([
   ['aac', 'AAC'],
   ['m4a', 'M4A'],
   ['mp4', 'M4A'],
+  ['m4v', 'M4A'],
   ['mov', 'M4A'],
   ['ogg', 'VORBIS'],
   ['oga', 'VORBIS'],
@@ -13,14 +14,17 @@ const audio = new Map([
 ])
 const movies = new Map([
   ['vfm', 'VFM'],
-  ['avi', 'AVI']
+  ['avi', 'AVI'],
+  ['mp4', 'MOVIE'],
+  ['mov', 'MOVIE'],
+  ['m4v', 'MOVIE']
 ])
 
 function names(list) {
   return list.length === 1 ? list[0] : list.slice(0, -1).join(', ') + ' or ' + list.at(-1)
 }
 
-export function fileFormats({ build, source }, attr, video) {
+export function fileFormats({ build, source, loop }, attr, video) {
   const options = video ? movies : audio
   if (video) {
     build.features.add('FILE_VIDEO')
@@ -40,6 +44,11 @@ export function fileFormats({ build, source }, attr, video) {
     )
   }
   if (new Set(list).size !== list.length) source.fail(attr, 'List each file extension only once in formats.')
+  if (video && list.some((ext) => options.get(ext) === 'MOVIE')) {
+    build.movies += build.occurrences(loop)
+    build.features.add('M4A')
+    build.features.add('AAC')
+  }
   const id = build.id('formats')
   const rows = list.map((ext) => {
     const format = options.get(ext)

@@ -19,9 +19,20 @@ static int iso_descriptor(IsoMovie *m, IsoBox parent, int tag, IsoBox *out) {
     }
     return 0;
 }
+static int iso_decoder(IsoMovie *m, IsoBox esds, IsoBox *decoder) {
+    IsoBox es;
+    const u8 *p = iso_part(m, esds, 0, 4);
+    if (!p || iso_u32(p)) return 0;
+    esds.start += 4;
+    if (!iso_descriptor(m, esds, 3, &es)) return 0;
+    p = iso_part(m, es, 0, 3);
+    if (!p || (p[2] & 0xe0)) return 0;
+    es.start += 3;
+    return iso_descriptor(m, es, 4, decoder);
+}
 static int aac_description(IsoMovie *m, IsoTrack *t, u32 *frequency, u32 *channels) {
     if (!iso_is(t->codec, "mp4a")) return 0;
-    IsoBox sample = t->desc, esds, es, decoder, config;
+    IsoBox sample = t->desc, esds, decoder, config;
     const u8 *p = iso_part(m, sample, 0, 28);
     if (!p) return 0;
     // QuickTime version 1 wraps ESDS in a wave box and adds 16 bytes.
@@ -33,14 +44,7 @@ static int aac_description(IsoMovie *m, IsoTrack *t, u32 *frequency, u32 *channe
         IsoBox wave;
         if (!iso_find(m, sample, "wave", &wave, 0) || !iso_find(m, wave, "esds", &esds, 0)) return 0;
     }
-    p = iso_part(m, esds, 0, 4);
-    if (!p || iso_u32(p)) return 0;
-    esds.start += 4;
-    if (!iso_descriptor(m, esds, 3, &es)) return 0;
-    p = iso_part(m, es, 0, 3);
-    if (!p || (p[2] & 0xe0)) return 0;
-    es.start += 3;
-    if (!iso_descriptor(m, es, 4, &decoder)) return 0;
+    if (!iso_decoder(m, esds, &decoder)) return 0;
     p = iso_part(m, decoder, 0, 13);
     if (!p || (p[0] != 64 && p[0] != 103) || p[1] != 0x15) return 0;
     decoder.start += 13;

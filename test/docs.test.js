@@ -206,6 +206,17 @@ const recipes = {
   canvas(ui) {
     ui.click('Inverser')
   },
+  mp4(ui) {
+    assert.ok(ui.find('Image 1 sur 288'), ui.texts())
+    ui.click('À mi-parcours')
+    ui.app.advance(500)
+    assert.ok(ui.find('Image 145 sur 288'), ui.texts())
+    ui.click('Lecture / pause')
+    ui.app.advance(500)
+    assert.ok(ui.find('Image 157 sur 288'), ui.texts())
+    ui.click('Début')
+    assert.ok(ui.find('Image 1 sur 288'), ui.texts())
+  },
   avi(ui) {
     ui.tap('picker')
     for (const code of [13, 100, 13]) ui.app.key(code)
@@ -263,6 +274,7 @@ test('all documented Vue components compile, including the two-file example', as
   for (const file of ['README.md', ...docs]) {
     const md = await fs.readFile(path.join(root, file), 'utf8')
     const dir = await scratch(t)
+    if (file === 'docs/mp4.md') await makeRecipe(dir, 'mp4')
     if (file === 'docs/captions.md') await makeRecipe(dir, 'captions')
     if (file === 'docs/avi.md') await makeAvi(dir, 'detail.avi', { audio: false })
     if (file === 'docs/media.md')

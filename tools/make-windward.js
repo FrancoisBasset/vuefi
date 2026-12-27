@@ -1,7 +1,7 @@
 // Original loop, ambient surf and shutter click for the studio starter.
 // Run with Node and FFmpeg (libx264 + AAC) to rebuild the bundled assets.
 // Coordinates are authored at 480 x 270 and downsampled from twice that size.
-import { spawn } from 'node:child_process'
+import { spawn, execFileSync } from 'node:child_process'
 import { once } from 'node:events'
 import { mkdtemp, writeFile, rm } from 'node:fs/promises'
 import os from 'node:os'
@@ -500,6 +500,37 @@ try {
   enc.stdin.end()
   const [status] = await done
   if (status !== 0) throw Error('FFmpeg could not encode Windward')
+  // An original, compact Baseline copy for direct playback in the
+  // library. Keep AAC packets and use a key frame every half second.
+  execFileSync(process.env.VUEFI_FFMPEG || 'ffmpeg', [
+    '-nostdin',
+    '-v',
+    'error',
+    '-y',
+    '-i',
+    path.join(root, 'windward.mp4'),
+    '-vf',
+    'scale=384:216:flags=lanczos',
+    '-c:v',
+    'libx264',
+    '-threads',
+    '2',
+    '-crf',
+    '20',
+    '-profile:v',
+    'baseline',
+    '-refs',
+    '2',
+    '-g',
+    '12',
+    '-pix_fmt',
+    'yuv420p',
+    '-c:a',
+    'copy',
+    '-movflags',
+    '+faststart',
+    path.join(root, '..', 'library', 'cove.mp4')
+  ])
 } finally {
   await rm(tmp, { recursive: true, force: true })
 }
