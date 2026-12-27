@@ -14,7 +14,7 @@ import { gallery, buildGallery } from '../tools/gallery.js'
 import { makeFilm, makeHD, film, measuredTone } from './film.js'
 import { makeAvi } from './avi.js'
 import { makePlaylist } from './playlist.js'
-import { makeLoop } from './loops.js'
+import { makeFloatLoop } from './loops.js'
 import { makeMP3 } from './mp3.js'
 import { makePhotos } from './photos.js'
 import { makeGif, hues } from './gif.js'
@@ -31,7 +31,7 @@ async function boot(t, name, background, media = 'folder', pointing = 'tablet') 
   } else if (name === 'hd') await makeHD(project)
   else if (name === 'jpeg' || name === 'avi') await makeHD(project, name)
   else if (name === 'phrases') await makePhrases(project)
-  else if (name === 'loop') await makeLoop(project)
+  else if (name === 'loop') await makeFloatLoop(project, 'pcm_f64le')
   else if (name === 'camera') {
     await makeRecipe(project, 'avi')
     await makeAvi(project, 'detail.avi', { audio: false })
@@ -1290,7 +1290,7 @@ test(
 )
 
 test(
-  'OVMF · an 80-frame WAV loop retains its 600 Hz period on an HD Audio ISO',
+  'OVMF · an 80-frame WAV loop in 64-bit float retains its 600 Hz period on an HD Audio ISO',
   { timeout: 90000 },
   async (t) => {
     const { ui, keys, shot, sound } = await boot(t, 'loop', 0xffffff, 'cdrom', 'hda')

@@ -35,10 +35,22 @@ audio { width: 460px; }
 </style>
 ```
 
-- `:file` accepte les chemins absolus vers un WAV RIFF PCM, un MP3 ou un VFM contenant du son. Pour le [PCM](https://learn.microsoft.com/en-us/windows/win32/api/mmreg/ns-mmreg-waveformatex), choisissez un ou deux canaux, 8 bits non signés ou 16 bits signés, entre 8 et 96 kHz et une durée maximale de 240 secondes. Le lecteur accepte aussi l’en-tête extensible avec ce sous-format. Il ignore les blocs de métadonnées inconnus dans la limite de 256 blocs examinés.
+- `:file` accepte les chemins absolus vers un WAV RIFF, un MP3 ou un VFM contenant du son. Pour les WAV, choisissez un ou deux canaux, entre 8 et 96 kHz et une durée maximale de 240 secondes. Le lecteur ignore les blocs de métadonnées inconnus dans la limite de 256 blocs examinés.
 - Le lecteur lit par blocs, rééchantillonne à 48 kHz par interpolation linéaire et duplique un canal mono sur les deux sorties. Pour de la musique ou un taux non entier, privilégiez la conversion au build pour bénéficier du rééchantillonneur de FFmpeg.
 - `peakLeft` et `peakRight` renvoient le pic de chaque canal sur 10 ms autour de la position de lecture, en pourcentage après application du volume et de la balance. Ce sont les données décodées du lecteur. Une absence de sortie matérielle reste signalée par `uefi.audio` et `@error`.
 - `play()`, `stop()`, `pause()`, `seekMs()`, `setVolume()`, la vitesse, les raccourcis et les événements sont identiques à ceux du [lecteur vidéo](media.md#programmer-les-commandes). Le volume est un entier entre 0 et 100.
+
+## Précision des fichiers WAV
+
+Une prise de son 24 bits ou un export flottant 32 bits peut rester dans son format d’origine sur la clé. Avec `:file`, le [décodeur](../runtime/wave.h) lit une fenêtre de 64 Kio du fichier à la fois et convertit les échantillons à la demande. Ces formats sont aussi acceptés pour la piste audio d’un [AVI Motion JPEG](avi.md).
+
+| Encodage du fichier | Conversion vers le mixeur 16 bits |
+| --- | --- |
+| PCM 8 bits non signé | Le niveau 128 correspond au silence. |
+| PCM 16, 24 ou 32 bits signé | Le lecteur conserve les 16 bits de poids fort. |
+| IEEE 754 simple ou double précision (32 ou 64 bits) | Le lecteur arrondit au niveau le plus proche. Les valeurs au-delà de −1 et +1 sont écrêtées. Les valeurs infinies ou indéfinies donnent du silence. |
+
+Les mots sont en petit-boutiste. En plus de [WAVEFORMATEX](https://learn.microsoft.com/en-us/windows/win32/api/mmreg/ns-mmreg-waveformatex), le lecteur comprend [WAVEFORMATEXTENSIBLE](https://learn.microsoft.com/en-us/windows/win32/api/mmreg/ns-mmreg-waveformatextensible) avec un sous-format PCM ou flottant. Il tient compte des bits utiles alignés à gauche, par exemple pour 20 bits dans 24. Un conteneur flottant doit utiliser tous ses bits. Le mixage et la sortie restent stéréo 16 bits.
 
 ## Ouvrir un MP3 depuis une clé
 

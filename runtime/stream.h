@@ -7,6 +7,7 @@ struct Stream {
     Reader source;
     u32 base, window_offset, window_bytes;
     u32 source_bytes, source_rate, channels, byte_width;
+    u16 pcm_mask, pcm_float;
     Clip clip;
     u32 offsets[VIDEO_MAX_FPS * MEDIA_SECONDS];
     u8 window[65536];
@@ -124,6 +125,8 @@ static int stream_header(Stream *s, int video) {
 #include "mp3.h"
 #endif
 static int read_track(Stream *s, int wave, int video) {
+    s->pcm_float = 0;
+    s->pcm_mask = 65535;
 #if USE_FILE_VIDEO
     if (s->avi) return avi_header(s);
 #endif
@@ -177,10 +180,9 @@ static u32 stream_sample(Player *p, u32 t) {
         stream_error(p, READ_FAILED);
         return 0;
     }
-    u32 left = s->byte_width == 1 ? (src[0] ^ 128) << 8 : src[0] | (src[1] << 8);
+    u32 left = pcm_word(s, src);
     if (s->channels == 1) return left | (left << 16);
-    src += s->byte_width;
-    u32 right = s->byte_width == 1 ? (src[0] ^ 128) << 8 : src[0] | (src[1] << 8);
+    u32 right = pcm_word(s, src + s->byte_width);
     return left | (right << 16);
 }
 static u32 stream_pair(Player *p, u32 phase) {

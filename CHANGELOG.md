@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.46.0 · High-precision audio sources
+
+- Open 24-bit and 32-bit integer or 32-bit and 64-bit floating-point WAV files directly from a volume. The same reader plays uncompressed tracks in Motion JPEG AVI.
+- Respect valid bits in extensible PCM headers, bound finite samples and silence invalid floating-point samples. Output stays stereo 16-bit. No additional file-sized buffers.
+- Check decoded samples against FFmpeg across seeks and block boundaries. Exercise a 24-bit soundtrack and short floating-point loops on virtual HD Audio devices.
+
 ## 0.45.0 · WebVTT conversations
 
 - Position up to four concurrent cues above the player controls. Support percentages, line numbers, independent alignment, voice labels, emphasis, underlines and named text colors.

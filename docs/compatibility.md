@@ -211,7 +211,7 @@ Ajoutez le préfixe `@`. Les [gestes et raccourcis](input.md) dépendent du pilo
 | `.gif` | ✅ | Conversion vidéo par `src`, [animation et transparence sur disque](images.md#animer-un-gif-depuis-une-clé) avec `<img :file>`. |
 | `.mp3` | ✅ | Conversion par `src` ou [décodage natif à partir du disque](audio.md#ouvrir-un-mp3-depuis-une-clé) par `:file`. |
 | `.ogg`, `.oga`, `.aac`, `.m4a`, `.opus`, `.flac` | ✅ | [Conversion audio avec FFmpeg](audio.md) par `src`. |
-| `.wav` | ✅ | Conversion par `src` ou lecture native de PCM mono ou stéréo 8 ou 16 bits par `:file`. |
+| `.wav` | ✅ | Conversion par `src` ou [lecture native](audio.md#précision-des-fichiers-wav) par `:file`, mono ou stéréo, entier 8 à 32 bits ou flottant 32 et 64 bits. |
 | `.avi` | 🟡 | Conversion par `src` ou [lecture directe](avi.md) des AVI Motion JPEG avec piste PCM facultative. |
 | `.vfm` | ✅ | Lecture indexée VFM1, VFM2 et [VFM3 avec images JPEG](media.md#réduire-la-taille-dun-film) par `:file` ou distribution externe sur l’ISO. |
 | `.vtt` | 🟡 | Jusqu’à 512 intervalles et 3 lignes par entrée. [Placement et styles horizontaux](captions.md). |

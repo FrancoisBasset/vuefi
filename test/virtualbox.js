@@ -14,7 +14,7 @@ import { build } from '../src/build.js'
 import { makePhotos } from './photos.js'
 import { makeGif, hues } from './gif.js'
 import { makePlaylist } from './playlist.js'
-import { makeLoop } from './loops.js'
+import { makeFloatLoop } from './loops.js'
 import { makeMP3 } from './mp3.js'
 import { makeHD, measuredTone } from './film.js'
 import { scratch, preview, makeRecipe, example } from './support.js'
@@ -240,13 +240,25 @@ test('VirtualBox · media, paths and stereo capture', { timeout: 420000 }, async
         assert.ok(elapsed >= 800 && elapsed < 2500, 'one-second scene took ' + elapsed + ' ms')
         t.diagnostic('One-second scene observed after ' + elapsed + ' ms including capture')
         await key('39', 'b9')
-        await delay(250)
+        const pauseColor = Buffer.from([187, 238, 221, 255])
+        await waitFor((f) => f.data.includes(pauseColor), 'pause state')
         const paused = await screen()
         assert.equal(color(paused), 0xff)
         await delay(450)
         assert.ok((await screen()).data.equals(paused.data), 'paused frame changed')
         await key('26', 'a6')
+        // Confirm that the guest consumed L before sending the next scancode.
+        // Two consecutive VBoxManage invocations can finish in a single USB poll.
+        const loopColor = Buffer.from([163, 199, 245, 255])
+        await waitFor(
+          (f) => f.data.includes(loopColor) && f.data.includes(pauseColor),
+          'loop enabled during pause'
+        )
         await key('39', 'b9')
+        await waitFor(
+          (f) => f.data.includes(loopColor) && !f.data.includes(pauseColor),
+          'resume in loop mode'
+        )
         await waitFor((f) => color(f) === 0xff0000, 'loop back to the first scene')
         await waitFor((f) => color(f) === 0xff, 'loop reaches the second scene')
         await key('1f', '9f')
@@ -259,10 +271,10 @@ test('VirtualBox · media, paths and stereo capture', { timeout: 420000 }, async
       await verifySignal(t, vm, label)
     })
 
-  await t.test('short loop on a 44.1 kHz output', async (t) => {
+  await t.test('32-bit float WAV loop on a 44.1 kHz output', async (t) => {
     const project = path.join(dir, 'loop')
     await fs.mkdir(project)
-    await makeLoop(project)
+    await makeFloatLoop(project, 'pcm_f32le')
     const { iso } = await build(project)
     const vm = await virtualMachine(path.join(dir, 'loop-hda'), iso, 'hda', profile)
     try {

@@ -121,7 +121,7 @@ static Text media_error(Player *p) {
     case BAD_MEDIA:
         return L"Invalid VFM media";
     case BAD_WAVE:
-        return L"Use PCM WAV (8 or 16 bit)";
+        return L"Use mono or stereo WAV (PCM or float)";
 #if USE_FILE_VIDEO
     case BAD_AVI:
         return L"Use MJPEG AVI with optional PCM audio";

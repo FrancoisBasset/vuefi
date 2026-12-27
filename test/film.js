@@ -135,7 +135,7 @@ export async function makeHD(dir, compression = 'adaptive') {
       '-q:v',
       '3',
       '-c:a',
-      'pcm_s16le',
+      'pcm_s24le',
       '-ar',
       '44100',
       'take.avi'
@@ -162,7 +162,8 @@ export async function makeHD(dir, compression = 'adaptive') {
     .replace(
       '<h1>VueFI / Cinema</h1>',
       (compression === 'avi' ? '<link rel="attachment" href="./take.avi"/>' : '') +
-        '<h1>Cinema {{ player.videoWidth }} × {{ player.videoHeight }} · {{ player.frameRate }} fps</h1>'
+        '<h1 :class="{looping:player.loop}">Cinema {{ player.videoWidth }} × {{ player.videoHeight }} · {{ player.frameRate }} fps</h1>'
     )
+    .replace('</style>', '.looping{background:#a3c7f5}</style>')
   await fs.writeFile(path.join(dir, 'App.vue'), source)
 }

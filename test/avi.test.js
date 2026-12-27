@@ -209,3 +209,29 @@ test('a short audio track stays silent until a fractional frame rate movie loops
   assert.ok(out.slice(2 * 12 * 48, 2 * 14 * 48).every((v) => v === 0))
   assert.equal(out[2 * 14 * 48], 0x3020)
 })
+
+test('native AVI reads both packed 24-bit and floating PCM on either side of interleaved video', async (t) => {
+  const names = ['signed.avi', 'float.avi', 'double.avi']
+  const dir = await scratch(t, aviProject(names))
+  for (const [i, audio] of ['pcm_s24le', 'pcm_f32le', 'pcm_f64le'].entries()) {
+    await makeAvi(dir, names[i], { audio })
+    await ffmpeg(dir, ['-i', names[i], '-map', '0:a', '-c:a', 'pcm_s16le', '-f', 's16le', i + '.raw'])
+  }
+  const ui = await preview(dir)
+  for (const [i, name] of names.entries()) {
+    ui.click(name)
+    assert.ok(ui.find('Errors 0'), ui.texts())
+    const source = await fs.readFile(path.join(dir, i + '.raw'))
+    for (const [action, ms] of [
+      ['One', 1000],
+      ['Start', 23],
+      ['Next', 1001]
+    ]) {
+      ui.click(action)
+      const ptr = ui.app.pcm(4096, 0)
+      assert.ok(ptr, ui.texts())
+      const pcm = Buffer.from(ui.app.memory.buffer, ptr, 4096 * 4)
+      assert.ok(pcm.equals(source.subarray(ms * 192, ms * 192 + pcm.length)), name + ' / ' + ms + ' ms')
+    }
+  }
+})

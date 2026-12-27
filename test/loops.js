@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import { ffmpeg } from './film.js'
 
 // One period at 600 Hz is 80 stereo frames at 48 kHz. Rounding its
 // duration to 2 ms inserts 16 silent frames and changes the tone to 500 Hz.
@@ -53,4 +54,9 @@ export async function makeLoop(dir, mode = 'file', count = 80, rate = 48000) {
   </main></template>
   <style>h1{background:#baaece}.active{background:#b4edcf}</style>`
   )
+}
+export async function makeFloatLoop(dir, precision) {
+  await makeLoop(dir)
+  await fs.rename(path.join(dir, 'loop.wav'), path.join(dir, 'original.wav'))
+  await ffmpeg(dir, ['-i', 'original.wav', '-c:a', precision, 'loop.wav'])
 }
