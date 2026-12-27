@@ -50,7 +50,7 @@ Les contrôles désactivés sont atténués par défaut. Pour imposer vos propre
 | Propriétés | Valeurs et comportement |
 | --- | --- |
 | `display` | `block` empile les enfants. `flex` et `inline-flex` placent les enfants en ligne par défaut. Spécifiez `flex-direction: column` pour une colonne. `inline-flex` demande la largeur du contenu dans un parent ordinaire. `inline` partage les lignes de texte. `inline-block` conserve une boîte autonome dans un [paragraphe composé](documents.md#composer-une-ligne). `grid` utilise des pistes. `none` retire la boîte et ses enfants de la mise en page. |
-| `width`, `height` et leurs variantes `min-` et `max-` | `auto`, longueur, pourcentage de 0 à 500 ou expression `calc()`. Fixez la hauteur du parent pour une hauteur relative. |
+| `width`, `height` et leurs variantes `min-` et `max-` | `auto`, longueur, pourcentage de 0 à 500 ou expression `calc()`, `min()`, `max()` ou `clamp()`. Fixez la hauteur du parent pour une hauteur relative. |
 | `box-sizing` | Avec `border-box`, les dimensions incluent padding et bordure. Avec `content-box`, ils s’ajoutent aux dimensions. |
 | `aspect-ratio` | `auto`, un rapport tel que `16 / 9` ou un nombre positif. Une dimension connue détermine l’autre quand elle reste automatique. |
 | `margin`, `padding` et variantes par côté | Une à quatre longueurs dans l’ordre haut, droite, bas, gauche. Marges négatives et `auto`, par exemple `margin: 0 auto`. |
@@ -63,7 +63,7 @@ Les contrôles désactivés sont atténués par défaut. Pour imposer vos propre
 | `grid-auto-rows`, `grid-auto-columns`, `grid-auto-flow` | Les tailles implicites se répètent. Placement par ligne ou colonne. `dense` réutilise les trous. |
 | `grid-row`, `grid-column` et variantes `-start`, `-end` | Ligne de départ et de fin, `auto` ou étendue `span 2`. Les lignes positives commencent à 1. `-1` désigne la dernière ligne explicite. |
 | `grid-template-areas`, `grid-area` | Zones rectangulaires nommées et placement numérique sur les deux axes. Voir le [guide des grilles](grid.md). |
-| `position`, `top`, `right`, `bottom`, `left` | `static`, `relative`, `absolute` dans le premier ancêtre positionné, `fixed` dans la fenêtre et `sticky` sur les deux axes, par exemple `thead { position: sticky; top: 0; }`. Décalages en longueurs ou pourcentages entiers. |
+| `position`, `inset`, `top`, `right`, `bottom`, `left` | `static`, `relative`, `absolute` dans le premier ancêtre positionné, `fixed` dans la fenêtre et `sticky` sur les deux axes, par exemple `thead { position: sticky; top: 0; }`. Décalages en longueurs, pourcentages ou calculs par axe. |
 | `z-index` | Entier signé. Chaque parent empile ses propres enfants en conservant l’ordre des égalités. Les dialogues modaux passent au-dessus. |
 | `overflow`, `overflow-x`, `overflow-y` | `visible`, `hidden`, `clip`, `scroll` ou `auto`. Pour deux valeurs, axe horizontal puis vertical. Défilement imbriqué, barres déplaçables et première colonne fixe dans le [guide des tableaux](table.md). |
 | `user-select` | `auto`, `text`, `none`, `all` ou `contain` pour la [sélection dans la page](selection.md). |
@@ -76,7 +76,9 @@ Les contrôles désactivés sont atténués par défaut. Pour imposer vos propre
 
 Les dimensions et leurs limites acceptent aussi `min-content`, `max-content` et `fit-content`. Ces valeurs utilisent le contenu et la police du rendu courant. `flex-basis: content` écarte la taille préférée de l’élément pour mesurer sa base. Voir la [répartition dans une rangée](flex.md#répartition).
 
-Les unités usuelles sont `px`, `em`, `rem` (base 16 px), `vw` et `vh`. Le zéro peut être écrit sans unité. Sur les dimensions, leurs limites et `flex-basis`, `calc()` accepte des parenthèses, des additions, des soustractions et des multiplications ou divisions par un nombre. Le compilateur vérifie les unités et réduit le calcul. La taille du parent, la police et la fenêtre restent prises en compte lors du rendu.
+Les unités usuelles sont `px`, `em`, `rem` (base 16 px), `vw` et `vh`. Le zéro peut être écrit sans unité. Sur les dimensions, leurs limites, `flex-basis`, les espacements et les décalages, `calc()` accepte des parenthèses, des additions, des soustractions et des multiplications ou divisions par un nombre. Le compilateur vérifie les unités et réduit le calcul. La taille du parent, la police et la fenêtre restent prises en compte lors du rendu.
+
+Utilisez `min()` et `max()` pour comparer des longueurs et `clamp()` pour fixer des bornes. Le guide de la [carte de marées](responsive.md) détaille les repères de chaque pourcentage, y compris les marges, le padding, les espaces entre les lignes ou les colonnes et le raccourci `inset`.
 
 ```css
 section { display: flex; width: 400px; --space: 8px; gap: var(--space); }

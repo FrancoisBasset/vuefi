@@ -89,12 +89,12 @@ La référence des [styles](styles.md) donne les valeurs admises, les unités et
 | Propriétés | État | Périmètre |
 | --- | --- | --- |
 | `display` | 🟡 | `block`, `flex`, `inline-flex`, `grid`, `inline`, `inline-block`, `none`. `inline-flex` peut se réduire au contenu. Le contenu en `inline-block` reste groupé dans un paragraphe. |
-| `width`, `height`, `min-width`, `min-height`, `max-width`, `max-height` | 🟡 | Longueurs, pourcentages décimaux jusqu’à 500 %, `auto`, [tailles intrinsèques](flex.md) et [calculs de dimensions](styles.md#dimensions-et-calculs). |
+| `width`, `height`, `min-width`, `min-height`, `max-width`, `max-height` | 🟡 | Longueurs, pourcentages décimaux jusqu’à 500 %, `auto`, [tailles intrinsèques](flex.md) et [calculs et comparaisons de longueurs](responsive.md). |
 | `box-sizing` | ✅ | `content-box` et `border-box`. Les anciens styles gardent leurs dimensions par défaut. |
 | `aspect-ratio` | ✅ | Rapport positif pour la dimension automatique des conteneurs et médias. |
-| `margin`, `margin-top`, `margin-right`, `margin-bottom`, `margin-left` | 🟡 | Longueurs positives ou négatives, `auto`. Pas de fusion. |
-| `padding`, `padding-top`, `padding-right`, `padding-bottom`, `padding-left` | ✅ | Une à quatre longueurs positives ou nulles. |
-| `gap`, `row-gap`, `column-gap` | ✅ | Espacements entre éléments et entre lignes. |
+| `margin`, `margin-top`, `margin-right`, `margin-bottom`, `margin-left` | 🟡 | Longueurs, pourcentages signés, `auto`. Pas de fusion. |
+| `padding`, `padding-top`, `padding-right`, `padding-bottom`, `padding-left` | ✅ | Une à quatre longueurs positives ou nulles. Pourcentages relatifs à la largeur. |
+| `gap`, `row-gap`, `column-gap` | ✅ | Espacements par axe, en longueurs ou pourcentages. Sur hauteur indéterminée, pourcentage vertical nul. |
 | `flex-direction`, `flex-wrap`, `flex-flow` | ✅ | Deux axes, sens inversés, retour à la ligne et ordre inversé des lignes. |
 | `flex`, `flex-grow`, `flex-shrink`, `flex-basis`, `order` | 🟡 | [Base numérique ou liée au contenu](flex.md), minimum automatique, redistribution des tailles et ordre visuel. Axes horizontaux et verticaux fixes. |
 | `justify-content`, `align-content`, `place-content` | ✅ | Placement des groupes de boîtes ou des pistes. |
@@ -103,7 +103,7 @@ La référence des [styles](styles.md) donne les valeurs admises, les unités et
 | `grid-auto-columns`, `grid-auto-rows`, `grid-auto-flow` | ✅ | Placement implicite ou dense par ligne ou colonne. |
 | `grid-template-areas`, `grid-area` | ✅ | Rectangles nommés ou placement numérique. |
 | `grid-column`, `grid-column-start`, `grid-column-end`, `grid-row`, `grid-row-start`, `grid-row-end` | ✅ | Départs, fins, indices négatifs et étendues. |
-| `position`, `left`, `right`, `top`, `bottom` | 🟡 | `static`, `relative`, `absolute`, `fixed` ou `sticky`, décalages entiers. |
+| `position`, `inset`, `left`, `right`, `top`, `bottom` | 🟡 | `static`, `relative`, `absolute`, `fixed` ou `sticky`, décalages fixes ou calculés par axe. |
 | `z-index` | 🟡 | Ordre entre frères, dialogues modaux prioritaires. |
 | `overflow`, `overflow-x`, `overflow-y` | ✅ | Découpage et [défilement sur les deux axes](table.md). |
 | `content` | 🟡 | [Chaînes, attributs et boîtes vides](generated.md) dans les pseudo-éléments. |

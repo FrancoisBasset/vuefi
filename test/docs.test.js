@@ -9,6 +9,15 @@ import { root, scratch, preview, makeRecipe } from './support.js'
 // Interact with the source as published. An example can compile yet
 // still be unusable if focus, scrolling or value propagation regresses.
 const recipes = {
+  responsive(ui) {
+    assert.ok(ui.find('1,20 m'))
+    const low = ui.id('water').y
+    ui.app.key(13)
+    assert.ok(ui.find('4,80 m') && ui.id('water').y < low)
+    assert.equal(ui.id('buoy').y, ui.id('water').y - 48)
+    ui.tap('switch')
+    assert.equal(ui.id('water').y, low)
+  },
   selection(ui) {
     ui.click('Copier la note')
     assert.equal(ui.id('result').text, '[Vol ORION à 12 h.\nFR-2418\nPorte 6]')

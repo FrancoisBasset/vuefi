@@ -360,6 +360,12 @@ static void size_children(int i, int fixed) {
     Style *s = &n->s;
     if (n->role == ROLE_LIST || n->role == ROLE_ORDERED) number_items(i);
     int w = max_i(0, n->w - pad_x(s)), h = max_i(0, n->h - pad_y(s));
+#if USE_SPACING
+    apply_gaps(n, w, !i || fixed || s->height ? h : 0);
+    if (n->kind == BOX && s->layout != LAY_GRID) {
+        CHILDREN(i, c) resolve_edges(nodes + c, w);
+    }
+#endif
     if (n->image) {
         if (n->end > i + 1) size_regions(i);
         return;

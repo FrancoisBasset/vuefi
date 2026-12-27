@@ -317,6 +317,9 @@ static void refresh_contents(void) {
     arrange();
     if (root_modal >= 0) {
         Node *n = nodes + root_modal;
+#if USE_SPACING
+        apply_edges(n, sys.width, 1);
+#endif
         measure(root_modal);
         n->w = min_i(sys.width, width_of(n, sys.width, max_i(288, n->w)));
         n->h = min_i(sys.height, height_of(n, sys.height, n->h));

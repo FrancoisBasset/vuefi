@@ -223,6 +223,9 @@ typedef struct {
     int first_piece, last_piece;
 #endif
     int flow_at, flow_count, limit_h, frozen, basis, natural_width, natural_height;
+#if USE_SPACING
+    int distances[10], unpadded_width, unpadded_height;
+#endif
 #if USE_INTRINSIC
     int min_content, max_content, block_content;
 #endif
@@ -384,8 +387,14 @@ static Node *begin_node(int kind, Node *parent, int site, u64 path) {
 }
 #include "style.h"
 #include "controls.h"
+#if USE_SPACING
+#include "spacing.h"
+#endif
 static void end_node(Node *node) {
     node->end = count;
+#if USE_SPACING
+    save_spacing(node);
+#endif
 #if USE_BOX_MODEL
     // Images, video, audio and their pointer regions already apply
     // individual border widths. Other elements resolve their inner edge
@@ -517,6 +526,9 @@ static int out_of_flow(Node *n) {
         if (!nodes[child].hidden && child != root_modal && !out_of_flow(nodes + child))
 static int dimension(int value, int available, int natural) {
     if (value == DIM_ZERO) return 0;
+#if USE_GEOMETRY
+    if (value <= CSS_FORMULA) return max_i(0, css_pixels(value, available));
+#endif
     if (value <= -100000) {
         int encoded = -value - 100000;
         long long amount = (long long)available * (encoded / 16385 - 50000);
@@ -530,6 +542,25 @@ static int offset(int align, int free) {
 }
 #include "formula.h"
 #include "constraints.h"
+#if USE_SPACING
+// The bottom-up measurement omitted percentages. Now the parent (or
+// grid area) has an actual width. Reuse the measured contents on reflow.
+static void resolve_edges(Node *n, int w) {
+    int dx = pad_x(&n->s), dy = pad_y(&n->s);
+    apply_edges(n, w, 1);
+    int x = pad_x(&n->s), y = pad_y(&n->s);
+    if (dx == x && dy == y) return;
+    int width = max_i(0, n->unpadded_width + x);
+    int height = max_i(0, n->unpadded_height + y);
+#if USE_INTRINSIC
+    n->min_content = clamp(n->min_content + x - dx, 0, width);
+    n->max_content = width;
+    n->block_content = height;
+#endif
+    n->natural_width = n->w = measured_size(n, 1, width);
+    n->natural_height = n->h = measured_size(n, 0, height);
+}
+#endif
 static void measure(int i);
 #if USE_RICH_CHOICES
 static int selected_face(Node *n) {
@@ -615,6 +646,10 @@ static void measure(int i) {
         }
     }
     if (n->math) measure_formula(i, &w, &h);
+#if USE_SPACING
+    n->unpadded_width = w;
+    n->unpadded_height = h;
+#endif
     w = max_i(0, w + pad_x(s));
     h = max_i(0, h + pad_y(s));
 #if USE_INTRINSIC

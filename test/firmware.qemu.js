@@ -38,9 +38,17 @@ async function boot(t, name, background, media = 'folder', pointing = 'tablet') 
   } else if (name === 'playlist') await makePlaylist(project)
   else if (name === 'mp3' || name === 'ogg') await makeTrack(project, name)
   else if (
-    ['flex', 'relations', 'timetable', 'generated', 'opacity', 'captions', 'unicode', 'selection'].includes(
-      name
-    )
+    [
+      'flex',
+      'relations',
+      'timetable',
+      'generated',
+      'opacity',
+      'captions',
+      'unicode',
+      'selection',
+      'responsive'
+    ].includes(name)
   )
     await makeRecipe(project, name)
   else if (name === 'photos') await makePhotos(project)
@@ -1818,5 +1826,33 @@ test(
     await ctrl('c')
     assert.equal(ui.id('result').text, '[Vol ORION à 12 h.\nFR-2418\nPorte 6]')
     await waitForFrame(shot, ui, cursor)
+  }
+)
+
+test(
+  'OVMF · responsive tide card with nested clamp, relative edges and an SVG buoy on USB',
+  { timeout: 90000 },
+  async (t) => {
+    const { ui, keys, shot, capture, move, input } = await boot(t, 'responsive', 0xe8eef4, 'usb')
+    assert.ok(ui.id('switch').focused)
+    const low = ui.id('water').y
+    assert.equal(ui.id('buoy').y, low - 48)
+    await capture('tide-low', await waitForFrame(shot, ui))
+    await keys('ret')
+    ui.app.key(13)
+    assert.ok(ui.find('4,80 m') && ui.id('water').y < low - 75)
+    assert.equal(ui.id('buoy').y, ui.id('water').y - 48)
+    await capture('tide-high', await waitForFrame(shot, ui))
+    const button = ui.id('switch')
+    const x = button.x + 24,
+      y = button.y + 22
+    await move(x, y)
+    ui.app.pointer(x, y, 0)
+    for (const down of [1, 0]) {
+      await input('mouse_button ' + down)
+      ui.app.pointer(x, y, down, 0)
+    }
+    assert.equal(ui.id('water').y, low)
+    await waitForFrame(shot, ui, { x, y })
   }
 )

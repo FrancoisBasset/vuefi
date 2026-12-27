@@ -80,6 +80,9 @@ static int interpolate(int id, int a, int b, int t) {
         return n ? n : DIM_ZERO;
     }
     if (a == INSET_AUTO || b == INSET_AUTO) return a;
+#if USE_GEOMETRY
+    if (a <= CSS_FORMULA || b <= CSS_FORMULA) return a;
+#endif
     return tween_number(a, b, t);
 }
 // Solve the time coordinate of the four standard cubic Bezier curves.

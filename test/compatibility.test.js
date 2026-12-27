@@ -81,6 +81,7 @@ test('each supported CSS property has a working example value and a compatibilit
     '16px',
     'width height min-width min-height max-width max-height gap column-gap row-gap font-size line-height flex-basis'
   )
+  check('min(25%, 18px) auto 5.5% 0', 'inset')
   check('4px', 'border-spacing border-radius letter-spacing outline-width')
   for (const side of ['', '-top', '-right', '-bottom', '-left']) {
     check('3px', 'margin' + side + ' padding' + side + ' border' + side + '-width')

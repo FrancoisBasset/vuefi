@@ -113,34 +113,43 @@ export function declaration(prop, raw, fail) {
     if (text === 'fit-content') return 'DIM_FIT_CONTENT'
     if (text === '0%') return 'DIM_ZERO'
     if (/^(?:[1-9]\d?|100)%$/.test(text)) return -parseInt(text)
-    if (text.startsWith('calc(') || /^(?:\d+(?:\.\d+)?|\.\d+)%$/.test(text))
+    if (/^(?:calc|min|max|clamp)\(/.test(text) || /^(?:\d+(?:\.\d+)?|\.\d+)%$/.test(text))
       return dimensionExpression(text, fail)
     const viewport = /^(\d+(?:\.\d+)?)(vw|vh)$/.exec(text)
     if (viewport && Number(viewport[1]) <= 100)
       return `max_i(1,sys.${viewport[2] === 'vw' ? 'width' : 'height'}*${Math.round(Number(viewport[1]) * 100)}/10000)`
     return px(text, 8192) || 'DIM_ZERO'
   }
+  function space(text, signed = false) {
+    if (/^(?:calc|min|max|clamp)\(/.test(text) || /^-?(?:\d+(?:\.\d+)?|\.\d+)%$/.test(text)) {
+      if (!signed && text[0] === '-') invalid('a non-negative spacing')
+      return { ...dimensionExpression(text, fail), space: true, signed }
+    }
+    return px(text, 4096, signed ? -4096 : 0)
+  }
   const align = { start: 9, 'flex-start': 0, center: 1, end: 10, 'flex-end': 2 }
   const items = { ...align, stretch: 3, normal: 5, baseline: 8, 'first baseline': 8, 'last baseline': 11 }
   const padding = { top: 'py', right: 'pr', bottom: 'pb', left: 'px' }
   const margin = { top: 'mt', right: 'mr', bottom: 'mb', left: 'ml' }
-  if (prop === 'margin' || prop === 'padding') {
-    const values = value.split(/\s+/)
-    if (values.length > 4) invalid('one to four lengths')
+  if (prop === 'margin' || prop === 'padding' || prop === 'inset') {
+    const values = parts(value, /\s/)
+    if (!values.length || values.length > 4) invalid('one to four lengths')
     const [top, right = top, bottom = top, left = right] = values
     const fields = {}
     for (const [side, v] of Object.entries({ top, right, bottom, left }))
-      Object.assign(fields, declaration(prop + '-' + side, v, fail))
+      Object.assign(fields, declaration(prop === 'inset' ? side : prop + '-' + side, v, fail))
     return fields
   }
   const side = /^(padding|margin)-(top|bottom|right|left)$/.exec(prop)
   if (side) {
-    if (side[1] === 'padding') return { [padding[side[2]]]: px() }
-    return { [margin[side[2]]]: value === 'auto' ? 'MARGIN_AUTO' : px(value, 4096, -4096) }
+    if (side[1] === 'padding') return { [padding[side[2]]]: space(value) }
+    return { [margin[side[2]]]: value === 'auto' ? 'MARGIN_AUTO' : space(value, true) }
   }
   if (['left', 'right', 'top', 'bottom'].includes(prop)) {
     if (value === 'auto') return { [prop]: 'INSET_AUTO' }
     if (/^-?\d{1,3}%$/.test(value)) return { [prop]: 100000 + parseInt(value) }
+    if (/^(?:calc|min|max|clamp)\(/.test(value) || /^-?(?:\d+(?:\.\d+)?|\.\d+)%$/.test(value))
+      return { [prop]: { ...dimensionExpression(value, fail), inset: true } }
     return { [prop]: px(value, 8192, -8192) }
   }
   if (prop.startsWith('border')) {
@@ -296,14 +305,14 @@ export function declaration(prop, raw, fail) {
         )
       }
     case 'gap': {
-      const [row, col = row, ...extra] = value.split(/\s+/)
-      if (extra.length) invalid('one or two lengths')
-      return { row_gap: px(row), col_gap: px(col) }
+      const [row, col = row, ...extra] = parts(value, /\s/)
+      if (!row || extra.length) invalid('one or two lengths')
+      return { row_gap: space(row), col_gap: space(col) }
     }
     case 'row-gap':
-      return { row_gap: px() }
+      return { row_gap: space(value) }
     case 'column-gap':
-      return { col_gap: px() }
+      return { col_gap: space(value) }
     case 'letter-spacing':
       return { spacing: px(value, 24) }
     case 'font-size':

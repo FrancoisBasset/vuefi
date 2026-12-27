@@ -6,8 +6,25 @@ const units = ['px', 'em', 'vw', 'vh', '%']
 const scales = [100000, 100000, 1000, 1000, 100]
 const limits = [8192, 256, 500, 500, 500]
 const scalar = (n) => typeof n === 'number'
-const scale = (a, k) => (scalar(a) ? a * k : a.map((n) => n * k))
+// Keep only the comparisons that actually depend on the layout. A negative
+// coefficient reverses an inequality, even inside a nested clamp().
+function scale(a, k) {
+  if (scalar(a)) return a * k
+  if (Array.isArray(a)) return a.map((n) => n * k)
+  const op = k < 0 && a.op !== 'sum' ? (a.op === 'min' ? 'max' : 'min') : a.op
+  return { op, args: a.args.map((b) => scale(b, k)) }
+}
+function comparison(op, args, fail) {
+  if (args.some(scalar) && !args.every(scalar)) fail('Compare lengths to lengths, or numbers to numbers.')
+  if (args.every(scalar)) return Math[op](...args)
+  if (args.length === 1) return args[0]
+  return { op, args }
+}
 function checked(a, fail) {
+  if (!scalar(a) && !Array.isArray(a)) {
+    for (const b of a.args) checked(b, fail)
+    return a
+  }
   const values = scalar(a) ? [a] : a
   if (values.some((n) => !Number.isFinite(n) || Math.abs(n) > 1000000))
     fail('calc() has an out-of-range intermediate value.')
@@ -27,6 +44,30 @@ export function dimensionExpression(raw, fail) {
     if (ch === '-' || ch === '+') {
       offset++
       return scale(atom(), ch === '-' ? -1 : 1)
+    }
+    const fn = /^(min|max|clamp)\(/.exec(raw.slice(offset))
+    if (fn) {
+      if (++depth > 12) fail('Use at most 12 levels of parentheses in calc().')
+      const op = fn[1],
+        args = []
+      offset += fn[0].length
+      for (;;) {
+        if (symbol() === ')') fail('Expected another argument in ' + op + '().')
+        if (op === 'clamp' && raw.startsWith('none', offset) && args.length !== 1) {
+          args.push(null)
+          offset += 4
+        } else args.push(sum())
+        const end = symbol()
+        if (end !== ',' && end !== ')') fail('Separate ' + op + '() arguments with commas.')
+        offset++
+        if (end === ')') break
+      }
+      depth--
+      if (op !== 'clamp') return comparison(op, args, fail)
+      if (args.length !== 3) fail('Use clamp(minimum, preferred, maximum).')
+      const [lo, preferred, hi] = args
+      const capped = hi === null ? preferred : comparison('min', [preferred, hi], fail)
+      return lo === null ? capped : comparison('max', [lo, capped], fail)
     }
     const group = raw.startsWith('calc(', offset)
     if (ch === '(' || group) {
@@ -70,7 +111,9 @@ export function dimensionExpression(raw, fail) {
       const op = raw[offset++],
         right = scale(product(), op === '-' ? -1 : 1)
       if (scalar(left) !== scalar(right)) fail('Add lengths to lengths, or numbers to numbers in calc().')
-      left = scalar(left) ? left + right : left.map((v, i) => v + right[i])
+      if (scalar(left)) left += right
+      else if (Array.isArray(left) && Array.isArray(right)) left = left.map((v, i) => v + right[i])
+      else left = { op: 'sum', args: [left, right] }
       checked(left, fail)
     }
     return left
@@ -78,6 +121,11 @@ export function dimensionExpression(raw, fail) {
   const value = atom()
   if (symbol() !== undefined || scalar(value))
     fail('Use one complete length expression such as calc((100% - 24px) / 2).')
+  return normalized(value, fail)
+}
+function normalized(value, fail) {
+  if (!Array.isArray(value))
+    return { type: 'comparison', op: value.op, args: value.args.map((a) => normalized(a, fail)) }
   const [px, em, vw, vh, percent] = value.map((n, i) => {
     if (Math.abs(n) > limits[i]) fail(`Keep the ${units[i]} term in calc() within ±${limits[i]}${units[i]}.`)
     return Math.round(n * scales[i])
@@ -88,4 +136,45 @@ export function dimensionExpression(raw, fail) {
 export function lengthCode(node, value) {
   const { px, em, vw, vh, percent } = value
   return `style_sum(${percent},${px}LL+${em}LL*${node}->s.size+${vw}LL*sys.width+${vh}LL*sys.height)`
+}
+
+// Resolve the comparison in one native function when the final containing
+// block is known. No CSS string, expression tree or evaluator is shipped.
+function formula(value) {
+  if (value.type === 'calc') {
+    const { px, em, vw, vh, percent } = value
+    return `(${px}LL+${em}LL*em+${vw}LL*sys.width+${vh}LL*sys.height+${percent * 10}LL*parent)`
+  }
+  const op = value.op
+  return value.args.map(formula).reduce((a, b) => (op === 'sum' ? `(${a}+${b})` : `css_${op}(${a},${b})`))
+}
+function relative(value) {
+  return value.type === 'calc' ? value.percent !== 0 : value.args.some(relative)
+}
+export function geometryCode(ctx, el, node, value) {
+  const { build, source } = ctx
+  const body = formula(value)
+  if (!build.geometry.has(body)) {
+    if (build.geometry.size >= 2048) source.fail(el, 'Use at most 2048 distinct CSS length formulas.')
+    build.geometry.set(body, build.geometry.size)
+  }
+  build.features.add('GEOMETRY')
+  const code = `(CSS_FORMULA-${build.geometry.get(body) * 128}-${node}->s.size)`
+  if (relative(value)) {
+    if (value.space) build.features.add('SPACING')
+    return code
+  }
+  const result = `css_pixels(${code},0)`
+  if (value.space) return `clamp(${result},${value.signed ? -4096 : 0},4096)`
+  if (value.inset) return `clamp(${result},-8192,8192)`
+  return `style_length(${result})`
+}
+export function geometryProgram(build) {
+  if (!build.features.has('GEOMETRY')) return []
+  return [
+    '#include "geometry.h"',
+    'static long long css_formula(int id,int em,int parent){ switch(id){',
+    ...Array.from(build.geometry, ([body, id]) => `case ${id}:return ${body};`),
+    'default:return 0;}}'
+  ]
 }

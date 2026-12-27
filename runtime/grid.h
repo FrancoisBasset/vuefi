@@ -139,6 +139,9 @@ static int grid_size_axis(Node *p, int axis, int n, int available, int prelimina
             a->fy = first->pos + aligned(align, size - a->h, child->mt, child->mb);
         } else {
             int justify = a->s.justify_self == AUTO_ALIGN ? s->justify_items : a->s.justify_self;
+#if USE_SPACING
+            resolve_edges(a, size);
+#endif
             size_item(a, size, max_i(0, p->h - pad_y(s)), justify == STRETCH);
             a->fx = first->pos + aligned(justify, size - a->w, a->s.ml, a->s.mr);
         }

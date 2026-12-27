@@ -418,6 +418,23 @@ test('VirtualBox · media, paths and stereo capture', { timeout: 420000 }, async
     })
   }
   await recipe(
+    'measure the two positions of the responsive tide card',
+    'responsive',
+    'station',
+    async (vm, ui, match) => {
+      const low = ui.id('water').y
+      await vm.key('1c', '9c')
+      ui.app.key(13)
+      assert.ok(ui.id('water').y < low)
+      assert.equal(ui.id('buoy').y, ui.id('water').y - 48)
+      await match('buoy follows high tide')
+      await vm.key('1c', '9c')
+      ui.app.key(13)
+      assert.equal(ui.id('water').y, low)
+      await match('buoy returns to low tide')
+    }
+  )
+  await recipe(
     'copy styled paragraphs and paste the ticket reference',
     'selection',
     'station',

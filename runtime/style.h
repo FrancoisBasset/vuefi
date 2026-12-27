@@ -53,7 +53,7 @@ static void style_case(int mode, u16 *text) {
     }
 }
 static int style_percent(int n) {
-    return n <= 0 ? DIM_ZERO : -min_i(100, n);
+    return n <= 0 ? DIM_ZERO : -min_i(500, n);
 }
 static int style_length(int n) {
     return n <= 0 ? DIM_ZERO : min_i(8192, n);

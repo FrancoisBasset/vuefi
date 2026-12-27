@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.50.0 · Responsive edges and CSS comparisons
+
+- Compile `min()`, `max()` and `clamp()` with nested arithmetic. Resolve parent percentages, font sizes and viewport units in native code.
+- Use relative padding, margins and gaps, the `inset` shorthand and reactive percentages on individual sides. Grid items use the width of the tracks they occupy. See the [interactive tide card](docs/responsive.md).
+- Bind `flexBasis`, `rowGap`, `columnGap` and CSS sides directly to reactive values. Bound dimensions accept up to 500 %, as in a style sheet.
+
 ## 0.49.0 · Select and copy the page
 
 - Select a word with a double click, extend a range across styled paragraphs and copy it to the internal clipboard. Press Ctrl+A within a group or copy through an element reference. Try [the boarding card](docs/selection.md).

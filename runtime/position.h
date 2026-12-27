@@ -34,6 +34,9 @@ static void add_layer(int i) {
 #if USE_SCROLLING
 #include "scroll.h"
 static int inset(int value, int total) {
+#if USE_GEOMETRY
+    if (value <= CSS_FORMULA) return css_pixels(value, total);
+#endif
     return value == INSET_AUTO ? 0
            : value > 98000     ? (int)((long long)(value - 100000) * min_i(total, 1048576) / 100)
                                : value;
@@ -50,6 +53,9 @@ static void position_outside(Node *n, int *x, int *y) {
         k = nodes[k].parent;
     Node *p = k >= 0 && s->position != POS_FIXED ? nodes + k : 0;
     int w = p ? p->w : sys.width, h = p ? p->h : sys.height;
+#if USE_SPACING
+    apply_edges(n, w, 1);
+#endif
     measure((int)(n - nodes));
     int pair_x = s->left != INSET_AUTO && s->right != INSET_AUTO;
     int pair_y = s->top != INSET_AUTO && s->bottom != INSET_AUTO;

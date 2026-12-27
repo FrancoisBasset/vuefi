@@ -1,3 +1,4 @@
+import { geometryProgram } from './lengths.js'
 import fs from 'node:fs'
 import path from 'node:path'
 import { projectFile, readComponent } from './source.js'
@@ -88,6 +89,7 @@ export function compile(project, { check = false, mediaCache, editable = false }
       [defaultFont, new Set(' ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789/.:+-#')]
     ]),
     features: new Set(),
+    geometry: new Map(),
     styleAssets: new Map(),
     areaNames: new Map(),
     siblingBits: 0,
@@ -156,6 +158,8 @@ export function compile(project, { check = false, mediaCache, editable = false }
     'MP3',
     'VORBIS',
     'SELECTION',
+    'GEOMETRY',
+    'SPACING',
     'ANIMATION',
     'ELAPSED',
     'VECTOR',
@@ -218,6 +222,7 @@ export function compile(project, { check = false, mediaCache, editable = false }
       '#include "reactive.h"',
       '#include "media.h"',
       '#include "assets.h"',
+      ...geometryProgram(build),
       '#include "layout.h"',
       '#include "dataset.h"',
       '#include "bitmap.h"',

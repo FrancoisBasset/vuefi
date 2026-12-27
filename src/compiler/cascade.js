@@ -1,4 +1,4 @@
-import { lengthCode } from './lengths.js'
+import { lengthCode, geometryCode } from './lengths.js'
 import { edgeIndex, resetEdges } from './borders.js'
 import { fieldNode } from './dynamic.js'
 import { motionProgram } from './motion.js'
@@ -19,6 +19,7 @@ function asset(ctx, value, el, node) {
   if (value.type === 'em') {
     return `clamp((${node}->s.size*${value.scale}+${value.scale < 0 ? -500 : 500})/1000,${value.min},${value.max})`
   }
+  if (value.type === 'comparison' || value.space || value.inset) return geometryCode(ctx, el, node, value)
   if (value.type === 'calc') return lengthCode(node, value)
   if (value.type === 'cursor') {
     const id = picture(ctx, { loc: el.loc, value: { content: value.path } })
@@ -72,12 +73,25 @@ const dimensions = new Map(
   Object.entries({
     width: 'width',
     height: 'height',
+    'flex-basis': 'basis',
     'max-width': 'max_width',
     'min-width': 'min_width',
     'max-height': 'max_height',
     'min-height': 'min_height'
   })
 )
+const spaceKeys = new Map([
+  ['gap', ['row_gap', 'col_gap']],
+  ['row-gap', ['row_gap']],
+  ['column-gap', ['col_gap']],
+  ['margin', ['mt', 'mr', 'mb', 'ml']],
+  ['padding', ['py', 'pr', 'pb', 'px']],
+  ['inset', ['top', 'right', 'bottom', 'left']]
+])
+for (const [i, side] of spaceKeys.get('inset').entries()) {
+  spaceKeys.set(side, [side])
+  for (const group of ['margin', 'padding']) spaceKeys.set(group + '-' + side, [spaceKeys.get(group)[i]])
+}
 function boundDeclaration(ctx, prop, value, when, entries) {
   const fail = (m) => ctx.source.fail(value, m)
   if (prop === 'content') fail('Use content only with ::before or ::after.')
@@ -165,20 +179,23 @@ function boundDeclaration(ctx, prop, value, when, entries) {
     put({ opacity: unit === '%' ? `(clamp(${code},0,100)*255/100)` : `(clamp(${code},0,1)*255)` })
     return
   }
-  if (unit !== 'px') fail('Use % for a dimension or opacity.')
+  if (spaceKeys.has(prop)) {
+    const inset = prop === 'inset' || spaceKeys.get('inset').includes(prop)
+    const signed = prop.startsWith('margin')
+    let amount
+    if (inset) amount = unit === '%' ? `(100000+clamp(${code},-999,999))` : `clamp(${code},-8192,8192)`
+    else if (unit === '%') {
+      ctx.build.features.add('SPACING')
+      ctx.build.features.add('GEOMETRY')
+      amount = `(CSS_PERCENT+clamp(${code},${signed ? -500 : 0},500))`
+    } else amount = `clamp(${code},${signed ? -4096 : 0},4096)`
+    put(Object.fromEntries(spaceKeys.get(prop).map((k) => [k, amount])))
+    return
+  }
+  if (unit !== 'px') fail('Use % for a dimension, spacing, inset or opacity.')
   if (/^border-(?:(?:top|right|bottom|left)-)?width$/.test(prop)) {
     const side = edgeIndex(prop)
     put({ [side < 0 ? 'border' : `edge[${side}].border`]: `clamp(${code},0,32)` })
-    return
-  }
-  if (['gap', 'margin', 'padding'].includes(prop)) {
-    const keys =
-      prop === 'gap'
-        ? ['row_gap', 'col_gap']
-        : prop === 'margin'
-          ? ['mt', 'mr', 'mb', 'ml']
-          : ['px', 'py', 'pr', 'pb']
-    put(Object.fromEntries(keys.map((k) => [k, `clamp(${code},0,4096)`])))
     return
   }
   if (['flex', 'flex-grow', 'flex-shrink'].includes(prop)) {
@@ -201,10 +218,6 @@ function boundDeclaration(ctx, prop, value, when, entries) {
   }
   const map = new Map(
     Object.entries({
-      top: 'top',
-      bottom: 'bottom',
-      left: 'left',
-      right: 'right',
       'border-radius': 'radius',
       'z-index': 'z',
       order: 'order'

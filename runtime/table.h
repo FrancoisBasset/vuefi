@@ -262,6 +262,9 @@ static void size_table(int i, int w, int fixed) {
         row->h = max_i(1, height_of(row, table->h, 0));
         CHILDREN(r, c) {
             Node *a = nodes + c;
+#if USE_SPACING
+            resolve_edges(a, w);
+#endif
             fit_columns(&t, a, 0, height_of(a, table->h, a->natural_height));
             a->w = max_i(0, a->w - gap);
             if (!a->s.border) a->s.border = table->cell.border;
