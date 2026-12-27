@@ -36,7 +36,7 @@ cd my-first-app
 npx vuefi dev
 ```
 
-Without Git, use `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master` or `npm install ./vuefi-0.58.0.tgz` at the installation step. For an existing app, run `npm install -D FrancoisBasset/vuefi` inside the project and check `npx vuefi --version`.
+Without Git, use `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master` or `npm install ./vuefi-0.59.0.tgz` at the installation step. For an existing app, run `npm install -D FrancoisBasset/vuefi` inside the project and check `npx vuefi --version`.
 
 To install the CLI globally, use `npm install --global --include=optional https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master`. Run `vuefi doctor` and `vuefi new --list`. With a global install, use `vuefi` directly for each command. See the [installation guide](docs/guide.md#1-installer-le-framework) for PATH and local version checks.
 
@@ -125,6 +125,8 @@ For [VirtualBox](docs/uefi.md#virtualbox), choose **EFI 64-bit**, **USB Tablet**
 **Sketch with the mouse.** Run `npx vuefi new paper -t sketch`. [Ink & paper](examples/sketch/App.vue) uses [SVG masks](docs/svg.md) and [Canvas pixel buffers](docs/canvas.md) for a drawing desk with live shape previews, an eraser and single-step undo.
 
 **Compose a trail log.** Run `npx vuefi new hike -t fieldbook`. The [Shoreline trail](examples/fieldbook/App.vue) starter uses a scoped slot, styled inline text and a table with reactive rows. See [documents, links, images and embedded views](docs/documents.md).
+
+**Overlay a playback control.** [This three-chapter player](docs/position.md) moves a button out of the picture’s center while it plays. A grid marker follows the current chapter.
 
 **Frame a responsive player.** Use `video { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; object-position: center; }` or [share a row between three tiles with calc()](docs/styles.md#dimensions-et-calculs). [Follow a tide marker](docs/responsive.md) with `min()`, `max()`, `clamp()` and `inset`.
 

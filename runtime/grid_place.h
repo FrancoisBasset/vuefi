@@ -10,7 +10,15 @@ typedef struct {
     int pos, count;
 } GridRange;
 typedef struct {
+    int start, end;
+} GridLines;
+// A box never occupies a track and supplies positioned edges at the same
+// time. Reuse its slot so a grid needs no extra per-node arena.
+typedef union {
     GridRange axis[2];
+#if USE_SCROLLING
+    GridLines edges[2];
+#endif
 } GridSlot;
 static GridSlot grid_slots[MAX_NODES];
 // The occupancy map is only live during placement, before descending into
@@ -38,6 +46,13 @@ static GridRange grid_range(int first, int last, int explicit_count) {
     check(first >= 0 && last >= 0 && (!last || first), L"Grid line outside the explicit start");
     return (GridRange){first - 1, span};
 }
+static const GridArea *named_area(const GridMap *map, int name) {
+    if (map)
+        for (int k = 0; k < map->n; k++)
+            if (map->areas[k].id == name) return map->areas + k;
+    check(0, L"Unknown grid-area in parent grid-template-areas");
+    return 0;
+}
 static int grid_try(int x, int y, int w, int h, int reserve) {
     if (x < 0 || y < 0 || x + w > GRID_COLUMNS || y + h > GRID_ROWS) return 0;
     u32 mask = (~(u32)0 >> (GRID_COLUMNS - w)) << x;
@@ -48,7 +63,7 @@ static int grid_try(int x, int y, int w, int h, int reserve) {
         occupied[j] |= mask;
     return 1;
 }
-static int grid_place(Node *p, int width, int shape[2]) {
+static int grid_place(Node *p, int width, int shape[2], int explicit_count[2]) {
     Style *s = &p->s;
     const Grid *g = s->grid;
     const GridMap *map = s->areas;
@@ -71,8 +86,8 @@ static int grid_place(Node *p, int width, int shape[2]) {
         cols = max_i(cols, map->w);
         rows = max_i(rows, map->h);
     }
-    shape[0] = cols;
-    shape[1] = rows;
+    shape[0] = explicit_count[0] = cols;
+    shape[1] = explicit_count[1] = rows;
     shape[u] = max_i(1, shape[u]);
     for (int j = 0; j < GRID_ROWS; j++)
         occupied[j] = 0;
@@ -85,14 +100,8 @@ static int grid_place(Node *p, int width, int shape[2]) {
         slot[0] = grid_range(a->gc_start, a->gc_end, cols);
         slot[1] = grid_range(a->gr_start, a->gr_end, rows);
         if (a->grid_name) {
-            const GridArea *area = 0;
-            if (map)
-                for (int k = 0; k < map->n; k++)
-                    if (map->areas[k].id == a->grid_name) area = map->areas + k;
-            if (!area) {
-                check(0, L"Unknown grid-area in parent grid-template-areas");
-                return 0;
-            }
+            const GridArea *area = named_area(map, a->grid_name);
+            if (!area) return 0;
             if (!a->gc_start && !a->gc_end) slot[0] = (GridRange){area->x, area->w};
             if (!a->gr_start && !a->gr_end) slot[1] = (GridRange){area->y, area->h};
         }

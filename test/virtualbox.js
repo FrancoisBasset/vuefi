@@ -200,7 +200,7 @@ async function verifySignal(t, vm, adapter) {
   }
 }
 
-test('VirtualBox · media, paths and stereo capture', { timeout: 420000 }, async (t) => {
+test('VirtualBox · media, paths and stereo capture', { timeout: 540000 }, async (t) => {
   // A single profile must outlive both guests. VBoxSVC may remain alive
   // between two invocations of VBoxManage.
   const dir = await scratch(t)
@@ -425,6 +425,26 @@ test('VirtualBox · media, paths and stereo capture', { timeout: 420000 }, async
       }
     })
   }
+  await recipe(
+    'move a video control and seek to three grid markers',
+    'position',
+    'player',
+    async (vm, ui, match) => {
+      const center = ui.id('toggle').x
+      for (const [key, make, release] of [
+        ['d', '20', 'a0'],
+        ['b', '30', 'b0'],
+        ['c', '2e', 'ae'],
+        ['a', '1e', '9e']
+      ]) {
+        await vm.key(make, release)
+        ui.app.key(key.charCodeAt(0))
+        assert.ok(ui.id('toggle').x > center && ui.id('toggle').focused)
+        if (key !== 'd') assert.equal(ui.id('marker').x, ui.id(key).x)
+        await match('chapter shortcut ' + key)
+      }
+    }
+  )
   await recipe(
     'switch a named frame from direct MP4 to WAV and back',
     'navigation',

@@ -41,36 +41,7 @@ static int inset(int value, int total) {
            : value > 98000     ? (int)((long long)(value - 100000) * min_i(total, 1048576) / 100)
                                : value;
 }
-static int inset_position(int before, int after, int start, int available, int size) {
-    if (before != INSET_AUTO) return inset(before, available);
-    if (after != INSET_AUTO) return available - size - inset(after, available);
-    return start;
-}
-static void position_outside(Node *n, int *x, int *y) {
-    Style *s = &n->s;
-    int k = n->parent;
-    while (k > 0 && nodes[k].s.position == POS_STATIC && k != root_modal)
-        k = nodes[k].parent;
-    Node *p = k >= 0 && s->position != POS_FIXED ? nodes + k : 0;
-    int w = p ? p->w : sys.width, h = p ? p->h : sys.height;
-#if USE_SPACING
-    apply_edges(n, w, 1);
-#endif
-    measure((int)(n - nodes));
-    int pair_x = s->left != INSET_AUTO && s->right != INSET_AUTO;
-    int pair_y = s->top != INSET_AUTO && s->bottom != INSET_AUTO;
-    int width = pair_x ? w - inset(s->left, w) - inset(s->right, w) - margin_x(s) : min_i(n->w, w);
-    n->w = width_of(n, w, max_i(0, pair_x ? width : preferred_width(n, h, width)));
-    int height =
-        pair_y ? h - inset(s->top, h) - inset(s->bottom, h) - margin_y(s) : preferred_height(n, n->h);
-    n->h = height_of(n, h, max_i(0, height));
-    size_branch((int)(n - nodes), pair_y);
-    scroll_bounds((int)(n - nodes));
-    *x = (p ? p->x - p->inner_x : 0) + inset_position(s->left, s->right, 0, w, n->w + margin_x(s)) +
-         margin(s->ml);
-    *y = (p ? p->y - p->inner_scroll : scroll) + inset_position(s->top, s->bottom, 0, h, n->h + margin_y(s)) +
-         margin(s->mt);
-}
+#include "overlay.h"
 #endif
 static void place(int i, int x, int y) {
     Node *n = nodes + i;

@@ -83,8 +83,11 @@ static void grid_fractions(int n, int available) {
         return;
     }
 }
+#if USE_SCROLLING
+#include "grid_edges.h"
+#endif
 // Return -1 on the preliminary pass if a row depends on measured content.
-static int grid_size_axis(Node *p, int axis, int n, int available, int preliminary) {
+static int grid_size_axis(Node *p, int axis, int n, int explicit_count, int available, int preliminary) {
     Style *s = &p->s;
     int gap = axis ? s->row_gap : s->col_gap, align = axis ? s->content_align : s->justify;
     int rtl = !axis && s->rtl;
@@ -123,6 +126,9 @@ static int grid_size_axis(Node *p, int axis, int n, int available, int prelimina
         t->pos = pos + distribute(align, rest, k, n);
         pos = min_i(16777216, pos + t->size + gap);
     }
+#if USE_SCROLLING
+    grid_edges(p, axis, n, explicit_count);
+#endif
     for (int j = 0; j < p->flow_count; j++) {
         Node *a = item(p, j);
         GridRange r = grid_slot(a)->axis[axis];
@@ -156,16 +162,16 @@ static int grid_size_axis(Node *p, int axis, int n, int available, int prelimina
 }
 static void size_grid(int index, int w, int h, int fixed) {
     Node *p = nodes + index;
-    int shape[2];
-    if (!grid_place(p, w, shape)) return;
-    grid_size_axis(p, 0, shape[0], w, 0);
+    int shape[2], explicit_count[2];
+    if (!grid_place(p, w, shape, explicit_count)) return;
+    grid_size_axis(p, 0, shape[0], explicit_count[0], w, 0);
     int available = !index || p->s.height || fixed ? h : -1;
-    int height = grid_size_axis(p, 1, shape[1], available, 1);
+    int height = grid_size_axis(p, 1, shape[1], explicit_count[1], available, 1);
     for (int j = 0; j < p->flow_count; j++) {
         Node *a = item(p, j);
         int align = align_of(p, a);
         size_children((int)(a - nodes), height >= 0 && (align == STRETCH || align == AUTO_ALIGN));
     }
-    if (height < 0) height = grid_size_axis(p, 1, shape[1], available, 0);
+    if (height < 0) height = grid_size_axis(p, 1, shape[1], explicit_count[1], available, 0);
     natural_height(index, height, fixed);
 }

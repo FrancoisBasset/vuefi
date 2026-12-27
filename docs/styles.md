@@ -63,7 +63,7 @@ Les contrôles désactivés sont atténués par défaut. Pour imposer vos propre
 | `grid-auto-rows`, `grid-auto-columns`, `grid-auto-flow` | Les tailles implicites se répètent. Placement par ligne ou colonne. `dense` réutilise les trous. |
 | `grid-row`, `grid-column` et variantes `-start`, `-end` | Ligne de départ et de fin, `auto` ou étendue `span 2`. Les lignes positives commencent à 1. `-1` désigne la dernière ligne explicite. |
 | `grid-template-areas`, `grid-area` | Zones rectangulaires nommées et placement numérique sur les deux axes. Voir le [guide des grilles](grid.md). |
-| `position`, `inset`, `top`, `right`, `bottom`, `left` | `static`, `relative`, `absolute` dans le premier ancêtre positionné, `fixed` dans la fenêtre et `sticky` sur les deux axes, par exemple `thead { position: sticky; top: 0; }`. Décalages en longueurs, pourcentages ou calculs par axe. |
+| `position`, `inset`, `top`, `right`, `bottom`, `left` | `static`, `relative`, `absolute` dans le premier ancêtre positionné, `fixed` dans la fenêtre et `sticky` sur les deux axes, par exemple `thead { position: sticky; top: 0; }`. Décalages en longueurs, pourcentages ou calculs par axe. [Superposer les commandes à une vidéo](position.md). |
 | `z-index` | Entier signé. Chaque parent empile ses propres enfants en conservant l’ordre des égalités. Les dialogues modaux passent au-dessus. |
 | `overflow`, `overflow-x`, `overflow-y` | `visible`, `hidden`, `clip`, `scroll` ou `auto`. Pour deux valeurs, axe horizontal puis vertical. Défilement imbriqué, barres déplaçables et première colonne fixe dans le [guide des tableaux](table.md). |
 | `user-select` | `auto`, `text`, `none`, `all` ou `contain` pour la [sélection dans la page](selection.md). |

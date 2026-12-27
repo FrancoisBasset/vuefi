@@ -9,6 +9,31 @@ import { root, scratch, preview, makeRecipe } from './support.js'
 // Interact with the source as published. An example can compile yet
 // still be unusable if focus, scrolling or value propagation regresses.
 const recipes = {
+  position(ui) {
+    const { x, y, w, h } = ui.id('movie')
+    const button = ui.id('toggle')
+    assert.ok(button.focused)
+    assert.equal(button.x, x + (w - button.w) / 2)
+    assert.equal(button.y, y + (h - button.h) / 2)
+    assert.equal(ui.id('marker').x, ui.id('a').x)
+    ui.tap('toggle')
+    ui.app.advance(2160)
+    assert.ok(ui.find('V · Pause'))
+    assert.equal(ui.id('marker').x, ui.id('b').x)
+    ui.app.key(100)
+    assert.equal(ui.id('toggle').x, x + w - button.w - 12)
+    assert.equal(ui.id('toggle').y, y + h - button.h - 12)
+    assert.ok(ui.id('toggle').focused)
+    ui.tap('toggle')
+    assert.ok(ui.find('V · Lecture'))
+    ui.tap('c')
+    ui.app.advance(1500)
+    assert.ok(ui.find('4 s / 6 s'))
+    assert.equal(ui.id('marker').x, ui.id('c').x)
+    ui.tap('move')
+    assert.equal(ui.id('toggle').x, button.x)
+    assert.equal(ui.id('movie').x, x)
+  },
   navigation(ui) {
     assert.ok(ui.find('Source 1') && ui.id('image').focused && ui.find('./card.mp4'))
     ui.app.key(9)
@@ -318,6 +343,7 @@ test('all documented Vue components compile, including the two-file example', as
   for (const file of ['README.md', ...docs]) {
     const md = await fs.readFile(path.join(root, file), 'utf8')
     const dir = await scratch(t)
+    if (file === 'docs/position.md') await makeRecipe(dir, 'position')
     if (file === 'docs/navigation.md') await makeRecipe(dir, 'navigation')
     if (file === 'docs/testcard.md') await makeRecipe(dir, 'testcard')
     if (file === 'docs/mp4.md') await makeRecipe(dir, 'mp4')

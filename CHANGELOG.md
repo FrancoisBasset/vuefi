@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.59.0 · Position controls over a picture
+
+- Align absolute and fixed children on either axis of a flex or grid container. Resolve explicit insets at the padding edge when box sizing is enabled. Distribute remaining space to auto margins and self alignment.
+- Anchor overlays to grid areas, spans and negative lines without consuming cells or creating implicit tracks. Follow block siblings when both vertical offsets are automatic.
+- Try [the three-chapter video player](docs/position.md). Its controls exercise alignment, seeking, focus retention and pointer hits in preview, with keyboard checks on bootable images.
+
 ## 0.58.0 · Check the original files before building
 
 - Browse all 26 starters with `vuefi new --list`. Use the same categories and numbers in the project wizard.

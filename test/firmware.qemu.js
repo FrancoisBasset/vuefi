@@ -42,6 +42,7 @@ async function boot(t, name, background, media = 'folder', pointing = 'tablet') 
     [
       'flex',
       'alignment',
+      'position',
       'navigation',
       'relations',
       'timetable',
@@ -2019,5 +2020,26 @@ test(
     ui.app.key(13)
     assert.ok(ui.find('Source 3') && ui.find('./card.mp4') && ui.id('image').focused)
     await waitForFrame(shot, ui)
+  }
+)
+
+test(
+  'OVMF · flex overlay follows a paused MP4 across three chapter positions on ISO',
+  { timeout: 110000 },
+  async (t) => {
+    const { ui, keys, shot, capture } = await boot(t, 'position', 0xe8eef4, 'cdrom')
+    const center = ui.id('toggle').x
+    assert.ok(ui.id('toggle').focused)
+    await capture('position-start', await waitForFrame(shot, ui))
+    for (const key of ['d', 'b', 'c', 'a', 'd']) {
+      await keys(key)
+      ui.app.key(key.charCodeAt(0))
+      assert.ok(ui.id('toggle').focused)
+      if (key !== 'd') assert.equal(ui.id('marker').x, ui.id(key).x)
+      if (key === 'c') assert.ok(ui.id('toggle').x > center && ui.find('4 s / 6 s'))
+      const frame = await waitForFrame(shot, ui)
+      if (key === 'c') await capture('position-end', frame)
+    }
+    assert.equal(ui.id('toggle').x, center)
   }
 )

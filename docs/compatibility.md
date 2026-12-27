@@ -103,7 +103,7 @@ La référence des [styles](styles.md) donne les valeurs admises, les unités et
 | `grid-auto-columns`, `grid-auto-rows`, `grid-auto-flow` | ✅ | Placement implicite ou dense par ligne ou colonne. |
 | `grid-template-areas`, `grid-area` | ✅ | Rectangles nommés ou placement numérique. |
 | `grid-column`, `grid-column-start`, `grid-column-end`, `grid-row`, `grid-row-start`, `grid-row-end` | ✅ | Départs, fins, indices négatifs et étendues. |
-| `position`, `inset`, `left`, `right`, `top`, `bottom` | 🟡 | `static`, `relative`, `absolute`, `fixed` ou `sticky`, décalages fixes ou calculés par axe. |
+| `position`, `inset`, `left`, `right`, `top`, `bottom` | 🟡 | `static`, `relative`, `absolute`, `fixed` ou `sticky`, décalages fixes ou calculés par axe. [Placement hors flux dans les rangées flex, blocs et grilles](position.md). |
 | `z-index` | 🟡 | Ordre entre frères, dialogues modaux prioritaires. |
 | `overflow`, `overflow-x`, `overflow-y` | ✅ | Découpage et [défilement sur les deux axes](table.md). |
 | `content` | 🟡 | [Chaînes, attributs et boîtes vides](generated.md) dans les pseudo-éléments. |

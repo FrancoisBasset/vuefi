@@ -79,6 +79,8 @@ export async function simulate(data, width = 1280, height = 800) {
 // Let firmware tests boot the exact component shown in a guide.
 export async function makeRecipe(dir, name) {
   const md = await fs.readFile(path.join(root, 'docs', name + '.md'), 'utf8')
+  if (name === 'position')
+    await fs.copyFile(path.join(example('testcard'), 'card.mp4'), path.join(dir, 'card.mp4'))
   if (name === 'testcard' || name === 'navigation') {
     for (const file of ['card.mp4', 'tone.wav'])
       await fs.copyFile(path.join(example('testcard'), file), path.join(dir, file))

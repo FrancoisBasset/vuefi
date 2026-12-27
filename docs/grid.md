@@ -4,6 +4,8 @@ Un tableau présente des données reliées par lignes et colonnes. Une grille CS
 
 Une grille en `direction: rtl` commence à droite. Les pistes et les cellules couvrant plusieurs colonnes sont retournées ensemble. Le [nuancier interactif](alignment.md) montre comment le vérifier sur un écran UEFI.
 
+Pour rattacher un repère à une zone sans occuper de cellule, essayez [le lecteur à trois chapitres](position.md).
+
 ## Déplacer un panneau
 
 Copiez ce composant dans `App.vue` puis lancez `npx vuefi dev`. Le bouton échange la carte et les commandes. Le focus reste sur le bouton quand la vue change. Sur une fenêtre étroite, les actions passent au-dessus de la carte.
