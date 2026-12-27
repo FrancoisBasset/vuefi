@@ -4,7 +4,7 @@ Lancez `npm run benchmark` dans un clone après `npm ci`, avec FFmpeg, QEMU et O
 
 ## Ce que mesure le test
 
-- Le premier écran simule un petit compteur animé. Le second ajoute le film de `cinema` affiché sur 800 × 450 pixels, sans sortie audio.
+- Le premier écran simule un petit compteur animé. Le second ajoute le film de `cinema` affiché sur 800 × 450 pixels, sans sortie audio. `F3` anime deux surfaces de 210 × 210 pixels, un SVG et un Canvas. `F4` les anime en même temps que le film.
 - Pour un essai HD, utilisez `VUEFI_BENCH_HD=1 npm run benchmark`. Le test prépare un carré mobile sur deux aplats de couleur, encodé en 1280 × 720 à 30 images par seconde et lu depuis un fichier VFM externe. L’affichage reste de 800 × 450 pixels.
 - Après 500 ms de démarrage, l’application compte ses appels à `onFrame` pendant au moins 4 secondes. Elle cumule les millisecondes réellement écoulées et mémorise le plus grand intervalle observé. Les barres de résultat indiquent le nombre d’appels, les centièmes de seconde, le plus long intervalle en millisecondes et les Mio de pages conventionnelles libres et le nombre de changements d’indice d’image vidéo augmenté de un. Le test [lit ces mesures à l’écran](../test/performance.js) via QMP.
 - Le nombre d’appels par seconde inclut la reconstruction de l’interface, le dessin et l’attente du firmware. La minuterie demande un réveil toutes les 20 ms. Le clip standard est converti à 24 images par seconde. Le compteur séparé de changements d’indice relève la propriété `currentFrame` à chaque appel et compte au maximum un changement par appel. Il ne mesure pas directement le signal envoyé à un écran physique. L’interface peut recevoir plusieurs appels pendant la durée d’une même image vidéo.
@@ -71,3 +71,17 @@ L’aperçu réutilise le tableau RGBA du client pour calculer le rectangle modi
 | Dégradé en rotation | 2 269 678 | 394 062 | 82,6 % |
 
 Ces chiffres sont reproductibles sur le poste de mesure. Le résultat varie avec le contenu, le profil et la version de FFmpeg. Une prise de vue bruitée peut n'offrir aucune répétition réutilisable. La conversion compare les candidats sur l'hôte, ce qui ajoute du calcul pendant le build. Les [tests du décodeur](../test/phrases.test.js) vérifient les pixels après retour en arrière et lors de la lecture simultanée de deux vidéos.
+
+## Vidéo et tracés simultanés
+
+Les scènes F3 et F4 du [banc d’essai](../test/fixtures/performance.vue) ajoutent des courbes, des pointillés, un dégradé radial et des tracés translucides en mouvement. On compare deux constructions de la version 0.32 avec les mêmes primitives, avant et après optimisation de la rastérisation. Médianes de trois passages alternés sous QEMU TCG, 256 Mio, écran de 1280 × 800, sans sortie audio. Le film synthétique défile à 30 images/s en 1280 × 720.
+
+| Mesure | Avant | Après |
+| --- | ---: | ---: |
+| Appels `onFrame` par seconde, tracés seuls | 21,4 | 35,1 |
+| Appels `onFrame` par seconde, film et tracés | 20,4 | 31,2 |
+| Changements d’image vidéo par seconde, film et tracés | 20,4 | 29,9 |
+| Mémoire conventionnelle libre au démarrage | 191 Mio | 191 Mio |
+| Temps médian par `advance(20)` dans le moteur WebAssembly, film et tracés | 4,80 ms | 3,24 ms |
+
+Le remplissage réutilise les arêtes actives d’une ligne à l’autre. Les couleurs du dégradé sont calculées par plages et les opérations sur les pixels contigus utilisent des copies groupées. Les changements mesurés concernent l’index de l’image dans le lecteur. La fréquence de rafraîchissement physique du moniteur et les performances d’un autre firmware peuvent différer.

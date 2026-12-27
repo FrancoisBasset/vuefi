@@ -43,6 +43,8 @@ function paint(c) {
   c.moveTo(0, -138)
   c.lineTo(0, 138)
   c.stroke()
+  c.setLineDash([6, 5])
+  c.lineDashOffset = -angle.value / 6
   c.strokeStyle = radius.value === 114 ? '#7fa7cd' : '#405775'
   c.beginPath()
   c.arc(0, 0, 114, 0, Math.PI * 2)
@@ -51,7 +53,8 @@ function paint(c) {
   c.beginPath()
   c.arc(0, 0, 72, 0, Math.PI * 2)
   c.stroke()
-  const sun = c.createRadialGradient(-7, -10, 0, -7, -10, 48)
+  c.setLineDash([])
+  const sun = c.createRadialGradient(-12, -14, 3, 0, 0, 34)
   sun.addColorStop(0, '#fff3b0')
   sun.addColorStop(1, '#f48135')
   c.fillStyle = sun

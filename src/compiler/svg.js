@@ -58,14 +58,13 @@ function contour(ctx, el, a, scene) {
       h = need('height')
     const rx = need('rx', ''),
       ry = need('ry', rx)
-    if (rx && rx !== ry) fail('Use the same horizontal and vertical corner radius.')
-    out(`v_rect(${s},${x},${y},${w},${h},${rx || ry || 0});`)
+    out(`v_svg_rect(${s},${x},${y},${w},${h},${rx || ry || 0},${ry || rx || 0});`)
   } else if (['circle', 'ellipse'].includes(el.tag)) {
     const x = need('cx', 0),
       y = need('cy', 0),
       rx = need(el.tag === 'circle' ? 'r' : 'rx')
     const ry = el.tag === 'circle' ? rx : need('ry')
-    out(`v_ellipse(${s},${x},${y},${rx},${ry},0,0,2*V_PI,0);`)
+    out(`v_ellipse(${s},${x},${y},${rx},${ry},0,0,2*V_PI,0);v_close(${s});`)
   } else if (el.tag === 'line') {
     out(`v_move(${s},${need('x1', 0)},${need('y1', 0)});v_line(${s},${need('x2', 0)},${need('y2', 0)});`)
   } else if (['path', 'polyline', 'polygon'].includes(el.tag)) {
@@ -79,12 +78,12 @@ function contour(ctx, el, a, scene) {
         fail('Provide SVG coordinates in x,y pairs.')
       points = []
       for (let j = 0; j < data.length; j += 2) points.push([data[j], data[j + 1], Number(j === 0)])
-      if (el.tag === 'polygon') points.push([data[0], data[1], 0])
+      if (el.tag === 'polygon') points.push([data[0], data[1], 0, 1])
     }
     if (points.length > 2048) fail('Use at most 2048 points in one shape.')
     const name = build.id('contour')
     build.assets.push(
-      `static const Vertex ${name}[]={${points.map(([x, y, m]) => `{${+x.toFixed(5)},${+y.toFixed(5)},${m}}`).join(',')}};`
+      `static const Vertex ${name}[]={${points.map(([x, y, m, closed = 0]) => `{${+x.toFixed(5)},${+y.toFixed(5)},${m},${closed}}`).join(',')}};`
     )
     out(`v_path(${s},${name},COUNT(${name}));`)
   } else fail(`Unsupported SVG <${el.tag}>. See docs/graphics.md.`)
@@ -134,7 +133,7 @@ function masks(ctx, el, a, scene, depth) {
         const rect = ['x', 'y', 'width', 'height'].map((name, i) =>
           geometry(ctx, p, name, box[i], box[(i % 2) + 2])
         )
-        push(`${s}->path.count=0;v_rect(${s},${rect.join(',')},0);v_fill(${s},0,0);`)
+        push(`${s}->path.count=0;v_rect(${s},${rect.join(',')});v_fill(${s},0,0);`)
         end()
       }
     }

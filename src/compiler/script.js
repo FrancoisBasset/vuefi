@@ -1,5 +1,5 @@
 import { container, storeScalar, arrayChange, arrayItem } from './state.js'
-import { vectorAssignment, vectorAction } from './canvas.js'
+import { vectorAssignment, vectorAction, localExpression } from './canvas.js'
 import { hook, hookNames } from './lifecycle.js'
 import { cType, expect, expr, named, property, scalar, truth } from './expressions.js'
 import { mediaAction, mediaAssignment, templateRef } from './media.js'
@@ -274,6 +274,11 @@ function local(ctx, id, value, mutable = false) {
     bind(ctx, id, { ...value, code: value.handle || value.code, init: undefined })
     return value.init || ''
   }
+  if (value.type === 'coordinate') {
+    if (mutable) ctx.source.fail(id, 'Declare fractional drawing coordinates with const.')
+    bind(ctx, id, { type: 'coordinate', code })
+    return `double ${code}=${value.code};`
+  }
   if (!scalar(value)) ctx.source.fail(id, 'Only scalar arguments and local values are supported.')
   bind(ctx, id, { code, type: value.type, mutable })
   // Handlers are synchronous and non-recursive. Each expanded local has its
@@ -500,7 +505,9 @@ function statement(ctx, n) {
       return effect(ctx, n.expression)
     case 'VariableDeclaration':
       if (n.kind !== 'var' && n.declarations.every((d) => d.init))
-        return n.declarations.map((d) => local(ctx, d.id, expr(ctx, d.init), n.kind === 'let')).join('\n')
+        return n.declarations
+          .map((d) => local(ctx, d.id, localExpression(ctx, d.init), n.kind === 'let'))
+          .join('\n')
       break
   }
   ctx.source.fail(n, `Unsupported statement (${n.type}). Use if/else, local values and assignments.`)

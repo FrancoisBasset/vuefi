@@ -4,14 +4,6 @@
 #ifndef PREVIEW
 #include "damage.h"
 #endif
-static u32 blend(u32 a, u32 b, int alpha) {
-    if (alpha >= 255) return b;
-    if (alpha <= 0) return a;
-    u32 t = (u32)alpha, s = 256 - t;
-    u32 rb = ((a & 0xff00ff) * s + (b & 0xff00ff) * t) >> 8;
-    u32 g = ((a & 0xff00) * s + (b & 0xff00) * t) >> 8;
-    return (rb & 0xff00ff) | (g & 0xff00);
-}
 typedef struct {
     int left, top, right, bottom, alpha;
 } ClipRect;
@@ -255,6 +247,12 @@ static void draw_picture(Node *n) {
         int row = (int)((long long)(j - fit.y) * im->height / fit.h);
         const u8 *src = im->rgba + 4 * im->width * row;
         u32 *out = pixels + (y + j) * sys.width + (x + left);
+#if USE_VECTOR || PICTURE_COUNT
+        if (!curved && !opaque && clip.alpha == 255 && fit.w == im->width) {
+            rgba_row(out, src + 4 * start, right - left);
+            continue;
+        }
+#endif
         int u = start, rem = fraction;
         for (int i = left; i < right; i++) {
             const u8 *p = src + 4 * u;

@@ -57,19 +57,26 @@ test(
     t.diagnostic(`${screen.w} × ${screen.h}, 256 MiB, OVMF, no audio device`)
     for (const [key, name] of [
       ['f1', 'counter'],
-      ['f2', 'film']
+      ['f2', 'film'],
+      ['f3', 'paths'],
+      ['f4', 'film+paths']
     ]) {
       await keys(key)
       await until((f) => !f.rgb.includes(0xe7fa79), 'warm-up for ' + name)
       await delay(4300)
       const frame = await until((f) => f.rgb.includes(0x83d6fe), name + ' results')
+      if (name.includes('paths')) assert.ok(frame.rgb.includes(0x82d8ac), 'bound SVG missing')
+      if (name.includes('film'))
+        assert.ok(frame.rgb.filter((c) => c === 0xcf83fe).length > 4, 'film did not advance')
       await capture('bench-' + name, frame)
       t.diagnostic(`EFI ${name}: ${measurements(frame)}`)
     }
     await command('stop')
     for (const [key, name] of [
       [65547, 'counter'],
-      [65548, 'film']
+      [65548, 'film'],
+      [65549, 'paths'],
+      [65550, 'film+paths']
     ]) {
       ui.app.key(key)
       for (let i = 0; i < 30; i++) ui.app.advance(20)

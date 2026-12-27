@@ -150,7 +150,30 @@ static void check_patches(void) {
     change[2]=25;
     assert(!frame_decode(out,24,change,sizeof(change),FRAME_TEMPORAL));
 }
+static void check_rgba(void) {
+    u8 bitmap[4*272];
+    u32 dst[272];
+    for(int i=0;i<272;i++){
+        bitmap[4*i]=(u8)(i*11);bitmap[4*i+1]=(u8)(i*47);
+        bitmap[4*i+2]=(u8)(230-i*9);
+        bitmap[4*i+3]=i<16?255:i<32?0:(u8)(i*101);
+    }
+    for(int shift=0;shift<4;shift++)for(int n=0;n<256;n++){
+        fill_pixels(dst,272,0x775599);
+        int start=4-shift;
+        rgba_row(dst+start,bitmap+4*shift,n);
+        for(int j=0;j<272;j++){
+            u32 expected=0x775599;
+            if(j>=start && j<start+n){
+                const u8 *p=bitmap+4*(j-start+shift);
+                expected=blend(expected,(p[0]<<16)|(p[1]<<8)|p[2],p[3]);
+            }
+            assert(dst[j]==expected);
+        }
+    }
+}
 int main(void) {
+    check_rgba();
     check_frames();
     check_patches();
     Graphics g = {.blit = transfer};

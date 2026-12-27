@@ -1,8 +1,8 @@
 import { colorLiteral } from './colors.js'
-import { inkColor, real } from './canvas.js'
+import { inkColor, real, dashCode } from './canvas.js'
 import { numericList } from './svgpath.js'
 import { attributes } from './attributes.js'
-import { boundTransform } from './svg-bindings.js'
+import { boundTransform, boundDashes } from './svg-bindings.js'
 
 export function literalNumber(ctx, at, value, percent) {
   if (typeof value === 'number') return value
@@ -65,18 +65,27 @@ function gradient(ctx, def, scene) {
     h = scene.box[3]
   let coords
   if (radial) {
+    const base = box ? 1 : Math.hypot(w, h) / Math.SQRT2
     const x = coord('cx', box ? 0.5 : w / 2, w),
       y = coord('cy', box ? 0.5 : h / 2, h),
-      r = coord('r', box ? 0.5 : w / 2, w)
-    coords = [x, y, `((double)(${x})+(${r}))`, y]
+      r = coord('r', base / 2, base)
+    coords = [coord('fx', x, w), coord('fy', y, h), coord('fr', 0, base), x, y, r]
   } else coords = [coord('x1', 0, w), coord('y1', 0, h), coord('x2', box ? 1 : w, w), coord('y2', 0, h)]
+  const modifier = p.take('gradientTransform')
+  const spread = p.literal('spreadMethod', 'pad')
+  const repeat = ['pad', 'repeat', 'reflect'].indexOf(spread)
+  if (repeat < 0) source.fail(def, 'Use pad, repeat or reflect for spreadMethod.')
   p.finish()
   const stops = def.children.filter((c) => c.type === 1)
   if (!stops.length || stops.length > 16 || stops.some((c) => c.tag !== 'stop'))
     source.fail(def, 'Use one to sixteen color stops.')
-  build.view.push(
-    `{static Ramp ${id};${box ? 'v_object_gradient' : 'v_gradient'}(${s},&${id},${coords.join(',')},${Number(radial)});`
-  )
+  build.view.push(`{static Ramp ${id};v_${radial ? 'radial' : 'linear'}(&${id},${coords.join(',')});
+    Affine base = ${s}->brush.matrix;
+    ${s}->brush.matrix=${box ? 'v_object_box(' + s + ')' : 'base'};`)
+  if (modifier?.type === 7) boundTransform(ctx, modifier, s)
+  else if (modifier) transform(ctx, def, modifier.value?.content, s)
+  build.view.push(`${id}.fixed=1;${id}.spread=${repeat};
+    ${id}.singular=!v_invert(${s}->brush.matrix,&${id}.pixels);${s}->brush.matrix=base;`)
   for (const stop of stops) {
     const a = attributes(ctx, stop)
     const at = geometry(ctx, a, 'offset', 0, 1)
@@ -123,8 +132,36 @@ export function presentation(ctx, el, p, scene, parent) {
     if (index < 0) ctx.source.fail(el, 'Use butt, round or square end caps.')
     ctx.build.view.push(scene.s + '->brush.cap=' + index + ';')
   }
-  if (p.literal('stroke-linejoin', 'round') !== 'round')
-    ctx.source.fail(el, 'Native strokes use round joins.')
+  const join = p.literal('stroke-linejoin')
+  if (join !== undefined) {
+    const index = ['round', 'bevel', 'miter'].indexOf(join)
+    if (index < 0) ctx.source.fail(el, 'Use round, bevel or miter joins.')
+    ctx.build.view.push(`${scene.s}->brush.join=${index};`)
+  }
+  if (p.find('stroke-miterlimit') || el.tag === 'svg') {
+    const value = geometry(ctx, p, 'stroke-miterlimit', 4)
+    ctx.build.view.push(`v_miter(${scene.s},${value});`)
+  }
+  const dashes = p.take('stroke-dasharray')
+  if (dashes?.type === 7) boundDashes(ctx, dashes, scene.s)
+  else if (dashes) {
+    const raw = dashes.value?.content?.trim()
+    const fail = () => ctx.source.fail(dashes, 'Use none or 1 to 16 nonnegative SVG dash lengths.')
+    if (!raw) fail()
+    const list = raw === 'none' ? [] : numericList(raw, fail)
+    if (list.length > 16 || list.some((k) => k < 0)) fail()
+    ctx.build.view.push(dashCode(scene.s, list))
+  }
+  if (p.find('stroke-dashoffset'))
+    ctx.build.view.push(`${scene.s}->brush.offset=${geometry(ctx, p, 'stroke-dashoffset', 0)};`)
+  state.length = 0
+  if (
+    ['path', 'circle', 'line', 'ellipse', 'rect', 'polygon', 'polyline'].includes(el.tag) &&
+    p.find('pathLength')
+  ) {
+    state.length = geometry(ctx, p, 'pathLength')
+    if (Number(state.length) <= 0) ctx.source.fail(el, 'Use a positive pathLength.')
+  }
   state.size = literalNumber(ctx, el, p.literal('font-size', state.size || 16))
   const weight = p.literal('font-weight', state.weight || 'normal')
   if (
@@ -161,7 +198,12 @@ export function paintPath(ctx, state, scene, text) {
     push(`{double alpha=${s}->brush.alpha;${s}->brush.alpha*=v_bound(${state[field + 'Opacity']},0,1);`)
     if (stroke) push(`${s}->brush.line=v_bound(${state.width},0,1024);`)
     if (text) push(`v_text(${s},pool+text_start,${text.x},${text.y},${Number(stroke)});`)
-    else push(stroke ? `v_stroke(${s});` : `v_fill(${s},${Number(state.rule === 'evenodd')},0);`)
+    else
+      push(
+        stroke
+          ? `v_stroke_path(${s},${state.length || 0});`
+          : `v_fill(${s},${Number(state.rule === 'evenodd')},0);`
+      )
     push(`${s}->brush.alpha=alpha;}`)
   }
 }

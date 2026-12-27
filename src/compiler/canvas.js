@@ -62,7 +62,41 @@ export function canvasNode(ctx, el, a, node, draw) {
   }
   ctx.build.view.push(`${node}->image=&${context.code}->image;`)
 }
+// Keep integer application values unchanged. A drawing handler can name
+// an intermediate containing a fraction, an angle or another real local.
+function geometric(ctx, n) {
+  switch (n.type) {
+    case 'Identifier':
+      return ctx.vars.get(n.name)?.type === 'coordinate'
+    case 'NumericLiteral':
+      return !Number.isInteger(n.value)
+    case 'MemberExpression':
+      return named(n.object, 'Math') && property(n) === 'PI'
+    case 'UnaryExpression':
+      return geometric(ctx, n.argument)
+    case 'BinaryExpression':
+      return ['*', '+', '-', '/'].includes(n.operator) && (geometric(ctx, n.left) || geometric(ctx, n.right))
+    case 'ConditionalExpression':
+      return geometric(ctx, n.consequent) || geometric(ctx, n.alternate)
+    case 'CallExpression':
+      return (
+        named(n.callee.object, 'Math') &&
+        ['sin', 'cos', 'tan', 'sqrt', 'atan2', 'hypot'].includes(property(n.callee))
+      )
+    default:
+      return false
+  }
+}
+export function localExpression(ctx, n) {
+  if (
+    geometric(ctx, n) &&
+    [...ctx.vars.values()].some((v) => v.type === 'context' || v.type === 'coordinate')
+  )
+    return { type: 'coordinate', code: real(ctx, n) }
+  return expr(ctx, n)
+}
 export function real(ctx, n) {
+  if (n.type === 'Identifier' && ctx.vars.get(n.name)?.type === 'coordinate') return ctx.vars.get(n.name).code
   if (n.type === 'NumericLiteral') {
     if (!Number.isFinite(n.value) || n.value > 1000000)
       ctx.source.fail(n, 'Drawing literals are limited to one million.')
@@ -80,10 +114,17 @@ export function real(ctx, n) {
     n.type === 'CallExpression' &&
     n.callee.type === 'MemberExpression' &&
     named(n.callee.object, 'Math') &&
-    ['sin', 'cos', 'abs'].includes(property(n.callee)) &&
+    ['sin', 'cos', 'abs', 'tan', 'sqrt'].includes(property(n.callee)) &&
     n.arguments.length === 1
   )
     return `v_${property(n.callee)}(${real(ctx, n.arguments[0])})`
+  if (
+    n.type === 'CallExpression' &&
+    named(n.callee.object, 'Math') &&
+    ['atan2', 'hypot'].includes(property(n.callee)) &&
+    n.arguments.length === 2
+  )
+    return `v_${property(n.callee) === 'atan2' ? 'angle' : 'hypot'}(${n.arguments.map((a) => real(ctx, a)).join(',')})`
   if (n.type === 'ConditionalExpression')
     return `(${truth(ctx, n.test)}?${real(ctx, n.consequent)}:${real(ctx, n.alternate)})`
   return expect(ctx, n, expr(ctx, n), 'number')
@@ -147,19 +188,20 @@ export function vectorReturn(ctx, call) {
   const radial = name === 'createRadialGradient'
   if (args.length !== (radial ? 6 : 4))
     source.fail(call, 'Use four linear or six radial gradient coordinates.')
-  let coords = args.map((a) => real(ctx, a))
-  if (radial) {
-    const [x, y, r, x2, y2, r2] = coords
-    if (x !== x2 || y !== y2 || r !== '0')
-      source.fail(call, 'A native radial gradient needs concentric circles and an inner radius of zero.')
-    coords = [x, y, `((double)(${x})+(${r2}))`, y]
-  }
+  const coords = args.map((a) => real(ctx, a))
+  if (
+    radial &&
+    [2, 5].some(
+      (i) => args[i].type === 'UnaryExpression' && args[i].operator === '-' && args[i].argument.value > 0
+    )
+  )
+    source.fail(call, 'Gradient radii must be nonnegative.')
   const id = build.id('gradient')
   build.globals.push(`static Ramp ${id};`)
   return {
     type: 'gradient',
     code: '(&' + id + ')',
-    init: `v_gradient(${object.code},&${id},${coords.join(',')},${Number(radial)});`
+    init: `v_${radial ? 'radial' : 'linear'}(&${id},${coords.join(',')});`
   }
 }
 export function vectorAssignment(ctx, object, n) {
@@ -182,9 +224,12 @@ export function vectorAssignment(ctx, object, n) {
     return b + 'cap=' + index + ';'
   }
   if (name === 'lineJoin') {
-    if (value.value !== 'round') source.fail(value, 'Native strokes use round joins.')
-    return ''
+    const index = ['round', 'bevel', 'miter'].indexOf(value.value)
+    if (index < 0) source.fail(value, 'Use round, bevel or miter line joins.')
+    return `${b}join=${index};`
   }
+  if (name === 'lineDashOffset') return `${b}offset=${real(ctx, value)};`
+  if (name === 'miterLimit') return `v_miter(${s},${real(ctx, value)});`
   if (name === 'lineWidth') return `${b}line=v_bound(${real(ctx, value)},0,1024);`
   if (name === 'globalAlpha') return `${b}alpha=v_bound(${real(ctx, value)},0,1);`
   if (name === 'globalCompositeOperation') {
@@ -218,6 +263,7 @@ const simple = new Map(
   Object.entries({
     moveTo: ['move', 2],
     lineTo: ['line', 2],
+    arcTo: ['arc_to', 5],
     closePath: ['close', 0],
     bezierCurveTo: ['curve', 6],
     quadraticCurveTo: ['quad', 4],
@@ -227,13 +273,16 @@ const simple = new Map(
     save: ['save', 0],
     restore: ['restore', 0],
     stroke: ['stroke', 0],
-    rect: ['rect', 4, 0],
-    roundRect: ['rect', 5],
+    rect: ['rect', 4],
     fillRect: ['box', 4, 0],
     strokeRect: ['box', 4, 1],
     clearRect: ['box', 4, 2]
   })
 )
+export function dashCode(s, list) {
+  const values = list.length ? `(double[]){${list.join(',')}}` : '0'
+  return `v_dashes(${s},${values},${list.length});`
+}
 export function vectorAction(ctx, object, n) {
   const name = property(n.callee),
     args = n.arguments,
@@ -248,6 +297,37 @@ export function vectorAction(ctx, object, n) {
     if (name !== 'addColorStop') source.fail(n, 'Use addColorStop(offset, color).')
     count(2)
     return `v_stop(${s},${real(ctx, args[0])},${inkColor(ctx, args[1])});`
+  }
+  if (name === 'roundRect') {
+    count(4, 5)
+    const coords = numbers(args.slice(0, 4))
+    if (!args[4]) return `v_rect(${s},${coords.join(',')});`
+    const list = args[4].type === 'ArrayExpression' ? args[4].elements : [args[4]]
+    if (list.length < 1 || list.length > 4 || list.some((a) => !a || a.type === 'SpreadElement'))
+      source.fail(n, 'Give roundRect one to four radii.')
+    const radii = list.map((a) => {
+      let x = a,
+        y = a
+      if (a.type === 'ObjectExpression') {
+        const keys = a.properties.map((p) => p.type === 'ObjectProperty' && !p.computed && p.key.name)
+        if (keys.length !== 2 || !keys.includes('x') || !keys.includes('y'))
+          source.fail(a, 'Use a number or a pair like { x: 8, y: 4 } for each corner.')
+        x = a.properties[keys.indexOf('x')].value
+        y = a.properties[keys.indexOf('y')].value
+      }
+      return `{${real(ctx, x)},${real(ctx, y)}}`
+    })
+    const corners = [radii[0], radii[1] ?? radii[0], radii[2] ?? radii[0], radii[3] ?? radii[1] ?? radii[0]]
+    return `v_rounded(${s},${coords.join(',')},(Vertex[]){${corners.join(',')}},0);`
+  }
+  if (name === 'setLineDash') {
+    count(1)
+    const list = args[0].elements
+    if (!list || list.length > 16 || list.some((a) => !a || a.type === 'SpreadElement'))
+      source.fail(n, 'Use setLineDash([dash, gap]) with up to 16 lengths, or [] for a solid line.')
+    if (list.some((a) => a.type === 'UnaryExpression' && a.operator === '-' && a.argument.value > 0))
+      source.fail(n, 'Dash lengths must be nonnegative.')
+    return dashCode(s, numbers(list))
   }
   if (name === 'putImageData') {
     count(3, 7)

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.32.0 · Reactive paths and gradients
+
+- Draw [elliptical arcs and calibrated dashes](docs/svg.md) from live SVG coordinates. Support skew, separate corner radii, gradient transforms, focal circles, reflection and repeat.
+- Add Canvas `arcTo`, per-corner `roundRect` radii, dashes, bevel and miter joins, two-circle radial gradients and [fractional drawing constants](docs/canvas.md#contours-et-lumière). Show moving dashes and an offset light in Orbit lab.
+- Merge a stroke's coverage before compositing. Process only active edges on each scanline, share one 64 KiB stroke mask and accelerate common gradients. Check the optimized output against individual fills and compare the two vector panels with the preview in QEMU and VirtualBox.
+- [Benchmark simultaneous HD video and two animated drawings](docs/performance.md#vidéo-et-tracés-simultanés) using the same clock, player and renderer as an ordinary project.
+
 ## 0.31.0 · Pictures from disk
 
 - Open PNG and JPEG files from a firmware volume in the [viewer and media library](docs/images.md). Read in 64 KiB windows. Preserve PNG transparency and clear partial results on failure.

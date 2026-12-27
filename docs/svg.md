@@ -55,6 +55,43 @@ Les attributs simples acceptent des liaisons numériques. Pour des listes et des
 </g>
 ```
 
-Les tracés réactifs comprennent `M L H V C S Q T Z` et les variantes relatives. Les arcs `A` et `a` sont disponibles dans les tracés fixes. Les transformations liées acceptent `translate`, `rotate`, `scale` et `matrix`. Les variantes fixes comprennent également les inclinaisons. Une chaîne arbitraire chargée à l’exécution ne peut pas définir de nouvelles commandes.
+Les tracés réactifs comprennent `M L H V C S Q T A Z` et les variantes relatives. Pour [un arc elliptique](https://www.w3.org/TR/SVG2/implnote.html#ArcConversionEndpointToCenter), utilisez `A rx ry angle grandArc sens x y`. Les rayons et la rotation restent les mêmes en mode relatif, seul le point d’arrivée change. Les deux indicateurs valent 0 ou 1. Les transformations liées acceptent `translate`, `rotate`, `scale`, `skewX`, `skewY` et `matrix`. Une chaîne arbitraire chargée à l’exécution ne peut pas définir de nouvelles commandes.
 
 Pour un dessin provenant d’un fichier, utilisez `<img src="./logo.svg" />` avec une illustration autonome. Son rendu est mis en cache et une référence peut être employée dans [drawImage](canvas.md). Voir les [formes et les attributs reconnus](graphics.md#svg), le [laboratoire orbital](../examples/orbits/App.vue) et [l’application de dessin](../examples/sketch/App.vue).
+
+## Contours et dégradés
+
+Faites glisser le curseur. Le segment circulaire suit le niveau avec un trait dont le motif mesure deux fois la longueur du cercle. Cliquez sur l’arc du centre pour inverser sa courbure.
+
+```vue
+<script setup>
+const level = ref(65)
+const reverse = ref(false)
+</script>
+<template>
+  <main>
+    <svg id="gauge" width="200" height="200">
+      <defs>
+        <radialGradient id="light" fx="35%" fy="30%" fr="8%">
+          <stop offset="0" stop-color="#ffe4ad" />
+          <stop offset="1" stop-color="#fa7544" />
+        </radialGradient>
+      </defs>
+      <circle cx="100" cy="100" r="80" stroke="#eeeeee" stroke-width="12" fill="none" />
+      <circle cx="100" cy="100" r="80" stroke="#098374" stroke-width="12" fill="none"
+        pathLength="100" stroke-dasharray="100 100" :stroke-dashoffset="100 - level"
+        transform="rotate(-90 100 100)" />
+      <path :d="`M44 100 A56 44 0 0 ${reverse ? 0 : 1} 156 100 Z`"
+        fill="url(#light)" @click="reverse = !reverse" />
+    </svg>
+    <input id="dial" type="range" min="0" max="100" v-model="level" />
+    <p>Niveau {{ level }} %</p>
+  </main>
+</template>
+```
+
+- `stroke-dasharray` accepte jusqu’à seize longueurs sans unité. Utilisez `:stroke-dasharray="[longueur, 4]"` ou un gabarit numérique. Le motif commence par une zone visible. Une liste impaire se répète deux fois. `none` ou une suite de zéros rend le trait continu. Chaque sous-chemin repart du même décalage. `stroke-dashoffset` peut être négatif.
+- `pathLength` exprime la longueur totale dans les unités de votre choix. Sa valeur doit être positive. Pour un parcours sur cent, une alternance `25 25` dessine un quart puis laisse un quart libre. Seuls les segments visibles réagissent au pointeur. Le calcul utilise la longueur du tracé subdivisé.
+- Les [extrémités et jointures SVG](https://www.w3.org/TR/SVG2/painting.html) acceptent `stroke-linecap="butt|square|round"` et `stroke-linejoin="round|bevel|miter"`. Par défaut VueFI arrondit les jointures. Si la pointe dépasse `stroke-miterlimit`, le moteur la biseaute. Utilisez `rx` et `ry` sur un rectangle pour des arrondis elliptiques.
+- Les [dégradés SVG](https://www.w3.org/TR/SVG2/pservers.html) prennent leurs coordonnées dans les limites locales de la forme ou dans l’espace de dessin avec `gradientUnits="userSpaceOnUse"`. `gradientTransform` accepte aussi une liaison. `spreadMethod` détermine comment prolonger les couleurs avec `pad`, `repeat` ou `reflect`. Le premier cercle du dégradé radial est défini par `fx`, `fy` et `fr`. Le second utilise `cx`, `cy` et `r`.
+- Chaque chemin dispose de 2 048 sommets. Les arcs liés se partagent les sommets disponibles, avec un plafond de 256 segments par arc. Le moteur interrompt le dessin si les pointillés dépassent 16 384 morceaux ou si le travail de couverture dépasse le budget de la surface. Évitez les motifs beaucoup plus petits qu’un pixel.

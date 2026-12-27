@@ -227,10 +227,10 @@ La présence d’une extension dans ce tableau ne garantit pas la disponibilité
 | --- | --- | --- |
 | `svg`, `g`, `defs`, `symbol`, `use` | 🟡 | Projection, groupes, définitions et références locales. |
 | `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon` | ✅ | Géométrie, remplissage, traits et événements. |
-| `path` | 🟡 | Courbes et arcs statiques, interpolation de coordonnées sauf arcs. |
+| `path` | 🟡 | [Courbes, arcs et pointillés réactifs](svg.md). La suite des commandes reste connue à la compilation. |
 | `text`, `title`, `desc` | 🟡 | Texte simple, titre et description à la racine. |
 | `image` | 🟡 | Ressource locale pour un SVG écrit dans le template. |
-| `linearGradient`, `radialGradient`, `stop` | ✅ | Arrêts de couleur et dégradés. |
+| `linearGradient`, `radialGradient`, `stop` | ✅ | Dégradés, foyer, rayons, transformation et répétition. |
 | `clipPath`, `mask` | 🟡 | Découpage et masques locaux par alpha ou luminance. |
 | `animate`, `filter`, `foreignObject` | 🔴 | Utilisez les liaisons Vue pour piloter une forme. |
 

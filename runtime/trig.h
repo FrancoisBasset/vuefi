@@ -23,7 +23,12 @@ static double v_sin(double t) {
     if (t > V_PI / 2) t = V_PI - t;
     if (t < -V_PI / 2) t = -V_PI - t;
     double q = t * t;
-    return t * (1 - q * (1.0 / 6 - q * (1.0 / 120 - q * (1.0 / 5040 - q * (1.0 / 362880 - q / 39916800)))));
+    // Resolve the ends of the interval too. In particular a slightly
+    // short diameter on an SVG arc would move the computed center.
+    if (v_abs(t) == V_PI / 2) return t < 0 ? -1 : 1;
+    double tail = 1.0 / 1307674368000.0 - q * (1.0 / 355687428096000.0 - q / 121645100408832000.0);
+    double body = 1.0 / 362880 - q * (1.0 / 39916800 - q * (1.0 / 6227020800.0 - q * tail));
+    return t * (1 - q * (1.0 / 6 - q * (1.0 / 120 - q * (1.0 / 5040 - q * body))));
 }
 static double v_cos(double t) {
     return v_sin(t + V_PI / 2);

@@ -1,6 +1,6 @@
 // Bind numeric holes, never arbitrary markup. The command sequence, command
 // arity and nesting remain verifiable before a single C expression is emitted.
-import { real } from './canvas.js'
+import { real, dashCode } from './canvas.js'
 import { truth } from './expressions.js'
 
 function pattern(ctx, node, emit) {
@@ -47,11 +47,14 @@ function pattern(ctx, node, emit) {
 const param = /^[+-]?(?:@\d+:|(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)/
 function tokens(raw, values, fail, path = false) {
   const result = []
-  let rest = raw.trim()
+  let rest = raw.trim(),
+    arc = -1
   while (rest) {
     if (result.length >= 4096) fail('Too many SVG coordinates.')
     const command = path && /^[a-zA-Z]/.exec(rest)
-    const token = command || param.exec(rest)
+    const flag = arc === 3 || arc === 4
+    const token = command || (flag ? /^(?:@\d+:|[01])/ : param).exec(rest)
+    if (!token && flag) fail('Use 0 or 1 for the large-arc and sweep flags.')
     if (!token) fail('Bind coordinates as numbers in an SVG template string.')
     const value = token[0]
     if (command) result.push({ command: value })
@@ -64,25 +67,53 @@ function tokens(raw, values, fail, path = false) {
       result.push({ code: String(n) })
     }
     rest = rest.slice(value.length)
-    if (!command && /^[0-9.@]/.test(rest)) fail('Separate SVG coordinates with a space or comma.')
+    if (command) arc = /[Aa]/.test(value) ? 0 : -1
+    else if (arc >= 0) arc = (arc + 1) % 7
+    if (!command && !flag && /^[0-9.@]/.test(rest)) fail('Separate SVG coordinates with a space or comma.')
     rest = rest.replace(/^[,\s]+/, '')
   }
   return result
 }
 
+export function boundDashes(ctx, attr, s) {
+  const input = ctx.source.expr(attr.exp)
+  if (input.type === 'ArrayExpression') {
+    const a = input.elements
+    if (a.length > 16 || a.some((n) => !n || n.type === 'SpreadElement'))
+      ctx.source.fail(attr, 'Provide an array of up to 16 dash lengths.')
+    ctx.build.view.push(
+      dashCode(
+        s,
+        a.map((n) => real(ctx, n))
+      )
+    )
+    return
+  }
+  pattern(ctx, input, (raw, values, fail) => {
+    const a = raw === 'none' ? [] : tokens(raw, values, fail)
+    if (a.length > 16) fail('Use up to 16 dash lengths.')
+    ctx.build.view.push(
+      dashCode(
+        s,
+        a.map((n) => n.code)
+      )
+    )
+  })
+}
 export function boundTransform(ctx, attr, s) {
   pattern(ctx, ctx.source.expr(attr.exp), (raw, values, fail) => {
     let rest = raw
     const push = (code) => ctx.build.view.push(code)
     while (rest) {
-      const m = /^(translate|scale|rotate|matrix)\s*\(([^()]*)\)\s*,?\s*/.exec(rest)
-      if (!m) fail('Bind translate, scale, rotate or matrix with numeric coordinates.')
+      const m = /^(translate|scale|rotate|skewX|skewY|matrix)\s*\(([^()]*)\)\s*,?\s*/.exec(rest)
+      if (!m) fail('Bind translate, scale, rotate, skewX, skewY or matrix with numeric coordinates.')
       const op = m[1],
         a = tokens(m[2], values, fail).map((t) => t.code)
       const [x, y, z] = a
       if (op === 'matrix' && a.length === 6) push(`v_transform(${s},(Affine){${a.join(',')}});`)
       else if (op === 'translate' && [1, 2].includes(a.length)) push(`v_translate(${s},${x},${y ?? 0});`)
       else if (op === 'scale' && [1, 2].includes(a.length)) push(`v_scale(${s},${x},${y ?? x});`)
+      else if (op.startsWith('skew') && a.length === 1) push(`v_skew(${s},${x},${Number(op === 'skewY')});`)
       else if (op === 'rotate' && [1, 3].includes(a.length)) {
         if (a.length === 3) push(`v_translate(${s},${y},${z});`)
         push(`v_rotate(${s},(${x})*(V_PI/180));`)
@@ -108,6 +139,7 @@ export function boundContour(ctx, el, binding, s) {
     const args = tokens(raw, values, fail, true)
     if (!['m', 'M'].includes(args[0]?.command)) fail('Begin a bound SVG path with M.')
     push('{double x=0,y=0,ox=0,oy=0,cx=0,cy=0;')
+    const arcs = []
     let i = 0,
       prev = '',
       op = '',
@@ -116,15 +148,16 @@ export function boundContour(ctx, el, binding, s) {
       if (args[i].command) op = args[i++].command
       const tag = op.toUpperCase(),
         relative = op !== tag
-      const size = { M: 2, L: 2, V: 1, H: 1, C: 6, S: 4, Q: 4, T: 2, Z: 0 }[tag]
-      if (size === undefined)
-        fail('Use M L H V C S Q T Z for reactive paths. Keep elliptical arcs in static paths.')
+      const size = { M: 2, L: 2, V: 1, H: 1, C: 6, S: 4, Q: 4, T: 2, A: 7, Z: 0 }[tag]
+      if (size === undefined) fail('Use M L H V C S Q T A Z for reactive paths.')
       const part = args.slice(i, i + size)
       if (part.length !== size || part.some((k) => k.command))
         fail('Missing numeric coordinate in reactive SVG path.')
-      const coords = part.map(({ code }, j) =>
-        relative ? `(${tag === 'V' || j % 2 ? 'y' : 'x'}+(${code}))` : code
-      )
+      const coords = part.map(({ code }, j) => {
+        if (!relative || (tag === 'A' && j < 5)) return code
+        const axis = tag === 'V' || (tag === 'A' ? j === 6 : j % 2) ? 'y' : 'x'
+        return `(${axis}+(${code}))`
+      })
       const a = coords.at(-2),
         b = coords.at(-1)
       if (tag === 'Z') {
@@ -138,6 +171,10 @@ export function boundContour(ctx, el, binding, s) {
           push('ox=x;oy=y;')
           op = relative ? 'l' : 'L'
         }
+      } else if (tag === 'A') {
+        arcs.push({ index: ctx.build.view.length, coords })
+        push('')
+        push(`x=${a};y=${b};`)
       } else {
         const cubic = ['C', 'S'].includes(tag)
         const smooth = ['T', 'S'].includes(tag)
@@ -147,10 +184,16 @@ export function boundContour(ctx, el, binding, s) {
         push(`v_${cubic ? 'curve' : 'quad'}(${s},${controls.join(',')},${a},${b});`)
         push(`cx=${controls.at(-2)};cy=${controls.at(-1)};x=${a};y=${b};`)
       }
-      count += ['Q', 'T'].includes(tag) ? 16 : ['C', 'S'].includes(tag) ? 24 : 1
-      if (count > 2048) fail('Use up to 2048 points in one reactive path.')
+      count += ['Q', 'T'].includes(tag) ? 16 : ['C', 'S'].includes(tag) ? 24 : tag === 'A' ? 0 : 1
+      if (count + arcs.length * 2 > 2048) fail('Use up to 2048 points in one reactive path.')
       prev = tag
       i += size
+    }
+    // Reserve room for the rest of the path even if a bound radius grows.
+    if (arcs.length) {
+      const budget = Math.min(256, Math.floor((2048 - count) / arcs.length))
+      for (const { index, coords } of arcs)
+        ctx.build.view[index] = `v_endpoint_arc(${s},x,y,${coords.join(',')},${budget});`
     }
     push('}')
   })

@@ -6,35 +6,79 @@ typedef struct {
     int direction;
 } Crossing;
 static Crossing crossings[VERTICES];
-static u16 coverage_row[V_MAX_WIDTH];
+static u16 coverage_row[V_MAX_WIDTH + 2];
+// Bucket edges once by their first covered scanline. A typical circle
+// then visits two live edges per subsample instead of the full polygon.
+// Index zero terminates a list. Indices in the lists are one based.
+typedef struct {
+    u16 end, last, next;
+} ScanEdge;
+static u16 buckets[V_MAX_WIDTH];
+static ScanEdge edges[VERTICES + 1];
 static void v_span(Brush *b, double x0, double x1) {
     if (x1 <= b->left || x0 >= b->right || x0 >= x1) return;
     int start = max_i(b->left * 64, (int)(x0 * 64 + 0.5));
     int end = min_i(b->right * 64, (int)(x1 * 64 + 0.5));
-    for (int x = start >> 6; x * 64 < end; x++)
-        coverage_row[x] += (u16)(min_i(end, (x + 1) * 64) - max_i(start, x * 64));
+    // Signed differences modulo 65536. A prefix sum of the four
+    // subscans below reconstructs the same 0..256 coverage per pixel.
+    int a = start >> 6, z = end >> 6;
+    coverage_row[a] += (u16)(64 - (start & 63));
+    coverage_row[a + 1] += (u16)(start & 63);
+    coverage_row[z] -= (u16)(64 - (end & 63));
+    coverage_row[z + 1] -= (u16)(end & 63);
 }
 static void v_fill(Surface *s, int odd, int clear) {
     Path2D *p = &s->path;
     Brush *b = &s->brush;
     if (p->count < 3 || fault) return;
-    int top = b->bottom, bottom = b->top;
+    v_ramp_prepare(b->fill, b->matrix);
+    int top = b->bottom, bottom = b->top, first = 0;
+    int left = b->right, right = b->left;
+    memset(buckets, 0, s->image.height * sizeof(*buckets));
     for (int j = 0; j < p->count; j++) {
-        top = min_i(top, (int)p->points[j].y);
-        bottom = max_i(bottom, (int)p->points[j].y + 1);
+        Vertex a = p->points[j];
+        if (a.move) first = j;
+        int end = j + 1 == p->count || p->points[j + 1].move ? first : j + 1;
+        Vertex d = p->points[end];
+        if (a.y == d.y) continue;
+        int from = max_i(b->top, min_i((int)a.y, (int)d.y));
+        int to = min_i(b->bottom, max_i((int)a.y, (int)d.y) + 1);
+        if (to <= from) continue;
+        edges[j + 1] = (ScanEdge){end, to, buckets[from]};
+        buckets[from] = j + 1;
+        top = min_i(top, from);
+        bottom = max_i(bottom, to);
+        left = min_i(left, min_i((int)a.x, (int)d.x));
+        right = max_i(right, max_i((int)a.x, (int)d.x) + 1);
     }
-    top = max_i(b->top, top);
-    bottom = min_i(b->bottom, bottom);
+    left = max_i(left, b->left);
+    right = min_i(right, b->right);
+    if (right <= left) return;
+    FastRamp ramp;
+    int fast = v_ramp_table(&ramp, b->fill, right - left, bottom - top);
+    int direct = !clear && v_direct(s);
     int swaps = 0;
+    u16 head = 0;
     for (int y = top; y < bottom; y++) {
-        memset(coverage_row, 0, s->image.width * sizeof(u16));
+        memset(coverage_row + left, 0, (right - left + 2) * sizeof(u16));
+        for (u16 k = buckets[y]; k;) {
+            u16 next = edges[k].next;
+            edges[k].next = head;
+            head = k;
+            k = next;
+        }
+        for (u16 *at = &head; *at;) {
+            ScanEdge *edge = edges + *at;
+            if (y >= edge->last)
+                *at = edge->next;
+            else
+                at = &edge->next;
+        }
         for (int sample = 0; sample < 4; sample++) {
             double line = y + 0.125 + sample * 0.25;
-            int n = 0, first = 0;
-            for (int j = 0; j < p->count; j++) {
-                Vertex a = p->points[j];
-                if (a.move) first = j;
-                Vertex d = p->points[j + 1 == p->count || p->points[j + 1].move ? first : j + 1];
+            int n = 0;
+            for (u16 j = head; j; j = edges[j].next) {
+                Vertex a = p->points[j - 1], d = p->points[edges[j].end];
                 if ((a.y > line) == (d.y > line)) continue;
                 double hit = a.x + (line - a.y) * (d.x - a.x) / (d.y - a.y);
                 int k = n++;
@@ -58,56 +102,20 @@ static void v_fill(Surface *s, int odd, int clear) {
                 if (before && !after) v_span(b, start, crossings[j].x);
             }
         }
-        for (int x = b->left; x < b->right; x++)
-            if (coverage_row[x])
-                v_pixel(s, x, y, v_sample(b->fill, x, y), min_i(255, coverage_row[x]), clear);
-    }
-}
-static void v_stroke(Surface *s) {
-    Path2D *p = &s->path;
-    Brush *b = &s->brush;
-    Affine m = b->matrix;
-    double radius = v_bound(b->line * 0.5 * __builtin_sqrt(v_abs(m.a * m.d - m.b * m.c)), 0, 512);
-    if (!radius || fault) return;
-    int pad = (int)radius + 2;
-    int work = 0;
-    for (int j = 1; j < p->count; j++) {
-        Vertex a = p->points[j - 1], z = p->points[j];
-        if (z.move) continue;
-        double dx = z.x - a.x, dy = z.y - a.y, len = dx * dx + dy * dy;
-        if (!len) continue;
-        int start = a.move, finish = j + 1 == p->count || p->points[j + 1].move;
-        double extend = b->cap == 2 ? radius / __builtin_sqrt(len) : 0;
-        int left = max_i(b->left, min_i((int)a.x, (int)z.x) - pad);
-        int right = min_i(b->right, max_i((int)a.x, (int)z.x) + pad);
-        int top = max_i(b->top, min_i((int)a.y, (int)z.y) - pad);
-        int bottom = min_i(b->bottom, max_i((int)a.y, (int)z.y) + pad);
-        for (int y = top; y < bottom; y++) {
-            int l = left, r = right;
-            if (v_abs(dy) > 0.1) {
-                double x = a.x + (y + 0.5 - a.y) * dx / dy;
-                double side = pad * (1 + v_abs(dx / dy));
-                l = max_i(l, (int)v_bound(x - side, -65536, 65536));
-                r = min_i(r, (int)v_bound(x + side + 1, -65536, 65536));
-            }
-            work += max_i(0, r - l);
-            if (work > 16000000) {
-                check(0, L"Path too complex to stroke");
-                return;
-            }
-            for (int x = l; x < r; x++) {
-                double u = x + 0.5 - a.x, v = y + 0.5 - a.y, t = (u * dx + v * dy) / len;
-                if (b->cap != 1 && ((t < -extend && start) || (t > 1 + extend && finish))) continue;
-                t = v_bound(t, start ? -extend : 0, finish ? 1 + extend : 1);
-                u -= dx * t;
-                v -= dy * t;
-                double weight = radius + 0.5 - __builtin_sqrt(u * u + v * v);
-                if (weight > 0)
-                    v_pixel(s, x, y, v_sample(b->stroke, x, y), (int)(v_bound(weight, 0, 1) * 255 + 0.5), 0);
-            }
+        if (fast) v_ramp_row(&ramp, y);
+        u16 level = 0;
+        for (int x = left; x < right; x++) {
+            level += coverage_row[x];
+            if (!level) continue;
+            u32 color = fast ? v_ramp_pixel(&ramp, x, y) : v_sample(b->fill, x, y);
+            if (direct && level >= 255 && (color >> 24) == 255)
+                v_opaque(s->data + 4 * (y * s->image.width + x), color);
+            else
+                v_pixel(s, x, y, color, min_i(255, level), clear);
         }
     }
 }
+#include "stroke.h"
 static void v_box(Surface *s, double x, double y, double w, double h, int type) {
     if (!w || !h || fault) return;
     Affine m = s->brush.matrix;
@@ -119,12 +127,22 @@ static void v_box(Surface *s, double x, double y, double w, double h, int type) 
             int top = max_i(s->brush.top, min_i((int)a.y, (int)b.y));
             int bottom = min_i(s->brush.bottom, max_i((int)a.y, (int)b.y));
             if (left >= right) return;
+            v_ramp_prepare(s->brush.fill, m);
+            FastRamp ramp;
+            int fast = type != 2 && v_ramp_table(&ramp, s->brush.fill, right - left, bottom - top);
+            int direct = type != 2 && v_direct(s);
             for (int j = top; j < bottom; j++) {
+                if (fast) v_ramp_row(&ramp, j);
                 if (type == 2 && !s->hits && !s->brush.coverage && !s->writing)
                     memset(s->data + 4 * (j * s->image.width + left), 0, 4 * (right - left));
                 else
-                    for (int i = left; i < right; i++)
-                        v_pixel(s, i, j, v_sample(s->brush.fill, i, j), 255, type == 2);
+                    for (int i = left; i < right; i++) {
+                        u32 color = fast ? v_ramp_pixel(&ramp, i, j) : v_sample(s->brush.fill, i, j);
+                        if (direct && (color >> 24) == 255)
+                            v_opaque(s->data + 4 * (j * s->image.width + i), color);
+                        else
+                            v_pixel(s, i, j, color, 255, type == 2);
+                    }
             }
             return;
         }
@@ -134,7 +152,7 @@ static void v_box(Surface *s, double x, double y, double w, double h, int type) 
     int count = s->path.count, first = s->path.first;
     memcpy(previous.points, s->path.points, sizeof(Vertex) * count);
     s->path.count = 0;
-    v_rect(s, x, y, w, h, 0);
+    v_rect(s, x, y, w, h);
     if (type == 1)
         v_stroke(s);
     else
@@ -149,6 +167,7 @@ static void v_bitmap(Surface *s, const Image *im, const u8 *mask, double sx, dou
     Affine m = s->brush.matrix;
     double det = m.a * m.d - m.b * m.c;
     if (v_abs(det) < 1e-8) return;
+    if (mask) v_ramp_prepare(outline ? s->brush.stroke : s->brush.fill, m);
     int l = s->image.width, r = 0, t = s->image.height, b = 0;
     for (int k = 0; k < 4; k++) {
         Vertex v = v_point(m, x + (k & 1 ? w : 0), y + (k & 2 ? h : 0));

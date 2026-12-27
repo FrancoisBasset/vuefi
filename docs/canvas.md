@@ -60,3 +60,14 @@ La surface possède des dimensions fixes. Pour suivre un geste, utilisez `@point
 - `globalCompositeOperation` accepte `source-over` pour peindre au premier plan, `destination-out` pour effacer et `destination-over` pour peindre derrière les pixels déjà présents.
 
 La limite globale de dessin est de 32 Mio pour les surfaces, blocs, zones de clic et masques déclarés. Consultez la [référence des tracés, dégradés, textes et transformations](graphics.md#canvas-2d) ou [les formes SVG](svg.md) pour le dessin déclaratif.
+
+## Contours et lumière
+
+Le [modèle de dessin 2D](https://html.spec.whatwg.org/multipage/canvas.html) exprime les coordonnées dans l’espace courant. Les [orbites](../examples/orbits/App.vue) combinent une lumière décentrée et un décalage animé des pointillés.
+
+- `arcTo(x1, y1, x2, y2, rayon)` rejoint deux segments avec un arc tangent. Commencez par `moveTo`. Un rayon nul ou des points alignés produisent un raccord droit jusqu’au premier point de contrôle. Le second point fixe la direction de sortie.
+- `roundRect(x, y, largeur, hauteur, rayons)` accepte un nombre, une paire `{ x: 12, y: 8 }` ou un tableau de une à quatre valeurs. Avec quatre entrées, partez du coin supérieur gauche et suivez le sens horaire. Une largeur négative inverse l’axe horizontal. Le moteur réduit les rayons qui se chevaucheraient.
+- `setLineDash([12, 6])` alterne douze unités visibles et six vides. `lineDashOffset` décale le motif. `setLineDash([])` restaure le trait continu. Les valeurs sont enregistrées par `save()`. Les longueurs et les rayons doivent être positifs ou nuls.
+- `lineJoin` accepte `round`, `bevel` et `miter`. `miterLimit` limite les pointes des angles aigus. Les portions qui se chevauchent pendant un même `stroke()` reçoivent une seule couche de couleur.
+- `createRadialGradient(x0, y0, r0, x1, y1, r1)` interpole entre deux cercles. Un point atteint par plusieurs cercles prend la dernière couleur dans le sens du dégradé. Les points hors du cône restent transparents. Des cercles identiques ne peignent aucun pixel.
+- Pour conserver une fraction dans un calcul de dessin, utilisez une constante locale telle que `const phase = angle.value * Math.PI / 180` après avoir obtenu le contexte. Les coordonnées peuvent employer `Math.sin(phase)`, `Math.cos(phase)`, `Math.tan(phase)`, `Math.atan2(y, x)`, `Math.hypot(x, y)` et `Math.sqrt(n)`. Un résultat fractionnaire reste réservé au dessin. L’arithmétique habituelle du script, notamment une division entre deux entiers stockée dans une variable, reste entière.

@@ -14,7 +14,7 @@ import { build } from '../src/build.js'
 import { makePhotos } from './photos.js'
 import { makeLoop } from './loops.js'
 import { makeHD, measuredTone } from './film.js'
-import { scratch } from './support.js'
+import { scratch, preview } from './support.js'
 
 const exec = promisify(execFile)
 
@@ -173,7 +173,7 @@ async function verifySignal(t, vm, adapter) {
   }
 }
 
-test('VirtualBox · HD video, seeking and stereo capture', { timeout: 180000 }, async (t) => {
+test('VirtualBox · media, paths and stereo capture', { timeout: 180000 }, async (t) => {
   // A single profile must outlive both guests. VBoxSVC may remain alive
   // between two invocations of VBoxManage.
   const dir = await scratch(t)
@@ -272,6 +272,32 @@ test('VirtualBox · HD video, seeking and stereo capture', { timeout: 180000 }, 
       )
       await vm.key('19', '99')
       await vm.waitFor(png, 'load again after a read error')
+    } finally {
+      await vm.close()
+    }
+  })
+  await t.test('compare native SVG and Canvas with the preview', async (t) => {
+    const project = path.join(dir, 'arcs')
+    await fs.mkdir(project)
+    await fs.copyFile(new URL('./fixtures/arcs.vue', import.meta.url), path.join(project, 'App.vue'))
+    const { iso } = await build(project)
+    const vm = await virtualMachine(path.join(dir, 'arcs-vm'), iso, 'hda', profile)
+    try {
+      const first = await vm.waitFor((f) => pixel(f, 0, 0) === 0xe8eef4, 'Waypoints ISO', 30000)
+      const ui = await preview(project, first.width, first.height)
+      const panels = ['art', 'map'].map(ui.id)
+      function matches(f) {
+        for (const { x, y, w, h } of panels) {
+          for (let j = y; j < y + h; j++)
+            for (let i = x; i < x + w; i++) if (pixel(f, i, j) !== ui.rgb[j * f.width + i]) return false
+        }
+        return true
+      }
+      await vm.waitFor(matches, 'both vector panels')
+      await vm.key('13', '93', '26', 'a6')
+      ui.type('rl')
+      assert.ok(ui.find('78% / ready'))
+      await vm.waitFor(matches, 'updated arc, light and stroke')
     } finally {
       await vm.close()
     }

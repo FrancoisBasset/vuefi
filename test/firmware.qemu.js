@@ -44,7 +44,8 @@ async function boot(t, name, background, media = 'folder', pointing = 'tablet') 
       'routes',
       'letter',
       'sizing',
-      'parcel'
+      'parcel',
+      'arcs'
     ].includes(name)
   )
     await fs.copyFile(new URL(`./fixtures/${name}.vue`, import.meta.url), path.join(project, 'App.vue'))
@@ -1301,5 +1302,40 @@ test(
       const frame = await waitForFrame(shot, ui)
       await capture('photo-' + key, frame)
     }
+  }
+)
+
+test(
+  'OVMF · reactive SVG arcs, dashed paths and radial Canvas light on ISO',
+  { timeout: 90000 },
+  async (t) => {
+    const { ui, keys, shot, capture, move, input } = await boot(t, 'arcs', 0xe8eef4, 'cdrom')
+    const map = ui.id('map')
+    const at = (f, x, y) => f.rgb[(y + map.y) * f.w + map.x + x]
+    const first = await waitForFrame(shot, ui)
+    assert.equal(at(first, 105, 82), 0x17364c)
+    assert.equal(at(first, 20, 105), 0xdbe4eb)
+    await capture('waypoints-start', first)
+    await keys('r', 'l')
+    ui.type('rl')
+    const next = await waitForFrame(shot, ui)
+    assert.equal(at(next, 105, 82), 0xffffff)
+    assert.equal(at(next, 105, 116), 0x17364c)
+    assert.notEqual(at(next, 20, 105), 0xdbe4eb)
+    const art = ui.id('art')
+    const lamp = (art.y + 80) * first.w + art.x + 52
+    assert.ok((first.rgb[lamp] & 0xff) > 130)
+    assert.notEqual(first.rgb[lamp], next.rgb[lamp])
+    await capture('waypoints-shift', next)
+    const x = map.x + 109,
+      y = map.y + 116
+    await move(x, y)
+    ui.app.pointer(x, y, 0)
+    await input('mouse_button 1')
+    ui.app.pointer(x, y, 1)
+    await input('mouse_button 0')
+    ui.app.pointer(x, y, 0)
+    assert.ok(ui.find('78% / selected'), ui.texts())
+    await waitForFrame(shot, ui, { x, y })
   }
 )

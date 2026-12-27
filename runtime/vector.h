@@ -1,5 +1,6 @@
 #pragma once
 #if USE_VECTOR
+#include "spans.h"
 // Bounded 2D context shared by imperative Canvas and SVG lowering. An image
 // is straight RGBA so ordinary image layout, clipping and scaling still apply.
 #define VERTICES 2048
@@ -12,19 +13,21 @@ typedef struct {
     double a, b, c, d, e, f;
 } Affine;
 typedef struct {
-    double x, y, dx, dy, denominator, radius;
-    int count, radial;
+    double x, y, dx, dy, radius, dr, quadratic;
+    Affine pixels;
+    int count, radial, fixed, singular, spread;
     double stops[16];
     u32 colors[16];
 } Ramp;
 typedef struct {
     u32 argb;
-    const Ramp *ramp;
+    Ramp *ramp;
 } Ink;
 typedef struct {
     Ink fill, stroke;
     Affine matrix;
-    double line, alpha;
+    double line, alpha, miter, dash[16], period, offset;
+    int join, dashes;
     int align, baseline, cap, composite;
     const Font *font;
     int left, top, right, bottom;
@@ -60,6 +63,17 @@ static Affine v_mul(Affine m, Affine n) {
     }
     return r;
 }
+static int v_invert(Affine m, Affine *out) {
+    double det = m.a * m.d - m.b * m.c;
+    if (!(v_abs(det) > 1e-18)) return 0;
+    *out = (Affine){m.d / det,
+                    -m.b / det,
+                    -m.c / det,
+                    m.a / det,
+                    (m.c * m.f - m.d * m.e) / det,
+                    (m.b * m.e - m.a * m.f) / det};
+    return 1;
+}
 static void v_transform(Surface *s, Affine m) {
     s->brush.matrix = v_mul(s->brush.matrix, m);
 }
@@ -73,11 +87,21 @@ static void v_rotate(Surface *s, double rad) {
     double c = v_cos(rad), sn = v_sin(rad);
     v_transform(s, (Affine){c, sn, -sn, c, 0, 0});
 }
+static void v_skew(Surface *s, double degrees, int vertical) {
+    double t = degrees * (V_PI / 180), c = v_cos(t);
+    if (v_abs(c) < 1.0 / 65536) {
+        check(0, L"SVG skew angle outside drawing range");
+        return;
+    }
+    double k = v_sin(t) / c;
+    v_transform(s, (Affine){1, vertical ? k : 0, vertical ? 0 : k, 1, 0, 0});
+}
 static void v_reset(Surface *s, int clear) {
     s->brush = (Brush){.matrix = identity(),
                        .fill = {0xff000000},
                        .stroke = {0xff000000},
                        .line = 1,
+                       .miter = 10,
                        .alpha = 1,
                        .font = fonts,
                        .right = s->image.width,
@@ -88,8 +112,8 @@ static void v_reset(Surface *s, int clear) {
     s->writing = 0;
     if (clear) {
         usize count = (usize)s->image.width * s->image.height;
-        memset(s->data, 0, 4 * count);
-        if (s->hits) memset(s->hits, 0, 2 * count);
+        clear_plane(s->data, 4 * count);
+        if (s->hits) clear_plane((u8 *)s->hits, 2 * count);
     }
 }
 static void v_init(Surface *s, u8 *data, int w, int h, u16 *hits) {
@@ -124,11 +148,7 @@ static u32 v_color(Text str) {
     check(rgb >= 0, L"Bound color must be #rrggbb");
     return 0xff000000u | (u32)rgb;
 }
-static void v_gradient(Surface *s, Ramp *g, double x, double y, double x2, double y2, int radial) {
-    Vertex a = v_point(s->brush.matrix, x, y), b = v_point(s->brush.matrix, x2, y2);
-    double dx = b.x - a.x, dy = b.y - a.y, d = dx * dx + dy * dy;
-    *g = (Ramp){.x = a.x, .y = a.y, .dx = dx, .dy = dy, .denominator = d ? 1 / d : 0, .radial = radial};
-}
+#include "gradients.h"
 static void v_stop(Ramp *g, double position, u32 argb) {
     if (g->count >= COUNT(g->colors) || !(position >= 0 && position <= 1)) {
         check(0, L"Use up to 16 stops from 0 to 1");
@@ -142,22 +162,40 @@ static void v_stop(Ramp *g, double position, u32 argb) {
     g->colors[i] = argb;
     g->stops[i] = position;
 }
+static u32 v_mix_stop(u32 a, u32 b, u32 weight) {
+    u32 alpha = ((a >> 24) * (255 - weight) + (b >> 24) * weight + 127) / 255;
+    return (alpha << 24) | (blend(a, b, weight) & 0xffffff);
+}
 static u32 v_sample(Ink ink, int x, int y) {
     const Ramp *g = ink.ramp;
     if (!g) return ink.argb;
-    if (!g->count) return 0;
-    double dx = x + 0.5 - g->x, dy = y + 0.5 - g->y;
-    double t = g->radial ? __builtin_sqrt((dx * dx + dy * dy) * g->denominator)
-                         : (dx * g->dx + dy * g->dy) * g->denominator;
+    if (!g->count || g->singular) return 0;
+    double t;
+    if (!v_ramp_at(g, x + 0.5, y + 0.5, &t)) return 0;
+    if (g->spread) {
+        // Single period for repeat, alternate direction for reflect.
+        double period = g->spread == 1 ? 1 : 2;
+        t = v_bound(t, -1e9, 1e9);
+        t -= (int)(t / period) * period;
+        if (t < 0) t += period;
+        if (t > 1) t = 2 - t;
+    }
     if (t <= g->stops[0]) return g->colors[0];
     for (int i = 1; i < g->count; i++)
         if (t <= g->stops[i]) {
             double frac = (t - g->stops[i - 1]) / (g->stops[i] - g->stops[i - 1]);
-            u32 a = g->colors[i - 1], b = g->colors[i], weight = (u32)(frac * 255 + 0.5);
-            u32 alpha = ((a >> 24) * (255 - weight) + (b >> 24) * weight + 127) / 255;
-            return (alpha << 24) | (blend(a, b, weight) & 0xffffff);
+            return v_mix_stop(g->colors[i - 1], g->colors[i], (u32)(frac * 255 + 0.5));
         }
     return g->colors[g->count - 1];
+}
+static int v_direct(Surface *s) {
+    return !s->hits && !s->writing && !s->brush.coverage && !s->brush.composite && s->brush.alpha == 1;
+}
+static void v_opaque(u8 *p, u32 color) {
+    p[0] = (u8)(color >> 16);
+    p[1] = (u8)(color >> 8);
+    p[2] = (u8)color;
+    p[3] = 255;
 }
 static void v_pixel(Surface *s, int x, int y, u32 color, int coverage, int clear) {
     Brush *b = &s->brush;
@@ -184,7 +222,8 @@ static void v_pixel(Surface *s, int x, int y, u32 color, int coverage, int clear
         if (s->hits) s->hits[k] = 0;
         return;
     }
-    int a = (int)((color >> 24) * b->alpha * coverage / 255 + 0.5);
+    int a = b->alpha == 1 ? (int)(((color >> 24) * coverage + 127) / 255)
+                          : (int)((color >> 24) * b->alpha * coverage / 255 + 0.5);
     if (a <= 0) return;
     if (b->composite == 1) {
         p[3] = (u8)((p[3] * (255 - a) + 127) / 255);
@@ -226,6 +265,7 @@ static void v_pixel(Surface *s, int x, int y, u32 color, int coverage, int clear
     p[3] = (u8)((total + 127) / 255);
 }
 #include "paths.h"
+#include "ramp_rows.h"
 #include "raster.h"
 #include "masks.h"
 #include "pixels.h"

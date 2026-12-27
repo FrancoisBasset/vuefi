@@ -22,7 +22,7 @@ typedef void Animation;
 #endif
 typedef struct {
     double x, y;
-    int move;
+    int move, closed;
 } Vertex;
 typedef struct {
     int from, to, weight;

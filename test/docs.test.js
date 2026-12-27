@@ -106,6 +106,22 @@ const recipes = {
     ui.click('Étapes')
     assert.ok(ui.find('Étape 5'))
   },
+  svg(ui) {
+    if (ui.find('Niveau 65 %')) {
+      const slider = ui.id('dial')
+      ui.tap('dial', 0.99, 0.5)
+      assert.ok(ui.find('Niveau 100 %'), ui.texts())
+      const panel = ui.id('gauge')
+      const at = (y) => ui.rgb[(panel.y + y) * 1280 + panel.x + 100]
+      assert.notEqual(at(74), 0xffffff)
+      ui.tap('gauge', 0.5, 0.37)
+      assert.equal(at(74), 0xffffff)
+      assert.notEqual(at(126), 0xffffff)
+      assert.ok(slider.w > 50)
+    } else {
+      assert.ok(ui.find('Cliquez dans la cible'))
+    }
+  },
   canvas(ui) {
     ui.click('Inverser')
   },
@@ -161,7 +177,7 @@ test('all documented Vue components compile, including the two-file example', as
     }
   }
   assert.deepEqual(tested, new Set(Object.keys(recipes)))
-  assert.ok(total >= 39, 'Documentation unexpectedly lost a component example')
+  assert.ok(total >= 40, 'Documentation unexpectedly lost a component example')
 })
 
 test('repository documentation has no missing relative links', async () => {

@@ -38,16 +38,16 @@ Le canevas possède sa propre mémoire RGBA. Chaque dessin effectué par un gest
 | Besoin | Méthodes ou propriétés du contexte 2D |
 | --- | --- |
 | Rectangles | `fillRect`, `strokeRect` et `clearRect` avec `x, y, largeur, hauteur` |
-| Chemins | `beginPath()`, `closePath()`, `moveTo`, `lineTo`, `rect`, `roundRect` avec un rayon, `arc`, `ellipse`, `quadraticCurveTo`, `bezierCurveTo` |
+| Chemins | `beginPath()`, `closePath()`, `moveTo`, `lineTo`, `rect`, `roundRect` avec un à quatre rayons, `arc`, `arcTo`, `ellipse`, `quadraticCurveTo`, `bezierCurveTo` |
 | Tracé | `fill()`, `fill('evenodd')`, `stroke()`, `clip()` ou `clip('evenodd')` après un chemin |
-| Pinceau | `fillStyle`, `strokeStyle`, `globalAlpha` de 0 à 1, `lineWidth`, `lineCap` parmi `butt round square`, jointures arrondies |
+| Pinceau | `fillStyle`, `strokeStyle`, `globalAlpha` de 0 à 1, `lineWidth`, `lineCap` parmi `butt round square`, `lineJoin` parmi `round bevel miter`, `miterLimit`, `setLineDash` et `lineDashOffset` |
 | Transformation | `translate`, `scale`, `rotate` en radians, `transform` et `setTransform` à six nombres, `resetTransform()`, `save()`, `restore()`, `reset()` |
-| Dégradés | `createLinearGradient(x1,y1,x2,y2)`, `createRadialGradient(x,y,0,x,y,r)`, puis `addColorStop(position, couleur)`. 16 points de couleur au maximum. |
+| Dégradés | `createLinearGradient(x1,y1,x2,y2)`, `createRadialGradient(x1,y1,r1,x2,y2,r2)`, puis `addColorStop(position, couleur)`. 16 points de couleur au maximum. |
 | Texte | `fillText(text,x,y)`, `strokeText(text,x,y)`, `measureText(text).width`, `font` comme `'bold 18px Inter'`, `textAlign`, `textBaseline` |
 | Images | `drawImage('./photo.png', x, y)`, variante avec largeur et hauteur ou avec rectangle source et rectangle cible. Accepte aussi une référence vers une image chargée, une vidéo ou un autre canevas. |
 | Pixels | `createImageData`, `getImageData`, `putImageData`, `globalCompositeOperation`. [Détails](canvas.md). |
 
-Les couleurs littérales acceptent les notations hexadécimales à 3, 4, 6 ou 8 chiffres, les fonctions `rgb`, `rgba`, `hsl`, `hsla` et une [liste de noms](../src/compiler/colors.js). Une valeur réactive de type chaîne doit contenir `#rrggbb`. Les expressions dans les coordonnées de dessin acceptent les décimales, `Math.PI`, `Math.sin` et `Math.cos`. Les références numériques applicatives restent entières.
+Les couleurs littérales acceptent les notations hexadécimales à 3, 4, 6 ou 8 chiffres, les fonctions `rgb`, `rgba`, `hsl`, `hsla` et une [liste de noms](../src/compiler/colors.js). Une valeur réactive de type chaîne doit contenir `#rrggbb`. Les expressions dans les coordonnées de dessin acceptent les décimales, `Math.PI`, `Math.sin`, `Math.cos`, `Math.tan`, `Math.atan2`, `Math.sqrt` et `Math.hypot` à deux arguments. Dans un gestionnaire avec contexte 2D, conservez un résultat décimal intermédiaire dans une constante locale. Les références numériques applicatives restent entières.
 
 La résolution du canevas est statique, de 1 à 2048 pixels par axe, 300 × 150 par défaut. Les surfaces Canvas et SVG partagent un budget de 32 Mio incluant leurs buffers. Un chemin est limité à 2048 sommets après subdivision, avec 16 niveaux de sauvegarde du contexte. Réutilisez un canevas pour plusieurs objets. Il n’existe pas de contexte WebGL.
 
@@ -78,8 +78,8 @@ Les formes sont des surfaces natives tracées par le moteur 2D. Le compilateur t
 
 - Utilisez `svg`, `g`, `line`, `rect`, `circle`, `ellipse`, `polyline`, `polygon`, `path`, `image` et `text`. Placez les définitions dans `defs`. `use href="#id"` réutilise une forme, un `g` ou un `symbol`. `title` et `desc` sur la racine fournissent l’infobulle et la description.
 - `viewBox` et `preserveAspectRatio` règlent la projection. Utilisez `none`, `xMidYMid meet`, `xMidYMid slice` ou `xMinYMin meet`. Les transformations littérales acceptent `translate`, `scale`, `rotate` en degrés, `skewX`, `skewY` et `matrix`.
-- `fill`, `stroke`, `stroke-width`, `stroke-linecap`, `fill-opacity`, `stroke-opacity`, `opacity`, `currentColor` et les règles de remplissage `nonzero` et `evenodd` agissent sur les tracés. Les jointures sont arrondies. Les dégradés `linearGradient` et `radialGradient` acceptent les balises `stop`.
-- Les attributs géométriques simples acceptent les liaisons numériques. Les chemins fixes acceptent `M L H V C S Q T A Z`. Les liaisons de points, tracés et transformations acceptent des gabarits à coordonnées variables, sauf pour les arcs `A`. Utilisez `v-if` et `v-for` sur les formes, `clipPath` et `mask` pour limiter les zones visibles. Les filtres SVG et animations SMIL restent indisponibles.
+- `fill`, `stroke`, `stroke-width`, `stroke-linecap`, `fill-opacity`, `stroke-opacity`, `opacity`, `currentColor` et les règles de remplissage `nonzero` et `evenodd` agissent sur les tracés. `stroke-linejoin`, `stroke-miterlimit`, `stroke-dasharray` et `stroke-dashoffset` personnalisent les contours. Les dégradés `linearGradient` et `radialGradient` acceptent les balises `stop`, `gradientTransform` et `spreadMethod`. Voir [les contours et les dégradés](svg.md#contours-et-dégradés).
+- Les attributs géométriques simples acceptent les liaisons numériques. Les chemins fixes acceptent `M L H V C S Q T A Z`. Les liaisons de points, tracés et transformations acceptent des gabarits à coordonnées variables, y compris les arcs `A` et `a`. Utilisez `v-if` et `v-for` sur les formes, `clipPath` et `mask` pour limiter les zones visibles. Les filtres SVG et animations SMIL restent indisponibles.
 - `<img src="./logo.svg" />` compile un fichier SVG statique autonome. Exportez un SVG simple sans scripts, directives, feuilles de style, déclaration de type de document ni référence à un autre fichier.
 
 ## MathML de présentation

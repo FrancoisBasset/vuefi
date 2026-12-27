@@ -100,6 +100,7 @@ export function pathPoints(data, fail) {
     else if (code === 'H') emit(X(), y)
     else if (code === 'Z') {
       emit(startX, startY)
+      points.at(-1).push(1)
       cmd = ''
     } else if (code === 'A') arc(x, y, read(), read(), read(), read(true), read(true), X(), Y(), emit)
     else if (['C', 'S', 'T', 'Q'].includes(code)) {
