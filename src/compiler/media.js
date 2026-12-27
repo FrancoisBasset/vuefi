@@ -19,6 +19,10 @@ export const mediaEvents = new Set([
   'seeked',
   'volumechange',
   'loadedmetadata',
+  'load',
+  'buffering',
+  'canplay',
+  'progress',
   'error',
   'ratechange',
   'cuechange',
@@ -76,8 +80,16 @@ export function templateRef(ctx, id, list = false) {
   if (found.length !== 1) ctx.source.fail(id, `Use ref="${id.name}" on exactly one element.`)
   // Expressions can precede or follow the media binding. Keep a shared
   // request and link every source variant to it as the template is lowered.
+  const remotePlayer =
+    isPlayer(found[0]) &&
+    onlineSource(
+      ctx,
+      found[0].props.find((p) => p.name === 'src' || (p.name === 'bind' && p.arg?.content === 'src'))
+    )
   const waveform =
-    attr(found[0], 'direct') || found[0].props.some((p) => p.name === 'bind' && p.arg?.content === 'file')
+    remotePlayer ||
+    attr(found[0], 'direct') ||
+    found[0].props.some((p) => p.name === 'bind' && p.arg?.content === 'file')
       ? null
       : { clips: new Set(), requested: false }
   if (list) {
@@ -130,7 +142,7 @@ export function peakAt(ctx, call) {
   if (player.type !== 'player' || player.animated || !player.waveform)
     ctx.source.fail(
       call,
-      'Use peakAt() on an audio or video ref with a project src. Direct sources and files chosen at runtime have no peak index.'
+      'Use peakAt() on an audio or video ref with a project src. Direct sources, network streams and files chosen at runtime have no peak index.'
     )
   const channel =
     args.length === 2
@@ -162,6 +174,10 @@ const captionFields = [
   'cueEndMs'
 ]
 export function mediaValue(code, p, video = false) {
+  if (p === 'buffering') return bool(`${code}.buffering`)
+  if (p === 'ready') return bool(`media_ready(&${code})`)
+  const metric = ['bytesLoaded', 'totalBytes', 'bufferedBytes', 'progress', 'loadedMiB'].indexOf(p)
+  if (metric >= 0) return num(`media_transfer(&${code},${metric})`)
   if (video) {
     if (p === 'captionTrack') return num(`(${code}.tracks ? ${code}.track : -1)`)
     if (p === 'captionCount') return num(`(${code}.tracks ? ${code}.tracks->count : 0)`)
@@ -361,7 +377,13 @@ export function compileMedia(ctx, el, node, picture) {
       el,
       'Provide one src or nested <source> alternatives. Use :file for VFM, MJPEG AVI, H.264 Baseline in MP4, M4V or MOV, PCM WAV, MP3, AAC-LC (ADTS, M4A, MP4, M4V, MOV) or Ogg Vorbis.'
     )
+  const remote = onlineSource(ctx, staticSrc || dynamicSrc)
   const directAttr = attr(el, 'direct')
+  if (remote && (store || directAttr))
+    source.fail(
+      store || directAttr,
+      'Remote players always read their original source. Remove storage and direct.'
+    )
   const direct = directAttr ? new Set() : null
   if (direct) {
     if (directAttr.value && !['', 'direct'].includes(directAttr.value.content))
@@ -382,7 +404,7 @@ export function compileMedia(ctx, el, node, picture) {
         quality || rate || compression,
         'Remove direct to change quality, fps or compression at build time.'
       )
-    if (!video || file)
+    if (!video || file || remote)
       source.fail(
         quality || rate || compression,
         'Use quality, fps and compression on a video with a local source, before conversion.'
@@ -402,12 +424,37 @@ export function compileMedia(ctx, el, node, picture) {
     }
   }
   const formats = attr(el, 'formats')
-  if (formats && !file)
+  if (formats && !file && !remote)
     source.fail(formats, 'Use formats only with :file. A project source already determines the decoder.')
   let clipCode,
     policy = '0',
     fileCode = '0'
-  if (file) {
+  let preload = remote ? 1 : 0
+  if (remote) {
+    const url = staticSrc?.value?.content
+    const ext = url && path.extname(new URL(url).pathname).slice(1).toLowerCase()
+    if (
+      ext === 'vfs' ||
+      formats?.value?.content?.split(',').some((v) => v.trim().replace(/^\./, '').toLowerCase() === 'vfs')
+    )
+      source.fail(formats || staticSrc, 'Use a single movie URL. Split manifests are for local drives only.')
+    const selected = formats || (ext ? { loc: staticSrc.loc, value: { content: ext } } : undefined)
+    if (staticSrc && !selected)
+      source.fail(
+        staticSrc,
+        'Specify formats for an endpoint without a file extension, for example formats="mp4".'
+      )
+    policy = fileFormats(ctx, selected, video, undefined, true)
+    build.features.add('REMOTE')
+    build.features.add('REMOTE_MEDIA')
+    build.features.add('STREAM')
+    build.features.add('VOLUMES')
+    build.features.add('AUDIO')
+    fileCode = staticSrc
+      ? source.literal(url, staticSrc)
+      : expect(ctx, dynamicSrc, expr(ctx, source.expr(dynamicSrc.exp)), 'string')
+    clipCode = '0'
+  } else if (file) {
     if (store) source.fail(store, ':file reads from the volume directly. Omit storage.')
     fileCode = expect(ctx, file, expr(ctx, source.expr(file.exp)), 'string')
     clipCode = '0'
@@ -472,7 +519,8 @@ export function compileMedia(ctx, el, node, picture) {
     if (['caption-track', 'cuechange', 'trackchange'].includes(name) && !tracks.length)
       source.fail(p, 'Add a <track> inside the video to choose subtitles.')
     if (p.type === 7 && p.name === 'on') {
-      listeners.push('(1u<<EV_' + name.toUpperCase() + ')')
+      const event = name === 'load' ? 'MEDIA_LOAD' : name.toUpperCase()
+      listeners.push('media_bit(EV_' + event + ')')
       const fields = new Map(
         [
           'currentTime',
@@ -487,6 +535,13 @@ export function compileMedia(ctx, el, node, picture) {
           'playing',
           'error',
           'ended',
+          'buffering',
+          'ready',
+          'bytesLoaded',
+          'bufferedBytes',
+          'totalBytes',
+          'loadedMiB',
+          'progress',
           ...(video ? captionFields : [])
         ].map((k) => [k, mediaValue(v, k, video)])
       )
@@ -495,7 +550,7 @@ export function compileMedia(ctx, el, node, picture) {
         ? `Player *row_player=row_media_lookup(${node}->key);if(!row_player)return;`
         : ''
       events.push(
-        `if(action==count-1&&event_kind==EV_${name.toUpperCase()}) { ${locate}${handler({ ...ctx, vars }, source.expr(p.exp))} return; }`
+        `if(action==count-1&&event_kind==EV_${event}) { ${locate}${handler({ ...ctx, vars }, source.expr(p.exp))} return; }`
       )
       continue
     }
@@ -530,6 +585,9 @@ export function compileMedia(ctx, el, node, picture) {
       if (name === 'width' || name === 'height')
         build.view.push(`if(!${node}->s.${name}) ${node}->s.${name}=${n};`)
       else values[name] = String(n)
+    } else if (name === 'preload' && remote) {
+      preload = 1 + ['auto', 'metadata', 'none'].indexOf(p.value?.content)
+      if (!preload) source.fail(p, 'Use preload="auto", "metadata" or "none" for a remote player.')
     } else if (name === 'preload' && p.value?.content !== 'auto')
       source.fail(p, 'Use preload="auto" for local media.')
     else if (name === 'controlslist') source.fail(p, 'Use custom controls with a template ref.')
@@ -565,7 +623,8 @@ export function compileMedia(ctx, el, node, picture) {
     values.balance,
     flagsCode,
     listeners.join('|') || 0,
-    policy
+    policy,
+    preload
   ].join(',')
   const bind = ctx.loop
     ? `queue_row_media(${group},(MediaBinding){${args}});`

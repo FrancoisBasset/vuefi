@@ -15,7 +15,11 @@ typedef struct {
     int controls, autoplay, loop, muted, volume, rate, seconds, track, balance, mask;
     u32 listeners;
     const FilePolicy *policy;
+    int online;
 } MediaBinding;
+#if USE_REMOTE_MEDIA
+#include "net/player.h"
+#endif
 static void media_bind(Player *p, MediaBinding b) {
     Node *n = b.node;
     const Clip *clip = b.clip;
@@ -37,9 +41,26 @@ static void media_bind(Player *p, MediaBinding b) {
         if (cached_player == p) cached_player = 0;
         if (fullscreen == p) fullscreen = 0;
 #if USE_STREAM
+#if USE_REMOTE_MEDIA
+        int manual_load = p->reload;
+#endif
         stream_close(p);
         *p = (Player){.source = clip, .policy = b.policy};
-        if (!clip || path) clip = stream_open(p, path, video);
+#if USE_REMOTE_MEDIA
+        if (b.online) {
+            clip = &empty;
+            if (path && *path) {
+                copy(p->file, path, TEXT_CAP);
+                p->online = b.online;
+                p->loading = 1;
+                p->defer = b.online == 3 && !b.autoplay && !manual_load;
+                p->resume = b.autoplay;
+                p->resume_ms = clamp(seconds, 0, 21600) * 1000;
+            }
+        } else
+#endif
+            if (!clip || path)
+            clip = stream_open(p, path, video);
 #else
         *p = (Player){0};
 #endif
@@ -62,7 +83,11 @@ static void media_bind(Player *p, MediaBinding b) {
         if (p->ms) p->started = 1;
         p->bounds = (Image){video ? clip->width : 320, video ? clip->height : 36, 0};
         ++audio_revision;
-        if (p->duration) media_event(p, EV_LOADEDMETADATA);
+        if (p->duration) {
+            media_event(p, EV_LOADEDMETADATA);
+            media_event(p, EV_MEDIA_LOAD);
+            media_event(p, EV_CANPLAY);
+        }
         if (b.autoplay) media_command(p, MEDIA_PLAY, 0);
 #if USE_CAPTIONS
         caption_update(p);
@@ -78,6 +103,10 @@ static void media_bind(Player *p, MediaBinding b) {
     p->visible = 1;
     p->node = (int)(n - nodes);
     p->controls = controls;
+#if USE_REMOTE_MEDIA
+    online_player(p);
+    clip = p->clip;
+#endif
     if (!p->error && clip->samples && !sys.audio) {
         p->error = 1;
         media_event(p, EV_ERROR);
@@ -102,6 +131,9 @@ static void media_bind(Player *p, MediaBinding b) {
 #if USE_VIDEO
 static int current_frame(Player *p) {
     if (!p->clip || !p->video || p->error > NO_AUDIO || !p->clip->frames) return 0;
+#if USE_REMOTE_MEDIA
+    if (p->buffering || (p->online == 2 && !p->started && !p->loaded)) return cached_player == p;
+#endif
     int frame = media_frame(p);
     if (frame < 0 || !read_frame(p, frame)) {
 #if USE_STREAM
@@ -323,6 +355,17 @@ static void draw_media(Node *n) {
 #if USE_STREAM
     if (!p->duration || p->error > NO_AUDIO) {
         rect(x, y, w, h, 0, 0x151515, 0, 0);
+#if USE_REMOTE_MEDIA
+        if (p->loading) {
+            if (p->poster) {
+                Node poster = *n;
+                poster.image = p->poster;
+                draw_picture(&poster);
+            }
+            player_caption(p->defer ? L"Play" : L"Buffering...", x, y + max_i(0, (h - 26) / 2), w);
+            return;
+        }
+#endif
         player_caption(p->error    ? media_error(p)
                        : p->policy ? p->policy->select
                                    : L"Select a VFM",
@@ -344,6 +387,7 @@ static void draw_media(Node *n) {
 #endif
     }
 #endif
+    if (p->buffering) player_caption(L"Buffering...", x, y + max_i(0, (h - 26) / 2), w);
     if (p->controls) draw_controls(p, bar, n->s.accent_color);
 }
 static Node media_full(void) {
@@ -365,6 +409,9 @@ static void media_pointer(Node *node, int x, int y, int held) {
     Bar bar = media_bar(p, n->x + px, n->y - scroll + py, n->w - pad_x(&n->s) - border_x(&n->s),
                         n->h - pad_y(&n->s) - border_y(&n->s));
     if (!held) media_drag = 0;
+#if USE_REMOTE_MEDIA
+    if (!held && p->loading) media_command(p, MEDIA_TOGGLE, 0);
+#endif
     if (!p->duration || p->error > NO_AUDIO) return;
     if (held) {
         if (!media_drag) return;

@@ -2,7 +2,7 @@
 // Shared timeline. All durations exposed to the clock are integer milliseconds.
 // External inputs are indexed VFM, MJPEG AVI, WAV, MP3, AAC or Ogg Vorbis.
 #if USE_MEDIA
-_Static_assert(EV_CUECHANGE < 32, "media event mask capacity");
+_Static_assert(EV_CUECHANGE + 4 < 32, "media event mask capacity");
 #define VFM_MAX_PATCHES 8
 enum { VFM_PLAIN, VFM_ADAPTIVE, VFM_JPEG };
 typedef struct {
@@ -58,6 +58,11 @@ typedef struct {
     const FilePolicy *policy;
     u16 file[TEXT_CAP];
     int reload;
+#if USE_REMOTE_MEDIA
+    NetSource *remote;
+    int online, loading, defer, resume, resume_ms, opening, seeking, loaded;
+    u64 received;
+#endif
 #endif
     const Image *poster;
     const CaptionList *tracks;
@@ -65,7 +70,7 @@ typedef struct {
     int track;
     Image bounds;
     int visible, node, video, controls, autoplay, playing, ended, started;
-    int loop, muted, volume, rate, ms, duration, fullscreen, error;
+    int loop, muted, volume, rate, ms, duration, fullscreen, error, buffering;
     long long phase, period;
     int balance, bound[7];
     u32 pending;
@@ -118,9 +123,43 @@ enum {
     MEDIA_FULL,
     MEDIA_INLINE
 };
-static void media_event(Player *p, int kind) {
-    p->pending |= 1u << kind;
+// Media handlers dispatch directly to a player. Keep their extra bits
+// separate from the 64 DOM listener bits, including EV_LOAD on images.
+enum { EV_BUFFERING = 64, EV_PROGRESS, EV_CANPLAY, EV_MEDIA_LOAD };
+static u32 media_bit(int event) {
+    return 1u << (event >= EV_BUFFERING ? EV_CUECHANGE + 1 + event - EV_BUFFERING : event);
 }
+static void media_event(Player *p, int kind) {
+    p->pending |= media_bit(kind);
+}
+static int media_transfer(Player *p, int field) {
+    u64 bytes = p->clip ? p->clip->bytes : 0;
+#if USE_REMOTE_MEDIA
+    if (p->online) {
+        bytes = remote_metric(p->remote, field);
+        return bytes > 2147483647u ? -1 : (int)bytes;
+    }
+#endif
+    if (field == 3) return p->duration ? 100 : 0;
+    if (field == 4) return (int)(bytes >> 20);
+    return bytes > 2147483647u ? -1 : (int)bytes;
+}
+#if USE_REMOTE_MEDIA
+static void media_buffer(Player *p, int waiting) {
+    if (p->buffering == waiting) return;
+    p->buffering = waiting;
+    ++audio_revision;
+    media_event(p, waiting ? EV_BUFFERING : EV_CANPLAY);
+    if (!waiting && !p->loaded) {
+        p->loaded = 1;
+        media_event(p, EV_MEDIA_LOAD);
+    }
+    if (!waiting && p->seeking) {
+        p->seeking = 0;
+        media_event(p, EV_SEEKED);
+    }
+}
+#endif
 #if USE_CAPTIONS
 #include "captions.h"
 #endif
@@ -140,12 +179,26 @@ enum {
     BAD_MOVIE,
     BAD_VIDEO_TRACK,
     BAD_SOUND_TRACK,
-    BAD_AVC
+    BAD_AVC,
+    NETWORK_READ,
+    INDEX_LIMIT
 };
+static int media_ready(const Player *p) {
+#if USE_REMOTE_MEDIA
+    if (p->online && !p->loaded) return 0;
+#endif
+    return p->duration && !p->buffering && p->error <= NO_AUDIO;
+}
 static Text media_error(Player *p) {
     switch (p->error) {
     case NO_AUDIO:
         return L"Audio unavailable";
+#if USE_REMOTE_MEDIA
+    case NETWORK_READ:
+        return remote_error(p->remote) ? remote_error(p->remote) : L"Network media error";
+    case INDEX_LIMIT:
+        return L"Remote index too large. Use an MP4 or M4A with a smaller index";
+#endif
 #if USE_STREAM
     case FILE_MISSING:
         return L"Media file missing";
@@ -198,7 +251,7 @@ static Text media_error(Player *p) {
 }
 // The public API counts milliseconds. Internally a tick is 1/100 of a
 // stereo sample at 48 kHz, so even a fractional playback rate is exact.
-// 240 seconds and 5 seconds at 400 percent fit in a signed 32-bit value.
+// Periods and absolute positions use 64-bit ticks even for short clips.
 #define MEDIA_TICKS_MS 4800
 #define MEDIA_TICKS_SECOND 4800000
 #if USE_STREAM
@@ -264,7 +317,26 @@ static void media_command(Player *p, int command, int value) {
         p->reload = 1;
         return;
     }
-    if (!p->duration || p->error > NO_AUDIO) return;
+#if USE_REMOTE_MEDIA
+    if (p->loading) {
+        if (command == MEDIA_TOGGLE) command = p->resume ? MEDIA_PAUSE : MEDIA_PLAY;
+        if (command == MEDIA_PLAY) {
+            p->resume = 1;
+            p->defer = 0;
+        } else if (command == MEDIA_STOP || command == MEDIA_PAUSE) {
+            p->resume = 0;
+            if (command == MEDIA_STOP) p->resume_ms = 0;
+        } else if (command == MEDIA_SEEK_MS || command == MEDIA_SEEK) {
+            p->resume_ms = command == MEDIA_SEEK ? 1000 * clamp(value, 0, 21600) : max_i(0, value);
+            p->defer = 0;
+        }
+        if (command != MEDIA_VOLUME && command != MEDIA_RATE && command != MEDIA_MUTE &&
+            command != MEDIA_BALANCE && command != MEDIA_LOOP)
+            return;
+    } else
+#endif
+        if (!p->duration || p->error > NO_AUDIO)
+        return;
 #endif
     if (!p->clip) return;
     if (command == MEDIA_TOGGLE) command = p->playing ? MEDIA_PAUSE : MEDIA_PLAY;
@@ -295,7 +367,13 @@ static void media_command(Player *p, int command, int value) {
         p->started = 1;
         p->ended = p->ms == p->duration;
         media_event(p, EV_SEEKING);
-        media_event(p, EV_SEEKED);
+#if USE_REMOTE_MEDIA
+        if (p->remote) {
+            remote_seek(p->remote);
+            p->seeking = 1;
+        } else
+#endif
+            media_event(p, EV_SEEKED);
         media_event(p, EV_TIMEUPDATE);
         break;
     case MEDIA_VOLUME:
@@ -363,7 +441,7 @@ static int media_step(int delta) {
 #endif
     for (int i = 0; i < PLAYER_COUNT; ++i) {
         Player *p = players + i;
-        if (!p->playing || !p->visible) continue;
+        if (!p->playing || p->buffering || !p->visible) continue;
         int previous = p->ms, frame = p->video ? media_frame(p) : 0;
         if (!p->period) continue;
         p->phase += delta * 48 * p->rate;
@@ -409,11 +487,11 @@ static int media_signal(int *id, int *kind) {
     for (int i = 0; i < PLAYER_COUNT; ++i) {
         Player *p = players + i;
         if (!p->pending) continue;
-        for (int e = EV_LOADEDMETADATA; e <= EV_CUECHANGE; e++)
+        for (int e = EV_LOADEDMETADATA; e <= EV_CUECHANGE + (EV_MEDIA_LOAD - EV_BUFFERING + 1); e++)
             if (p->pending & (1u << e)) {
                 p->pending &= ~(1u << e);
                 *id = p->node;
-                *kind = e;
+                *kind = e > EV_CUECHANGE ? EV_BUFFERING + e - EV_CUECHANGE - 1 : e;
                 return 1;
             }
     }
@@ -435,9 +513,9 @@ static int channel_gain(Player *p, int right) {
 // Peak of ten milliseconds of decoded audio, scaled by the player gain.
 // Independent of the physical output device, suitable for a VU display.
 static int player_peak(Player *p, int right) {
-    if (!p->playing || p->muted || !p->volume || !p->clip || !p->clip->samples) return 0;
+    if (!p->playing || p->buffering || p->muted || !p->volume || !p->clip || !p->clip->samples) return 0;
     int peak = 0, start = p->phase / 100, stop = min_i(p->clip->samples, start + 480);
-    for (int k = start; k < stop && p->playing; k++) {
+    for (int k = start; k < stop && p->playing && !p->buffering; k++) {
         u32 pair = player_samples(p, k);
         int level = (short)(pair >> (right ? 16 : 0));
         peak = max_i(peak, level < 0 ? -level : level);
@@ -454,7 +532,7 @@ static int audio_active(void) {
 #if USE_MEDIA
     for (int i = 0; i < PLAYER_COUNT; i++) {
         Player *p = players + i;
-        if (p->visible && p->playing && !p->muted && p->volume && p->clip->samples) return 1;
+        if (p->visible && p->playing && !p->buffering && !p->muted && p->volume && p->clip->samples) return 1;
     }
 #endif
     return 0;
@@ -469,7 +547,9 @@ static void audio_mix(short *out, int frames, int offset) {
     int gain_left[PLAYER_COUNT], gain_right[PLAYER_COUNT];
     for (int i = 0; i < PLAYER_COUNT; i++) {
         Player *p = players + i;
-        if (!p->visible || !p->playing || p->muted || !p->volume || !p->clip->samples || !p->period) continue;
+        if (!p->visible || !p->playing || p->buffering || p->muted || !p->volume || !p->clip->samples ||
+            !p->period)
+            continue;
         long long start = p->phase + (long long)offset * p->rate;
         if (p->loop) {
             start %= p->period;
@@ -491,7 +571,7 @@ static void audio_mix(short *out, int frames, int offset) {
             long long t = phase[i], next = t + p->rate;
             if (p->loop && next >= p->period) next %= p->period;
             phase[i] = next;
-            if (!p->playing || t < 0 || t >= p->period) continue;
+            if (!p->playing || p->buffering || t < 0 || t >= p->period) continue;
 #if USE_STREAM
             // A source file may have its own rate. Interpolate directly in
             // source coordinates, not through an intermediate 48 kHz pair.

@@ -15,7 +15,7 @@ export async function listen(t, server) {
   })
   return 'http://10.0.2.2:' + server.address().port
 }
-export async function boot(t, source, tag, network = {}, background = 0x101e29, ca) {
+export async function boot(t, source, tag, network = {}, background = 0x101e29, ca, pointing) {
   const project = await scratch(t, source)
   if (ca) await fs.writeFile(path.join(project, 'trust.pem'), ca)
   await fs.writeFile(
@@ -36,7 +36,7 @@ export async function boot(t, source, tag, network = {}, background = 0x101e29, 
   const vm = machine(iso, ['-display', 'none', '-qmp', 'stdio', '-monitor', 'none'], 'usb', 'nat')
   // Advancing the guest clock exercises expiry without changing the host.
   if (ca) vm.args.push('-rtc', 'base=' + new Date(Date.now() + 36 * 3600000).toISOString().slice(0, 19))
-  return openVM(t, vm, { name: tag, background, media: 'usb', project })
+  return openVM(t, vm, { name: tag, background, media: 'usb', project, pointing })
 }
 
 export async function press(vm, id, x = 0.5, y = 0.5) {

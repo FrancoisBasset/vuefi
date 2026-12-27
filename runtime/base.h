@@ -327,6 +327,11 @@ static int remote_read(NetSource *s, u64 offset, u32 count, void *target);
 static int remote_prepare(NetSource *s, Reader *r, u32 resident_limit);
 static Text remote_error(NetSource *s);
 static int remote_waiting(NetSource *s);
+#if USE_REMOTE_MEDIA
+static u64 remote_metric(NetSource *s, int field);
+static void remote_hint(NetSource *s, u64 offset);
+static void remote_seek(NetSource *s);
+#endif
 #endif
 static int reader_open(Reader *r, Text path);
 static int reader_read(Reader *r, u64 offset, u32 bytes, void *out);

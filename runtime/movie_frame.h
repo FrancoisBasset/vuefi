@@ -8,6 +8,9 @@ static u8 *movie_data(Stream *s, u32 frame) {
         packed.owner = 0;
         packed.offset = start;
         packed.bytes = max_i(size, 256 * 1024);
+#if USE_REMOTE_MEDIA
+        if (s->source.remote) packed.bytes = size;
+#endif
         if (packed.bytes > s->source.size - start) packed.bytes = s->source.size - start;
         if (packed.bytes > sizeof(packed.data) || !file_read(s, start, packed.bytes, packed.data)) return 0;
         packed.owner = s;

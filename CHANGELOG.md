@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.70.0 · Screening room
+
+- Play compatible films and audio over HTTP(S) in the firmware and preview with validated 64-bit ranges, a bounded cache and native seeking.
+- Add preload modes, buffering, transfer counters and progress, load and canplay events. Switch remote sources and release unmounted players.
+- Try the streaming starter with a JSON catalog, remote posters and an audio/video player. Verify 4 GiB seeks, delayed playback and optional dense 1 GiB MOV transfers in OVMF.
+
 ## 0.69.0 · Photo journal
 
 - Load PNG, GIF, JPEG and BMP from HTTP(S) with a reactive `:src`, optional local fallback, load/error events and CSS backgrounds.

@@ -21,6 +21,7 @@ Cliquez sur **Play film** dans l’aperçu. Le navigateur a besoin d’une inter
 
 | Votre objectif | Exemple | Préparation |
 | --- | --- | --- |
+| Charger une URL à la demande | `<video src="https://media.example.org/intro.mp4" controls />` | [Plages HTTP, connexion et formats](streaming.md). |
 | Lire une vidéo locale sans choisir de codec | `<video src="./intro.webm" controls />` | Conversion automatique sur le poste de développement. |
 | Livrer un MP4 tel quel, y compris dans un seul EFI | `<video direct src="./intro.mp4" controls />` | Vérification du lecteur natif. Aucune conversion. |
 | Jouer un son court tel quel | `<audio direct src="./clic.wav" controls />` | Le lecteur WAV est compilé avec l’application. |

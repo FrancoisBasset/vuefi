@@ -9,7 +9,7 @@ struct NetSource {
     u16 url[TEXT_CAP], final[URL_LIMIT + 1], validator[256];
     Text error;
     WebRequest *request;
-    u64 size, wanted, received;
+    u64 size, wanted, received, through;
     int refs, resident, pending, demand, retries, modified, progress;
 };
 static NetSource sources[24];
@@ -185,6 +185,14 @@ static Text remote_accept(NetSource *s, WebRequest *r) {
         if (!cache_store(s, s->wanted + i, r->data + i, n)) return L"Network cache is full";
     }
     s->received += r->used;
+    // The high-water mark counts consecutive bytes from the beginning,
+    // never a jump made by a seek or a second transfer of the same block.
+    if (s->wanted <= s->through && s->wanted + r->used > s->through) {
+        s->through = s->wanted + r->used;
+        while (s->through < s->size && cache_lookup(s, s->through) >= 0)
+            s->through += REMOTE_PAGE;
+        if (s->through > s->size) s->through = s->size;
+    }
     return 0;
 }
 static int remote_step(void) {
@@ -223,3 +231,35 @@ static int remote_step(void) {
     }
     return changed;
 }
+
+#if USE_REMOTE_MEDIA
+static u64 remote_metric(NetSource *s, int field) {
+    if (!s) return 0;
+    if (field == 0) return s->received + s->progress;
+    if (field == 1) return s->size;
+    if (field == 2) {
+        u64 cached = 0;
+        for (int i = 0; i < REMOTE_PAGES; i++)
+            if (cache_pages[i].owner == s) {
+                u64 bytes = s->size - cache_pages[i].offset;
+                cached += bytes < REMOTE_PAGE ? bytes : REMOTE_PAGE;
+            }
+        return cached;
+    }
+    if (field == 3) return s->size ? s->through * 100 / s->size : 0;
+    return (s->received + s->progress) >> 20;
+}
+// Buffer just one page ahead of an active stream. Metadata reads and
+// paused players do not pull the rest of the resource in the background.
+static void remote_hint(NetSource *s, u64 offset) {
+    if (!s || s->pending || offset >= s->size) return;
+    u64 page = offset - offset % REMOTE_PAGE + REMOTE_PAGE;
+    if (page < s->size && cache_lookup(s, page) < 0) remote_need(s, page, 0);
+}
+static void remote_seek(NetSource *s) {
+    if (!s || s->refs != 1 || !s->pending) return;
+    web_release(s->request);
+    s->request = 0;
+    s->pending = s->demand = s->progress = s->retries = 0;
+}
+#endif

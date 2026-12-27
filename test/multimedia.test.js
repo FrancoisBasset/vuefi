@@ -127,13 +127,13 @@ test('two native audio players mix, stop and unmount independently', async (t) =
   ui.click('Stop')
   assert.equal(amplitude(ui.app), 0)
 })
-test('media compilation rejects remote, damaged and ambiguous inputs at their location', async (t) => {
+test('media compilation rejects unsupported, damaged and ambiguous inputs at their location', async (t) => {
   const dir = await scratch(t)
   await fs.writeFile(path.join(dir, 'bad.mp4'), 'invalid media')
   await fs.copyFile(path.join(example('cinema'), 'flight.mp4'), path.join(dir, 'good.mp4'))
   await fs.writeFile(path.join(dir, 'bad.vtt'), 'WRONG')
   for (const [source, pattern] of [
-    ['<video src="https://example.org/a.mp4"/>', /local/],
+    ['<video src="https://example.org/a.webm"/>', /formats/],
     ['<video src="./bad.mp4"/>', /Cannot read/],
     ['<video src="./good.mp4"><track src="./bad.vtt"/></video>', /WEBVTT/],
     ['<video src="./good.mp4" volume="101"/>', /volume/],

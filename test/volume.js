@@ -8,7 +8,7 @@ import { machine } from '../src/qemu.js'
 import { build } from '../src/build.js'
 import { planISO } from '../src/media/iso.js'
 import { extent, fingerprint, writePayload } from '../src/media/extent.js'
-import { ffmpeg } from './film.js'
+import { makeDenseMovie } from './large-film.js'
 import { openVM } from './ovmf.js'
 
 test(
@@ -19,44 +19,7 @@ test(
     if (bavail * bsize < 3 * 1024 ** 3) throw new Error('Free 3 GiB before running this optional benchmark.')
     const dir = await fs.mkdtemp(path.resolve('.vuefi-volume-'))
     t.after(() => fs.rm(dir, { recursive: true, force: true }))
-    const filename = path.join(dir, 'FILM.MOV')
-    await ffmpeg(dir, [
-      '-f',
-      'lavfi',
-      '-i',
-      'testsrc2=s=800x450:r=25:d=1',
-      '-frames:v',
-      '25',
-      '-pix_fmt',
-      'yuvj420p',
-      '-c:v',
-      'mjpeg',
-      '-q:v',
-      '3',
-      '-threads',
-      '2',
-      '-f',
-      'mjpeg',
-      'packet.mjpg'
-    ])
-    const bytes = (await fs.stat(path.join(dir, 'packet.mjpg'))).size
-    const loops = Math.ceil(1024 ** 3 / bytes)
-    await ffmpeg(dir, [
-      '-stream_loop',
-      String(loops - 1),
-      '-f',
-      'mjpeg',
-      '-r',
-      '25',
-      '-i',
-      'packet.mjpg',
-      '-c:v',
-      'copy',
-      '-f',
-      'mov',
-      filename
-    ])
-    const info = await fs.stat(filename)
+    const { filename, loops, info } = await makeDenseMovie(dir)
     assert.ok(info.size > 1024 ** 3)
     t.diagnostic('File bytes · ' + info.size + ' / duration ' + loops + ' s')
     const template = `<script setup>

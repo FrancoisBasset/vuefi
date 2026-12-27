@@ -133,3 +133,46 @@ export async function makeLongMovie(project) {
   ])
   await fs.writeFile(path.join(project, 'App.vue'), twoHours)
 }
+
+export async function makeDenseMovie(dir) {
+  const { ffmpeg } = await import('./film.js')
+  const filename = path.join(dir, 'FILM.MOV')
+  await ffmpeg(dir, [
+    '-f',
+    'lavfi',
+    '-i',
+    'testsrc2=s=800x450:r=25:d=1',
+    '-frames:v',
+    '25',
+    '-pix_fmt',
+    'yuvj420p',
+    '-c:v',
+    'mjpeg',
+    '-q:v',
+    '3',
+    '-threads',
+    '2',
+    '-f',
+    'mjpeg',
+    'packet.mjpg'
+  ])
+  const bytes = (await fs.stat(path.join(dir, 'packet.mjpg'))).size
+  const loops = Math.ceil(1024 ** 3 / bytes)
+  await ffmpeg(dir, [
+    '-stream_loop',
+    String(loops - 1),
+    '-f',
+    'mjpeg',
+    '-r',
+    '25',
+    '-i',
+    'packet.mjpg',
+    '-c:v',
+    'copy',
+    '-f',
+    'mov',
+    filename
+  ])
+  const info = await fs.stat(filename)
+  return { filename, loops, info }
+}

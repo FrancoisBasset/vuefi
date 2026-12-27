@@ -463,3 +463,5 @@ tls(
 
 if (!process.argv.includes('--tls-only') && !process.argv.includes('--stream-only'))
   await import('./remote.qemu.js')
+if (!process.argv.includes('--tls-only') && !process.argv.includes('--assets-only'))
+  await import('./streaming.qemu.js')

@@ -2,7 +2,7 @@
 // This is an ordinary VueFI launcher. The bundled gallery keeps app
 // choices explicit so the firmware decides whether it can start each EFI.
 const page = ref(0)
-const tabs = ['Media & play', 'Tools & design', 'First steps', 'Hardware']
+const tabs = ['Media & play', 'Tools & design', 'First steps', 'Hardware', 'Online']
 const apps = [
   { name: 'Field kit', note: 'Forms, graphics and tables', tint: '#90e3c4' },
   { name: 'First light', note: 'Video, sound and captions', tint: '#9ac6ef' },
@@ -35,7 +35,8 @@ const apps = [
   { name: 'Wi-Fi', note: 'Networks and USB profile', tint: '#92cafd' },
   { name: 'HTTP client', note: 'Requests & JSON', tint: '#92cafd' },
   { name: 'Weather', note: 'Live HTTPS or demo', tint: '#92cafd' },
-  { name: 'Photo journal', note: 'Remote PNG collection', tint: '#92cafd' }
+  { name: 'Photo journal', note: 'Remote PNG collection', tint: '#92cafd' },
+  { name: 'Screening room', note: 'MP4 over HTTP', tint: '#92cafd' }
 ]
 
 function open(index) {
@@ -71,6 +72,7 @@ function open(index) {
   if (index === 29) uefi.launch('/EFI/http-client.efi')
   if (index === 30) uefi.launch('/EFI/weather.efi')
   if (index === 31) uefi.launch('/EFI/remote-gallery.efi')
+  if (index === 32) uefi.launch('/EFI/streaming.efi')
 }
 
 function shortcut(key) {
@@ -87,6 +89,7 @@ function shortcut(key) {
     @keydown.f4="uefi.launch('/EFI/studio.efi')"
     @keydown.f5="uefi.launch('/EFI/testcard.efi')"
     @keydown.f6="page = 3"
+    @keydown.f7="page = 4"
     @keydown.left.prevent="page = (page + tabs.length - 1) % tabs.length"
     @keydown.right.prevent="page = (page + 1) % tabs.length"
   >
@@ -191,6 +194,8 @@ button {
 }
 nav button {
   flex: 1;
+  padding: 11px 4px;
+  font-size: 13px;
   font-weight: bold;
 }
 .studio {

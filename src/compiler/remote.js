@@ -42,6 +42,11 @@ export function onlineSource(ctx, p) {
     if (v.type === 'ConditionalExpression') {
       const first = visit(v.consequent)
       const second = visit(v.alternate)
+      if (
+        (v.consequent.type === 'StringLiteral' && !v.consequent.value) ||
+        (v.alternate.type === 'StringLiteral' && !v.alternate.value)
+      )
+        return first || second
       if (first !== second)
         ctx.source.fail(
           p,

@@ -58,6 +58,9 @@ static int stream_reader(Stream *s, Player *p, Text path) {
         return 1;
     }
 #endif
+#if USE_REMOTE_MEDIA
+    if (p->remote) return remote_prepare(p->remote, &s->source, 0);
+#endif
     return reader_open(&s->source, path);
 }
 static void close_reader(Stream *s) {
@@ -85,6 +88,16 @@ static const u8 *audio_window(Stream *s, u64 offset, u32 bytes) {
         s->window_offset = offset < 4096 ? 0 : (offset - 4096) & ~4095ULL;
         u64 available = s->source.size - s->window_offset;
         u32 size = available > sizeof(s->window) ? sizeof(s->window) : available;
+#if USE_REMOTE_MEDIA
+        if (s->source.remote) {
+            // A small header or sample at a page edge must not pull the
+            // preceding page or a speculative window from an unrelated box.
+            s->window_offset = offset;
+            size = max_i(min_i(sizeof(s->window), 65536 - (offset & 65535)), bytes);
+            if (size > s->source.size - offset) size = s->source.size - offset;
+            if (size > sizeof(s->window)) return 0;
+        }
+#endif
         if (offset - s->window_offset + bytes > size || !file_read(s, s->window_offset, size, s->window))
             return 0;
         s->window_bytes = size;
@@ -103,6 +116,10 @@ static struct {
 #endif
 
 static void stream_close(Player *p) {
+#if USE_REMOTE_MEDIA
+    remote_release(p->remote);
+    p->remote = 0;
+#endif
     if (p->stream) {
 #if USE_VIDEO
         if (packed.owner == p->stream) packed.owner = 0;
@@ -116,6 +133,15 @@ static void stream_close_all(void) {
         stream_close(players + i);
 }
 static void stream_error(Player *p, int code) {
+#if USE_REMOTE_MEDIA
+    if (p->remote && remote_waiting(p->remote)) {
+        media_buffer(p, 1);
+        stream_dirty = 1;
+        return;
+    }
+    if (p->online && remote_error(p->remote)) code = NETWORK_READ;
+    p->loading = p->buffering = p->seeking = 0;
+#endif
     p->playing = 0;
     p->error = code;
     ++audio_revision;
@@ -266,12 +292,52 @@ static int read_track(Stream *s, int format, int video) {
     }
 }
 
+static const Clip empty = {.width = 320, .height = 180};
+#if USE_REMOTE_MEDIA
+static int url_format(Text url, const FilePolicy *policy) {
+    if (!policy) return STREAM_UNKNOWN;
+    if (policy->count == 1) return policy->types[0].format;
+    int dot = -1, end = 0;
+    for (; url[end] && url[end] != '?' && url[end] != '#'; end++) {
+        if (url[end] == '/') dot = -1;
+        if (url[end] == '.') dot = end;
+    }
+    if (dot < 0) return STREAM_UNKNOWN;
+    for (int i = 0; i < policy->count; i++) {
+        Text ext = policy->types[i].extension;
+        if (length(ext) != end - dot - 1) continue;
+        int j = 0;
+        for (; ext[j]; ++j) {
+            int ch = url[dot + 1 + j];
+            if (ch >= 'A' && ch <= 'Z') ch += 32;
+            if (ch != ext[j]) break;
+        }
+        if (!ext[j]) return policy->types[i].format;
+    }
+    return STREAM_UNKNOWN;
+}
+#endif
 static const Clip *stream_open(Player *p, Text path, int video) {
-    static const Clip empty = {.width = 320, .height = 180};
     if (!path || !path[0]) return &empty;
     if (length(path) < TEXT_CAP) copy(p->file, path, TEXT_CAP);
     int error = BAD_PATH;
-    int format = stream_format(path, p->policy);
+    int format;
+#if USE_REMOTE_MEDIA
+    if (p->remote) {
+        format = url_format(path, p->policy);
+        // Packet-indexed formats read their complete frame directory at
+        // open time. Avoid repeated full scans of large network inputs.
+        if (format == STREAM_VORBIS || format == STREAM_MP3 || format == STREAM_AAC || format == STREAM_AVI) {
+            u64 size = remote_metric(p->remote, 1);
+            if (size > 16u * 1024 * 1024) {
+                stream_error(p, INDEX_LIMIT);
+                return &empty;
+            }
+            if (!remote_read(p->remote, 0, (u32)size, 0)) return &empty;
+        }
+    } else
+#endif
+        format = stream_format(path, p->policy);
     if (format) {
         error = FILE_MISSING;
         Stream *s = file_open(p, path, format, &error);
@@ -343,6 +409,9 @@ static const u8 *stream_frame(Stream *s, u32 at, u32 bytes) {
         packed.owner = 0;
         packed.offset = at;
         packed.bytes = min_i(sizeof(packed.data), s->clip.bytes - at);
+#if USE_REMOTE_MEDIA
+        if (s->source.remote) packed.bytes = min_i(packed.bytes, bytes);
+#endif
         if (bytes > packed.bytes || !file_read(s, s->base + at, packed.bytes, packed.data)) return 0;
         packed.owner = s;
     }

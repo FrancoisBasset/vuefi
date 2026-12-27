@@ -96,6 +96,11 @@ static int movie_reserve(MovieStream *m, u32 bytes) {
     return 1;
 }
 #endif
+#if USE_VORBIS && USE_REMOTE_MEDIA
+#define REMOTE_OGG_COUNT (PLAYER_COUNT > 2 ? 2 : PLAYER_COUNT)
+static Stream *ogg_owner[REMOTE_OGG_COUNT];
+static u8 ogg_data[REMOTE_OGG_COUNT][OGG_MAX_BYTES];
+#endif
 static Stream *file_open(Player *p, Text path, int format, int *error) {
     static Stream streams[PLAYER_COUNT];
     Stream *s = &streams[p - players];
@@ -143,7 +148,24 @@ static Stream *file_open(Player *p, Text path, int format, int *error) {
 #endif
 #if USE_VORBIS
     s->vorbis = format == STREAM_VORBIS ? &decoders[i].vorbis : 0;
-    if (s->vorbis) s->vorbis->input = s->source.handle;
+    if (s->vorbis) {
+#if USE_REMOTE_MEDIA
+        if (s->source.remote) {
+            int slot = 0;
+            while (slot < REMOTE_OGG_COUNT && ogg_owner[slot])
+                slot++;
+            if (slot == REMOTE_OGG_COUNT || s->source.size > OGG_MAX_BYTES ||
+                !reader_read(&s->source, 0, (u32)s->source.size, ogg_data[slot])) {
+                *error = NO_SPACE;
+                close_reader(s);
+                return 0;
+            }
+            s->vorbis->input = ogg_data[slot];
+            ogg_owner[slot] = s;
+        } else
+#endif
+            s->vorbis->input = s->source.handle;
+    }
 #endif
 #if USE_AVI
     s->avi = format == STREAM_AVI ? &decoders[i].avi : 0;
@@ -152,6 +174,10 @@ static Stream *file_open(Player *p, Text path, int format, int *error) {
     return s;
 }
 static void file_close(Stream *s) {
+#if USE_VORBIS && USE_REMOTE_MEDIA
+    for (int i = 0; i < REMOTE_OGG_COUNT; i++)
+        if (ogg_owner[i] == s) ogg_owner[i] = 0;
+#endif
 #if USE_AAC
     for (int i = 0; i < 2; ++i)
         if (s->index[i]) {

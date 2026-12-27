@@ -51,9 +51,9 @@ export function includeReader(features, video, ext) {
   return format
 }
 
-export function fileFormats({ build, source, loop }, attr, video, direct) {
+export function fileFormats({ build, source, loop }, attr, video, direct, remote = false) {
   const options = video ? movies : audio
-  const allowed = [...options.keys()]
+  const allowed = [...options.keys()].filter((e) => !remote || e !== 'vfs')
   const list = direct
     ? [...direct]
     : attr
@@ -62,10 +62,10 @@ export function fileFormats({ build, source, loop }, attr, video, direct) {
           .split(',')
           .map((ext) => ext.trim().replace(/^\./, ''))
       : allowed
-  if (list.some((ext) => !options.has(ext))) {
+  if (list.some((ext) => !allowed.includes(ext))) {
     source.fail(
       attr,
-      `Use a comma-separated formats list for <${video ? 'video' : 'audio'} :file>, choosing from ${allowed.join(', ')}.`
+      `Use a comma-separated formats list for <${video ? 'video' : 'audio'} ${remote ? 'src' : ':file'}>, choosing from ${allowed.join(', ')}.`
     )
   }
   if (new Set(list).size !== list.length) source.fail(attr, 'List each file extension only once in formats.')
@@ -81,7 +81,7 @@ export function fileFormats({ build, source, loop }, attr, video, direct) {
   const path = names(list.map((ext) => '.' + ext))
   build.globals.push(
     `static const FileType ${id}_types[]={${rows.join(',')}};`,
-    `static const FilePolicy ${id}={L"Select ${label}",L"Use an absolute ${path} path",${id}_types,COUNT(${id}_types)};`
+    `static const FilePolicy ${id}={L"Select ${label}",L"${remote ? 'Use a URL ending in ' + path : 'Use an absolute ' + path + ' path'}",${id}_types,COUNT(${id}_types)};`
   )
   return '&' + id
 }
