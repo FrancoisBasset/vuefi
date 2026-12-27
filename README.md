@@ -39,7 +39,7 @@ cd my-first-app
 npx vuefi dev
 ```
 
-Without Git, use `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master` or `npm install ./vuefi-0.77.0.tgz` at the installation step. For an existing app, run `npm install -D FrancoisBasset/vuefi` inside the project and check `npx vuefi --version`.
+Without Git, use `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master` or `npm install ./vuefi-0.78.0.tgz` at the installation step. For an existing app, run `npm install -D FrancoisBasset/vuefi` inside the project and check `npx vuefi --version`.
 
 To install the CLI globally, use `npm install --global --include=optional https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master`. Run `vuefi doctor` and `vuefi new --list`. With a global install, use `vuefi` directly for each command. See the [installation guide](docs/guide.md#1-installer-le-framework) for PATH and local version checks.
 
@@ -91,6 +91,7 @@ const count = ref(0)
 | `vuefi check [dir]` | Check syntax, types, assets and companion apps. Verify direct media with the native readers without writing build outputs. |
 | `vuefi build [dir] [--no-iso]` | Compile the native EFI files and build a hybrid ISO. Use `--no-iso` to skip packaging. |
 | `vuefi run [dir] [--media usb]` | Test the image as `usb` (default) or `cdrom`. Use `folder` to boot the loose files in `dist`. |
+| `vuefi asset <https-url> [--sha256 digest]` | Save an [SVG or font](docs/remote.md#svg-et-polices-hors-ligne) inside the project. Offline builds verify the saved content. |
 | `vuefi media <file> [--quality hd] [--fps 30] [--compression jpeg]` | Convert an extra clip for a runtime file picker. Ordinary `src` files are converted automatically. |
 | `vuefi doctor` | Check Node, compiler and optional emulation tools. |
 | `vuefi help` | List commands, options and examples. |

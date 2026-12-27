@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { parse as parseVue } from '@vue/compiler-dom'
 import { parse, parseExpression } from '@babel/parser'
+import { pinnedAsset } from '../assets.js'
 import { supported } from './font.js'
 
 export class Diagnostic extends Error {
@@ -103,6 +104,13 @@ export function readComponent(root, filename, build) {
     }
   }
   function resolve(specifier, at, ext, fromImport = false) {
+    if (!fromImport && /^\.(?:svg|ttf|otf|woff)$/i.test(ext) && /^https?:\/\//i.test(specifier)) {
+      try {
+        return projectFile(root, pinnedAsset(root, specifier))
+      } catch (error) {
+        fail(at, error.message)
+      }
+    }
     if (
       !specifier ||
       (fromImport && !specifier.startsWith('.')) ||

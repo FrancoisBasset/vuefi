@@ -289,7 +289,7 @@ plain('demo server · fixed catalog, binary ranges, CORS and no directory servin
   assert.equal((await fetch(url + '/package.json')).status, 404)
 })
 
-async function issue(t) {
+async function issue(t, host = false) {
   const dir = await scratch(t)
   const run = (...args) => promisify(execFile)('openssl', args, { cwd: dir })
   const read = (name) => fs.readFile(path.join(dir, name))
@@ -356,6 +356,7 @@ async function issue(t) {
     )
     return { key: await read(name + '.key'), cert: await read(name + '.pem') }
   }
+  if (host) return { ca: path.join(dir, 'test.pem'), host: await leaf('host', '127.0.0.1', 'test', 2, true) }
   const main = await leaf('actual', '10.0.2.2', 'test', 2, true)
   const rsa = await leaf('rsa', '10.0.2.2', 'test', 2, false)
   const wrong = await leaf('wrong', '10.0.2.9', 'test', 2, true)
@@ -505,6 +506,78 @@ tls(
   }
 )
 
+if (suite('pins'))
+  test(
+    'CLI · verified SVG and font imports from a TLS server stay usable in an offline EFI',
+    { timeout: 140000 },
+    async (t) => {
+      const { root } = await import('./support.js')
+      const { makeTypeface } = await import('./typeface.js')
+      const { createHash } = await import('node:crypto')
+      const { machine } = await import('../src/qemu.js')
+      const { openVM } = await import('./ovmf.js')
+      const certs = await issue(t, true)
+      const art = Buffer.from(
+        '<svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="20" fill="#ca344f"/></svg>'
+      )
+      const font = makeTypeface()
+      const log = []
+      const base = (
+        await listen(
+          t,
+          https.createServer(certs.host, (req, res) => {
+            log.push(req.url)
+            if (req.url === '/moved.svg') return res.writeHead(302, { Location: '/ring.svg' }).end()
+            res.end(req.url === '/board.otf' ? font : art)
+          })
+        )
+      ).replace('http://10.0.2.2', 'https://127.0.0.1')
+      const project = await scratch(
+        t,
+        `<template>
+    <main>
+     <h1>Offline</h1>
+     <img width="64" height="64" src="${base}/ring.svg" alt="Ring"/>
+     <p id="mark">A&#57364;</p>
+    </main>
+    </template><style>
+     @font-face{font-family:Board;src:url("${base}/board.otf")}
+     main{background:#102039;color:white;align-items:center;justify-content:center;gap:12px}
+     #mark{font-family:Board;color:#95f5bb;font-size:40px}
+    </style>`
+      )
+      const run = (trust, ...args) =>
+        promisify(execFile)(process.execPath, [path.join(root, 'bin/vuefi.js'), ...args], {
+          cwd: project,
+          env: { ...process.env, CI: 'true', NODE_EXTRA_CA_CERTS: trust ? certs.ca : '' }
+        })
+      await assert.rejects(run(false, 'asset', base + '/ring.svg'), /HTTPS download failed/)
+      await assert.rejects(run(true, 'asset', base + '/moved.svg'), /HTTPS download failed/)
+      await assert.rejects(run(true, 'asset', base + '/ring.svg', '--sha256', '0'.repeat(64)), /differs/)
+      const hash = createHash('sha256').update(art).digest('hex')
+      assert.ok((await run(true, 'asset', base + '/ring.svg', '--sha256', hash)).stdout.includes(hash))
+      await run(true, 'asset', base + '/board.otf')
+      await run(false, 'asset', base + '/ring.svg')
+      await run(false, 'build')
+      assert.deepEqual(log, ['/moved.svg', '/ring.svg', '/ring.svg', '/board.otf'])
+      const qemu = machine(
+        path.join(project, 'dist/vuefi.iso'),
+        ['-display', 'none', '-qmp', 'stdio', '-monitor', 'none'],
+        'usb'
+      )
+      const vm = await openVM(t, qemu, {
+        project,
+        name: 'offline-assets',
+        background: 0x102039,
+        media: 'usb'
+      })
+      for (const color of [0xca344f, 0x95f5bb]) {
+        const count = (f) => f.filter((pixel) => pixel === color).length
+        assert.ok(count(vm.screen.rgb) > 500)
+        assert.equal(count(vm.screen.rgb), count(vm.ui.rgb))
+      }
+    }
+  )
 if (suite('assets')) await import('./remote.qemu.js')
 if (suite('stream')) await import('./streaming.qemu.js')
 if (suite('radio')) await import('./radio.qemu.js')

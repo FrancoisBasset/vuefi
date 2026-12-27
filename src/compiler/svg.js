@@ -19,7 +19,7 @@ export function importSVG(ctx, el) {
   if (el.tag !== 'img') return el
   const p = attr(el, 'src'),
     spec = p?.value?.content
-  if (!spec || !/\.svg$/i.test(spec)) return el
+  if (!spec || (!/\.svg$/i.test(spec) && !/^https?:\/\/[^?#]+\.svg[?#]/i.test(spec))) return el
   const path = ctx.source.resolve(spec, p, '.svg')
   if (fs.statSync(path).size > 1024 * 1024) ctx.source.fail(p, 'Use an SVG file up to 1 MiB.')
   ctx.build.dependencies.add(path)

@@ -119,7 +119,7 @@ Les [pseudo-éléments `::before` et `::after`](generated.md) peuvent ajouter du
 
 ## Polices locales
 
-Créez un dossier `fonts` dans le projet et placez-y une police que vous pouvez redistribuer. Une famille déclarée est locale au composant. L’exemple ci-dessous utilise deux fichiers, un par graisse.
+Pour une URL HTTPS, utilisez [vuefi asset](remote.md#svg-et-polices-hors-ligne) avant la compilation. Pour un fichier déjà disponible, créez un dossier `fonts` dans le projet et placez-y une police que vous pouvez redistribuer. Une famille déclarée est locale au composant. L’exemple ci-dessous utilise deux fichiers, un par graisse.
 
 ```css
 @font-face {

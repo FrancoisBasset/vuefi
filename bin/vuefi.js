@@ -24,6 +24,7 @@ ${badge}     From a Vue component to bare metal.
   ${mint('vuefi build')} [dir] [--no-iso]           Write dist/EFI/BOOT/BOOTX64.EFI and dist/vuefi.iso
   ${mint('vuefi run')} [dir] [--media usb]          Build and boot under QEMU + OVMF
   ${mint('vuefi media')} <file>                     Prepare a VFM or MP4 for a file picker
+  ${mint('vuefi asset')} <https-url>               Pin an SVG or font for offline builds
   ${mint('vuefi devices')}                          List host audio and network controllers
   ${mint('vuefi audio')}                            Inspect audio devices and codecs
   ${mint('vuefi network')}                          Inspect network controllers
@@ -36,6 +37,7 @@ ${badge}     From a Vue component to bare metal.
   -y, --yes        Skip questions (defaults to my-first-app and ${defaultTemplate})
   --no-iso         Write EFI files and sidecars, leaving an existing ISO untouched
   --media-storage  Override video and audio placement for build/run (auto, embedded or external)
+  --sha256         Verify the public asset against a known SHA-256 digest
   --quality        Video size for media (compact, standard, high, hd or fullhd)
   --fps            Frame rate for media (1 to 50, default 24)
   --compression    Video storage for media (adaptive, jpeg or h264)
@@ -123,6 +125,7 @@ async function main() {
       network: { type: 'string' },
       prepare: { type: 'boolean' },
       demo: { type: 'boolean' },
+      sha256: { type: 'string' },
       quality: { type: 'string' },
       fps: { type: 'string' },
       compression: { type: 'string' },
@@ -140,6 +143,7 @@ async function main() {
     throw new Error('Unexpected argument. See vuefi help.')
   if (
     (command !== 'new' && (values.yes || values.template !== undefined || values.list)) ||
+    (command !== 'asset' && values.sha256 !== undefined) ||
     (command !== 'network' && (values.prepare || values.demo)) ||
     (values.prepare && values.demo) ||
     (command !== 'dev' && !values.demo && values.port !== undefined) ||
@@ -156,6 +160,21 @@ async function main() {
   )
     throw new Error('Option unavailable for ' + command + '. See vuefi help.')
   if (command === 'doctor') return doctor()
+  if (command === 'asset') {
+    const { importAsset } = await import('../src/assets.js')
+    const result = await importAsset(process.cwd(), arg, values.sha256)
+    log(
+      badge +
+        '   ' +
+        (result.reused ? 'Verified local copy' : 'Saved offline copy') +
+        ' · ' +
+        result.size +
+        ' bytes'
+    )
+    log('  ' + path.relative(process.cwd(), result.file))
+    log('  SHA-256  ' + result.hash)
+    return
+  }
   if (command === 'network' && values.demo) {
     const port = Number(values.port ?? 8181)
     if (!Number.isInteger(port) || port < 1 || port > 65535)

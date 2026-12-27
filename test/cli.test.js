@@ -30,6 +30,7 @@ test('help, version, diagnostics and invalid options work without a project', as
     'devices',
     'network',
     'audio',
+    'asset',
     'help'
   ])
     assert.ok(stdout.includes('vuefi ' + command))
@@ -47,6 +48,8 @@ test('help, version, diagnostics and invalid options work without a project', as
   await assert.rejects(() => cli(dir, 'run', '--media', 'net'), /usb, cdrom or folder/)
   await assert.rejects(() => cli(dir, 'run', '--audio', 'host'), /ac97, hda or none/)
   await assert.rejects(() => cli(dir, 'build', '--audio', 'hda'), /Option unavailable/)
+  await assert.rejects(() => cli(dir, 'asset', 'http://example.test/mark.svg'), /public HTTPS/)
+  await assert.rejects(() => cli(dir, 'check', '--sha256', 'abc'), /Option unavailable/)
   assert.deepEqual(audioDevices(false), [])
   assert.deepEqual(audioDevices(true), ['AC97'])
   assert.deepEqual(audioDevices(true, 'none'), [])

@@ -38,7 +38,7 @@ export function typeface(build, source, rule, point, fail) {
     /^url\(\s*(["']?)([^"']+\.(?:otf|ttf|woff))\1\s*\)(?:\s+format\((["']?)(?:opentype|truetype|woff)\3\))?$/i.exec(
       values.get('src') || ''
     )
-  if (!match) fail('Use one local TTF, OTF or WOFF file in src: url("./Font.ttf").')
+  if (!match) fail('Use a local or pinned TTF, OTF or WOFF file in src: url("./Font.ttf").')
   const file = source.resolve(match[2], point, path.extname(match[2]))
   if (fs.statSync(file).size > 16 * 1024 * 1024) fail('Use a font up to 16 MiB.')
   let family = source.families.get(name)

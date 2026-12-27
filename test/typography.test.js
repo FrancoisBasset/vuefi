@@ -30,7 +30,7 @@ test('unreadable, remote, duplicated and missing fonts produce a located error',
   for (const [rules, error] of [
     [face + face, /once/],
     [face.replace('mark.otf', 'broken.ttf'), /decode/],
-    [face.replace('mark.otf', 'https://example.org/font.ttf'), /local/],
+    [face.replace('mark.otf', 'https://example.org/font.ttf'), /vuefi asset/],
     [face.replace('mark.otf', 'unknown.ttf'), /Cannot load/],
     ['p{font-family:Unknown}', /font-family/]
   ]) {

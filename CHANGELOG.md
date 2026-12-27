@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.78.0 · Offline SVG and font imports from HTTPS
+
+- Add `vuefi asset <https-url> [--sha256 digest]`. Pin static SVG, TTF, OTF or WOFF files explicitly, verify their bytes on every build and keep the original URLs in components. Raster images, audio and video still load at runtime.
+- Exercise rejected TLS certificates and redirects, local tampering, symlinks, invalid content and size limits. Compare an offline EFI with the preview using an imported vector and a generated typeface.
+
 ## 0.77.0 · Adaptive reads and multi-gigabyte H.264 validation
 
 - Group consecutive 256 KiB range reads into requests up to 1 MiB for large movies on responsive links. Fall back to a single page after a seek or a slow reply. Keep the 32 MiB cache budget.

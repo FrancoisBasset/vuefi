@@ -12,7 +12,7 @@ Un projet VueFI commence par un fichier `App.vue`. Le compilateur transforme sa 
 | Télécharger un fichier | [Contrôler la taille ou enregistrer une nouvelle copie](downloads.md). |
 | Recevoir une radio MP3 en direct | [Ouvrir un flux et surveiller la mémoire tampon](radio.md). |
 | Lire un film depuis une URL | [Catalogue, vidéo et son à la demande](streaming.md). |
-| Charger une image distante | [Galerie, fonds CSS et plages HTTP](remote.md). |
+| Charger une image distante | [Galerie, fonds CSS et plages HTTP](remote.md) · [SVG et polices hors ligne](remote.md#svg-et-polices-hors-ligne). |
 | Appeler une API | [Requêtes asynchrones, JSON, erreurs et annulation](fetch.md). [HTTPS, certificats et application météo](https.md). |
 | Connecter une application à Internet | [Ethernet, DHCP et DNS](network.md) avec `useNetwork()` ou [partage USB RNDIS](network.md#adaptateur-usb-rndis). |
 | Identifier une carte audio ou réseau | [Diagnostic matériel](devices.md) sur le PC hôte et dans le firmware. |

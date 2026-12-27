@@ -34,9 +34,44 @@ const status = ref('Chargement')
 - Déclarez au plus quatre éléments `img` distants simultanément, y compris les lignes d’une boucle. Donnez une clé stable à chaque ligne. Les URL identiques chargées ensemble partagent le transfert. Une image supprimée libère ses ressources et le dernier utilisateur annule sa requête.
 - Les décodeurs natifs reconnaissent PNG, JPEG, BMP non compressé et GIF par leur contenu. Chaque fichier distant peut peser jusqu’à 4 Mio, avec au plus 2 097 152 pixels et 4 096 pixels par côté. Le rendu commence après réception de l’image. Pour un [SVG](svg.md), un WebP, un curseur, `srcset` ou une [police](styles.md#polices-locales), importez la ressource dans le projet.
 
+## SVG et polices hors ligne
+
+Pour une illustration SVG statique ou une police, préparez une copie locale depuis une source de confiance dont vous pouvez redistribuer les ressources. À la racine du projet, remplacez ces URL d’exemple par les vôtres.
+
+```sh
+npx vuefi asset https://static.example.org/mark.svg
+npx vuefi asset https://static.example.org/Board.woff
+```
+
+Conservez les mêmes URL dans le composant.
+
+```html
+<template>
+  <main>
+    <img src="https://static.example.org/mark.svg" alt="Logo" width="72" height="72" />
+    <p>Prêt au décollage</p>
+  </main>
+</template>
+
+<style>
+@font-face {
+  font-family: Board;
+  src: url("https://static.example.org/Board.woff");
+}
+p { font-family: Board, sans-serif; }
+</style>
+```
+
+- `vuefi asset` accepte une seule adresse HTTPS publique sans identifiants, paramètres ni fragment. Indiquez l’URL finale, sans redirection. Le délai est de 20 secondes. Limites de 1 Mio pour un [SVG autonome](svg.md) et de 16 Mio pour une [police statique](styles.md#polices-locales) TTF, OTF ou WOFF.
+- Si l’éditeur publie une empreinte, ajoutez `--sha256` suivi des 64 chiffres hexadécimaux. Sans cette option, vérifiez l’origine et le contenu avant de les inclure dans votre projet. La première empreinte calculée localement permet de détecter les modifications ultérieures du fichier.
+- Conservez le dossier `vuefi-assets/` dans Git, avec les licences nécessaires. Les noms contiennent l’empreinte de l’URL et celle des octets. Chaque compilation contrôle les octets. Une nouvelle invocation vérifie la copie existante. Pour changer de version, préférez une nouvelle URL ou retirez volontairement l’ancienne copie avant de relancer la commande.
+- Ces URL sont **littérales** et propres à `<img src>` pour le SVG ou à `@font-face` pour la police. VueFI prépare les tracés et les glyphes sur le poste de développement. `build`, `check`, `dev` et le démarrage de l’application ne contactent pas ces URL. Une image liée par `:src` reste soumise aux formats du lecteur réseau.
+
+Le [test de la CLI](../test/fetch.qemu.js) utilise un serveur HTTPS local et compare les couleurs et les surfaces dessinées par une application EFI hors ligne et par l’aperçu. Exécutez `npm run test:fetch -- --pins-only` dans le dépôt.
+
 ## Plages HTTP, cache et erreurs
 
-Une URL HTTP(S) absolue ou une chaîne réactive utilise le lecteur réseau. Une URL ne peut pas ouvrir un fichier EFI local. Une chaîne vide désactive le chargement. Les chemins relatifs littéraux, y compris les choix conditionnels entre chemins locaux, restent compilés. Pour un chemin choisi sur un disque, utilisez [`:file`](images.md).
+Pour les images matricielles et les médias distants, une URL HTTP(S) absolue ou une chaîne réactive utilise le lecteur réseau. Une URL ne peut pas ouvrir un fichier EFI local. Une chaîne vide désactive le chargement. Les chemins relatifs littéraux, y compris les choix conditionnels entre chemins locaux, restent compilés. Pour un chemin choisi sur un disque, utilisez [`:file`](images.md).
 
 Le cache réseau en mémoire est partagé et limité à 32 Mio. La première requête demande une plage de 256 Kio. Pour les fichiers de plus de 16 Mio, les lectures consécutives peuvent regrouper 512 Kio puis 1 Mio si le serveur répond en moins de 600 ms et en moins d’un tiers du délai autorisé. Un saut ou une réponse lente ramène la prochaine requête à 256 Kio. Le décodeur attend la validation complète de la plage reçue. Un serveur peut renvoyer le fichier complet avec le statut 200 si sa taille ne dépasse pas 1 Mio. Au-delà, il doit accepter [Range](https://www.rfc-editor.org/rfc/rfc9110.html#name-range) et renvoyer 206 avec une plage et une taille totale cohérentes. VueFI contrôle la position et la taille, puis compare les identifiants de version fournis par le serveur. Il envoie `If-Range` avec un ETag fort ou, à défaut, la date de modification. Si le serveur ne fournit aucun identifiant, utilisez des URL immuables pour éviter de mélanger deux versions de même taille.
 
