@@ -29,6 +29,40 @@ onNetworkError(message => { note.value = message })
 </template>
 ```
 
+## Tester un réseau lent ou interrompu
+
+Lancez `npx vuefi network --demo` dans un premier terminal. Dans un second, démarrez le tableau de bord.
+
+```sh
+npx vuefi new monitor -t connected-dashboard
+cd monitor
+npx vuefi dev --network slow
+```
+
+Utilisez **Check** pour envoyer un GET. L’adresse proposée vise le serveur de démonstration. Sur un PC physique, remplacez-la par celle d’un serveur accessible depuis ce PC. Préférez une URL HTTPS sans identifiants. Le bouton **Reconnect** réinitialise la liaison de l’application.
+
+La liste **Network** de l’aperçu change le profil à chaud. La prévisualisation et la lecture de fichiers locaux continuent même pendant une panne simulée. La connexion du PC reste inchangée.
+
+| Profil | Effet dans `vuefi dev` |
+| --- | --- |
+| `auto` | L’application suit le signal en ligne du navigateur. Les requêtes réelles restent soumises à CORS. |
+| `slow` | L’aperçu ajoute environ 300 ms avant chaque départ et livre le corps de chaque réponse à environ 64 Kio/s. Le navigateur peut déjà avoir reçu les octets. |
+| `offline` | Les transferts de l’application sont annulés et ses nouvelles requêtes sont bloquées. Revenez en mode automatique pour tester la reconnexion. |
+
+## Mesures de l’application
+
+Les compteurs de `useNetwork()` couvrent aussi les images distantes, les requêtes de plages vidéo, la radio et les téléchargements. Un emplacement HTTP occupé compte pour une requête, redirections comprises. Le bandeau de l’aperçu résume les échanges sans afficher les URL, les en-têtes ou le contenu.
+
+| Propriété | Signification |
+| --- | --- |
+| `uptime` | Secondes écoulées depuis la connexion, remis à zéro à la déconnexion. |
+| `requests`, `pendingRequests` | Requêtes lancées depuis le démarrage de l’application et nombre encore en cours. |
+| `failedRequests` | Échecs de transport et réponses HTTP de code 400 ou plus. Libérer un lecteur en cours de chargement ne compte pas comme un échec. |
+| `receivedBytes`, `receivedKiB` | Octets des corps de réponse et Kio entiers. Chaque compteur affiché plafonne à 2 147 483 647. Utilisez les Kio pour de gros volumes. |
+| `lastStatus`, `lastDurationMs` | Code de la dernière requête terminée (0 sans réponse) et durée vue par l’application, en millisecondes. |
+
+Les compteurs restent en mémoire pendant la session. Ces chiffres ne mesurent ni le débit de la carte réseau ni les en-têtes TCP ou TLS.
+
 ## Options du projet
 
 Le compilateur active le module réseau à la demande. Un composant qui utilise `useNetwork()`, `uefi.network` ou [`fetch()`](fetch.md) demande l’ouverture automatique de l’interface. Les autres applications ne paient aucun coût de pile réseau. Créez un fichier facultatif `vuefi.config.json` à côté d’`App.vue`. Ce bloc reprend les valeurs par défaut.

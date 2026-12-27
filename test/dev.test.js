@@ -18,12 +18,17 @@ test(
     const events = new EventEmitter()
     const server = await serve(dir, {
       port: 0,
+      network: 'offline',
       report: (state) => events.emit('phase:' + state.phase, state)
     })
     t.after(() => server.close())
     const [first] = await once(events, 'phase:ready')
     const get = (url) => fetch(server.url + url)
-    assert.match(await (await get('/')).text(), /Live preview/)
+    const html = await (await get('/')).text()
+    assert.match(html, /Live preview/)
+    assert.match(html, /data-network="offline"/)
+    await assert.rejects(serve(dir, { port: 0, network: 'untrusted' }), /auto, slow or offline/)
+    assert.equal((await get('/network.js')).status, 200)
     assert.equal((await get('/state.js')).status, 200)
     assert.equal((await get('/frames.js')).status, 200)
     assert.equal((await get('/App.vue')).status, 404)

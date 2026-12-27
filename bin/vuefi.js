@@ -42,7 +42,8 @@ ${badge}     From a Vue component to bare metal.
   --split          Verify and split an original MP4 into 1 GiB parts for FAT
   --vfm1           Create media for players built before VueFI 0.25
   --media          Boot the ISO as usb (default) or cdrom, or use folder to expose dist
-  --network        Enable outbound QEMU networking for run (nat or none, default none)
+  --network        run: QEMU networking (nat or none, default none)
+                   dev: simulate auto, slow or offline (default auto)
   --audio          Choose a QEMU sound card for run (auto, ac97, hda or none)
   -h, --help       Show help             -v, --version   Show version
 
@@ -149,8 +150,8 @@ async function main() {
         values.compression !== undefined ||
         values.vfm1 ||
         values.split)) ||
-    (command !== 'run' &&
-      (values.media !== undefined || values.audio !== undefined || values.network !== undefined)) ||
+    (command !== 'run' && (values.media !== undefined || values.audio !== undefined)) ||
+    (!['dev', 'run'].includes(command) && values.network !== undefined) ||
     (!['run', 'build'].includes(command) && values['media-storage'] !== undefined)
   )
     throw new Error('Option unavailable for ' + command + '. See vuefi help.')
@@ -260,6 +261,7 @@ async function main() {
     const server = await serve(root, {
       port,
       autoPort: values.port === undefined,
+      network: values.network,
       report(state) {
         if (state.phase === 'error') console.error('\n' + state.message + '\n  Waiting for an edit…')
         if (state.phase === 'ready') {

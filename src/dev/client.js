@@ -1,4 +1,4 @@
-import { pollRequests, closeRequests } from './network.js'
+import { pollRequests, closeRequests, setNetworkProfile } from './network.js'
 import { paintFrame } from './frames.js'
 import { snapshot, restore, applyStyles } from './state.js'
 
@@ -20,6 +20,21 @@ let audio,
   lastFrame = 0,
   nextSample = 0
 const playing = new Set()
+
+const link = get('link')
+const traffic = get('traffic')
+link.value = document.documentElement.dataset.network ?? 'auto'
+let nextReading = 0
+function applyLink() {
+  setNetworkProfile(app, link.value, navigator.onLine)
+}
+function updateTraffic(now) {
+  if (!app?.network_stat || now < nextReading) return
+  nextReading = now + 250
+  const [total, pending, failures, kib] = [0, 1, 2, 3].map((i) => app.network_stat(i))
+  const line = `${total} HTTP · ${pending} active · ${failures} failed · ${kib} KiB`
+  if (traffic.textContent !== line) traffic.textContent = line
+}
 
 function stopAudio() {
   for (const node of playing) node.stop()
@@ -76,6 +91,7 @@ function animate(now) {
   lastFrame += elapsed
   if (elapsed && app.advance(elapsed)) display()
   pollRequests(app)
+  updateTraffic(now)
   sound()
   animation = requestAnimationFrame(animate)
 }
@@ -170,7 +186,10 @@ async function restart(keep = false, next = program, id = ++generation) {
   canvas.width = width
   canvas.height = height
   tick(0)
-  app.network_online?.(navigator.onLine ? 1 : 0)
+  link.hidden = !app.network_online
+  traffic.hidden = !app.network_stat
+  nextReading = 0
+  applyLink()
   const offset = app.init(width, height)
   restore(app, saved)
   pixels = new Uint32Array(app.memory.buffer, offset, width * height)
@@ -184,8 +203,8 @@ async function restart(keep = false, next = program, id = ++generation) {
   canvas.focus({ preventScroll: true })
 }
 
-for (const event of ['online', 'offline'])
-  window.addEventListener(event, () => app?.network_online?.(navigator.onLine ? 1 : 0))
+for (const event of ['online', 'offline']) window.addEventListener(event, applyLink)
+link.onchange = applyLink
 
 get('restart').onclick = () => restart()
 get('size').onchange = () => restart(true)

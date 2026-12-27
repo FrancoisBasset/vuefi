@@ -12,6 +12,12 @@ static WebRequest *web_acquire(void) {
         memset(r, 0, __builtin_offsetof(WebRequest, headers));
         r->state = HTTP_QUEUE;
         r->generation = net.generation;
+#if RECORD_TRAFFIC
+        r->began = net.now;
+        ++net_stats.requests;
+        ++net_stats.pendingRequests;
+        net_stats.dirty = 1;
+#endif
         r->channel = i;
         r->limit = WEB_ENTITY;
         r->timeout = NET_TIMEOUT;
@@ -235,6 +241,31 @@ static void web_transfer(WebRequest *r) {
 static int web_terminal(const WebRequest *r) {
     return r->state == HTTP_DONE || r->state == HTTP_FAILED;
 }
+#if RECORD_TRAFFIC
+// Account the body once, including bytes already drained by streaming
+// clients. A retained response stops counting at completion, not release.
+static void web_account(WebRequest *r, int closing) {
+    if (r->finished) return;
+    if (r->received > r->reported) {
+        net_stats.bytes += r->received - r->reported;
+        r->reported = r->received;
+        net_stats.receivedBytes = net_stats.bytes > 0x7fffffff ? 0x7fffffff : (int)net_stats.bytes;
+        net_stats.receivedKiB =
+            (net_stats.bytes >> 10) > 0x7fffffff ? 0x7fffffff : (int)(net_stats.bytes >> 10);
+        net_stats.dirty = 1;
+    }
+    if (!closing && !web_terminal(r)) return;
+    if (web_terminal(r)) {
+        if (r->state == HTTP_FAILED || r->status >= 400) ++net_stats.failedRequests;
+        net_stats.lastStatus = r->status;
+        u32 elapsed = net.now - r->began;
+        net_stats.lastDurationMs = elapsed > 0x7fffffff ? 0x7fffffff : (int)elapsed;
+    }
+    --net_stats.pendingRequests;
+    r->finished = 1;
+    net_stats.dirty = 1;
+}
+#endif
 static void web_poll(int ms) {
     for (int i = 0; i < COUNT(web_channels); i++) {
         WebRequest *r = web_channels + i;
@@ -250,6 +281,9 @@ static void web_poll(int ms) {
             else if (net.connected)
                 web_transfer(r);
         }
+#if RECORD_TRAFFIC
+        web_account(r, 0);
+#endif
         if (web_terminal(r)) web_close(r);
     }
 #ifndef PREVIEW
@@ -261,6 +295,9 @@ static void web_poll(int ms) {
 }
 static void web_release(WebRequest *r) {
     if (!r || r->state == HTTP_FREE) return;
+#if RECORD_TRAFFIC
+    web_account(r, 1);
+#endif
     web_close(r);
     net_clear(r->custom, sizeof r->custom);
     net_clear(r->request, sizeof r->request);

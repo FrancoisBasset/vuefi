@@ -16,7 +16,7 @@ Un projet VueFI commence par un fichier `App.vue`. Le compilateur transforme sa 
 | Appeler une API | [Requêtes asynchrones, JSON, erreurs et annulation](fetch.md). [HTTPS, certificats et application météo](https.md). |
 | Connecter une application à Internet | [Ethernet, DHCP et DNS](network.md) avec `useNetwork()`. |
 | Identifier une carte audio ou réseau | [Diagnostic matériel](devices.md) sur le PC hôte et dans le firmware. |
-| Choisir une application de référence | [Explorez les 37 modèles](examples.md) ou lancez `npx vuefi new --list`. |
+| Choisir une application de référence | [Explorez les 38 modèles](examples.md) ou lancez `npx vuefi new --list`. |
 | Vérifier une balise, un format ou un événement | [Consultez la matrice de compatibilité](compatibility.md). |
 | Démarrer sur une machine virtuelle ou une clé USB | [Préparez le support UEFI](uefi.md). Les images sont non signées et ciblent x86-64. |
 

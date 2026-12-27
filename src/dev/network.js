@@ -1,10 +1,23 @@
 // IO only. The compiled component owns the request, timer, progress,
 // response, JSON parsing and the continuation on both targets.
 const active = new WeakMap()
+const profiles = new WeakMap()
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+// Only application requests pass through here. Live reload, the compiler
+// and local-file reads must keep working when the simulated link is down.
+export function setNetworkProfile(app, mode, online = true) {
+  if (!app) return
+  const profile = online ? mode : 'offline'
+  profiles.set(app, profile)
+  app.network_online?.(profile === 'offline' ? 0 : 1)
+  if (profile === 'offline') closeRequests(app)
+}
 const utf8 = new TextEncoder()
 const decode = new TextDecoder()
 
 async function transfer(app, id, token, controller) {
+  const current = () => !controller.signal.aborted && app.web_pending(id) === token
   const info = (index) => app.web_info(id, token, index)
   const memory = () => new Uint8Array(app.memory.buffer)
   const text = (ptr) => {
@@ -24,6 +37,10 @@ async function transfer(app, id, token, controller) {
     return true
   }
   try {
+    if (profiles.get(app) === 'slow') {
+      await wait(300)
+      if (!current()) return
+    }
     const [line, ...fields] = text(info(1)).split('\r\n')
     const method = line.split(' ')[0]
     const headers = new Headers()
@@ -45,6 +62,7 @@ async function transfer(app, id, token, controller) {
       redirect: info(4) ? 'follow' : 'error',
       signal: controller.signal
     })
+    if (!current()) return
     if (result.redirected && !send(utf8.encode(result.url), 2)) return
     // Fetch exposes decoded entity bytes, never wire chunk delimiters.
     let response = 'HTTP/1.1 ' + result.status + ' ' + result.statusText + '\r\n'
@@ -62,28 +80,35 @@ async function transfer(app, id, token, controller) {
         // Firmware stops reading when the consumer's window fills. Match
         // this backpressure in the preview without buffering the rest.
         for (let from = 0; from < value.length;) {
-          if (app.web_pending(id) !== token || controller.signal.aborted) return
+          if (!current()) return
           const room = info(7)
           if (!room) {
-            await new Promise((resolve) => setTimeout(resolve, 12))
+            await wait(12)
             continue
           }
-          const end = Math.min(value.length, from + room)
+          // Approximate 64 KiB/s per request, in slices small enough for
+          // cancellation, profile switches and progress to stay responsive.
+          const slow = profiles.get(app) === 'slow'
+          const end = Math.min(value.length, from + (slow ? Math.min(4096, room) : room))
+          if (slow) {
+            await wait(((end - from) * 1000) / 65536)
+            if (!current()) return
+          }
           if (!send(value.subarray(from, end))) return
           from = end
         }
       }
     }
-    app.web_input(id, token, 0, 1)
+    if (current()) app.web_input(id, token, 0, 1)
   } catch {
-    app.web_input(id, token, 0, 3)
+    if (current()) app.web_input(id, token, 0, 3)
   } finally {
     controller.abort()
   }
 }
 
 export function pollRequests(app) {
-  if (!app?.web_pending) return
+  if (!app?.web_pending || profiles.get(app) === 'offline') return
   let slots = active.get(app)
   if (!slots) active.set(app, (slots = []))
   for (let id = 0; ; id++) {

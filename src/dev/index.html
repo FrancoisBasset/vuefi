@@ -17,6 +17,11 @@
       </div>
       <span class="divider"></span><span class="hint">Live preview</span>
       <div id="status" role="status">Connecting</div>
+      <select id="link" aria-label="Simulated network" title="Simulate application traffic" hidden>
+        <option value="auto">Network · Auto</option>
+        <option value="slow">Network · Slow</option>
+        <option value="offline">Network · Offline</option>
+      </select>
       <select id="size" aria-label="Screen resolution">
         <option value="800x600">800 × 600</option>
         <option value="1024x768">1024 × 768</option>
@@ -31,6 +36,7 @@
     </main>
     <footer>
       <span><kbd>Tab</kbd> Focus</span><span><kbd>Enter</kbd> Select</span><span><kbd>Esc</kbd> Exit</span>
+      <span id="traffic" hidden></span>
       <span class="note">Simulated firmware · <code>vuefi run</code> for QEMU</span>
     </footer>
   </body>

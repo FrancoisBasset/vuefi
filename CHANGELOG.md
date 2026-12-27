@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.74.0 · Link monitor and network profiles
+
+- Simulate slow transfers or offline mode in `vuefi dev` and switch profiles without interrupting live reload.
+- Add reactive HTTP counts, payload sizes, response timing and link uptime to `useNetwork()`. Inspect them in the connected-dashboard starter and the preview footer.
+- Exercise interrupted transfers, fresh connections and exact byte counts in the preview and boot the monitor in OVMF.
+
 ## 0.73.0 · Downloads to a selected volume
 
 - Inspect a file with HEAD, confirm size and ETag, verify reception without writing or save a new copy on a selected UEFI volume. Stream through a bounded queue and discard partial output on cancellation when possible.

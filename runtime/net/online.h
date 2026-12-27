@@ -19,6 +19,32 @@ static struct {
     u16 ip[16], ipv6[48], dns[48], gateway[16], netmask[16];
 } net;
 
+#if USE_NET_STATS || (defined(PREVIEW) && USE_WEB)
+#define RECORD_TRAFFIC 1
+// Payload counters never store paths, headers, addresses or credentials.
+static struct {
+    int requests, pendingRequests, failedRequests, lastStatus, lastDurationMs, receivedKiB, receivedBytes,
+        uptime;
+    int tick, dirty, delay;
+    u64 bytes;
+} net_stats;
+#ifdef PREVIEW
+__attribute__((export_name("network_stat"))) int network_stat(int field) {
+    switch (field) {
+    case 0:
+        return net_stats.requests;
+    case 1:
+        return net_stats.pendingRequests;
+    case 2:
+        return net_stats.failedRequests;
+    case 3:
+        return net_stats.receivedKiB;
+    }
+    return 0;
+}
+#endif
+#endif
+
 #if NET_WIFI
 #include "wifi.h"
 #endif
@@ -36,6 +62,9 @@ static void network_disconnect(void) {
     clear_address();
     net.generation++;
     net.connected = net.connecting = net.opening = net.retry = 0;
+#if RECORD_TRAFFIC
+    net_stats.uptime = net_stats.tick = 0;
+#endif
     net.status = NET_ENABLED ? L"disconnected" : L"disabled";
     net.error = L"";
 }
@@ -84,6 +113,9 @@ static NetAddress last_address;
 #endif
 
 static void network_init(void) {
+#if RECORD_TRAFFIC
+    memset(&net_stats, 0, sizeof net_stats);
+#endif
     net.enabled = NET_ENABLED;
     net.error = L"";
     net.status = NET_ENABLED ? L"idle" : L"disabled";
@@ -230,6 +262,21 @@ static int network_step(int ms) {
 #endif
 #if USE_ASYNC
     changed |= async_step();
+#endif
+#if USE_NET_STATS
+    if (net.connected) {
+        net_stats.tick += ms;
+        if (net_stats.tick >= 1000) {
+            net_stats.uptime += net_stats.tick / 1000;
+            net_stats.tick %= 1000;
+            changed = 1;
+        }
+    }
+    net_stats.delay = min_i(100, net_stats.delay + ms);
+    if (net_stats.dirty && net_stats.delay >= 100) {
+        net_stats.dirty = net_stats.delay = 0;
+        changed = 1;
+    }
 #endif
     int flags = net.pending;
     net.pending = 0;

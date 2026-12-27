@@ -38,7 +38,8 @@ const apps = [
   { name: 'Photo journal', note: 'Remote PNG collection', tint: '#92cafd' },
   { name: 'Screening room', note: 'MP4 over HTTP', tint: '#92cafd' },
   { name: 'Wideband', note: 'Internet radio', tint: '#92cafd' },
-  { name: 'Downloads', note: 'Save a copy', tint: '#92cafd' }
+  { name: 'Downloads', note: 'Save a copy', tint: '#92cafd' },
+  { name: 'Link monitor', note: 'HTTP · network activity', tint: '#92cafd' }
 ]
 
 function open(index) {
@@ -77,6 +78,7 @@ function open(index) {
   if (index === 32) uefi.launch('/EFI/streaming.efi')
   if (index === 33) uefi.launch('/EFI/radio.efi')
   if (index === 34) uefi.launch('/EFI/downloads.efi')
+  if (index === 35) uefi.launch('/EFI/connected-dashboard.efi')
 }
 
 function shortcut(key) {

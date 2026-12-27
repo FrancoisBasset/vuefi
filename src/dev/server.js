@@ -94,7 +94,12 @@ async function readMedia(req, res, range) {
   }
 }
 
-export async function serve(root, { port = 5173, autoPort = false, report = () => {} } = {}) {
+export async function serve(
+  root,
+  { port = 5173, autoPort = false, network = 'auto', report = () => {} } = {}
+) {
+  if (!['auto', 'slow', 'offline'].includes(network))
+    throw new Error('For vuefi dev --network choose auto, slow or offline.')
   const clients = new Set()
   const previewCache = new PreviewCache()
   let stateLayout,
@@ -195,7 +200,11 @@ export async function serve(root, { port = 5173, autoPort = false, report = () =
       const data = fs.readFileSync(new URL(file, import.meta.url))
       res
         .writeHead(200, { 'Content-Type': type })
-        .end(web && file === 'index.html' ? data.toString().replace('<html ', '<html data-web ') : data)
+        .end(
+          file === 'index.html'
+            ? data.toString().replace('<html ', `<html ${web ? 'data-web ' : ''}data-network="${network}" `)
+            : data
+        )
     } else res.writeHead(404).end()
   })
   // Only retry implicit ports. An explicit --port is a contract with callers.

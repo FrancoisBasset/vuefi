@@ -45,6 +45,7 @@ const apps = [
   ['streaming', 0x161623],
   ['radio', 0x171f23],
   ['downloads', 0x102127],
+  ['connected-dashboard', 0xf3f4ed],
   ['studio', 0x10181b],
   ['testcard', 0xe6e5dc]
 ]

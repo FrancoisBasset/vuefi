@@ -142,10 +142,25 @@ export function networkField(ctx, n, key) {
     if (key === 'scanning') return bool('wifi_scanning')
     return str('wifi_' + (key === 'wifiError' ? 'error' : key))
   }
+  if (
+    [
+      'requests',
+      'pendingRequests',
+      'failedRequests',
+      'lastStatus',
+      'lastDurationMs',
+      'receivedKiB',
+      'receivedBytes',
+      'uptime'
+    ].includes(key)
+  ) {
+    ctx.build.features.add('NET_STATS')
+    return num('net_stats.' + key)
+  }
   if (key === 'attempts') return num('net.attempts')
   ctx.source.fail(
     n,
-    'Unknown network field. Read status, interface, connected, connecting, available, enabled, ip, ipv6, netmask, gateway, dns, attempts or error.'
+    'Unknown network field. Read status, interface, connected, connecting, available, enabled, ip, ipv6, netmask, gateway, dns, attempts, error or a network counter documented in docs/network.md.'
   )
 }
 export function networkAction(ctx, n, key) {

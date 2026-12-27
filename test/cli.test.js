@@ -53,6 +53,7 @@ test('help, version, diagnostics and invalid options work without a project', as
   assert.deepEqual(audioDevices(true, 'hda'), ['intel-hda', 'hda-output'])
   await assert.rejects(() => cli(dir, 'dev', '--no-iso'), /Option unavailable/)
   await assert.rejects(() => cli(dir, 'dev', '--port', '70000'), /65535/)
+  await assert.rejects(() => cli(dir, 'dev', '--network', 'nat'), /auto, slow or offline/)
   await assert.rejects(() => cli(dir, 'buid'), /Unknown command/)
 })
 

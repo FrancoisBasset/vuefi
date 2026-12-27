@@ -14,11 +14,16 @@ import { pollRequests, closeRequests } from '../src/dev/network.js'
 import { setTimeout as delay } from 'node:timers/promises'
 
 if (process.argv.includes('--capture')) process.env.VUEFI_CAPTURE_DIR = path.resolve('dist', 'captures')
-import { listen, boot } from './net-fixture.js'
+import { listen, boot, press } from './net-fixture.js'
+const meters = process.argv.includes('--dashboard-only')
 const download = process.argv.includes('--downloads-only')
 const radio = process.argv.includes('--radio-only')
 const assets =
-  download || radio || process.argv.includes('--assets-only') || process.argv.includes('--stream-only')
+  meters ||
+  download ||
+  radio ||
+  process.argv.includes('--assets-only') ||
+  process.argv.includes('--stream-only')
 const tls = assets ? test.skip : test
 const plain = process.argv.includes('--tls-only') || assets ? test.skip : test
 const screen = `</script>
@@ -237,6 +242,42 @@ plain('OVMF + preview · HTTP starter reads the installed loopback example', { t
   await vm.capture('http-message', await vm.until((f) => f.rgb.includes(0xa4f5c2), 'HTTP starter reply'))
   assert.deepEqual(log, ['GET /status', 'GET /status'])
 })
+
+if (meters || (!assets && !process.argv.includes('--tls-only'))) {
+  test(
+    'OVMF · link monitor counts exact body sizes, statuses and failures',
+    { timeout: 80000 },
+    async (t) => {
+      let calls = 0
+      const base = await listen(
+        t,
+        http.createServer((req, res) => {
+          if (++calls === 1) res.writeHead(200).end(Buffer.alloc(11264, 0x2e))
+          else res.writeHead(404).end('Missing')
+        })
+      )
+      const source = (await fs.readFile(path.join(example('connected-dashboard'), 'App.vue'), 'utf8'))
+        .replace('http://10.0.2.2:8181', base)
+        .replace(
+          'v-if="success"',
+          'v-if="success && link.requests===1 && link.lastStatus===200 && link.receivedKiB===11 && link.receivedBytes===11264 && link.lastDurationMs>0"'
+        )
+        .replace(
+          '</article>',
+          `<div v-if="link.requests===2 && link.pendingRequests===0 && link.failedRequests===1 && link.lastStatus===404 && link.receivedBytes===11271" style="width:28px;height:7px;background:#1a693e"/></article>`
+        )
+      const vm = await boot(t, source, 'connected-dashboard', {}, 0xf3f4ed)
+      await press(vm, 'send')
+      await vm.capture(
+        'link-monitor',
+        await vm.until((f) => f.rgb.includes(0x198669), 'success and response metrics')
+      )
+      await press(vm, 'send')
+      await vm.until((f) => f.rgb.includes(0x1a693e), '404 and aggregate metrics')
+      assert.equal(calls, 2)
+    }
+  )
+}
 
 plain('demo server · fixed catalog, binary ranges, CORS and no directory serving', async (t) => {
   const demo = await demoServer(0)
@@ -464,9 +505,21 @@ tls(
   }
 )
 
-if (!download && !radio && !process.argv.includes('--tls-only') && !process.argv.includes('--stream-only'))
+if (
+  !meters &&
+  !download &&
+  !radio &&
+  !process.argv.includes('--tls-only') &&
+  !process.argv.includes('--stream-only')
+)
   await import('./remote.qemu.js')
-if (!download && !radio && !process.argv.includes('--tls-only') && !process.argv.includes('--assets-only'))
+if (
+  !meters &&
+  !download &&
+  !radio &&
+  !process.argv.includes('--tls-only') &&
+  !process.argv.includes('--assets-only')
+)
   await import('./streaming.qemu.js')
 if (radio || (!assets && !process.argv.includes('--tls-only'))) await import('./radio.qemu.js')
 if (download || (!assets && !process.argv.includes('--tls-only'))) await import('./downloads.qemu.js')

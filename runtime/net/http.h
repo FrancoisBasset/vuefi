@@ -15,6 +15,11 @@ typedef struct {
 } WebField;
 typedef struct WebRequest {
     WebUrl url;
+#if RECORD_TRAFFIC
+    u64 reported;
+    u32 began;
+    int finished;
+#endif
     Text error;
     int state, channel, method, redirects, redirect_limit, timeout, ms, generation;
     int head_len, status, fields, mode, interim, has_size, chunked, has_range;

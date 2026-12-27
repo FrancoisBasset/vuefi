@@ -128,12 +128,18 @@ kbd {
 code {
   color: #bfb9ff;
 }
-@media (max-width: 720px) {
+#traffic {
+  color: #bfb9ff;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 970px) {
   .hint,
   .divider,
   .note {
     display: none;
   }
+}
+@media (max-width: 720px) {
   header,
   footer {
     gap: 10px;
