@@ -457,6 +457,8 @@ function applyStyles(ctx, el, node, kind, inherited, base, declarations) {
         /^(?:grid(?:_|$)|areas$|auto_(?:rows|columns)$|g[cr]_)/.test(key)
       )
         build.features.add('GRID')
+      if (key === 'invisible' && value === 2) build.features.add('STRUTS')
+      if (key === 'writing') build.features.add('DIRECTION')
       if (key === 'ratio_x') build.features.add('RATIO')
       if (key === 'collapse' && value) {
         build.features.add('COLLAPSE')
@@ -471,6 +473,11 @@ function applyStyles(ctx, el, node, kind, inherited, base, declarations) {
       if (key === 'wall_x' || key === 'object_x') build.features.add('FIT_POSITION')
       if (key === 'user_select') build.features.add('SELECTION')
       if (key === 'box_mode') build.features.add('BOX_MODEL')
+      if (
+        ['justify', 'align', 'self', 'justify_self', 'justify_items', 'content_align'].includes(key) &&
+        value >= 12
+      )
+        build.features.add('ALIGNMENT')
       if (key === 'wrap' && value) build.features.add('WRAPPING')
       if (key === 'overflow' || key === 'overflow_x' || key === 'position') build.features.add('SCROLLING')
       if (

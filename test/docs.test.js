@@ -9,6 +9,21 @@ import { root, scratch, preview, makeRecipe } from './support.js'
 // Interact with the source as published. An example can compile yet
 // still be unusable if focus, scrolling or value propagation regresses.
 const recipes = {
+  alignment(ui) {
+    assert.equal(ui.id('a').x, ui.id('strip').x)
+    const y = ui.id('toggle').y,
+      width = ui.id('crop').w
+    ui.tap('crop')
+    assert.equal(ui.id('a').x, ui.id('strip').x - 56)
+    ui.tap('order')
+    assert.ok(ui.id('first').x > ui.id('last').x)
+    ui.tap('toggle')
+    assert.ok(ui.id('info').hidden)
+    assert.equal(ui.id('toggle').y, y)
+    assert.ok(ui.id('crop').w > width)
+    ui.app.key(100)
+    assert.equal(ui.id('crop').w, width)
+  },
   testcard(ui) {
     assert.ok(ui.find('Image 1 sur 144'))
     ui.click('Lecture / pause')

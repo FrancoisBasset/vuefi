@@ -97,8 +97,8 @@ La référence des [styles](styles.md) donne les valeurs admises, les unités et
 | `gap`, `row-gap`, `column-gap` | ✅ | Espacements par axe, en longueurs ou pourcentages. Sur hauteur indéterminée, pourcentage vertical nul. |
 | `flex-direction`, `flex-wrap`, `flex-flow` | ✅ | Deux axes, sens inversés, retour à la ligne et ordre inversé des lignes. |
 | `flex`, `flex-grow`, `flex-shrink`, `flex-basis`, `order` | 🟡 | [Base numérique ou liée au contenu](flex.md), minimum automatique, redistribution des tailles et ordre visuel. Axes horizontaux et verticaux fixes. |
-| `justify-content`, `align-content`, `place-content` | ✅ | Placement des groupes de boîtes ou des pistes. |
-| `align-items`, `align-self`, `justify-items`, `justify-self`, `place-items`, `place-self` | 🟡 | Alignement des cellules et éléments. Première ou dernière ligne de base pour les rangées flex. |
+| `justify-content`, `align-content`, `place-content` | ✅ | Placement des groupes de boîtes ou des pistes, [`safe` et `unsafe`](alignment.md). |
+| `align-items`, `align-self`, `justify-items`, `justify-self`, `place-items`, `place-self` | 🟡 | Alignement des cellules et éléments, `self-start` et `self-end`. Première ou dernière ligne de base pour les rangées flex. |
 | `grid-template`, `grid-template-columns`, `grid-template-rows` | 🟡 | [Grilles](grid.md) à pistes fixes, relatives et fractionnaires, `repeat` et `minmax`. |
 | `grid-auto-columns`, `grid-auto-rows`, `grid-auto-flow` | ✅ | Placement implicite ou dense par ligne ou colonne. |
 | `grid-template-areas`, `grid-area` | ✅ | Rectangles nommés ou placement numérique. |
@@ -108,7 +108,7 @@ La référence des [styles](styles.md) donne les valeurs admises, les unités et
 | `overflow`, `overflow-x`, `overflow-y` | ✅ | Découpage et [défilement sur les deux axes](table.md). |
 | `content` | 🟡 | [Chaînes, attributs et boîtes vides](generated.md) dans les pseudo-éléments. |
 | `user-select` | 🟡 | [Sélection](selection.md) au pointeur par groupes, mots et paragraphes. Presse-papiers local. |
-| `visibility`, `pointer-events` | 🟡 | Visible ou caché, interactions activées ou neutralisées. |
+| `visibility`, `pointer-events` | 🟡 | Visible, caché ou [replié sur l’axe flex](alignment.md). Interactions activées ou neutralisées. |
 | `cursor` | ✅ | [Formes natives, image et point actif](input.md#souris-et-tactile). |
 | `list-style`, `list-style-type` | 🟡 | Marqueurs géométriques, lettres, nombres, chiffres romains ou aucun. |
 | `border-spacing`, `vertical-align`, `empty-cells`, `caption-side` | ✅ | Espacements, alignement, masquage des cellules vides et légende au-dessus ou au-dessous du tableau. |
@@ -129,6 +129,7 @@ La référence des [styles](styles.md) donne les valeurs admises, les unités et
 | `outline`, `outline-width`, `outline-color` | 🟡 | Indicateur de focus. |
 | `font-family`, `font-size`, `font-weight`, `font-style` | 🟡 | [Polices locales](styles.md#polices-locales), deux graisses, italique synthétique, 10 à 96 px et [pictogrammes monochromes](unicode.md). |
 | `text-decoration`, `text-decoration-line`, `text-transform` | 🟡 | Trait supérieur, médian ou inférieur et changement de casse latine. |
+| `direction` | 🟡 | `ltr`, `rtl` sur les axes horizontaux, sens du texte, flex et grille. [Limites de la composition](documents.md#sens-de-lecture). |
 | `text-align`, `line-height`, `letter-spacing` | ✅ | Alignement, hauteur des lignes et espacement entre caractères. |
 | `white-space`, `text-overflow` | 🟡 | `normal`, `pre`, `pre-wrap`, `nowrap` et ellipse sur une ligne. |
 | `transform`, `transform-origin` | 🟡 | [Transformations et centre en 2D](motion.md) avec coordonnées de pointage inversées. |

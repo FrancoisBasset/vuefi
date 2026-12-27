@@ -187,6 +187,8 @@ export function compile(project, { check = false, mediaCache, editable = false }
     'SURFACES',
     'EDGES',
     'SCROLLING',
+    'ALIGNMENT',
+    'STRUTS',
     'WRAPPING'
   ].map((f) => `#define USE_${f} ${Number(build.features.has(f))}`)
   // All component branches and projected slots are already expanded here.

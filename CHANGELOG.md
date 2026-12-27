@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.56.0 · Align controls on a small screen
+
+- Choose `safe` or `unsafe` overflow alignment, physical left and right, and edges relative to each item. Combine multiword positions with `place-items`, `place-self` and `place-content`.
+- Respect `direction: rtl` in flex layouts, grid tracks, spanning cells and logical text alignment. Preserve the focus order.
+- Collapse a flex item without losing the cross size of its original line. Remeasure the branch once regardless of nesting, compiling the extra pass only for applications that use it.
+- Try the [interactive palette](docs/alignment.md) and its keyboard shortcuts in the preview and on the bootable image.
+
 ## 0.55.0 · One file to check a machine
 
 - Use `<video direct src="./card.mp4" controls />` or `<audio direct src="./tone.wav" />` to keep compatible compressed media in one EFI. Validate the original with the native decoder at build time. Storage options also work with the original data. The default conversion path is unchanged.

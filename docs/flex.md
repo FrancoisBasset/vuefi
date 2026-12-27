@@ -74,6 +74,8 @@ Dans une rangée flex, la largeur minimale automatique garde la place du plus lo
 
 `align-items: first baseline` et `last baseline` alignent la première ou la dernière ligne des libellés. `start` et `end` suivent le sens du texte. `flex-start` et `flex-end` suivent la direction des axes flex, y compris avec `row-reverse`, `column-reverse` et `wrap-reverse`. Pour changer le sens d’une rangée, utilisez aussi `dir="rtl"`.
 
+Pour maintenir la hauteur d’une barre quand un élément disparaît, essayez [le repli et les alignements du nuancier](alignment.md). Le préfixe `safe` permet de protéger le début d’une rangée trop large tout en la centrant sur les grands écrans.
+
 ## Limites du modèle
 
 VueFI calcule les [tailles intrinsèques](https://www.w3.org/TR/css-sizing-3/#intrinsic-sizes) selon des axes horizontaux et verticaux fixes. Les mots sont délimités par les espaces et les sauts de ligne. Pour les contenus composés, la mesure minimale combine les mesures des enfants. Les tableaux et les grilles utilisent leurs propres étapes de placement. Les descendants qui dépendent par pourcentage d’une taille parentale elle-même indéfinie ne sont pas résolus par itérations jusqu’à convergence. Le mot-clé `fit-content` est pris en charge sans argument. Les changements entre tailles intrinsèques sont discrets.

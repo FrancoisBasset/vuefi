@@ -87,6 +87,8 @@ static void grid_fractions(int n, int available) {
 static int grid_size_axis(Node *p, int axis, int n, int available, int preliminary) {
     Style *s = &p->s;
     int gap = axis ? s->row_gap : s->col_gap, align = axis ? s->content_align : s->justify;
+    int rtl = !axis && s->rtl;
+    align = axis_alignment(align, 0, rtl, !axis);
     int intrinsic = 0;
     for (int k = 0; k < n; k++) {
         GridTrack track = grid_track(s, axis, k, n);
@@ -106,8 +108,8 @@ static int grid_size_axis(Node *p, int axis, int n, int available, int prelimina
         total = min_i(16777216, total + grid_sizes[k].size);
         stretch += grid_sizes[k].stretch;
     }
-    int rest = max_i(0, available - total);
-    for (int k = 0; k < n && rest && stretch; k++) {
+    int rest = available < 0 ? 0 : available - total;
+    for (int k = 0; k < n && rest > 0 && stretch; k++) {
         TrackSize *t = grid_sizes + k;
         if (!t->stretch) continue;
         int add = min_i(rest / stretch--, t->limit - t->size);
@@ -128,8 +130,9 @@ static int grid_size_axis(Node *p, int axis, int n, int available, int prelimina
         int size = last->pos + last->size - first->pos;
         if (axis) {
             Style *child = &a->s;
-            int align = align_of(p, a);
-            int stretch = !child->height && !ratio_box(a) && (align == STRETCH || align == AUTO_ALIGN);
+            int align = item_alignment(align_of(p, a), 0, 0, 0, 0);
+            int stretch = !child->height && !ratio_box(a) && child->mt != MARGIN_AUTO &&
+                          child->mb != MARGIN_AUTO && (align == STRETCH || align == AUTO_ALIGN);
             int before = a->h;
             if (stretch || child->height)
                 a->h = height_of(a, size, stretch ? max_i(0, size - margin_y(child)) : a->h);
@@ -142,8 +145,11 @@ static int grid_size_axis(Node *p, int axis, int n, int available, int prelimina
 #if USE_SPACING
             resolve_edges(a, size);
 #endif
-            size_item(a, size, max_i(0, p->h - pad_y(s)), justify == STRETCH);
-            a->fx = first->pos + aligned(justify, size - a->w, a->s.ml, a->s.mr);
+            justify = item_alignment(justify, rtl, rtl, a->s.rtl, 0);
+            size_item(a, size, max_i(0, p->h - pad_y(s)),
+                      justify == STRETCH && a->s.ml != MARGIN_AUTO && a->s.mr != MARGIN_AUTO);
+            int start = rtl ? available - last->pos - last->size : first->pos;
+            a->fx = start + aligned(justify, size - a->w, a->s.ml, a->s.mr);
         }
     }
     return total;

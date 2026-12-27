@@ -199,3 +199,239 @@ test('column bases include wrapped text nested inside a container before sharing
   ui.tap('action')
   assert.ok(ui.find('OK'))
 })
+
+test('explicit overflow alignment preserves the chosen edge on both flex axes', async (t) => {
+  const ui = await boxes(
+    t,
+    `
+  <div id="d" class="safe"><p id="a">A</p></div>
+  <div id="e" class="bare"><p id="b">B</p></div>
+  <div id="f" class="safe flip"><p id="c">C</p></div>
+  <div id="g" class="bare flip"><p id="h">H</p></div>
+  <div id="j" class="bare vertical"><p id="i">I</p></div>`,
+    `div{display:flex;width:80px;height:40px;margin-left:100px;margin-top:30px}
+   p{width:120px;height:60px;flex:none}
+   .safe{justify-content:safe center;align-items:safe end}
+   .bare{justify-content:unsafe center;align-items:unsafe end}
+   .flip{flex-direction:row-reverse}
+   #h{margin-left:auto}
+   .vertical{flex-direction:column;justify-content:unsafe end;align-items:unsafe center}`
+  )
+  for (const [parent, child, x, y] of [
+    ['d', 'a', 0, 0],
+    ['e', 'b', -20, -20],
+    ['f', 'c', -40, 0],
+    ['g', 'h', -20, -20],
+    ['j', 'i', -20, -20]
+  ]) {
+    assert.equal(ui.id(child).x - ui.id(parent).x, x, child + ' x')
+    assert.equal(ui.id(child).y - ui.id(parent).y, y, child + ' y')
+  }
+})
+
+test('wrapped alignment distributes a negative remainder without shrinking a row', async (t) => {
+  const ui = await boxes(
+    t,
+    `
+    <div id="top"><p id="a"/><p id="b"/></div>
+    <div id="safe"><p id="c"/><p id="d"/></div>
+    <div id="end"><p id="e"/><p id="f"/></div>
+    <div id="reverse"><p id="g"/><p id="h"/></div>`,
+    `div{display:flex;flex-flow:row wrap;width:100px;height:50px;gap:4px;margin-top:50px}
+      p{width:70px;height:38px;flex:none}#safe{align-content:safe center}
+      #end{align-content:unsafe end}
+      #reverse{flex-wrap:wrap-reverse;align-content:unsafe center}`
+  )
+  for (const [parent, id, x, y] of [
+    ['top', 'a', 0, 42],
+    ['safe', 'c', 0, 42],
+    ['end', 'e', -30, 12],
+    ['reverse', 'g', 27, -15]
+  ]) {
+    assert.equal(ui.id(id).y - ui.id(parent).y, x, id)
+    const second = ui.id(String.fromCharCode(id.charCodeAt(0) + 1))
+    assert.equal(second.y - ui.id(parent).y, y, id)
+    assert.equal(second.h, 38)
+  }
+})
+
+test('physical and logical alignments account for both writing directions and the item direction', async (t) => {
+  const ui = await boxes(
+    t,
+    `
+    <div class="left"><p id="a"/></div>
+    <div class="right"><p id="b"/></div>
+    <div class="start"><p id="c"/></div>
+    <div class="flip"><p id="d"/></div>
+    <section>
+      <p id="e" dir="ltr"/><p id="f"/><p id="g" dir="ltr"/><p id="h"/>
+    </section>
+    <article><p id="i"/><p id="j"/></article>`,
+    `div,section,article {display:flex;direction:rtl;width:180px}
+     p{width:30px;height:26px}
+     .left{justify-content:left}.right{justify-content:right}
+     .start{justify-content:start;flex-direction:row-reverse}
+     .flip{justify-content:left;flex-direction:row-reverse}
+     section{flex-direction:column;align-items:self-start}
+     #g,#h{align-self:self-end}
+     article{flex-direction:column;height:100px;justify-content:right}`
+  )
+  assert.deepEqual(
+    [...'abcdefgh'].map((k) => ui.id(k).x),
+    [0, 150, 150, 0, 0, 150, 150, 0]
+  )
+  assert.equal(ui.id('i').y, ui.id('j').y - 26)
+  assert.equal(ui.id('i').y, 208)
+})
+
+test('grid reverses tracks and spans in RTL and respects multi-word place shorthands', async (t) => {
+  const ui = await boxes(
+    t,
+    `
+    <section :class="{ flipped: flip }">
+      <p id="a"/><p id="b"/><p id="c"/><p id="d"/><p id="e"/>
+    </section>
+    <button @click="flip=!flip">Mirror</button>
+    <article id="track"><p id="f"/></article>`,
+    `section{width:300px;display:grid;grid-template-columns:90px 70px 100px;
+       grid-template-rows:40px 40px;column-gap:10px;place-items:safe center self-start}
+     .flipped{direction:rtl}
+     p{width:30px;height:20px}
+     #b{direction:ltr}
+     #c{place-self:end right}
+     #d{grid-column:span 2;justify-self:center}
+     #e{justify-self:left}
+     article{display:grid;width:60px;height:40px;margin:50px;grid-template:80px / 100px;
+       place-content:unsafe center unsafe end;place-items:unsafe end safe center}
+     #f{width:160px;height:90px}`,
+    'const flip=ref(false)'
+  )
+  const cols = () => [...'abcde'].map((k) => ui.id(k).x)
+  assert.deepEqual(cols(), [0, 100, 250, 70, 180])
+  ui.click('Mirror')
+  assert.deepEqual(cols(), [270, 130, 90, 200, 20])
+  assert.equal(ui.id('a').y, 10)
+  assert.equal(ui.id('c').y, 20)
+  assert.equal(ui.id('f').x - ui.id('track').x, -40)
+  assert.equal(ui.id('f').y - ui.id('track').y, -30)
+})
+
+test('direction is inherited, can override dir and preserves physical text edges', async (t) => {
+  const ui = await boxes(
+    t,
+    `
+  <article dir="ltr">
+    <p id="a">Turn</p><p id="b">Turn</p><p id="c">Turn</p>
+    <p id="d" dir="ltr">Turn</p><p id="e" dir="rtl">Turn</p>
+  </article>`,
+    `article{direction:rtl}p{width:200px;height:30px;text-align:start}
+  #b{text-align:right}#c{text-align:left}#e{text-align:end}`
+  )
+  const pixels = (k) => {
+    const { x, y, w, h } = ui.id(k)
+    return Array.from({ length: h }, (_, j) => ui.rgb.slice((y + j) * 640 + x, (y + j) * 640 + x + w))
+  }
+  assert.deepEqual(pixels('a'), pixels('b'))
+  assert.deepEqual(pixels('c'), pixels('d'))
+  assert.deepEqual(pixels('c'), pixels('e'))
+  assert.notDeepEqual(pixels('a'), pixels('c'))
+})
+
+test('invalid combinations of axis, edge and overflow keywords are diagnosed', async (t) => {
+  const { compile } = await import('../src/compiler/index.js')
+  for (const entry of [
+    'align-self:left',
+    'align-content:safe stretch',
+    'justify-items:unsafe baseline',
+    'place-content:safe',
+    'place-items:start end center',
+    'justify-content:self-start',
+    'place-self:unsafe auto',
+    'align-items:safe first baseline',
+    'direction:auto'
+  ]) {
+    const dir = await scratch(t, `<template><main/></template><style>main{${entry} }</style>`)
+    assert.throws(() => compile(dir), /App\.vue.*[\s\S]*Invalid /, entry)
+  }
+})
+
+test('collapsing a flex item preserves the original line height and releases its width and margins', async (t) => {
+  const ui = await boxes(
+    t,
+    `
+    <section id="row" :class="{ shrink }">
+      <button id="incoming" @click="shrink=!shrink">Fold</button>
+      <article id="notice"><button id="nested">Close</button></article>
+      <button id="outgoing">Next</button>
+    </section>
+    <footer id="footer">Waiting</footer>`,
+    `section{width:312px;display:flex;gap:6px;align-items:center}
+     section>button{flex:1;min-width:0;height:30px}
+     article{display:flex;width:80px;height:60px;margin:6px;flex:none}
+     .shrink article{visibility:collapse}
+     #nested{visibility:visible}
+     footer{height:30px}`,
+    'const shrink=ref(false)'
+  )
+  assert.deepEqual(ui.size('incoming', 'outgoing'), [104, 104])
+  assert.equal(ui.id('footer').y, 72)
+  ui.app.key(13)
+  assert.ok(ui.id('notice').hidden && ui.id('nested').hidden)
+  assert.deepEqual(ui.size('incoming', 'outgoing'), [153, 153])
+  assert.equal(ui.id('outgoing').x, 159)
+  assert.equal(ui.id('outgoing').y, 21)
+  assert.equal(ui.id('footer').y, 72)
+  ui.app.key(9)
+  assert.ok(ui.id('outgoing').focused)
+  ui.tap('incoming')
+  assert.deepEqual(ui.size('incoming', 'outgoing'), [104, 104])
+  assert.ok(!ui.id('nested').hidden)
+  assert.equal(ui.fault(), '')
+})
+
+test('wrapped and all-collapsed lines preserve the largest strut after reflow', async (t) => {
+  const ui = await boxes(
+    t,
+    `
+    <section id="s">
+      <p class="fold"/><p id="a"/><p class="fold small"/><p id="b"/><p id="c"/>
+    </section>
+    <div id="d"><p class="fold"/><p class="fold small"/></div>
+    <article id="col"><p class="fold"/><p id="last"/></article>`,
+    `section,div,article{display:flex;align-items:flex-start;gap:8px}
+     section{width:132px;flex-wrap:wrap}
+     p{width:62px;height:20px;flex:none}
+     .fold{visibility:collapse;height:60px}
+     .small{height:36px}
+     div{width:200px}article{display:inline-flex;flex-direction:column}
+     #col .fold{width:116px}`
+  )
+  assert.equal(ui.id('s').h, 88)
+  assert.equal(ui.id('a').y, 0)
+  assert.equal(ui.id('b').x, 70)
+  assert.equal(ui.id('c').y, 68)
+  assert.equal(ui.id('d').h, 60)
+  assert.equal(ui.id('col').w, 116)
+  assert.equal(ui.id('col').h, 20)
+  assert.equal(ui.id('last').y, 148)
+})
+
+test('nested struts in an inline flex row keep their cross size and do not leave a phantom gap', async (t) => {
+  const ui = await boxes(
+    t,
+    `<article id="outer">
+    <div id="left"><p id="a"/><p class="tall"/></div>
+    <div id="right"><p class="short"/><p id="b"/></div>
+    <p class="short"/>
+  </article>`,
+    `article,div{display:inline-flex;gap:10px;align-items:center}
+     p{width:40px;height:20px;flex:none}
+     .short,.tall{visibility:collapse;width:80px;height:36px}
+     .tall{height:80px}
+    `
+  )
+  assert.deepEqual(ui.size('outer', 'left', 'right'), [90, 40, 40])
+  assert.equal(ui.id('outer').h, 80)
+  assert.equal(ui.id('b').x, 50)
+  assert.equal(ui.id('b').y, 30)
+})

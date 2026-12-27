@@ -2,6 +2,8 @@
 
 Un tableau présente des données reliées par lignes et colonnes. Une grille CSS dispose des composants indépendants dans des zones de l’écran. Les deux utilisent les dimensions de l’application, en pixels logiques du framebuffer.
 
+Une grille en `direction: rtl` commence à droite. Les pistes et les cellules couvrant plusieurs colonnes sont retournées ensemble. Le [nuancier interactif](alignment.md) montre comment le vérifier sur un écran UEFI.
+
 ## Déplacer un panneau
 
 Copiez ce composant dans `App.vue` puis lancez `npx vuefi dev`. Le bouton échange la carte et les commandes. Le focus reste sur le bouton quand la vue change. Sur une fenêtre étroite, les actions passent au-dessus de la carte.

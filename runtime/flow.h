@@ -134,22 +134,49 @@ static int text_baseline(Node *n, int last) {
     }
     return n->h;
 }
-// Logical start/end are relative to the writing direction. Flex start/end
-// also account for a reversed main axis or reversed stack of lines.
-static int axis_alignment(int align, int reversed) {
-    if (align == LOGICAL_START) return reversed ? END : START;
-    if (align == LOGICAL_END) return reversed ? START : END;
-    return align;
+// Distributed coordinates run along the chosen flow. Logical edges ignore
+// flex reversal. Physical left and right also ignore the writing direction.
+static int axis_alignment(int align, int reversed, int flip, int horizontal) {
+    int flags = 0;
+#if USE_ALIGNMENT
+    flags = align & (ALIGN_SAFE | ALIGN_UNSAFE);
+    align &= 15;
+    if (align == PHYSICAL_LEFT || align == PHYSICAL_RIGHT) {
+        if (horizontal) return flags | ((flip ^ (align == PHYSICAL_RIGHT)) ? END : START);
+        align = LOGICAL_START;
+    }
+#endif
+    if (align == LOGICAL_START) align = reversed ? END : START;
+    if (align == LOGICAL_END) align = reversed ? START : END;
+    return flags | align;
 }
 static int flip_cross(Style *s) {
     return (s->wrap == 2) ^ (!s->row && s->rtl);
 }
+// Individual boxes instead use physical offsets from the top or left.
+// A vertical line has no shared text baseline on its horizontal axis.
+static int item_alignment(int align, int flip, int rtl, int own_rtl, int baseline) {
+    int flags = 0;
+#if USE_ALIGNMENT
+    flags = align & (ALIGN_SAFE | ALIGN_UNSAFE);
+    if (flip && (flags & ALIGN_SAFE)) flags |= ALIGN_REVERSE_SAFE;
+    align &= 15;
+    if (align == PHYSICAL_LEFT || align == PHYSICAL_RIGHT)
+        return flags | (align == PHYSICAL_LEFT ? START : END);
+    if (align == SELF_START || align == SELF_END)
+        return flags | ((own_rtl ^ (align == SELF_END)) ? END : START);
+#endif
+    if (!baseline && (align == BASELINE || align == LAST_BASELINE))
+        return (own_rtl ^ (align == LAST_BASELINE)) ? END : START;
+    if (align == LOGICAL_START || align == LOGICAL_END)
+        return flags | ((rtl ^ (align == LOGICAL_END)) ? END : START);
+    if (flip && (align == START || align == END)) align = align == START ? END : START;
+    return flags | align;
+}
 static int line_alignment(Node *p, Node *n) {
-    int align = align_of(p, n);
-    if (p->s.row && (n->s.mt == MARGIN_AUTO || n->s.mb == MARGIN_AUTO)) return START;
-    align = axis_alignment(align, p->s.wrap == 2);
-    if (flip_cross(&p->s) && (align == START || align == END)) align = align == START ? END : START;
-    return align;
+    int row = p->s.row;
+    if (row && (n->s.mt == MARGIN_AUTO || n->s.mb == MARGIN_AUTO)) return START;
+    return item_alignment(align_of(p, n), flip_cross(&p->s), !row && p->s.rtl, !row && n->s.rtl, row);
 }
 static int size_line(Node *p, int first, int end, int w, int h, int bounded_main) {
     Style *s = &p->s;
@@ -201,6 +228,11 @@ static int size_line(Node *p, int first, int end, int w, int h, int bounded_main
         resize_line(p, first, end, available);
     }
 #endif
+#if USE_STRUTS
+    if (first == end) cross = max_i(cross, p->cross_floor);
+    for (int j = first; j < end; j++)
+        cross = max_i(cross, item(p, j)->line_floor);
+#endif
     return max_i(cross, max_i(ascent[0] + descent[0], ascent[1] + descent[1]));
 }
 static int share_margin(int *remaining, int *count) {
@@ -208,11 +240,14 @@ static int share_margin(int *remaining, int *count) {
     *remaining -= part;
     return part;
 }
+#if USE_STRUTS
+static int has_struts;
+#endif
 static void place_line(Node *p, int first, int end, int available, int cross_start, int cross) {
     Style *s = &p->s;
     int row = s->row;
     int reverse = s->reverse ^ (row && s->rtl);
-    int justify = axis_alignment(s->justify, s->reverse);
+    int justify = axis_alignment(s->justify, s->reverse, reverse, row);
     int rest = available - max_i(0, end - first - 1) * s->gap, auto_margins = 0, baseline = 0, tail = 0;
     for (int j = first; j < end; j++) {
         Node *a = item(p, j);
@@ -227,6 +262,12 @@ static void place_line(Node *p, int first, int end, int available, int cross_sta
     for (int j = first; j < end; j++) {
         Node *a = item(p, j);
         Style *t = &a->s;
+#if USE_STRUTS
+        if (t->invisible == 2 && flex_layout(s->layout)) {
+            a->strut = cross + 1;
+            has_struts = 1;
+        }
+#endif
         int align = line_alignment(p, a);
         int start = row ? t->ml : t->mt, finish = row ? t->mr : t->mb;
         if (reverse) {
@@ -235,7 +276,7 @@ static void place_line(Node *p, int first, int end, int available, int cross_sta
             finish = temp;
         }
         pos += start == MARGIN_AUTO ? share_margin(&extra, &remaining) : start;
-        int here = pos + (auto_margins ? 0 : distribute(justify, rest, j - first, end - first));
+        int here = pos + (auto_margins && rest > 0 ? 0 : distribute(justify, rest, j - first, end - first));
         if (reverse) here = available - here - main_size(a, row);
 #if USE_INTRINSIC
         int before = main_size(a, !row);
@@ -249,7 +290,7 @@ static void place_line(Node *p, int first, int end, int available, int cross_sta
                                    : align == LAST_BASELINE ? cross - tail - text_baseline(a, 1)
                                                             : aligned(align, cross - a->h, t->mt, t->mb));
         } else {
-            if (s->wrap && !t->width && !ratio_box(a) &&
+            if (s->wrap && !t->width && !ratio_box(a) && t->ml != MARGIN_AUTO && t->mr != MARGIN_AUTO &&
                 (align == STRETCH || (align == AUTO_ALIGN && !a->interactive)))
                 a->w = width_of(a, cross, max_i(0, cross - margin_x(t)));
             a->fx = cross_start + aligned(align, cross - a->w, t->ml, t->mr);
@@ -289,13 +330,14 @@ static void wrap_lines(int i, int w, int h, int fixed) {
     }
     if (row) natural_height(i, total, fixed);
     int extent = max_i(0, row ? p->h - pad_y(s) : w);
-    int rest = max_i(0, extent - total), pos = 0, line = 0;
+    int rest = extent - total, pos = 0, line = 0;
     for (int start = 0; start < count;) {
         Node *n = item(p, start);
-        int extra = s->content_align == STRETCH ? rest / (lines - line) : 0;
+        int extra = s->content_align == STRETCH && rest > 0 ? rest / (lines - line) : 0;
         rest -= extra;
         int cross = n->line_size + extra;
-        int offset = distribute(axis_alignment(s->content_align, s->wrap == 2), rest, line++, lines);
+        int offset = distribute(axis_alignment(s->content_align, s->wrap == 2, flip_cross(s), !row), rest,
+                                line++, lines);
         int at = flip_cross(s) ? extent - pos - offset - cross : pos + offset;
         place_line(p, start, n->line_end, available, at, cross);
         pos += cross + cross_gap;
@@ -412,11 +454,65 @@ static void size_children(int i, int fixed) {
 // items were measured. Visit pending parents before descendants to resolve
 // percentage children and alignment, at most once per parent. A recursive
 // second pass inside place_line would double the work at each level.
-static void size_branch(int i, int fixed) {
+static void size_pass(int i, int fixed) {
     size_children(i, fixed);
 #if USE_INTRINSIC || USE_GRID
     for (int child = i + 1; child < nodes[i].end; child++) {
         if (nodes[child].reflow) size_children(child, 1);
+    }
+#endif
+}
+
+#if USE_STRUTS
+// A collapsed item contributes no main size, margin, gap or flex factor.
+// Its line must retain at least the cross size from the uncollapsed layout.
+// Attach that minimum to the preceding sibling in flex order, or to the
+// next one for leading struts. If the entire line vanishes the parent keeps
+// the minimum instead. Never move a node in the original event tree.
+static void fold_struts(int root) {
+    for (int i = root; i < nodes[root].end; i++) {
+        Node *p = nodes + i;
+        if (p->hidden || !flex_layout(p->s.layout)) continue;
+        int kept = 0;
+        Node *previous = 0;
+        for (int j = 0; j < p->flow_count; j++) {
+            Node *n = item(p, j);
+            if (n->strut) {
+                int cross = n->strut - 1;
+                p->cross_floor = max_i(p->cross_floor, cross);
+                if (previous) previous->line_floor = max_i(previous->line_floor, cross);
+                for (int k = (int)(n - nodes); k < n->end; k++) {
+                    nodes[k].hidden = 1;
+                    nodes[k].interactive = 0;
+#if USE_INTRINSIC || USE_GRID
+                    nodes[k].reflow = 0;
+#endif
+                }
+            } else {
+                if (!previous) n->line_floor = p->cross_floor;
+                flow[p->flow_at + kept++] = (int)(n - nodes);
+                previous = n;
+            }
+        }
+        p->flow_count = kept;
+    }
+}
+#endif
+// Remeasure the branch at most once when a collapsed item was encountered.
+// Doing this inside size_flex would cause nested layouts to grow exponentially.
+static void size_branch(int i, int fixed) {
+#if USE_STRUTS
+    int w = nodes[i].w, h = nodes[i].h;
+    has_struts = 0;
+#endif
+    size_pass(i, fixed);
+#if USE_STRUTS
+    if (has_struts && !fault) {
+        fold_struts(i);
+        measure(i);
+        nodes[i].w = w;
+        nodes[i].h = h;
+        size_pass(i, fixed);
     }
 #endif
 }

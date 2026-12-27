@@ -411,7 +411,8 @@ test('VirtualBox · media, paths and stereo capture', { timeout: 420000 }, async
           (f) =>
             guide === 'flex'
               ? pixel(f, 30, 90) === 0x186251
-              : pixel(f, 0, 0) === (guide === 'unicode' ? 0xe4e6eb : 0xe8eef4),
+              : pixel(f, 0, 0) ===
+                (guide === 'unicode' ? 0xe4e6eb : guide === 'alignment' ? 0xe7e5df : 0xe8eef4),
           guide + ' ISO',
           30000
         )
@@ -424,6 +425,25 @@ test('VirtualBox · media, paths and stereo capture', { timeout: 420000 }, async
       }
     })
   }
+  await recipe(
+    'switch overflow policy and direction, then fold a row in the palette',
+    'alignment',
+    'palette',
+    async (vm, ui, match) => {
+      const y = ui.id('toggle').y
+      for (const [k, make, release] of [
+        ['c', '2e', 'ae'],
+        ['r', '13', '93'],
+        ['d', '20', 'a0']
+      ]) {
+        await vm.key(make, release)
+        ui.app.key(k.charCodeAt(0))
+        await match('palette shortcut ' + k)
+      }
+      assert.equal(ui.id('toggle').y, y)
+      assert.ok(ui.id('info').hidden)
+    }
+  )
   await recipe(
     'measure the two positions of the responsive tide card',
     'responsive',

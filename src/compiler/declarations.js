@@ -1,3 +1,4 @@
+import { alignment } from './alignment.js'
 import { parseContent } from './content.js'
 import { borderDeclaration } from './borders.js'
 import { gridDeclaration } from './grid.js'
@@ -127,8 +128,6 @@ export function declaration(prop, raw, fail) {
     }
     return px(text, 4096, signed ? -4096 : 0)
   }
-  const align = { start: 9, 'flex-start': 0, center: 1, end: 10, 'flex-end': 2 }
-  const items = { ...align, stretch: 3, normal: 5, baseline: 8, 'first baseline': 8, 'last baseline': 11 }
   const padding = { top: 'py', right: 'pr', bottom: 'pb', left: 'px' }
   const margin = { top: 'mt', right: 'mr', bottom: 'mb', left: 'ml' }
   if (prop === 'margin' || prop === 'padding' || prop === 'inset') {
@@ -388,7 +387,7 @@ export function declaration(prop, raw, fail) {
         })
       }
     case 'visibility':
-      return { invisible: oneOf({ visible: 0, hidden: 1 }) }
+      return { invisible: oneOf({ visible: 0, hidden: 1, collapse: 2 }) }
     case 'object-fit':
     case 'background-size':
       return {
@@ -488,45 +487,19 @@ export function declaration(prop, raw, fail) {
       }
     }
     case 'align-content':
-      return {
-        content_align: oneOf({
-          ...align,
-          normal: 3,
-          stretch: 3,
-          'space-between': 4,
-          'space-around': 6,
-          'space-evenly': 7
-        })
-      }
+    case 'justify-content':
+    case 'align-items':
+    case 'justify-items':
+    case 'align-self':
+    case 'justify-self':
     case 'place-items':
     case 'place-self':
-    case 'place-content': {
-      const [a, b = a, ...extra] = value.split(/\s+/)
-      if (extra.length) invalid('one or two alignment values')
-      const suffix = prop.slice(5)
-      return { ...declaration('align' + suffix, a, fail), ...declaration('justify' + suffix, b, fail) }
-    }
-    case 'justify-self':
-      return { justify_self: oneOf({ ...align, stretch: 3, auto: 5 }) }
-    case 'justify-items':
-      return { justify_items: oneOf({ ...align, stretch: 3 }) }
-    case 'align-items':
-      return { align: oneOf(items) }
-    case 'align-self':
-      return { self: oneOf({ ...items, auto: 5, normal: 3 }) }
-    case 'justify-content':
-      return {
-        justify: oneOf({
-          ...align,
-          normal: 3,
-          stretch: 3,
-          'space-between': 4,
-          'space-around': 6,
-          'space-evenly': 7
-        })
-      }
+    case 'place-content':
+      return alignment(prop, value, invalid)
+    case 'direction':
+      return { writing: oneOf({ ltr: 2, rtl: 3 }) }
     case 'text-align':
-      return { text_align: oneOf({ left: 0, start: 0, center: 1, right: 2, end: 2 }) }
+      return { text_align: oneOf({ left: 0, start: 9, center: 1, right: 2, end: 10 }) }
     default:
       fail(`Unsupported CSS property "${prop}". See docs/styles.md for native layout options.`)
   }

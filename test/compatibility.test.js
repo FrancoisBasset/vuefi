@@ -106,6 +106,7 @@ test('each supported CSS property has a working example value and a compatibilit
   check('right bottom', 'object-position background-position')
   check('row', 'flex-direction flex-flow grid-auto-flow')
   check('wrap', 'flex-wrap')
+  check('rtl', 'direction')
   check(
     '2',
     'order flex flex-grow flex-shrink z-index grid-row-start grid-row-end grid-column-start grid-column-end'

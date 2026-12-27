@@ -126,11 +126,29 @@ static int align_of(Node *p, Node *n) {
     return n->s.self != AUTO_ALIGN ? n->s.self : p->s.align;
 }
 static int aligned(int align, int space, int left, int right) {
-    space = max_i(0, space - margin(left) - margin(right));
+    space -= margin(left) + margin(right);
+#if USE_ALIGNMENT
+    if (space < 0 && left != MARGIN_AUTO && right != MARGIN_AUTO) {
+        if (align & ALIGN_REVERSE_SAFE) return left + space;
+        if (align & ALIGN_UNSAFE) {
+            int edge = align & 15;
+            return left + (edge == END ? space : edge == CENTER ? space / 2 : 0);
+        }
+    }
+    align &= 15;
+#endif
+    space = max_i(0, space);
     if (left == MARGIN_AUTO) return right == MARGIN_AUTO ? space / 2 : space;
     return left + (right == MARGIN_AUTO ? 0 : offset(align, space));
 }
 static int distribute(int align, int free, int i, int count) {
+#if USE_ALIGNMENT
+    if (free < 0 && (align & ALIGN_UNSAFE) && count > 0) {
+        int edge = align & 15;
+        return edge == END ? free : edge == CENTER ? free / 2 : 0;
+    }
+    align &= 15;
+#endif
     if (free <= 0 || count <= 0) return 0;
     long long amount = free;
     if (align == BETWEEN && count > 1) return (int)(amount * i / (count - 1));

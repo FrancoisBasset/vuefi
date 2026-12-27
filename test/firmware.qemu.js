@@ -41,6 +41,7 @@ async function boot(t, name, background, media = 'folder', pointing = 'tablet') 
   else if (
     [
       'flex',
+      'alignment',
       'relations',
       'timetable',
       'generated',
@@ -1969,5 +1970,32 @@ test(
     await keys('v')
     const motion = await until((f) => !still(f) && f.rgb.includes(0xa33324), 'movie without sound')
     await capture('testcard-silent', motion)
+  }
+)
+
+test(
+  'OVMF · safe and unsafe overflow, mirrored tracks and a folded flex item on ISO',
+  { timeout: 90000 },
+  async (t) => {
+    const { ui, keys, shot, capture } = await boot(t, 'alignment', 0xe7e5df, 'cdrom')
+    const y = ui.id('toggle').y,
+      width = ui.id('crop').w
+    const { x } = ui.id('strip')
+    assert.equal(ui.id('a').x, x)
+    await capture('alignment-safe', await waitForFrame(shot, ui))
+    for (const key of ['c', 'r', 'd']) {
+      await keys(key)
+      ui.app.key(key.charCodeAt(0))
+      await capture('alignment-' + key, await waitForFrame(shot, ui))
+    }
+    assert.ok(ui.id('info').hidden && ui.id('crop').w > width && ui.id('crop').focused)
+    assert.equal(ui.id('a').x, x - 56)
+    assert.ok(ui.id('first').x > ui.id('last').x)
+    assert.equal(ui.id('toggle').y, y)
+    await keys('tab', 'ret', 'tab', 'ret')
+    for (const code of [9, 13, 9, 13]) ui.app.key(code)
+    assert.ok(ui.id('first').x < ui.id('last').x && !ui.id('info').hidden)
+    assert.equal(ui.id('crop').w, width)
+    await waitForFrame(shot, ui)
   }
 )

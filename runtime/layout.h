@@ -121,7 +121,14 @@ enum {
     BASELINE,
     LOGICAL_START,
     LOGICAL_END,
-    LAST_BASELINE
+    LAST_BASELINE,
+    SELF_START,
+    SELF_END,
+    PHYSICAL_LEFT,
+    PHYSICAL_RIGHT,
+    ALIGN_SAFE = 16,
+    ALIGN_UNSAFE = 32,
+    ALIGN_REVERSE_SAFE = 64
 };
 enum { LAY_DEFAULT, LAY_FLEX, LAY_INLINE, LAY_GRID, LAY_NONE, LAY_BLOCK, LAY_INLINE_BLOCK, LAY_INLINE_FLEX };
 static int flex_layout(int layout) {
@@ -190,6 +197,9 @@ typedef struct {
     const GridMap *areas;
     int gc_start, gc_end, gr_start, gr_end, grid_name, grid_flow;
 #endif
+#if USE_DIRECTION
+    int writing;
+#endif
     int row, align, justify, text_align, grow, size, bold, spacing, family;
     int outline_width, mono, italic, decoration, shift, line_height, rtl, preserve, layout;
     u32 color, bg, stroke, outline_color, hover_bg, accent_color;
@@ -213,6 +223,9 @@ typedef struct {
     Text id, name, title, aria, aria_role, value, target, lang, drag_value;
     int fx, fy, extent, inner_scroll, alpha;
     int line_end, line_size, phrasing;
+#if USE_STRUTS
+    int strut, line_floor, cross_floor;
+#endif
 #if USE_GENERATED
     int generated;
 #endif
@@ -645,6 +658,12 @@ static void measure(int i) {
             h = row ? max_i(h, ch) : min_i(16777216, h + gap + ch);
         }
     }
+#if USE_STRUTS
+    if (row)
+        h = max_i(h, n->cross_floor);
+    else
+        w = max_i(w, n->cross_floor);
+#endif
     if (n->math) measure_formula(i, &w, &h);
 #if USE_SPACING
     n->unpadded_width = w;

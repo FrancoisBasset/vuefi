@@ -9,7 +9,7 @@ static int char_direction(Text p) {
 static int first_direction(int i) {
     for (int k = i; k < nodes[i].end;) {
         Node *a = nodes + k;
-        if (a->hidden || (k != i && a->direction)) {
+        if (a->hidden || (k != i && (a->direction || a->s.writing))) {
             k = a->end;
             continue;
         }
@@ -27,10 +27,19 @@ static void resolve_directions(void) {
     for (int i = 0; i < count; i++) {
         Node *n = nodes + i;
         int mode = n->direction;
+        if (n->s.writing) {
+            mode = mode == FORCE_LTR || mode == FORCE_RTL
+                       ? (n->s.writing == RIGHT_DIR ? FORCE_RTL : FORCE_LTR)
+                       : n->s.writing;
+            n->direction = mode;
+        }
         if (mode == AUTO_DIR) mode = first_direction(i);
         if (!mode && n->parent >= 0) mode = nodes[n->parent].resolved;
         n->resolved = mode;
         n->s.rtl = mode == RIGHT_DIR || mode == FORCE_RTL;
+        if (n->s.text_align == LOGICAL_START || n->s.text_align == LOGICAL_END) {
+            n->s.text_align = (n->s.rtl ^ (n->s.text_align == LOGICAL_END)) ? END : START;
+        }
     }
 }
 static u16 direction_text[COUNT(pool)];
