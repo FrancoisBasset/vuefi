@@ -34,8 +34,8 @@ button:focus { outline-color: #db7014; }
 
 Les feuilles restent locales au composant. Le moteur classe les sélecteurs par spécificité puis par ordre de déclaration. Un style en ligne vient après la feuille. `!important` prend priorité sur une déclaration ordinaire. Les propriétés héritées incluent la couleur du texte, sa police, l’interligne, l’alignement et le curseur. Les [valeurs de départ](syntax.md#styles) sont neutres.
 
-- Sélecteurs de balise, `*`, `#id`, `.classe`, attributs comme `[type="email"]` ou `[data-unit^="USB" i]`, combinaisons comme `section > button.save`, descendants et listes séparées par une virgule. Les combinateurs `+` et `~` ciblent les frères. `:not()`, `:where()` et `:is()` acceptent une liste de sélecteurs simples ou composés. Voir les [sélecteurs en pratique](selectors.md).
-- `:hover`, `:active`, `:focus`, `:focus-visible`, `:focus-within`, `:disabled`, `:enabled`, `:checked`, `:required`, `:optional`, `:valid`, `:invalid`, `:read-only`, `:read-write` et `:open`. Le focus initial dépend de la [navigation](forms.md).
+- Sélecteurs de balise, `*`, `#id`, `.classe`, attributs comme `[type="email"]` ou `[data-unit^="USB" i]`, combinaisons comme `section > button.save`, descendants et listes séparées par une virgule. Les combinateurs `+` et `~` ciblent les frères. `:not()`, `:where()` et `:is()` acceptent une liste de sélecteurs simples ou composés. `:has()` vérifie une relation avec un autre élément. Voir les [sélecteurs en pratique](selectors.md) et la [liste de vérification](relations.md).
+- `:hover`, `:active`, `:focus`, `:focus-visible`, `:focus-within`, `:disabled`, `:enabled`, `:checked`, `:required`, `:optional`, `:valid`, `:invalid`, `:in-range`, `:out-of-range`, `:placeholder-shown`, `:read-only`, `:read-write` et `:open`. Le focus initial dépend de la [navigation](forms.md).
 - `:root`, `:empty`, `:first-child`, `:last-child`, `:only-child` et `:nth-child(odd)`, `even`, un indice ou une formule `an+b`. Variantes `-of-type`, `:nth-last-child()` et `:nth-last-of-type()`. La numérotation commence à 1, suit l’ordre du template et garde les nœuds masqués avec `v-show`. Un nœud absent par `v-if` ne compte plus.
 - Variables `--accent` et `var(--accent, #456)`. Les cycles et les valeurs manquantes sans repli sont signalés. Pour changer le thème, appliquez une classe au parent. Les variables peuvent dépendre de classes, d’états ou d’une requête média.
 - `@media (min-width: 800px)`, `max-width`, `min-height`, `max-height` et orientation `portrait` ou `landscape`. Les dimensions sont celles de la surface de dessin.
@@ -107,7 +107,7 @@ Avec `accent-color: #106589`, colorez les coches, les boutons radio actifs, les 
 | `text-align`, `line-height`, `letter-spacing` | `left`, `center` ou `right`. Interligne en longueur ou facteur de 0,5 à 5. Espacement de 0 à 24 px. |
 | `white-space`, `text-overflow` | `normal`, `nowrap`, `pre` ou `pre-wrap`. `ellipsis` tronque une ligne trop longue. |
 
-Les sous-grilles, les pistes nommées individuellement, les flottants, la fusion des marges, les pseudo-éléments et `:has()` ne sont pas disponibles. Le moteur conserve un arbre de 512 éléments. Utilisez `vuefi check` puis le plus petit écran attendu pour vérifier votre mise en page.
+Les sous-grilles, les pistes nommées individuellement, les flottants, la fusion des marges et les pseudo-éléments ne sont pas disponibles. Le moteur conserve un arbre de 512 éléments. Utilisez `vuefi check` puis le plus petit écran attendu pour vérifier votre mise en page.
 
 ## Polices locales
 

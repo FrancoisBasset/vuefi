@@ -193,11 +193,14 @@ typedef struct {
 typedef struct {
     int kind, end, x, y, w, h, start, interactive;
     u64 key, listeners;
-#if USE_STRUCTURAL || USE_SIBLINGS
+#if USE_STRUCTURAL || USE_SIBLINGS || USE_RELATIONS
     int css_type;
 #endif
 #if USE_SIBLINGS
     u64 sibling_bits, last_child_bits, child_bits;
+#endif
+#if USE_RELATIONS
+    u64 witness;
 #endif
     int role, parent, hidden, disabled, tab_index, autofocus, skip_validation, draggable;
     Text id, name, title, aria, aria_role, value, target, lang, drag_value;
@@ -239,7 +242,7 @@ typedef struct {
 } Node;
 static Node nodes[MAX_NODES + 1];
 static void tree_tag(Node *n, int type) {
-#if USE_STRUCTURAL || USE_SIBLINGS
+#if USE_STRUCTURAL || USE_SIBLINGS || USE_RELATIONS
     n->css_type = type;
 #endif
 }

@@ -386,4 +386,31 @@ test('VirtualBox · media, paths and stereo capture', { timeout: 240000 }, async
       await vm.close()
     }
   })
+
+  await t.test('compare the checklist after typing, checking and resetting', async (t) => {
+    const project = path.join(dir, 'checklist')
+    await fs.mkdir(project)
+    await makeRecipe(project, 'relations')
+    const { iso } = await build(project)
+    const vm = await virtualMachine(path.join(dir, 'checklist-vm'), iso, 'hda', profile)
+    try {
+      const first = await vm.waitFor((f) => pixel(f, 0, 0) === 0xe8eef4, 'checklist ISO', 30000)
+      const ui = await preview(project, first.width, first.height)
+      const matches = comparePanels(ui, ['card'])
+      await vm.waitFor(matches, 'empty fields')
+      await vm.key('1e', '9e', '13', '93', '2e', 'ae', '0f', '8f', '39', 'b9')
+      ui.type('arc')
+      ui.app.key(9)
+      ui.app.key(32)
+      assert.ok(ui.find('Départ autorisé'))
+      await vm.waitFor(matches, 'checked and valid')
+      await vm.key('0f', '8f', '1c', '9c')
+      ui.app.key(9)
+      ui.app.key(13)
+      assert.ok(ui.find('Contrôles en attente'))
+      await vm.waitFor(matches, 'reset fields')
+    } finally {
+      await vm.close()
+    }
+  })
 })

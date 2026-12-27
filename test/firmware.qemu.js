@@ -36,7 +36,7 @@ async function boot(t, name, background, media = 'folder', pointing = 'tablet') 
     await makeAvi(project, 'detail.avi', { audio: false })
   } else if (name === 'playlist') await makePlaylist(project)
   else if (name === 'mp3') await makeMP3(project)
-  else if (name === 'flex') await makeRecipe(project, name)
+  else if (['flex', 'relations'].includes(name)) await makeRecipe(project, name)
   else if (name === 'photos') await makePhotos(project)
   else if (name === 'fill') await makeFraming(project)
   else if (name === 'typeface') await makeTypeProject(project)
@@ -1471,5 +1471,28 @@ test(
     ui.app.key(13)
     assert.ok(!ui.texts().some((line) => line.startsWith('Image ')))
     await waitForFrame(shot, ui)
+  }
+)
+
+test(
+  'OVMF · relative selectors update a checklist after keyboard entry, checkbox and reset',
+  { timeout: 90000 },
+  async (t) => {
+    const { ui, keys, shot, capture } = await boot(t, 'relations', 0xe8eef4, 'cdrom')
+    const sync = async (...steps) => {
+      for (const [name, code] of steps) {
+        await keys(name)
+        ui.app.key(code)
+      }
+      return waitForFrame(shot, ui)
+    }
+    assert.ok(ui.rgb.includes(0x87460a) && ui.rgb.includes(0xf0f5fb))
+    await capture('checklist-empty', await sync())
+    await sync(['a', 97], ['r', 114], ['c', 99], ['tab', 9])
+    assert.ok(ui.id('beacon').focused && !ui.rgb.includes(0xf0f5fb))
+    await capture('checklist-ready', await sync(['spc', 32]))
+    assert.ok(ui.find('Départ autorisé') && ui.rgb.includes(0x126045) && ui.rgb.includes(0xdaf6e7))
+    await sync(['tab', 9], ['ret', 13])
+    assert.ok(ui.find('Contrôles en attente') && ui.rgb.includes(0x87460a) && !ui.rgb.includes(0xdaf6e7))
   }
 )

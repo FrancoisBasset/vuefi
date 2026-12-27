@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.38.0 · Styling groups of controls
+
+- Select an ancestor or an earlier sibling using `:has()`, including direct children, adjacent or later siblings and nested paths. Compile each component’s paths once and match them together in reverse tree order.
+- Use `:placeholder-shown`, `:in-range` and `:out-of-range` on fields. Keep `:enabled` and `:optional` off unrelated text. Distinguish `:read-only` from an explicit `[readonly]` attribute.
+- Run a [preflight checklist](docs/relations.md) in the preview, QEMU and VirtualBox. Cover conditional, hidden and reordered nodes, selector limits, live field constraints and reset.
+
 ## 0.37.0 · Motion JPEG from the drive
 
 - Open [classic MJPEG AVI](docs/avi.md) through `<video :file>`, including an optional PCM soundtrack. Support original files attached to the ISO or selected after boot. Other codecs in a `src` video still use automatic build-time conversion.

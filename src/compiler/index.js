@@ -4,6 +4,7 @@ import { projectFile, readComponent } from './source.js'
 import { prepareDocument } from './metadata.js'
 import { defaultFont } from './styles.js'
 import { instantiate } from './template.js'
+import { relationFlags } from './selectors.js'
 import { motionKeys } from './motion.js'
 import { fonts } from './font.js'
 import { maxEdge, maxFps, maxPixels, timeLimit } from '../media/profile.js'
@@ -158,6 +159,7 @@ export function compile(project, { check = false } = {}) {
     'PSEUDO',
     'SIBLINGS',
     'STRUCTURAL',
+    'RELATIONS',
     'DATASET',
     'GRID',
     'BOX_MODEL',
@@ -182,6 +184,7 @@ export function compile(project, { check = false } = {}) {
   const body =
     [
       ...flags,
+      ...relationFlags(build),
       '#define MAX_NODES ' + limit,
       '#define CSS_TYPES ' + (build.elementTypes.size + 1),
       '#define TEXT_CAP ' + build.textCap,

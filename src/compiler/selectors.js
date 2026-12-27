@@ -20,6 +20,9 @@ const states = [
   'optional',
   'read-only',
   'read-write',
+  'placeholder-shown',
+  'in-range',
+  'out-of-range',
   'first-child',
   'last-child',
   'only-child',
@@ -66,7 +69,7 @@ function pseudo(rest, invalid) {
   invalid()
 }
 
-export function selector(raw, fail, depth = 0) {
+export function selector(raw, fail, depth = 0, insideHas = false) {
   const invalid = () =>
     fail(`Unsupported selector "${raw}". Use a tag, #id, .class, native states, a descendant, >, + or ~.`)
   const terms = []
@@ -93,10 +96,22 @@ export function selector(raw, fail, depth = 0) {
         const { size, name, arg } = pseudo(rest, invalid)
         if (['is', 'not', 'where'].includes(name)) {
           if (!arg || /,\s*$/.test(arg)) invalid()
-          const parts = postcss.list.comma(arg).map((t) => selector(t, fail, depth + 1))
+          const parts = postcss.list.comma(arg).map((t) => selector(t, fail, depth + 1, insideHas))
           if (!parts.length || parts.some((p) => p.terms.length !== 1)) invalid()
           if (name !== 'where') score += Math.max(...parts.map((p) => p.score))
           tests.push({ kind: 'any', negate: name === 'not', parts: parts.map((p) => p.terms[0]) })
+        } else if (name === 'has') {
+          if (insideHas) fail('A :has() selector cannot appear inside another :has().')
+          if (!arg || /,\s*$/.test(arg)) invalid()
+          const parts = postcss.list.comma(arg).map((t) => {
+            const lead = /^([>+~])\s*/.exec(t)
+            const rule = selector(lead ? t.slice(lead[0].length) : t, fail, depth + 1, true)
+            rule.terms[0].relation = lead ? lead[1] : ' '
+            return rule
+          })
+          if (!parts.length) invalid()
+          score += Math.max(...parts.map((p) => p.score))
+          tests.push({ kind: 'has', paths: parts.map((p) => p.terms) })
         } else if (/^nth-(?:last-)?(?:child|of-type)$/.test(name)) {
           tests.push({ kind: 'state', name, arg: nth(arg, invalid) })
           score += 100
@@ -130,11 +145,58 @@ export function selector(raw, fail, depth = 0) {
   return { terms, score }
 }
 
+// Each step of a relative path gets one consecutive bit. Its suffix, if
+// any, is the next bit. The completed tree can then propagate all paths
+// in parallel from right to left without re-evaluating the template.
+const bits = (n) => `0x${n.toString(16)}ULL`
+const walk = new Map([
+  [' ', 'DESCENDANT'],
+  ['>', 'CHILD'],
+  ['+', 'ADJACENT'],
+  ['~', 'LATER']
+])
+export function relationFlags(build) {
+  if (!build.relations) return []
+  return [...Object.entries(build.relations.masks)].map(
+    ([name, value]) => `#define CSS_PATH_${name} ${bits(value)}`
+  )
+}
+function registerRelations(terms, component, build, fail) {
+  for (const term of terms)
+    for (const test of term.tests) {
+      if (test.kind === 'any') registerRelations(test.parts, component, build, fail)
+      if (test.kind !== 'has') continue
+      build.features.add('PSEUDO')
+      build.features.add('RELATIONS')
+      const paths = (component.paths ??= new Map())
+      const layout = (build.relations ??= {
+        count: 0,
+        masks: { DESCENDANT: 0n, CHILD: 0n, ADJACENT: 0n, LATER: 0n, END: 0n }
+      })
+      let starts = 0n
+      for (const path of test.paths) {
+        const key = JSON.stringify(path)
+        if (!paths.has(key)) {
+          if (layout.count + path.length > 64)
+            fail('Use at most 64 distinct :has() selector steps across the application.')
+          paths.set(key, { path, start: layout.count })
+          for (const part of path) {
+            layout.masks[walk.get(part.relation)] |= 1n << BigInt(layout.count++)
+          }
+          layout.masks.END |= 1n << BigInt(layout.count - 1)
+        }
+        starts |= 1n << BigInt(paths.get(key).start)
+      }
+      test.mask = bits(starts)
+    }
+}
+
 // Sibling selectors need history across loops and conditional branches.
 // Retain a bit for each distinct prefix on the parent. Its children can
 // then query the previous sibling or any previous sibling in O(1).
 export function registerSelector(raw, component, build, fail) {
   const rule = selector(raw, fail)
+  registerRelations(rule.terms, component, build, fail)
   for (const [i, term] of rule.terms.entries()) {
     if (term.relation !== '+' && term.relation !== '~') continue
     const prefix = rule.terms.slice(0, i)
@@ -156,7 +218,18 @@ export function recordSelectors(desc) {
   const names = ctx.build.elementTypes
   if (!names.has(tag)) names.set(tag, names.size + 1)
   ctx.build.view.push(`tree_tag(${node},${el.implicit ? 0 : names.get(tag)});`)
-  if (el.implicit || !ctx.source.prefixes) return
+  if (el.implicit) return
+  if (ctx.source.paths) {
+    const checks = new Map()
+    for (const { path, start } of ctx.source.paths.values()) {
+      for (const [i, part] of path.entries()) {
+        const test = matchPart(part, desc)
+        if (test !== '0') checks.set(test, (checks.get(test) || 0n) | (1n << BigInt(start + i)))
+      }
+    }
+    for (const [when, mask] of checks) ctx.build.view.push(`if(${when}) ${node}->witness|=${bits(mask)};`)
+  }
+  if (!ctx.source.prefixes) return
   for (const { prefix, bit } of ctx.source.prefixes.values()) {
     const condition = matchSelector(prefix, desc)
     if (condition !== '0') ctx.build.view.push(`if(${condition})${node}->sibling_bits|=(1ULL<<${bit});`)
@@ -226,9 +299,16 @@ function attributeMatch(item, desc) {
   const attr = (el.optionAttrs || el.props).find((p) =>
     p.type === 6 ? p.name === name : p.name === 'bind' && p.arg?.content === name
   )
-  if (!op && ['disabled', 'checked', 'required', 'open', 'readonly'].includes(name))
-    return test({ kind: 'state', name: name === 'readonly' ? 'read-only' : name }, desc)
+  if (!op && name === 'open') return test({ kind: 'state', name }, desc)
   if (!attr) return '0'
+  if (
+    !op &&
+    attr.type === 7 &&
+    ['disabled', 'checked', 'required', 'readonly', 'hidden', 'autofocus', 'multiple', 'selected'].includes(
+      name
+    )
+  )
+    return expect(ctx, attr, expr(ctx, ctx.source.expr(attr.exp)), 'boolean')
   if (!op) return '1'
   if (op === '~=' && name === 'class' && !fold) return desc.matchClass(value)
   if (attr.type === 6) {
@@ -270,6 +350,7 @@ function test(item, desc) {
     const condition = item.parts.reduce((last, p) => or(last, matchPart(p, desc)), '0')
     return item.negate ? not(condition) : condition
   }
+  if (kind === 'has') return `(css_previous(${node}).related&${item.mask})`
   if (kind === 'tag') return (el.styleTag || el.tag) === name ? '1' : '0'
   if (kind === 'class') return desc.matchClass(name)
   if (kind === 'id') {
@@ -280,17 +361,18 @@ function test(item, desc) {
   }
   if (kind === 'attr') return attributeMatch(item, desc)
   if (name === 'root') return desc.parent ? '0' : '1'
-  if (name === 'enabled' || name === 'optional' || name === 'read-write')
-    return not(
-      test(
-        {
-          kind: 'state',
-          name: { enabled: 'disabled', optional: 'required', 'read-write': 'read-only' }[name]
-        },
-        desc
-      )
+  if (name === 'enabled' || name === 'disabled') {
+    const disabled = `${node}->disabled`
+    if (
+      !['input', 'button', 'fieldset', 'option', 'optgroup', 'select', 'textarea'].includes(
+        el.styleTag || el.tag
+      ) &&
+      !el.props.some((p) => p.name === 'disabled' || p.arg?.content === 'disabled')
     )
-  if (name === 'disabled') return `${node}->disabled`
+      return '0'
+    return name === 'enabled' ? not(disabled) : disabled
+  }
+  if (name === 'read-only') return not(test({ kind: 'state', name: 'read-write' }, desc))
   ctx.build.features.add('PSEUDO')
   if (name.endsWith('-child') || name.endsWith('-of-type')) ctx.build.features.add('STRUCTURAL')
   if (name.startsWith('nth-')) {

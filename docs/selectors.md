@@ -51,6 +51,7 @@ article > button:hover { --panel: #d3ecf2; color: #203850; }
 | `.selected ~ button` | Tous les boutons suivants du même parent. Les précédents gardent leur apparence. |
 | `:is(button, input):not(.small)` | Les boutons et champs sans la classe `small`. |
 | `:where(.panel, #tools)` | L’un ou l’autre avec une spécificité nulle pour la partie entre parenthèses. `:is` et `:not` prennent la spécificité maximale des branches. |
+| `form:has(:invalid)` | Le formulaire contenant une erreur. Autres relations dans la [liste de vérification](relations.md). |
 | `:empty` | Un élément sans contenu texte ni enfant compilé. |
 | `:nth-child(3n+1)` | Les enfants numérotés 1, 4, 7… `:nth-last-child(-n+2)` choisit les deux derniers. |
 | `button:nth-of-type(even)` | Les boutons pairs parmi les boutons du parent. `:first-of-type`, `:last-of-type`, `:only-of-type` et `:nth-last-of-type()` sont disponibles. |
@@ -74,6 +75,6 @@ Dans un événement, `target` correspond à la cible et `currentTarget` au contr
 
 ## Limites
 
-- Jusqu’à 12 étapes par sélecteur, 64 préfixes distincts avant un combinateur `+` ou `~` par application et 32 combinaisons par déclaration avec `var()`. Les groupes `:is`, `:not` et `:where` acceptent des sélecteurs composés sans combinateur à l’intérieur. `:has()`, `::before` et `::after` sont refusés.
+- Jusqu’à 12 étapes par sélecteur, 64 préfixes distincts avant un combinateur `+` ou `~` par application et 32 combinaisons par déclaration avec `var()`. Les groupes `:is`, `:not` et `:where` acceptent des sélecteurs composés sans combinateur à l’intérieur. Les chemins de `:has()` partagent 64 étapes. `::before` et `::after` sont refusés.
 - Seuls les attributs acceptés par l’élément et les attributs `data-*` sont disponibles. Préférez `.active` ou `[class~="active"]` pour les listes de classes réactives.
 - La réserve d’attributs personnalisés est allouée seulement quand elle est utilisée. Avec une capacité compilée de `N` éléments, elle contient au plus `4 × N` attributs et `4096 + 16 × N` unités de texte UTF-16, terminateurs compris. Un dépassement produit un diagnostic.

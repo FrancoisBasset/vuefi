@@ -11,7 +11,7 @@ enum {
     CSS_CHECKED = 32,
     CSS_INVALID = 64,
     CSS_REQUIRED = 128,
-    CSS_READ_ONLY = 256,
+    CSS_READ_WRITE = 256,
     CSS_FIRST_CHILD = 512,
     CSS_LAST_CHILD = 1024,
     CSS_ONLY_CHILD = 2048,
@@ -20,11 +20,18 @@ enum {
     CSS_LAST_OF_TYPE = 16384,
     CSS_ONLY_OF_TYPE = 32768,
     CSS_EMPTY = 65536,
-    CSS_VALID = 131072
+    CSS_VALID = 131072,
+    CSS_OPTIONAL = 262144,
+    CSS_PLACEHOLDER_SHOWN = 524288,
+    CSS_IN_RANGE = 1048576,
+    CSS_OUT_OF_RANGE = 2097152
 };
 typedef struct {
     u64 key;
     int flags;
+#if USE_RELATIONS
+    u64 related;
+#endif
 #if USE_STRUCTURAL
     int index, total, type_index, type_total;
 #endif
@@ -81,6 +88,37 @@ static int css_nth(Node *n, int step, int offset, int reverse, int same_type) {
     return (index - offset) % step == 0 && (index - offset) / step >= 0;
 }
 #endif
+#if USE_RELATIONS
+// Reverse preorder visits a node after both its descendants and following
+// siblings. Each active bit represents a matching path suffix. Only the
+// descendant and general sibling combinators accumulate across levels.
+static int css_relations(void) {
+    if (fault || count != css_total) return 0;
+    typedef struct {
+        u64 below, adjacent, later;
+    } Paths;
+    static Paths paths[MAX_NODES];
+    memset(paths, 0, count * sizeof(Paths));
+    int changed = 0;
+    for (int i = count - 1; i >= 0; i--) {
+        Node *n = nodes + i;
+        Paths *parent = n->parent < 0 ? 0 : paths + n->parent;
+        u64 related = paths[i].below;
+        if (parent) related |= parent->adjacent | parent->later;
+        if (css_state[i].related != related) {
+            css_state[i].related = related;
+            changed = 1;
+        }
+        if (!parent || !n->css_type) continue;
+        u64 matched = n->witness & (CSS_PATH_END | (related >> 1));
+        parent->below |= matched & CSS_PATH_CHILD;
+        parent->below |= (matched | related) & CSS_PATH_DESCENDANT;
+        parent->adjacent = matched & CSS_PATH_ADJACENT;
+        parent->later |= matched & CSS_PATH_LATER;
+    }
+    return changed;
+}
+#endif
 static int css_pointer;
 static int css_capture(void) {
     if (fault || count > MAX_NODES) return 0;
@@ -100,9 +138,19 @@ static int css_capture(void) {
         if (focus == i) flags |= CSS_FOCUS | (keyboard_mode ? CSS_FOCUS_VISIBLE : 0);
         if (focus >= i && focus < n->end) flags |= CSS_FOCUS_WITHIN;
         if (n->field.checked) flags |= CSS_CHECKED;
-        if (n->field.required) flags |= CSS_REQUIRED;
-        if (n->field.readonly) flags |= CSS_READ_ONLY;
-        if (will_validate(n)) flags |= field_valid(n) ? CSS_VALID : CSS_INVALID;
+        int type = n->field.type;
+        if (type && type != FIELD_HIDDEN) {
+            flags |= n->field.required ? CSS_REQUIRED : CSS_OPTIONAL;
+            if (!n->field.readonly && !n->disabled && editable_field(type)) flags |= CSS_READ_WRITE;
+            Text displayed = type == FIELD_FILE ? n->field.text : n->model;
+            if (displayed && !*displayed && *n->placeholder) flags |= CSS_PLACEHOLDER_SHOWN;
+        }
+        if (will_validate(n)) {
+            int errors = field_errors(n);
+            flags |= errors ? CSS_INVALID : CSS_VALID;
+            if (type == FIELD_NUMBER || type == FIELD_RANGE || (type >= FIELD_DATE && type <= FIELD_WEEK))
+                flags |= (errors & (RANGE_UNDERFLOW | RANGE_OVERFLOW)) ? CSS_OUT_OF_RANGE : CSS_IN_RANGE;
+        }
         if (n->role == ROLE_FORM) flags |= form_errors(i) ? CSS_INVALID : CSS_VALID;
         if (n->state && n->state->open) flags |= CSS_OPEN;
         if (n->end == i + 1 && (!n->font || !pool[n->start] || n->kind == INPUT)) flags |= CSS_EMPTY;

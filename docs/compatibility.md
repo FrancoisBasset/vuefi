@@ -148,7 +148,9 @@ Les règles restent locales à chaque composant. [Guide avec un thème interacti
 | `:is`, `:not`, `:where` | 🟡 | Listes sans combinateur interne. |
 | `--nom`, `var()`, `!important` | 🟡 | Cascade, héritage, repli et variantes connues du compilateur. |
 | `@media`, `@font-face`, `@keyframes` | 🟡 | Dimensions et orientation de la surface, polices locales et animations. |
-| `:has`, `::before`, `::after` | 🔴 | Pas de sélection de parents par contenu ni de pseudo-éléments. |
+| `:has` | 🟡 | [Relations entre éléments](relations.md), quatre combinateurs, 64 étapes par application, sans imbrication. |
+| `:in-range`, `:out-of-range`, `:placeholder-shown` | ✅ | [Bornes des champs et affichage de l’aide](relations.md#états-utiles). |
+| `::before`, `::after` | 🔴 | Pas de pseudo-éléments. |
 
 ## Vue
 

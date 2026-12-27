@@ -776,6 +776,9 @@ static void redraw(void) {
 #if USE_PSEUDO
     // A hover rule can move its own target. Bound restyling even then.
     if (css_capture()) refresh_tree();
+#if USE_RELATIONS
+    if (css_relations()) refresh_tree();
+#endif
 #endif
     hover = hit_test();
     paint();
