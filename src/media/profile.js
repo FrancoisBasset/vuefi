@@ -11,11 +11,13 @@ export const maxPixels = 1280 * 720
 export const maxFps = 50
 export const timeLimit = 240
 
-export function profile({ quality = 'standard', fps = 24 } = {}) {
+export function profile({ quality = 'standard', fps = 24, compression = 'adaptive', legacy = false } = {}) {
   if (!sizes.has(quality)) throw new Error('Choose a video quality of compact, standard, high or hd.')
   if (!/^[1-9]\d?$/.test(String(fps)) || Number(fps) > maxFps)
     throw new Error(`Use an integer video fps between 1 and ${maxFps}.`)
-  return { quality, fps: Number(fps) }
+  if (!['adaptive', 'jpeg'].includes(compression)) throw new Error('Choose compression="adaptive" or "jpeg".')
+  if (legacy && compression === 'jpeg') throw new Error('JPEG video requires VFM3. Remove --vfm1.')
+  return { quality, fps: Number(fps), compression }
 }
 
 export function videoSize(stream, quality) {

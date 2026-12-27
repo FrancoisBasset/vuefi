@@ -79,6 +79,9 @@ static void media_bind(Node *n, Player *p, const Clip *clip, Text file, int vide
 #if USE_VIDEO
 static u16 video_frame[VIDEO_CAPACITY];
 #include "frames.h"
+#if USE_MJPEG
+#include "mjpeg.h"
+#endif
 static int read_frame(Player *p, int frame) {
     const Clip *clip = p->clip;
     int total = clip->width * clip->height;
@@ -112,8 +115,17 @@ static int read_frame(Player *p, int frame) {
         } else
 #endif
             ptr = clip->data + start;
-        int mode = !clip->extended ? FRAME_PLAIN : (entry & 1) ? FRAME_TEMPORAL : FRAME_SPATIAL;
-        if (!frame_decode(video_frame, total, ptr, length, mode)) return 0;
+#if USE_MJPEG
+        if (clip->encoding == VFM_JPEG) {
+            if (!jpeg_frame(video_frame, clip->width, clip->height, ptr, length)) return 0;
+        } else
+#endif
+        {
+            int mode = clip->encoding == VFM_PLAIN ? FRAME_PLAIN
+                       : (entry & 1)               ? FRAME_TEMPORAL
+                                                   : FRAME_SPATIAL;
+            if (!frame_decode(video_frame, total, ptr, length, mode)) return 0;
+        }
         cached_player = p;
         cached_offset = entry;
     }

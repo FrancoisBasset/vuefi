@@ -192,9 +192,21 @@ test('VirtualBox · media, paths and stereo capture', { timeout: 180000 }, async
   await fs.mkdir(profile)
   await makeHD(dir)
   const { iso } = await build(dir, { mediaStorage: 'external' })
-  for (const adapter of ['hda', 'ac97'])
-    await t.test(adapter, async (t) => {
-      const vm = await virtualMachine(path.join(dir, adapter), iso, adapter, profile)
+  for (const [label, adapter] of [
+    ['hda', 'hda'],
+    ['ac97', 'ac97'],
+    ['VFM3 / HDA', 'hda']
+  ])
+    await t.test(label, async (t) => {
+      const jpeg = label.startsWith('VFM3')
+      let image = iso
+      if (jpeg) {
+        const project = path.join(dir, 'jpeg')
+        await fs.mkdir(project)
+        await makeHD(project, 'jpeg')
+        image = (await build(project)).iso
+      }
+      const vm = await virtualMachine(path.join(dir, jpeg ? 'jpeg-hda' : adapter), image, adapter, profile)
       const { key, screen, waitFor } = vm
       const color = (frame) => pixel(frame, 120, 110)
       try {

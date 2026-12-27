@@ -3,13 +3,14 @@
 // External inputs are indexed VFM files, PCM WAV or MPEG Layer III streams.
 #if USE_MEDIA
 #define VFM_MAX_PATCHES 8
+enum { VFM_PLAIN, VFM_ADAPTIVE, VFM_JPEG };
 typedef struct {
     const u8 *data;
     u32 bytes;
     const u32 *offsets;
     int width, height, fps, frames, samples, duration;
     Text path;
-    int extended;
+    int encoding;
 } Clip;
 #if USE_STREAM
 typedef struct Stream Stream;

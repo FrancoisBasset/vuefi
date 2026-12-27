@@ -84,7 +84,7 @@ async function linkProject(project, preview, onStage, storage) {
       [
         'LICENSE',
         'THIRD_PARTY.md',
-        ...(program.photos ? ['runtime/vendor/LICENSE-MIT'] : []),
+        ...(program.wuffs ? ['runtime/vendor/LICENSE-MIT'] : []),
         ...(program.mp3 ? ['runtime/vendor/LICENSE-CC0'] : [])
       ].map((name) => fs.readFile(new URL('../' + name, import.meta.url), 'utf8'))
     )
@@ -117,7 +117,7 @@ async function linkProject(project, preview, onStage, storage) {
       '-g0',
       '-I',
       runtime,
-      ...(program.photos || program.mp3 ? ['-I', path.join(runtime, 'vendor', 'freestanding')] : []),
+      ...(program.wuffs || program.mp3 ? ['-I', path.join(runtime, 'vendor', 'freestanding')] : []),
       '-Werror',
       '-Wno-parentheses-equality',
       '-Wno-unused-function',

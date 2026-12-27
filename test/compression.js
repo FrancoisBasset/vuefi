@@ -1,5 +1,5 @@
 // Compare the encoded video payload on this host's FFmpeg build. Keep
-// the frame rate, scale, audio and input bytes identical in both passes.
+// the frame rate, scale, audio and input bytes identical across all passes. VFM3 is lossy.
 import assert from 'node:assert/strict'
 import path from 'node:path'
 import test from 'node:test'
@@ -8,12 +8,16 @@ import { ffmpeg } from './film.js'
 import { makePhrases } from './phrases.js'
 import { example, scratch } from './support.js'
 
-test('Encoded image bytes for the same RGB565 pixels', async (t) => {
+test('Encoded image bytes for the same source frames', async (t) => {
   const dir = await scratch(t)
   async function report(name, source, options = {}) {
     const media = identify(source, true, options)
     const old = await convert({ ...media, legacy: true })
     const next = await convert(media)
+    const jpeg = await convert({ ...media, compression: 'jpeg' })
+    assert.equal(jpeg.duration, next.duration)
+    assert.equal(jpeg.offsets.length, next.offsets.length)
+    assert.ok(jpeg.data.subarray(0, jpeg.samples * 4).equals(next.data.subarray(0, next.samples * 4)))
     assert.equal(old.duration, next.duration)
     assert.equal(old.offsets.length, next.offsets.length)
     assert.ok(old.data.subarray(0, old.samples * 4).equals(next.data.subarray(0, next.samples * 4)))
@@ -31,7 +35,9 @@ test('Encoded image bytes for the same RGB565 pixels', async (t) => {
         (100 * (1 - after / before)).toFixed(1) +
         '% smaller · ' +
         patches +
-        ' patches'
+        ' patches · JPEG ' +
+        (jpeg.data.length - 4 * jpeg.samples) +
+        ' bytes'
     )
   }
   await report('Cinema', path.join(example('cinema'), 'flight.mp4'))

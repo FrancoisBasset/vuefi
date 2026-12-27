@@ -88,7 +88,7 @@ export function measuredTone(wav, channel = 0) {
 
 // A moving white square over two color fields. The frame at the top
 // remains easy to sample when the source is fit into different GOP modes.
-export async function makeHD(dir) {
+export async function makeHD(dir, compression = 'adaptive') {
   await ffmpeg(dir, [
     '-f',
     'lavfi',
@@ -127,7 +127,9 @@ export async function makeHD(dir) {
     )
     .replace(
       'src="./clip.mp4" controls width="480"',
-      'src="./hd.mov" controls width="800" storage="external" quality="hd" fps="30"'
+      compression === 'jpeg'
+        ? 'src="./hd.mov" controls width="800" storage="external" compression="jpeg"'
+        : 'src="./hd.mov" controls width="800" storage="external" quality="hd" fps="30"'
     )
     .replace('Device {{ uefi.audioDevice }}', 'Frame {{ player.currentFrame }}/{{ player.frameCount }}')
     .replace(

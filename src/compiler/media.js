@@ -26,6 +26,7 @@ const options = new Set([
   'src',
   'poster',
   'quality',
+  'compression',
   'fps',
   'storage',
   'ref',
@@ -155,7 +156,11 @@ function clip(ctx, src, video, storage, options) {
   if (!src.value.content.startsWith('.'))
     source.fail(src, 'Use a local relative media path inside the project.')
   const file = source.resolve(src.value.content, src, '')
-  const key = storage + ':' + (video ? `video:${options.quality}:${options.fps}:` : 'audio:') + file
+  const key =
+    storage +
+    ':' +
+    (video ? `video:${options.quality}:${options.fps}:${options.compression}:` : 'audio:') +
+    file
   if (build.clips.has(key)) return build.clips.get(key).id
   const fail = (message) => source.fail(src, message)
   try {
@@ -163,6 +168,7 @@ function clip(ctx, src, video, storage, options) {
     const id = build.id('clip')
     if (!video && !info.audio) fail('This file has no audio stream.')
     if (info.audio) build.features.add('AUDIO')
+    if (info.compression === 'jpeg') build.features.add('MJPEG')
     build.clips.set(key, { file, id, fail, storage, ...info })
     build.dependencies.add(file)
     return id
@@ -206,19 +212,27 @@ export function compileMedia(ctx, el, node, picture) {
       'Provide one src or nested <source> alternatives. Use :file for VFM, PCM WAV or MP3 audio.'
     )
   const quality = attr(el, 'quality'),
+    compression = attr(el, 'compression'),
     rate = attr(el, 'fps')
   let options
-  if (quality || rate) {
+  if (quality || rate || compression) {
     if (!video || file)
-      source.fail(quality || rate, 'Use quality and fps on a video with a local source, before conversion.')
-    if ((quality && !quality.value) || (rate && !rate.value))
-      source.fail(quality || rate, 'Set quality and fps to literal values.')
+      source.fail(
+        quality || rate || compression,
+        'Use quality, fps and compression on a video with a local source, before conversion.'
+      )
+    if ((quality && !quality.value) || (rate && !rate.value) || (compression && !compression.value))
+      source.fail(quality || rate || compression, 'Set quality, fps and compression to literal values.')
   }
   if (video) {
     try {
-      options = profile({ quality: quality?.value.content, fps: rate?.value.content })
+      options = profile({
+        quality: quality?.value.content,
+        fps: rate?.value.content,
+        compression: compression?.value.content
+      })
     } catch (e) {
-      source.fail(rate || quality || el, e.message)
+      source.fail(compression || rate || quality || el, e.message)
     }
   }
   let clipCode,
@@ -228,8 +242,10 @@ export function compileMedia(ctx, el, node, picture) {
     fileCode = expect(ctx, file, expr(ctx, source.expr(file.exp)), 'string')
     clipCode = '0'
     build.features.add('STREAM')
-    if (video) build.features.add('FILE_VIDEO')
-    else build.features.add('MP3')
+    if (video) {
+      build.features.add('FILE_VIDEO')
+      build.features.add('MJPEG')
+    } else build.features.add('MP3')
     build.features.add('VOLUMES')
     build.features.add('AUDIO')
   } else if (dynamicSrc) {

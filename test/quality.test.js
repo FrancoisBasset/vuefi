@@ -98,6 +98,14 @@ test('presentation timestamps preserve delayed audio and video in both direction
     const firstSound = clip.data.subarray(0, clip.samples * 4).findIndex((b) => b !== 0)
     assert.ok(firstSound >= 0)
     assert.ok(Math.abs((delayAudio ? 400 : 0) - firstSound / 192) < 1)
+    const jpeg = await convert({ ...info, compression: 'jpeg' })
+    assert.deepEqual(jpeg.data.subarray(0, jpeg.samples * 4), clip.data.subarray(0, clip.samples * 4))
+    assert.equal(jpeg.duration, clip.duration)
+    assert.equal(jpeg.offsets.length, clip.offsets.length)
+    if (!delayAudio) {
+      assert.ok(jpeg.offsets.slice(0, 6).every((offset) => offset === jpeg.offsets[0]))
+      assert.ok(jpeg.offsets[6] > jpeg.offsets[0])
+    }
   }
   await fs.writeFile(
     path.join(dir, 'App.vue'),

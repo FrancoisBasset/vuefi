@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.35.0 · Indexed JPEG video
+
+- Add [`compression="jpeg"`](docs/media.md#réduire-la-taille-dun-film) and `vuefi media --compression jpeg` for detailed films. Keep RGB565 adaptive compression as the default. Use the same audio track and timing in both modes.
+- Decode independent [VFM3 packets](docs/vfm.md#images-jpeg-de-vfm3) into the video buffer. Support embedded clips, streamed files and `:file`. Reuse the optional MIT-licensed JPEG decoder without pulling in PNG for video.
+- Exercise odd frame dimensions, corrupt packets and recovery. Compare the preview with independent decoded samples. Verify seeking, captions, moving images, pause, looping and both audio channels in firmware.
+
+
 ## 0.34.0 · Intrinsic sizes and flexible lines
 
 - Size elements from their live content with `min-content`, `max-content`, `fit-content` and `flex-basis: content`. Keep `inline-flex` compact in an ordinary parent.

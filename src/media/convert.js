@@ -1,4 +1,4 @@
-// The src pipeline converts to indexed RGB565 frames and stereo PCM on
+// The src pipeline converts to indexed video frames and stereo PCM on
 // the build host. Never invoke a shell or open a remote playlist.
 import { spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -6,6 +6,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { profile, videoSize, streamLead, timeLimit } from './profile.js'
 import { frameEncoder, frameTypes } from './frames.js'
+import { jpegFrames } from './jpeg.js'
 export { encodeFrame } from './frames.js'
 
 export const formats = new Map(
@@ -39,7 +40,7 @@ function toolError(tool, error) {
     : `${tool} failed. ${error?.message || 'Check the media file.'}`
 }
 export function identify(filename, video, options = {}) {
-  const { quality, fps } = profile(options)
+  const { quality, fps, compression } = profile(options)
   const format = formats.get(path.extname(filename).toLowerCase())
   if (!format)
     throw new Error('Use a local MP4, MOV, WebM, AVI, MKV, GIF, Ogg, WAV, FLAC, AAC or MP3 source.')
@@ -78,8 +79,11 @@ export function identify(filename, video, options = {}) {
     throw new Error(video ? 'No video stream in this file.' : 'No audio stream in this file.')
   if (Number(info.format?.duration) > timeLimit)
     throw new Error(`Media duration exceeds ${timeLimit} seconds. Use a shorter clip.`)
-  if (!film && (options.quality !== undefined || options.fps !== undefined))
-    throw new Error('Use quality and fps only with a video source.')
+  if (
+    !film &&
+    (options.quality !== undefined || options.fps !== undefined || options.compression !== undefined)
+  )
+    throw new Error('Use quality, fps and compression only with a video source.')
   const { width, height } = film ? videoSize(film, quality) : { width: 0, height: 0 }
   const { audioLead, videoLead } = streamLead(film, sound, fps)
   // Some codecs (notably Theora) omit identical trailing frames. The
@@ -87,7 +91,7 @@ export function identify(filename, video, options = {}) {
   const videoFrames =
     film && Number(film.duration) > 0 ? Math.round(Number(film.duration) * fps) + videoLead : 0
   if (videoFrames > fps * timeLimit) throw new Error('Video duration exceeds 240 seconds.')
-  return { input, width, height, audio, audioSamples, fps, videoFrames, audioLead, videoLead }
+  return { input, width, height, audio, audioSamples, fps, videoFrames, audioLead, videoLead, compression }
 }
 
 async function decode(input, args, accept) {
@@ -133,8 +137,37 @@ async function decode(input, args, accept) {
   }
 }
 
+async function encodeJPEG(media, layout, save) {
+  const { width, height, input } = media
+  const stream = jpegFrames(width * height * 3 + 4096, save)
+  const lead = media.videoLead ? ',tpad=start=' + media.videoLead + ':start_mode=add:color=black' : ''
+  await decode(
+    input,
+    [
+      '-map',
+      '0:v:0',
+      '-vf',
+      layout + lead,
+      '-threads',
+      '1',
+      '-c:v',
+      'mjpeg',
+      '-pix_fmt',
+      'yuvj420p',
+      '-q:v',
+      '3',
+      '-f',
+      'image2pipe'
+    ],
+    stream.write
+  )
+  stream.end()
+}
+
 export async function convert(media, remaining = limit, max = limit) {
   const { input, width, height, audio, fps } = media
+  const jpeg = width > 0 && media.compression === 'jpeg'
+  if (jpeg && media.legacy) throw new Error('JPEG video requires VFM3. Remove --vfm1.')
   const chunks = [],
     offsets = []
   let extended = false
@@ -146,7 +179,8 @@ export async function convert(media, remaining = limit, max = limit) {
       throw new Error(
         max === limit
           ? 'Embedded media exceeds 48 MiB per application. Use storage="external" or shorten the clip.'
-          : 'Converted media exceeds 256 MiB per application. Shorten the clip or reduce its dimensions.'
+          : 'Converted media exceeds 256 MiB per application. Shorten the clip or reduce its dimensions.' +
+              (jpeg || !width ? '' : ' Try compression="jpeg" for detailed video.')
       )
     chunks.push(data)
   }
@@ -158,7 +192,21 @@ export async function convert(media, remaining = limit, max = limit) {
     if (samples <= (media.audioLead || 0) || !Number.isInteger(samples) || samples > 48000 * timeLimit)
       throw new Error('Invalid or overlong audio stream.')
   }
-  if (width) {
+  const layout = `setpts=PTS-STARTPTS,fps=${fps}:round=near:eof_action=pass,scale=${width}:${height}:flags=bilinear,setsar=1`
+  if (jpeg) {
+    let previous
+    await encodeJPEG(media, layout, (frame) => {
+      if (offsets.length >= fps * timeLimit) throw new Error('Video duration exceeds 240 seconds.')
+      if (previous?.equals(frame)) offsets.push(offsets.at(-1))
+      else {
+        offsets.push(size)
+        const aligned = Buffer.alloc(frame.length + (frame.length & 1))
+        frame.copy(aligned)
+        previous = aligned.subarray(0, frame.length)
+        add(aligned)
+      }
+    })
+  } else if (width) {
     const frame = Buffer.alloc(width * height * 3)
     let used = 0
     const encode = frameEncoder(width * height, media.legacy)
@@ -171,18 +219,7 @@ export async function convert(media, remaining = limit, max = limit) {
     }
     await decode(
       input,
-      [
-        '-map',
-        '0:v:0',
-        '-vf',
-        `setpts=PTS-STARTPTS,fps=${fps}:round=near:eof_action=pass,scale=${width}:${height}:flags=bilinear,setsar=1`,
-        '-threads',
-        '1',
-        '-pix_fmt',
-        'rgb24',
-        '-f',
-        'rawvideo'
-      ],
+      ['-map', '0:v:0', '-vf', layout, '-threads', '1', '-pix_fmt', 'rgb24', '-f', 'rawvideo'],
       (chunk) => {
         let p = 0
         while (p < chunk.length) {
@@ -206,21 +243,27 @@ export async function convert(media, remaining = limit, max = limit) {
         }
       }
     )
-    if (used || offsets.length <= (media.videoLead || 0))
-      throw new Error('The video contains no complete frames.')
+    if (used) throw new Error('The video contains no complete frames.')
+  }
+  if (width) {
+    if (offsets.length <= (media.videoLead || 0)) throw new Error('The video contains no complete frames.')
     while (offsets.length < media.videoFrames) offsets.push(offsets.at(-1))
   }
   const duration = Math.max(Math.ceil(samples / 48), Math.ceil((offsets.length * 1000) / fps))
-  return { data: Buffer.concat(chunks, size), offsets, samples, duration, extended }
+  return { data: Buffer.concat(chunks, size), offsets, samples, duration, extended, jpeg }
 }
 
-// Both versions use a 32-byte header, PCM and a directory of byte positions.
+function version(clip) {
+  return clip.jpeg ? 3 : clip.extended ? 2 : 1
+}
+
+// All versions use a 32-byte header, PCM and a directory of byte positions.
 // A VFM1 clip is still emitted when no extended commands were selected.
 export function packMedia(media, clip) {
   const { width, height, fps } = media
   const { offsets, data, samples, duration } = clip
   const head = Buffer.alloc(32 + 4 * offsets.length)
-  head.write(clip.extended ? 'VFM2' : 'VFM1')
+  head.write('VFM' + version(clip))
   const values = [data.length, width, height, fps, offsets.length, samples, duration, ...offsets]
   values.forEach((value, i) => head.writeUInt32LE(value, 4 + 4 * i))
   return Buffer.concat([head, data])
@@ -292,7 +335,7 @@ _Alignas(4) static const u8 ${id}_data[] = {
 #embed "${id}.bin"
 };
 static const u32 ${id}_offsets[] = { ${offsets.join(',') || 0} };
-static const Clip ${id} = { ${id}_data, sizeof(${id}_data), ${id}_offsets, ${width}, ${height}, ${fps}, ${offsets.length}, ${samples}, ${duration}, 0, ${clip.extended ? 1 : 0} };
+static const Clip ${id} = { ${id}_data, sizeof(${id}_data), ${id}_offsets, ${width}, ${height}, ${fps}, ${offsets.length}, ${samples}, ${duration}, 0, ${clip.jpeg ? 'VFM_JPEG' : clip.extended ? 'VFM_ADAPTIVE' : 'VFM_PLAIN'} };
 `
   }
   if (preview) {
@@ -328,7 +371,7 @@ export async function makeMedia(name, options = {}) {
     throw e
   }
   options.report?.({
-    version: clip.extended ? 2 : 1,
+    version: version(clip),
     bytes: buffer.length,
     width: media.width,
     height: media.height,

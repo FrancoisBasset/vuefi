@@ -9,7 +9,7 @@ import { machine } from '../src/qemu.js'
 import { build, inspectEFI } from '../src/build.js'
 import { scratch, example } from './support.js'
 import { openVM } from './ovmf.js'
-import { makeHD } from './film.js'
+import { makeHD, ffmpeg } from './film.js'
 
 function measurements({ rgb, w }) {
   const values = [0xe7fa79, 0xa7ef89, 0xffad95, 0x83d6fe, 0xcf83fe].map((color) => {
@@ -30,7 +30,27 @@ test(
   async (t) => {
     const project = await scratch(t)
     let source = await fs.readFile(new URL('./fixtures/performance.vue', import.meta.url), 'utf8')
-    if (process.env.VUEFI_BENCH_HD === '1') {
+    if (['adaptive', 'jpeg'].includes(process.env.VUEFI_BENCH_VIDEO)) {
+      const mode = process.env.VUEFI_BENCH_VIDEO
+      await ffmpeg(project, [
+        '-f',
+        'lavfi',
+        '-i',
+        'mandelbrot=s=480x270:r=24',
+        '-t',
+        '4',
+        '-threads',
+        '1',
+        '-c:v',
+        'png',
+        'detail.mov'
+      ])
+      source = source.replace(
+        'src="./flight.mp4"',
+        'src="./detail.mov" storage="external" compression="' + mode + '"'
+      )
+      t.diagnostic('480 × 270, 24 fps external, Mandelbrot · ' + mode)
+    } else if (process.env.VUEFI_BENCH_HD === '1') {
       await makeHD(project)
       source = source.replace('src="./flight.mp4"', 'src="./hd.mov" quality="hd" fps="30" storage="external"')
       t.diagnostic('1280 × 720, 30 fps external, moving square')

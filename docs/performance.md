@@ -59,18 +59,33 @@ L’aperçu réutilise le tableau RGBA du client pour calculer le rectangle modi
 
 ## Taille des vidéos
 
-`npm run benchmark:media` compare l'ancien encodage et la compression adaptative sur les mêmes images. Le [script](../test/compression.js) utilise le film de `cinema`, une scène générée en RGB et quatre mires de FFmpeg. Il vérifie la durée, le nombre d'images, l'identité des échantillons audio et l'absence de surcoût pour les données vidéo. Les chiffres ci-dessous représentent les octets d'image, hors en-tête, index et PCM. La réduction du poids de l'ISO peut être moindre, notamment à cause de l'alignement des partitions.
+`npm run benchmark:media` compare l'ancien encodage, la compression adaptative et les JPEG indexés sur les mêmes sources. Le [script](../test/compression.js) utilise le film de `cinema`, une scène générée en RGB et quatre mires de FFmpeg. Il vérifie la durée, le nombre d'images, l'identité des échantillons audio et l'absence de surcoût des données adaptatives par rapport à VFM1. La colonne JPEG mesure une compression avec perte. Le test de fidélité [compare les pixels à une référence indépendante](../test/jpeg.test.js). Les chiffres ci-dessous représentent les octets d'image, hors en-tête, index et PCM. La réduction du poids de l'ISO peut être moindre, notamment à cause de l'alignement des partitions.
 
-| Source | VFM1 | Encodage adaptatif | Réduction |
-| --- | ---: | ---: | ---: |
-| Film du modèle | 2 652 470 | 2 511 946 | 5,3 % |
-| Carré sur une trame répétée | 1 891 060 | 70 912 | 96,3 % |
-| Barres et compteur | 1 926 726 | 58 312 | 97,0 % |
-| Mire mobile | 1 526 402 | 663 662 | 56,5 % |
-| Fractale animée | 7 043 364 | 5 203 176 | 26,1 % |
-| Dégradé en rotation | 2 269 678 | 394 062 | 82,6 % |
+| Source | VFM1 | Adaptatif | Gain adaptatif sur VFM1 | JPEG |
+| --- | ---: | ---: | ---: | ---: |
+| Film du modèle | 2 652 470 | 2 511 946 | 5,3 % | 758 478 |
+| Carré sur une trame répétée | 1 891 060 | 70 912 | 96,3 % | 633 398 |
+| Barres et compteur | 1 926 726 | 58 312 | 97,0 % | 510 154 |
+| Mire mobile | 1 526 402 | 663 662 | 56,5 % | 625 880 |
+| Fractale animée | 7 043 364 | 5 203 176 | 26,1 % | 850 700 |
+| Dégradé en rotation | 2 269 678 | 394 062 | 82,6 % | 136 244 |
 
 Ces chiffres sont reproductibles sur le poste de mesure. Le résultat varie avec le contenu, le profil et la version de FFmpeg. Une prise de vue bruitée peut n'offrir aucune répétition réutilisable. La conversion compare les candidats sur l'hôte, ce qui ajoute du calcul pendant le build. Les [tests du décodeur](../test/phrases.test.js) vérifient les pixels après retour en arrière et lors de la lecture simultanée de deux vidéos.
+
+## Coût du JPEG sur une scène détaillée
+
+Pour comparer les deux encodages, lancez `VUEFI_BENCH_VIDEO=adaptive npm run benchmark` puis `VUEFI_BENCH_VIDEO=jpeg npm run benchmark`. Le test génère quatre secondes de zoom sur une fractale de Mandelbrot en 480 × 270 à 24 images/s. Le film est lu sur l’ISO, sans périphérique audio. Voici les médianes de trois passages alternés par réglage dans QEMU TCG avec 256 Mio et un affichage de 1280 × 800.
+
+| Mesure | Adaptatif | JPEG |
+| --- | ---: | ---: |
+| Changements d’image par seconde, film | 24,2 | 24,0 |
+| Appels `onFrame` par seconde, film | 44,4 | 28,7 |
+| Changements d’image par seconde avec Canvas et SVG animés | 24,0 | 20,0 |
+| Place libre relevée par le firmware | 195 Mio | 195 Mio |
+| Taille du lecteur EFI sans le film | 163 328 octets | 228 864 octets |
+| `SizeOfImage` du lecteur | 1 785 856 octets | 1 867 776 octets |
+
+L’écart de poids du lecteur apparaît une fois par application. Le JPEG réduit nettement les données de cette scène. Sur une machine lente, les mises à jour de la scène graphique et le décodage peuvent dépasser le temps disponible par image. Essayez alors `quality="compact"`, réduisez `fps` ou gardez la compression adaptative lorsque le support est assez rapide.
 
 ## Vidéo et tracés simultanés
 

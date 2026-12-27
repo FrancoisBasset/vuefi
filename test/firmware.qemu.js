@@ -26,6 +26,7 @@ async function boot(t, name, background, media = 'folder', pointing = 'tablet') 
     if (name !== 'film')
       await fs.writeFile(path.join(project, 'App.vue'), film.replace('<video ', '<video storage="external" '))
   } else if (name === 'hd') await makeHD(project)
+  else if (name === 'jpeg') await makeHD(project, 'jpeg')
   else if (name === 'phrases') await makePhrases(project)
   else if (name === 'loop') await makeLoop(project)
   else if (name === 'mp3') await makeMP3(project)
@@ -1001,41 +1002,55 @@ test(
   }
 )
 
-test(
-  'OVMF · HD media on ISO uses indexed 30 fps images with matching seek and moving overlay',
-  { timeout: 90000 },
-  async (t) => {
-    const { ui, screen, keys, shot, capture } = await boot(t, 'hd', 0xffffff, 'cdrom', 'hda')
-    assert.ok(ui.find('Cinema 1280 × 720 · 30 fps'), ui.texts())
-    sameFrame(screen, ui)
-    const get = (frame, x, y) => frame.rgb[frame.w * y + x]
-    assert.equal(get(screen, 28, 380), 0xffffff)
-    await keys('b')
-    ui.app.key(98)
-    const middle = await waitForFrame(shot, ui)
-    assert.equal(get(middle, 28, 380), 0xff0000)
-    assert.equal(get(middle, 190, 380), 0xffffff)
-    await keys('k')
-    ui.app.key(107)
-    const next = await waitForFrame(shot, ui)
-    assert.ok(ui.texts().some((s) => s.startsWith('Frame 40/90 plays')))
-    assert.equal(get(next, 190, 380), 0xff)
-    assert.equal(get(next, 340, 380), 0xffffff)
-    assert.equal(get(next, 400, 442), 0x151515, 'English captions')
-    assert.equal(get(next, 400, 416), 0xff)
-    await capture('cinema-hd', next)
-    await keys('c')
-    ui.app.key(99)
-    const french = await waitForFrame(shot, ui)
-    assert.equal(get(french, 400, 416), 0x151515, 'French captions wrap to two lines')
-    assert.equal(get(french, 400, 442), 0x151515)
-    await capture('cinema-fr', french)
-    await keys('c')
-    ui.app.key(99)
-    const off = await waitForFrame(shot, ui)
-    assert.equal(get(off, 400, 442), 0xff, 'disabled captions')
-  }
-)
+for (const [kind, size, rate, target] of [
+  ['hd', '1280 × 720', 30, '40/90'],
+  ['jpeg', '480 × 270', 24, '32/72']
+])
+  test(
+    `OVMF · ${kind} media on ISO uses indexed ${rate} fps images with matching seek and moving overlay`,
+    { timeout: 90000 },
+    async (t) => {
+      const { ui, screen, keys, shot, capture, until, sound } = await boot(t, kind, 0xffffff, 'cdrom', 'hda')
+      assert.ok(ui.find(`Cinema ${size} · ${rate} fps`), ui.texts())
+      sameFrame(screen, ui)
+      const get = (frame, x, y) => frame.rgb[frame.w * y + x]
+      assert.equal(get(screen, 28, 380), 0xffffff)
+      await keys('b')
+      ui.app.key(98)
+      const middle = await waitForFrame(shot, ui)
+      assert.equal(get(middle, 28, 380), 0xff0000)
+      assert.equal(get(middle, 190, 380), 0xffffff)
+      await keys('k')
+      ui.app.key(107)
+      const next = await waitForFrame(shot, ui)
+      assert.ok(ui.texts().some((s) => s.startsWith(`Frame ${target} plays`)))
+      assert.equal(get(next, 190, 380), 0xff)
+      assert.equal(get(next, 340, 380), 0xffffff)
+      assert.equal(get(next, 400, 442), 0x151515, 'English captions')
+      assert.equal(get(next, 400, 416), 0xff)
+      await capture('cinema-' + kind, next)
+      await keys('c')
+      ui.app.key(99)
+      const french = await waitForFrame(shot, ui)
+      assert.equal(get(french, 400, 416), 0x151515, 'French captions wrap to two lines')
+      assert.equal(get(french, 400, 442), 0x151515)
+      await capture('cinema-' + kind + '-fr', french)
+      await keys('c')
+      ui.app.key(99)
+      const off = await waitForFrame(shot, ui)
+      assert.equal(get(off, 400, 442), 0xff, 'disabled captions')
+      if (kind === 'jpeg') {
+        await keys('s')
+        await until((f) => get(f, 120, 110) === 0xff0000, 'VFM3 rewind')
+        await keys('spc')
+        await until((f) => get(f, 120, 110) === 0xff, 'VFM3 scene change')
+        await keys('spc')
+        await until((f) => f.rgb.includes(0xbbeedd), 'VFM3 pause')
+        const wav = await sound()
+        for (const channel of [0, 1]) assert.ok(Math.abs(measuredTone(wav, channel) - 600) < 4)
+      }
+    }
+  )
 
 test(
   'OVMF · VFM2 seeks rebuild two independent films on ISO from bounded patch chains',
