@@ -20,6 +20,9 @@ static void set_clock(int year, int month, int day, int hour, int minute, int se
 #else
 #include "efi.h"
 #include "pointer.h"
+#if USE_DEVICES
+#include "devices.h"
+#endif
 #if USE_AUDIO
 #include "output.h"
 #endif
@@ -221,6 +224,10 @@ static Status run(void) {
         }
         if (!fault && audio_active()) pump_audio();
         if (dac.error || hd.error) {
+#if USE_DEVICES
+            if (hd.error) hw_stage(hd.handle, L"HD Audio", L"Output setup or DMA stalled");
+            if (dac.error) hw_stage(dac.handle, L"AC97", L"Output DMA stalled");
+#endif
             close_audio();
             sys.audio = 0;
             sys.audio_device = L"Unavailable";
@@ -280,6 +287,9 @@ Status efi_main(Handle handle, System *system) {
 #endif
 #if USE_TIME
     refresh_clock();
+#endif
+#if USE_DEVICES
+    scan_hardware();
 #endif
 #if USE_AUDIO
     open_audio();

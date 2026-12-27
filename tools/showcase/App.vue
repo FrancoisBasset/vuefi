@@ -2,7 +2,7 @@
 // This is an ordinary VueFI launcher. The bundled gallery keeps app
 // choices explicit so the firmware decides whether it can start each EFI.
 const page = ref(0)
-const tabs = ['Media & play', 'Tools & design', 'First steps']
+const tabs = ['Media & play', 'Tools & design', 'First steps', 'Hardware']
 const apps = [
   { name: 'Field kit', note: 'Forms, graphics and tables', tint: '#90e3c4' },
   { name: 'First light', note: 'Video, sound and captions', tint: '#9ac6ef' },
@@ -27,7 +27,8 @@ const apps = [
   { name: 'File explorer', note: 'Directories and volumes', tint: '#c4b8ff' },
   { name: 'Diagnostics', note: 'Firmware and display', tint: '#90e3c4' },
   { name: 'Night Shift', note: 'A logic puzzle', tint: '#e9c688' },
-  { name: 'Boot menu', note: 'Launch other EFI tools', tint: '#9ac6ef' }
+  { name: 'Boot menu', note: 'Launch other EFI tools', tint: '#9ac6ef' },
+  { name: 'Hardware report', note: 'PCI devices and audio', tint: '#90e3c4' }
 ]
 
 function open(index) {
@@ -54,6 +55,7 @@ function open(index) {
   if (index === 20) uefi.launch('/EFI/explorer.efi')
   if (index === 21) uefi.launch('/EFI/diagnostics.efi')
   if (index === 22) uefi.launch('/EFI/game.efi')
+  if (index === 24) uefi.launch('/EFI/devices.efi')
   if (index === 23) uefi.launch('/EFI/boot.efi')
 }
 
@@ -70,8 +72,9 @@ function shortcut(key) {
     @keydown.f3="page = 2"
     @keydown.f4="uefi.launch('/EFI/studio.efi')"
     @keydown.f5="uefi.launch('/EFI/testcard.efi')"
-    @keydown.left.prevent="page = (page + 2) % 3"
-    @keydown.right.prevent="page = (page + 1) % 3"
+    @keydown.f6="page = 3"
+    @keydown.left.prevent="page = (page + tabs.length - 1) % tabs.length"
+    @keydown.right.prevent="page = (page + 1) % tabs.length"
   >
     <article>
       <header>
@@ -82,7 +85,7 @@ function shortcut(key) {
         <h1>VueFI</h1>
         <p>App gallery</p>
         <div class="space" />
-        <p class="badge">26 APPS / UEFI x64</p>
+        <p class="badge">27 APPS / UEFI x64</p>
         <button class="studio" @click="uefi.launch('/EFI/studio.efi')">F4 · Cue Studio</button>
         <button class="check" @click="uefi.launch('/EFI/testcard.efi')">F5 · Signal</button>
       </header>
@@ -94,13 +97,13 @@ function shortcut(key) {
           :class="{ active: page === i }"
           @click="page = i"
         >
-          F{{ i + 1 }} · {{ tab }}
+          F{{ i < 3 ? i + 1 : i + 3 }} · {{ tab }}
         </button>
       </nav>
       <section>
         <button
           class="entry"
-          v-for="i in 8"
+          v-for="i in Math.min(8, apps.length - page * 8)"
           :key="page * 8 + i"
           :id="'app' + i"
           @click="open(page * 8 + i - 1)"

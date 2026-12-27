@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.62.0 · See what the firmware actually finds
+
+- Add the [devices starter](docs/devices.md), PCI inventory, audio initialization stages and a confirmed report export to an explicitly chosen writable volume.
+- Inspect host controllers and codec IDs with `vuefi devices`, `vuefi audio` and `vuefi network`. Host output and firmware results are independent.
+- Add a Hardware tab to the showcase and test two consecutive, non-overwriting exports in OVMF.
+
 ## 0.61.1 · Calibrate the six-second signal
 
 - Fix the [Signal check](docs/testcard.md) film so the hand makes one revolution per loop. Earlier versions showed three turns in the same six seconds.

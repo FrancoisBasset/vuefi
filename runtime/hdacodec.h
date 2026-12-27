@@ -84,6 +84,10 @@ static Route hd_route(u32 present) {
         hd.codec = address;
         u32 vendor = param(0, 0);
         if (!vendor || vendor == 0xffffffffu) continue;
+#if USE_DEVICES
+        Hardware *d = hardware(hd.handle);
+        if (d && !r.pin) hw_id(d->codec, vendor >> 16, vendor);
+#endif
         int first, groups = children(0, &first);
         for (int group = first; group < first + groups && !hd.error; group++)
             if ((param(group, HD_GROUP) & 255) == 1) hd_find_pins(&r, group);

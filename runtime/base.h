@@ -149,6 +149,9 @@ static struct {
     int volume, volume_count;
     VolumeEntry volumes[VOLUME_CAP];
 } sys;
+#if USE_DEVICES
+#include "inventory.h"
+#endif
 static u32 *pixels;
 static void open_entry(int index);
 static void parent_dir(void);

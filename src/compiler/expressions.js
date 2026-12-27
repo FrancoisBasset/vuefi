@@ -67,6 +67,19 @@ function firmware(ctx, n, field) {
     case 'audioDevice':
       features.add('AUDIO')
       return str('sys.audio_device')
+    case 'devices':
+      features.add('DEVICES')
+      features.add('AUDIO')
+      return {
+        type: 'array',
+        item: 'hardware',
+        code: 'pci_inventory',
+        length: 'num_pci_devices',
+        firmware: true
+      }
+    case 'devicesTruncated':
+      features.add('DEVICES')
+      return bool('device_limit')
     case 'volume':
       features.add('VOLUMES')
       features.add('FILES')
@@ -199,6 +212,11 @@ function member(ctx, n) {
       if (field.code?.startsWith('element_metric(')) ctx.build.features.add('SCROLLING')
       return field
     }
+  }
+  if (object.type === 'hardware') {
+    if (['type', 'id', 'codec', 'driver', 'status', 'state'].includes(p)) return str(object.code + '.' + p)
+    if (p === 'classId') return str(object.code + '.class_id')
+    if (['rate', 'pin', 'dac', 'mixer'].includes(p)) return num(object.code + '.' + p)
   }
   if (object.type === 'volume') {
     if (['name', 'label', 'prefix'].includes(p)) return str(object.code + '.' + p)

@@ -8,7 +8,8 @@ Un projet VueFI commence par un fichier `App.vue`. Le compilateur transforme sa 
 | --- | --- |
 | Voir et entendre une application sans compiler | [Téléchargez le kit](kit.md). Démarrez `testcard.iso` et appuyez sur **V**. |
 | Créer et modifier votre premier écran | [Suivez le guide](guide.md) pour installer la CLI, essayer un composant et construire l’ISO. |
-| Choisir une application de référence | [Explorez les 26 modèles](examples.md) ou lancez `npx vuefi new --list`. |
+| Identifier une carte audio ou réseau | [Diagnostic matériel](devices.md) sur le PC hôte et dans le firmware. |
+| Choisir une application de référence | [Explorez les 27 modèles](examples.md) ou lancez `npx vuefi new --list`. |
 | Vérifier une balise, un format ou un événement | [Consultez la matrice de compatibilité](compatibility.md). |
 | Démarrer sur une machine virtuelle ou une clé USB | [Préparez le support UEFI](uefi.md). Les images sont non signées et ciblent x86-64. |
 

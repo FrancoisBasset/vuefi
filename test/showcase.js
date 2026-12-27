@@ -35,6 +35,7 @@ const apps = [
   ['game', 0x19172a],
   ['boot', 0x101725],
   ['studio', 0x10181b],
+  ['devices', 0x10232c],
   ['testcard', 0xe6e5dc]
 ]
 const dist = path.join(showcase, 'dist')
@@ -82,6 +83,7 @@ test('OVMF · start and return from every app on the same USB image', { timeout:
   await capture('showcase-usb', await waitForFrame(shot, ui))
   for (const [index, [name, color]] of apps.entries()) {
     if (name === 'studio') await keys('f4')
+    else if (name === 'devices') await keys('f6', '1')
     else if (name === 'testcard') await keys('f5')
     else {
       if (index % 8 === 0) await keys('f' + (1 + Math.floor(index / 8)))

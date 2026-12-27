@@ -65,12 +65,16 @@ static int dac_claim(Handle handle) {
     PciIo *io = protocol(handle, &pci_io_id);
     u32 id = 0;
     if (!io || io->config(io, 2, 0, 1, &id) || id != 0x24158086) return 0;
+    AUDIO_STAGE(handle, L"AC97", L"PCI handle in use");
     if (bs->open_protocol(handle, &pci_io_id, (void **)&io, image_handle, handle, 0x10)) return 0;
     dac.io = io;
     dac.handle = handle;
+    AUDIO_STAGE(handle, L"AC97", L"Cannot enable I/O");
     if (io->attrs(io, 0, 0, &dac.previous) || io->attrs(io, 2, 0x100, 0)) return 0;
     dac.changed = 1;
+    AUDIO_STAGE(handle, L"AC97", L"Controller busy");
     if (dac_read(1, DAC_CONTROL, 0) || dac_read(1, 0x0b, 0) || dac_read(1, 0x2b, 0)) return 0;
+    AUDIO_STAGE(handle, L"AC97", L"Cannot initialize PCM / DMA");
     dac.mix[0] = dac_read(0, 0x02, 1);
     dac.mix[1] = dac_read(0, 0x18, 1);
     dac.old_base = dac_read(1, DAC_BASE, 2);
@@ -86,6 +90,11 @@ static int dac_claim(Handle handle) {
     }
     if (io->attrs(io, 2, 0x400, 0)) return 0;
     dac.owned = 1;
+    AUDIO_STAGE(handle, L"AC97", L"Ready");
+#if USE_DEVICES
+    Hardware *dev = hardware(handle);
+    if (dev) dev->rate = 48000;
+#endif
     return 1;
 }
 static int dac_open(void) {

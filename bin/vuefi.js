@@ -24,6 +24,9 @@ ${badge}     From a Vue component to bare metal.
   ${mint('vuefi build')} [dir] [--no-iso]           Write dist/EFI/BOOT/BOOTX64.EFI and dist/vuefi.iso
   ${mint('vuefi run')} [dir] [--media usb]          Build and boot under QEMU + OVMF
   ${mint('vuefi media')} <file>                     Create a .vfm for a runtime file picker
+  ${mint('vuefi devices')}                          List host audio and network controllers
+  ${mint('vuefi audio')}                            Inspect audio devices and codecs
+  ${mint('vuefi network')}                          Inspect network controllers
   ${mint('vuefi doctor')}                           Check installed tools
   ${mint('vuefi help')}                             Show this guide
 
@@ -124,7 +127,7 @@ async function main() {
   const [command = 'help', arg] = positionals
   if (values.version) return log(version)
   if (values.help || command === 'help') return help()
-  if (positionals.length > 2 || (command === 'doctor' && arg))
+  if (positionals.length > 2 || (['doctor', 'network', 'audio', 'devices'].includes(command) && arg))
     throw new Error('Unexpected argument. See vuefi help.')
   if (
     (command !== 'new' && (values.yes || values.template !== undefined || values.list)) ||
@@ -140,6 +143,15 @@ async function main() {
   )
     throw new Error('Option unavailable for ' + command + '. See vuefi help.')
   if (command === 'doctor') return doctor()
+  if (['devices', 'audio', 'network'].includes(command)) {
+    const { inspectDevices } = await import('../src/devices.js')
+    log(badge + '   Host hardware · ' + process.platform)
+    const lines = process.platform === 'linux' ? await inspectDevices(command) : []
+    for (const line of lines) log('  ' + line)
+    if (!lines.length) log('  No matching hardware reported. Host inspection requires Linux sysfs.')
+    log('  UEFI drivers can differ. Boot the devices starter for a firmware report.')
+    return
+  }
   if (command === 'media') {
     if (!arg) throw new Error('Choose a local file, e.g. vuefi media sunrise.mp4.')
     const { makeMedia } = await import('../src/media/convert.js')

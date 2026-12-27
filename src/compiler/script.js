@@ -137,6 +137,7 @@ function initial(ctx, init, id) {
     source.fail(init, 'A component in v-for must be stateless. Keep its refs in the parent.')
   if (mutable && arg.type === 'NullLiteral') return templateRef(ctx, id)
   const value = expr(ctx, mutable ? arg : init)
+  if (!mutable && value.firmware) return value
   if (!mutable && ['context', 'gradient', 'imagedata', 'channels'].includes(value.type)) {
     if (value.init) build.init.push(value.init)
     return { ...value, code: value.handle || value.code, init: undefined }
@@ -236,6 +237,10 @@ function firmwareCall(ctx, n) {
   const field = property(n.callee),
     args = n.arguments
   const { features } = ctx.build
+  if (field === 'exportDiagnostics' && args.length === 1) {
+    for (const f of ['DEVICES', 'REPORT', 'VOLUMES', 'AUDIO']) features.add(f)
+    return `export_report(${expect(ctx, args[0], expr(ctx, args[0]), 'number')});`
+  }
   if (field === 'setPointerSpeed' && args.length === 2) {
     const settings = args.map((p) => expect(ctx, p, expr(ctx, p), 'number'))
     return `pointer_tune(${settings.join(',')});`

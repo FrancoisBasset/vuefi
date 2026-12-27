@@ -18,6 +18,11 @@ struct PciIo {
 };
 _Static_assert(__builtin_offsetof(PciIo, attrs) == 15 * 8, "PCI I/O ABI");
 static const Guid pci_io_id = {0x4cf5b200, 0x68b8, 0x4ca5, {0x9e, 0xec, 0xb2, 0x3e, 0x3f, 0x50, 0x02, 0x9a}};
+#if USE_DEVICES
+#define AUDIO_STAGE(handle, driver, stage) hw_stage((handle), (driver), (stage))
+#else
+#define AUDIO_STAGE(handle, driver, stage) ((void)0)
+#endif
 enum {
     AUDIO_PERIOD = 960,
     // Reserve half the ring. At 48 kHz this covers 320 ms of slow

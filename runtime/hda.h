@@ -134,14 +134,18 @@ static void hd_close(void) {
 static int hd_claim(Handle handle) {
     PciIo *io = protocol(handle, &pci_io_id);
     u32 id = 0, class = 0;
-    if (!io || io->config(io, 2, 0, 1, &id) || (id & 65535) != 0x8086 || io->config(io, 2, 8, 1, &class) ||
-        (class >> 8) != 0x040300)
+    if (!io || io->config(io, 2, 0, 1, &id) || io->config(io, 2, 8, 1, &class) || (class >> 16) != 0x0403)
         return 0;
+    AUDIO_STAGE(handle, L"HD Audio", L"Unsupported controller");
+    if ((id & 65535) != 0x8086 || (class >> 8) != 0x040300) return 0;
+    AUDIO_STAGE(handle, L"HD Audio", L"PCI handle in use");
     if (bs->open_protocol(handle, &pci_io_id, (void **)&io, image_handle, handle, 0x10)) return 0;
     hd.io = io;
     hd.handle = handle;
+    AUDIO_STAGE(handle, L"HD Audio", L"Cannot enable MMIO");
     if (io->attrs(io, 0, 0, &hd.attributes) || io->attrs(io, 2, 0x200, 0)) return 0;
     hd.changed = 1;
+    AUDIO_STAGE(handle, L"HD Audio", L"Global control or reset");
     hd.original = hd_read(HD_GCTL, 2);
     if (hd.error || (hd.original & ~1u)) return 0;
     if (!(hd.original & 1)) {
@@ -151,17 +155,27 @@ static int hd_claim(Handle handle) {
         if (!hd_wait(HD_GCTL, 2, 1, 1)) return 0;
         bs->stall(1000);
     }
+    AUDIO_STAGE(handle, L"HD Audio", L"Controller busy or no output stream");
     if (!hd_idle()) return 0;
     u32 present = hd_read(HD_STATE, 1);
+    AUDIO_STAGE(handle, L"HD Audio", L"No codec presence bits");
+#if USE_DEVICES
+    Hardware *dev = hardware(handle);
+    if (dev) hw_hex(dev->state, present, 4);
+#endif
     if (!present || hd.error) return 0;
+    AUDIO_STAGE(handle, L"HD Audio", L"Cannot map DMA buffer");
     if (io->alloc(io, 0, 4, HD_PAGES, (void **)&hd.ring, 0)) return 0;
     u64 size = sizeof(HdRing);
     if (io->map(io, 2, hd.ring, &size, &hd.address, &hd.mapping)) return 0;
     hd.mapped = 1;
     if (size < sizeof(HdRing) || hd.address > 0x100000000ULL - size || (hd.address & 127)) return 0;
     memset(hd.ring, 0, sizeof(HdRing));
+    AUDIO_STAGE(handle, L"HD Audio", L"Command ring unavailable");
     if (io->attrs(io, 2, 0x400, 0) || !hd_commands()) return 0;
+    AUDIO_STAGE(handle, L"HD Audio", L"Codec command timeout");
     Route route = hd_route(present);
+    if (!hd.error) AUDIO_STAGE(handle, L"HD Audio", L"No compatible analog path");
     if (!route.pin || hd.error) return 0;
     hd.format = route.format;
     hd.period = hd.format & 0x4000 ? 882 : AUDIO_PERIOD;
@@ -170,11 +184,20 @@ static int hd_claim(Handle handle) {
             hd.address + __builtin_offsetof(HdRing, samples) + i * sizeof(hd.ring->samples[0]);
         hd.ring->entries[i].bytes = hd.period * 4;
     }
+    AUDIO_STAGE(handle, L"HD Audio", L"Cannot read output registers");
     hd.old_last = hd_read(hd.stream + SD_LAST, 1);
     hd.old_format = hd_read(hd.stream + SD_FORMAT, 1);
     if (hd.error) return 0;
     hd.route = route;
     hd.prepared = 1;
+    AUDIO_STAGE(handle, L"HD Audio", L"Ready");
+#if USE_DEVICES
+    if (dev) {
+        dev->rate = hd.period * 50;
+        dev->pin = route.pin;
+        dev->dac = route.dac;
+    }
+#endif
     return 1;
 }
 static int hd_open(void) {

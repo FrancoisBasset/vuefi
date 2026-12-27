@@ -20,8 +20,23 @@ const cli = (cwd, ...args) =>
 test('help, version, diagnostics and invalid options work without a project', async (t) => {
   const dir = await scratch(t)
   const { stdout } = await cli(dir, 'help')
-  for (const command of ['new', 'dev', 'run', 'build', 'check', 'doctor', 'help'])
+  for (const command of [
+    'new',
+    'dev',
+    'run',
+    'build',
+    'check',
+    'doctor',
+    'devices',
+    'network',
+    'audio',
+    'help'
+  ])
     assert.ok(stdout.includes('vuefi ' + command))
+  for (const command of ['devices', 'network', 'audio']) {
+    assert.match((await cli(dir, command)).stdout, /Host hardware/)
+    await assert.rejects(() => cli(dir, command, 'extra'), /Unexpected argument/)
+  }
   assert.match((await cli(dir, '--version')).stdout, /^\d+\.\d+\.\d+/)
   assert.match((await cli(dir, 'doctor')).stdout, /OVMF/)
   await assert.rejects(() => cli(dir, 'build'), /App.vue/)

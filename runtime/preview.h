@@ -22,6 +22,11 @@ static u8 *bitmap_alloc(int id, u32 bytes) {
 static void bitmap_free(const u8 *bytes) {}
 #endif
 #include "memory_files.h"
+#if USE_REPORT
+static void export_report(int index) {
+    sys.status = L"Preview only - no volume written";
+}
+#endif
 #define EXPORT(name) __attribute__((export_name(#name)))
 typedef struct {
     void *ptr;
@@ -43,6 +48,13 @@ EXPORT(init) u32 *init(int width, int height) {
     sys.pointer = 1;
     sys.audio = 1;
     sys.audio_device = L"Web Audio";
+#if USE_DEVICES
+    num_pci_devices = device_limit = 0;
+    Hardware *simulated = hw_add(0, 0, 0, L"Preview");
+    simulated->driver = L"Web Audio";
+    simulated->status = L"Simulated output";
+    simulated->rate = 48000;
+#endif
     copy(sys.version, L"2.10", COUNT(sys.version));
 #if USE_VOLUMES
     scan_volumes();

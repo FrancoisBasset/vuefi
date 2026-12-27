@@ -160,10 +160,12 @@ struct File {
     Status (*close)(File *);
     void *remove;
     Status (*read)(File *, u64 *, void *);
-    void *write;
+    Status (*write)(File *, u64 *, void *);
     Status (*position)(File *, u64 *);
     Status (*seek)(File *, u64);
     Status (*info)(File *, const Guid *, u64 *, void *);
+    void *set_info;
+    Status (*flush)(File *);
 };
 typedef struct Volume Volume;
 struct Volume {

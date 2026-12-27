@@ -1,6 +1,6 @@
 {
   "name": "vuefi",
-  "version": "0.61.1",
+  "version": "0.62.0",
   "description": "Build standalone UEFI applications from Vue-style components",
   "type": "module",
   "license": "MIT",
@@ -45,7 +45,7 @@
   "scripts": {
     "test": "node test/index.js",
     "test:virtualbox": "node test/virtualbox.js",
-    "test:uefi": "node test/firmware.qemu.js",
+    "test:uefi": "node test/firmware.qemu.js && node test/devices.qemu.js",
     "dev": "node bin/vuefi.js dev examples/counter",
     "build": "node bin/vuefi.js build examples/counter",
     "gallery": "node tools/gallery.js",

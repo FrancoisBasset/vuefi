@@ -1,0 +1,71 @@
+// Host-only, read-only hints. Firmware may expose different handles.
+// Deliberately skip addresses, serials, Wi-Fi names and configuration.
+import fs from 'node:fs/promises'
+import path from 'node:path'
+
+const types = new Map([
+  ['0401', 'Audio'],
+  ['0403', 'HD Audio'],
+  ['0480', 'Multimedia'],
+  ['0200', 'Ethernet'],
+  ['0280', 'Network']
+])
+
+async function list(dir) {
+  return fs.readdir(dir).catch(() => [])
+}
+
+async function read(file) {
+  return (await fs.readFile(file, 'utf8').catch(() => '')).trim()
+}
+
+async function hex(dir, attr, digits = 4) {
+  const value = (await read(path.join(dir, attr))).replace(/^0x/i, '')
+  return value.length === digits && /^[\da-f]+$/i.test(value) ? value.toUpperCase() : '?'
+}
+
+export async function inspectDevices(group, root = '/') {
+  const lines = []
+  const pci = path.join(root, 'sys/bus/pci/devices')
+  for (const entry of (await list(pci)).sort()) {
+    const dir = path.join(pci, entry)
+    const code = await hex(dir, 'class', 6)
+    const kind = types.get(code.slice(0, 4))
+    if (
+      !kind ||
+      (group === 'network' && !code.startsWith('02')) ||
+      (group === 'audio' && !code.startsWith('04'))
+    )
+      continue
+    const id = (await hex(dir, 'vendor')) + ':' + (await hex(dir, 'device'))
+    const driver = path.basename(await fs.readlink(path.join(dir, 'driver')).catch(() => ''))
+    lines.push(
+      `${kind.padEnd(12)} ${id}   class ${code}   ${/^[\w.-]+$/.test(driver) ? driver : 'no host driver'}`
+    )
+  }
+  if (group !== 'network') {
+    const alsa = path.join(root, 'proc/asound')
+    for (const card of (await list(alsa)).filter((c) => /^card\d+$/.test(c)).sort()) {
+      const dir = path.join(alsa, card)
+      for (const file of (await list(dir)).filter((f) => /^codec#\d+$/.test(f))) {
+        const data = await read(path.join(dir, file))
+        const name = data.match(/^Codec: ([\w .+/-]{1,60})$/m)?.[1]
+        const id = data.match(/^Vendor Id: 0x([\da-f]{4})([\da-f]{4})$/im)
+        if (name && id) lines.push(`Codec        ${id[1].toUpperCase()}:${id[2].toUpperCase()}   ${name}`)
+      }
+    }
+    const usb = path.join(root, 'sys/bus/usb/devices')
+    for (const entry of await list(usb)) {
+      if (!entry.includes(':')) continue
+      const dir = path.join(usb, entry)
+      if (
+        (await hex(dir, 'bInterfaceClass', 2)) !== '01' ||
+        (await hex(dir, 'bInterfaceSubClass', 2)) !== '01'
+      )
+        continue
+      const parent = path.join(usb, entry.split(':')[0])
+      lines.push(`USB Audio    ${await hex(parent, 'idVendor')}:${await hex(parent, 'idProduct')}`)
+    }
+  }
+  return lines
+}

@@ -34,7 +34,8 @@ export const templates = new Map([
   ['forms', 'Flight plan · controls, validation and modal review'],
   ['cinema', 'First light · video and sound · requires FFmpeg'],
   ['studio', 'Waveform and frame markers · requires FFmpeg'],
-  ['testcard', 'Movie, stereo and pointer checks · no FFmpeg needed']
+  ['testcard', 'Movie, stereo and pointer checks · no FFmpeg needed'],
+  ['devices', 'PCI audio and network report · export to a test drive']
 ])
 const examples = fileURLToPath(new URL('../examples/', import.meta.url))
 // Keep the numbers shown in the wizard in sync with the standalone list.
@@ -43,7 +44,10 @@ const groups = [
   ['Video and audio', ['testcard', 'cinema', 'studio', 'audio', 'library']],
   ['Forms and documents', ['forms', 'widgets', 'fieldbook', 'editor']],
   ['Graphics and games', ['motion', 'orbits', 'sketch', 'viewer', 'game', 'lantern']],
-  ['Firmware tools', ['dashboard', 'diagnostics', 'pulse', 'explorer', 'setup', 'boot', 'departure']]
+  [
+    'Firmware tools',
+    ['dashboard', 'diagnostics', 'pulse', 'explorer', 'setup', 'boot', 'departure', 'devices']
+  ]
 ]
 const names = groups.flatMap(([, items]) => items)
 
