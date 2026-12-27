@@ -31,6 +31,7 @@ div { height: 130px; overflow: auto; gap: 8px; }
 - Utilisez un identifiant unique. La cible reçoit le focus si elle est interactive. Sinon, VueFI cherche le premier contrôle de son contenu.
 - Pour réutiliser plusieurs écrans, passez des composants importés à [`component :is`](reactivity.md). `v-if` retire les éléments de l’écran. `v-show` conserve les contrôles masqués.
 - `<a href="/EFI/Tools/Demo.efi">Ouvrir</a>` demande au firmware de lancer une application disponible sur le volume. Prévoyez le fichier sur le support. Utilisez des exécutables de confiance. La [prévisualisation](uefi.md) indique la demande sans lancer de programme.
+- Donnez un `target` au lien et le même `name` à un `iframe` pour ouvrir un fichier du projet. La [régie miniature](navigation.md) alterne entre une vidéo et un son dans le même cadre.
 - `area` dans une [carte d’image](documents.md#images-et-navigation) accepte les mêmes destinations. Les URL réseau ne sont pas disponibles.
 
 [Référence des composants](compatibility.md#html) · [Exemples complets](examples.md)

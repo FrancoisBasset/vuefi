@@ -170,12 +170,18 @@ function listen(ctx, el, p, node, listeners) {
     name = p.arg?.content
   if (
     !p.arg?.isStatic ||
-    (!supportedEvents.has(name) && !((el.styleTag || el.tag) === 'img' && ['load', 'error'].includes(name)))
+    (!supportedEvents.has(name) &&
+      !((el.styleTag || el.tag) === 'img' && ['load', 'error'].includes(name)) &&
+      !(el.tag === 'iframe' && name === 'load'))
   )
     source.fail(p, 'Unsupported event. See docs/syntax.md.')
   if (['copy', 'select'].includes(name) && !['input', 'textarea'].includes(el.tag))
     build.features.add('SELECTION')
   if (name === 'scroll') build.features.add('SCROLLING')
+  if (name === 'load' && el.tag === 'iframe') {
+    build.features.add('FRAME_LOAD')
+    build.view.push(`if(action<0)${node}->state=state_for(${node}->key);`)
+  }
   const code = 'EV_' + name.toUpperCase()
   const conditions = [],
     effects = ['ev.handled=1;']

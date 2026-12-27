@@ -9,6 +9,21 @@ import { root, scratch, preview, makeRecipe } from './support.js'
 // Interact with the source as published. An example can compile yet
 // still be unusable if focus, scrolling or value propagation regresses.
 const recipes = {
+  navigation(ui) {
+    assert.ok(ui.find('Source 1') && ui.id('image').focused && ui.find('./card.mp4'))
+    ui.app.key(9)
+    ui.app.key(13)
+    assert.ok(ui.id('son').focused && ui.find('Source 2') && ui.find('./tone.wav'))
+    ui.app.key(9)
+    ui.app.key(13)
+    const at = ui.app.pcm(4096, 0)
+    assert.ok(at && new Int16Array(ui.app.memory.buffer, at, 8192).some((s) => s !== 0))
+    ui.tap('son')
+    assert.ok(ui.find('Source 2') && ui.app.pcm(16, 0))
+    ui.tap('image')
+    assert.ok(ui.find('Source 3') && ui.find('24 images/s'))
+    assert.equal(ui.app.pcm(16, 0), 0)
+  },
   alignment(ui) {
     assert.equal(ui.id('a').x, ui.id('strip').x)
     const y = ui.id('toggle').y,
@@ -303,6 +318,7 @@ test('all documented Vue components compile, including the two-file example', as
   for (const file of ['README.md', ...docs]) {
     const md = await fs.readFile(path.join(root, file), 'utf8')
     const dir = await scratch(t)
+    if (file === 'docs/navigation.md') await makeRecipe(dir, 'navigation')
     if (file === 'docs/testcard.md') await makeRecipe(dir, 'testcard')
     if (file === 'docs/mp4.md') await makeRecipe(dir, 'mp4')
     if (file === 'docs/captions.md') await makeRecipe(dir, 'captions')

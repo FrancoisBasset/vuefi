@@ -42,6 +42,7 @@ async function boot(t, name, background, media = 'folder', pointing = 'tablet') 
     [
       'flex',
       'alignment',
+      'navigation',
       'relations',
       'timetable',
       'generated',
@@ -1996,6 +1997,27 @@ test(
     for (const code of [9, 13, 9, 13]) ui.app.key(code)
     assert.ok(ui.id('first').x < ui.id('last').x && !ui.id('info').hidden)
     assert.equal(ui.id('crop').w, width)
+    await waitForFrame(shot, ui)
+  }
+)
+
+test(
+  'OVMF · named links replace an MP4 with a WAV and restore the picture on an ISO',
+  { timeout: 110000 },
+  async (t) => {
+    const { ui, shot, keys, capture } = await boot(t, 'navigation', 0xe8eef4, 'cdrom', 'hda')
+    assert.ok(ui.find('Source 1') && ui.find('./card.mp4') && ui.id('image').focused)
+    await capture('navigation-card', await waitForFrame(shot, ui))
+    await keys('tab', 'ret', 'ret')
+    ui.app.key(9)
+    ui.app.key(13)
+    ui.app.key(13)
+    assert.ok(ui.find('Source 2') && ui.find('./tone.wav') && ui.id('son').focused)
+    await capture('navigation-signal', await waitForFrame(shot, ui))
+    await keys('left', 'ret')
+    ui.app.key(65538)
+    ui.app.key(13)
+    assert.ok(ui.find('Source 3') && ui.find('./card.mp4') && ui.id('image').focused)
     await waitForFrame(shot, ui)
   }
 )

@@ -59,7 +59,7 @@ export function fieldNode(obj, key) {
 
 // All choices are compiled. Only the active instance subscribes to frames,
 // timers and effects. Re-entering a dynamic branch reinitializes its state.
-function branch(ctx, render) {
+export function branch(ctx, render) {
   const { build } = ctx
   const before = Object.fromEntries(
     ['view', 'init', 'watchInit', 'mount', 'unmount', 'tick', 'watch', 'frame'].map((k) => [

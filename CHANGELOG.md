@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.57.0 · Open local files in a named frame
+
+- Direct links and image map regions to a named iframe in the same component. Load a native view, plain text, an image, a movie or an audio player from the project. Allow `direct` on links and embedded media.
+- Dispatch `@load` after layout. Keep fragment links and explicit labels inside their own document. Preserve focus and the existing player on repeated activations of the same source.
+- Run the [miniature control room](docs/navigation.md) with the two Signal check files. Change sources using the keyboard or pointer. Verify release of active audio when the frame changes.
+
 ## 0.56.0 · Align controls on a small screen
 
 - Choose `safe` or `unsafe` overflow alignment, physical left and right, and edges relative to each item. Combine multiword positions with `place-items`, `place-self` and `place-content`.

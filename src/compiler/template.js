@@ -1,3 +1,4 @@
+import { collectFrames } from './navigation.js'
 import { dynamic, spreadBindings } from './dynamic.js'
 import { transitionChild } from './transition.js'
 import { arrayItem } from './state.js'
@@ -387,7 +388,11 @@ export function instantiate(
   build.stack.push(filename)
   const ctx = setup(source, build, props, listeners, inLoop)
   ctx.slots = slots
+  ctx.frames = collectFrames(ctx)
   siblings(ctx, [source.template], parent, fonts, depth + 1)
+  for (const [name, frame] of ctx.frames)
+    if (!frame.bound)
+      source.fail(frame.at, 'Add <iframe name="' + name + '" /> to the same component as this link.')
   for (const { el, used } of source.maps.values())
     if (!used) source.fail(el, 'Reference the map with usemap="#name" on an image.')
   for (const [name, slot] of slots)

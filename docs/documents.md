@@ -96,7 +96,7 @@ Dans un `head` statique, `title` et `meta name="author" content="..."` alimenten
 
 Ce bloc de données est lu à la compilation. Utilisez des objets JSON contenant textes, booléens ou entiers, jusqu’à 64 Kio et huit niveaux. `noscript` affiche son contenu puisque le firmware n’exécute aucun JavaScript. Pour la logique applicative utilisez le bloc `<script setup>`.
 
-- `iframe src="./Aide.html"` et `iframe src="./Panel.vue"` compilent une vue locale avec son propre contexte de composant. Un fichier HTML contient une seule racine. Les événements du cadre restent dans son sous-arbre.
+- `iframe src="./Aide.html"` et `iframe src="./Panel.vue"` compilent une vue locale avec son propre contexte de composant. Un fichier HTML contient une seule racine. Les événements du cadre restent dans son sous-arbre. Un lien peut [remplacer son contenu](navigation.md) par un fichier du projet avec `target` et `name`.
 - `object data` et `embed src` intègrent aussi des images, du texte brut, de l’audio et de la vidéo. Un `object` sans `data` affiche son contenu de repli. Pour un composant `.vue`, chaque `param name="..." value="..."` transmet une propriété texte.
 - Ces fichiers sont intégrés dans le même exécutable. Ils partagent la mémoire et les services firmware de l’application. Utilisez des sources de confiance. PDF, greffons, pages distantes et scripts externes sont refusés.
 

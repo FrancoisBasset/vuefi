@@ -1,5 +1,6 @@
 // Native document elements. A box owns layout and propagation. Simple runs
 // use the same compact text nodes as interpolations and form labels.
+import { anchor } from './navigation.js'
 import { defaultFont } from './styles.js'
 
 const words = (s) => s.split(' ')
@@ -87,18 +88,7 @@ export function semantics(ctx, el, a, node, kind, isFlow) {
   }
   const lang = a.get('lang')
   if (lang) set('lang', lang)
-  if (tag === 'a' || tag === 'area') {
-    const href = a.literal('href')
-    if (href) {
-      if (/^#[\w.:-]*$/.test(href)) set('target', source.literal(href.slice(1), el))
-      else if (/^\/(?:[\w -]+\/)*[\w .-]+\.efi$/i.test(href) && href.length <= 255) {
-        build.features.add('STORAGE')
-        set('value', source.literal(href.replaceAll('/', '\\'), el))
-      } else source.fail(el, 'Use a local #id or an absolute .efi path on the application volume.')
-      set('role', 'ROLE_LINK')
-      set('interactive', 1)
-    }
-  }
+  if (tag === 'a' || tag === 'area') anchor(ctx, el, a, set)
   if (['blockquote', 'q', 'del', 'ins'].includes(tag)) {
     const cite = a.get('cite')
     if (cite) set('target', cite)

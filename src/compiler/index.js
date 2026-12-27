@@ -30,13 +30,15 @@ function textCapacity(build, entry) {
           limit = Math.max(limit, Number(value))
         if (
           (['embed', 'iframe'].includes(el.tag) && p.name === 'src') ||
-          (el.tag === 'object' && p.name === 'data')
+          (el.tag === 'object' && p.name === 'data') ||
+          (['a', 'area'].includes(el.tag) && p.name === 'href' && el.props.some((p) => p.name === 'target'))
         )
           add(value, p)
       }
       for (const child of el.children) if (child.type === 1) visit(child)
     }
     visit(source.template)
+    for (const entry of source.maps.values()) visit(entry.el)
   }
   return (limit + 4) & ~3
 }
@@ -140,6 +142,8 @@ export function compile(project, { check = false, mediaCache, editable = false }
     'FILES',
     'VOLUMES',
     'STORAGE',
+    'NAVIGATION',
+    'FRAME_LOAD',
     'MEMORY',
     'MEDIA',
     'DIRECT',

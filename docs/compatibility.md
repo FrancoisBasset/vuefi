@@ -37,7 +37,7 @@ Les balises de structure créent des boîtes dans l’arbre de rendu. D’autres
 | `ruby`, `rt`, `rp` | 🟡 | Une annotation par base et parenthèses de secours masquées. |
 | `ul`, `ol`, `li`, `menu` | ✅ | [Listes imbriquées](lists.md), puces, numérotation, départ, inversion et valeur individuelle. |
 | `dl`, `dt`, `dd` | ✅ | Termes et descriptions indentées. |
-| `a` | 🟡 | Ancre, changement de vue par événement ou lancement local d’un EFI. [Navigation](links.md). |
+| `a` | 🟡 | Ancre, [fichier du projet dans un cadre nommé](navigation.md), changement de vue ou lancement local d’un EFI. [Navigation](links.md). |
 | `table`, `caption`, `thead`, `tbody`, `tfoot` | ✅ | [Tableaux](table.md) à légende, groupes et en-têtes fixes. |
 | `tr`, `th`, `td` | ✅ | Lignes dynamiques, alignement, `colspan` et `rowspan`. Fusions limitées au groupe. |
 | `colgroup`, `col` | 🟡 | Largeur et nombre de colonnes, jusqu’à 64 par tableau. |
@@ -61,7 +61,7 @@ Les balises de structure créent des boîtes dans l’arbre de rendu. D’autres
 | `video` | 🟡 | [Lecture native](media.md) d’un média préparé, d’un [AVI Motion JPEG](avi.md) ou d’un [MP4, M4V ou MOV](mp4.md) sur disque. |
 | `audio` | ⚠️ | [Lecteurs et mixage](audio.md), [crêtes des pistes préparées avec `peakAt`](studio.md). La sortie dépend d’un contrôleur compatible. |
 | `track` | 🟡 | Jusqu’à 8 pistes WebVTT locales, sélection, langue et libellé. [Quatre répliques simultanées, styles, position et voix](captions.md). |
-| `iframe` | 🟡 | [Vue locale compilée](documents.md#fichiers-et-métadonnées) avec événements isolés. Mémoire partagée avec l’application. |
+| `iframe` | 🟡 | [Vue ou ressource locale](navigation.md) avec événements isolés et remplacement du contenu par un lien. Mémoire partagée avec l’application. |
 | `embed`, `object`, `param` | 🟡 | Texte, image, vue ou média local, repli sans `data` et paramètres de composant. Aucun greffon. |
 
 ## Champs
@@ -197,7 +197,7 @@ Ajoutez le préfixe `@`. Les [gestes et raccourcis](input.md) dépendent du pilo
 | `scroll` | ✅ | Position après le déplacement et la mise en page. |
 | `animationstart`, `animationiteration`, `animationend`, `transitionstart`, `transitionend` | ✅ | Notifications des animations et transitions natives. |
 | `draw` | ✅ | Fonction synchrone de dessin du Canvas. |
-| `load`, `error` | 🟡 | Chargement d’une image et erreurs de chargement ou de lecture. |
+| `load`, `error` | 🟡 | Chargement d’une image ou d’un cadre. Erreur sur une image ou un lecteur. |
 | `loadedmetadata`, `play`, `pause`, `ended`, `timeupdate` | ✅ | Métadonnées, lecture, fin sans boucle et position périodique. |
 | `cuechange`, `trackchange` | ✅ | Texte en cours et sélection de la piste sur `video`. |
 | `seeking`, `seeked`, `volumechange`, `ratechange` | ✅ | Déplacement, volume, sourdine et vitesse. |

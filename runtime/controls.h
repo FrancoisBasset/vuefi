@@ -22,7 +22,12 @@ static Control *state_for(u64 key) {
         if (controls[i].key == key) {
             // Once listeners survive rerenders and reordering, but a new
             // mount of the same key gets a fresh set of listeners.
-            if (generation - seen[i] > 1) controls[i].fired = 0;
+            if (generation - seen[i] > 1) {
+                controls[i].fired = 0;
+#if USE_FRAME_LOAD
+                controls[i].frame_page = 0;
+#endif
+            }
             seen[i] = generation;
             return &controls[i];
         }

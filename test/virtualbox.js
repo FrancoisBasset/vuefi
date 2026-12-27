@@ -426,6 +426,24 @@ test('VirtualBox · media, paths and stereo capture', { timeout: 420000 }, async
     })
   }
   await recipe(
+    'switch a named frame from direct MP4 to WAV and back',
+    'navigation',
+    'regie',
+    async (vm, ui, match) => {
+      assert.ok(ui.find('Source 1') && ui.find('./card.mp4'))
+      await vm.key('0f', '8f', '1c', '9c')
+      ui.app.key(9)
+      ui.app.key(13)
+      assert.ok(ui.find('Source 2') && ui.find('./tone.wav'))
+      await match('WAV replaces the movie')
+      await vm.key('e0', '4b', 'e0', 'cb', '1c', '9c')
+      ui.app.key(65538)
+      ui.app.key(13)
+      assert.ok(ui.find('Source 3') && ui.find('./card.mp4'))
+      await match('MP4 restored')
+    }
+  )
+  await recipe(
     'switch overflow policy and direction, then fold a row in the palette',
     'alignment',
     'palette',

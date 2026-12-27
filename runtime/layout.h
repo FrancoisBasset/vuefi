@@ -65,6 +65,9 @@ typedef struct {
 #endif
 typedef struct {
     u64 key, fired;
+#if USE_FRAME_LOAD
+    int frame_page;
+#endif
 #if USE_LISTBOX
     ListCursor list;
 #endif
@@ -204,6 +207,12 @@ typedef struct {
     int outline_width, mono, italic, decoration, shift, line_height, rtl, preserve, layout;
     u32 color, bg, stroke, outline_color, hover_bg, accent_color;
 } Style;
+#if USE_NAVIGATION
+typedef struct {
+    int page;
+    Text path;
+} FrameSource;
+#endif
 typedef struct {
     int kind, end, x, y, w, h, start, interactive;
     u64 key, listeners;
@@ -221,6 +230,12 @@ typedef struct {
     int selected_from, selected_to;
 #endif
     Text id, name, title, aria, aria_role, value, target, lang, drag_value;
+#if USE_NAVIGATION
+    FrameSource *link_choice;
+#endif
+#if USE_NAVIGATION || USE_FRAME_LOAD
+    int link_page;
+#endif
     int fx, fy, extent, inner_scroll, alpha;
     int line_end, line_size, phrasing;
 #if USE_STRUTS

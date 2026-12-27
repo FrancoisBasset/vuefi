@@ -36,7 +36,7 @@ cd my-first-app
 npx vuefi dev
 ```
 
-Without Git, use `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master` or `npm install ./vuefi-0.56.0.tgz` at the installation step. For an existing app, run `npm install -D FrancoisBasset/vuefi` inside the project and check `npx vuefi --version`.
+Without Git, use `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master` or `npm install ./vuefi-0.57.0.tgz` at the installation step. For an existing app, run `npm install -D FrancoisBasset/vuefi` inside the project and check `npx vuefi --version`.
 
 Open the URL printed in your terminal. Type your name and watch the heading change. The default [minimal starter](examples/minimal/App.vue) has no CSS. Try adding `<style>h1 { color: #234567; }</style>` and save. Compatible style edits keep the name you typed. Stop the server with Ctrl+C, or open a second terminal in the app directory.
 
@@ -124,6 +124,8 @@ For [VirtualBox](docs/uefi.md#virtualbox), choose **EFI 64-bit**, **USB Tablet**
 **Compose a trail log.** Run `npx vuefi new hike -t fieldbook`. The [Shoreline trail](examples/fieldbook/App.vue) starter uses a scoped slot, styled inline text and a table with reactive rows. See [documents, links, images and embedded views](docs/documents.md).
 
 **Frame a responsive player.** Use `video { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; object-position: center; }` or [share a row between three tiles with calc()](docs/styles.md#dimensions-et-calculs). [Follow a tide marker](docs/responsive.md) with `min()`, `max()`, `clamp()` and `inset`.
+
+**Open a local file.** Use `<a href="./Help.vue" target="panel">Help</a>` and `<iframe name="panel" />`. The [miniature control room](docs/navigation.md) swaps an MP4 and a WAV inside one frame.
 
 **Mix text and actions.** [Compose a paragraph](docs/documents.md#composer-une-ligne) with nested formatting, wrapping links and highlighted words. Try changing its width. The link keeps one keyboard stop and follows the text on each line.
 

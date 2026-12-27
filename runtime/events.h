@@ -10,15 +10,21 @@ static int lookup(u64 key) {
             if (nodes[i].key == key) return i;
     return -1;
 }
-static int by_id(Text id) {
-    if (id)
-        for (int i = 0; i < count && i < MAX_NODES; i++)
-            if (equal(id, nodes[i].id)) return i;
-    return -1;
-}
 static int ancestor(int i, int role) {
     for (; i >= 0; i = nodes[i].parent)
         if (nodes[i].role == role) return i;
+    return -1;
+}
+// IDs inside a frame belong to the loaded document. An outer label or
+// fragment can point to the frame itself but never one of its descendants.
+static int by_id(int origin, Text id) {
+    if (!id) return -1;
+    int frame = ancestor(nodes[origin].parent, ROLE_FRAME);
+    int end = frame >= 0 ? nodes[frame].end : count;
+    for (int i = frame + 1; i < end;) {
+        if (equal(id, nodes[i].id)) return i;
+        i = nodes[i].role == ROLE_FRAME ? nodes[i].end : i + 1;
+    }
     return -1;
 }
 static int in_dialog(int i) {
@@ -605,7 +611,7 @@ static void activate(int id, int mouse) {
     Node *n = nodes + id;
     u64 key = n->key;
     if (n->role == ROLE_LABEL) {
-        int selected = by_id(n->target);
+        int selected = by_id(id, n->target);
         if (selected < 0)
             for (int j = id + 1; j < n->end; j++)
                 if (nodes[j].kind == INPUT) {
@@ -634,13 +640,30 @@ static void activate(int id, int mouse) {
     }
 #endif
     if (role == ROLE_LINK) {
+#if USE_NAVIGATION
+        if (n->link_choice) {
+            if (n->link_choice->page == n->link_page) return;
+            *n->link_choice = (FrameSource){n->link_page, n->value};
+#if USE_SCROLLING
+            // A new document starts at its own origin. Never move the
+            // page or an enclosing list to follow a link activation.
+            for (int j = 0; j < count; ++j)
+                if (nodes[j].role == ROLE_FRAME && nodes[j].link_choice == n->link_choice) {
+                    scroll_axis(nodes + j, 0, 0, 0, 0);
+                    scroll_axis(nodes + j, 1, 0, 0, 0);
+                    break;
+                }
+#endif
+            return;
+        }
+#endif
 #if USE_STORAGE
         if (n->value) {
             launch(n->value);
             return;
         }
 #endif
-        int dest = n->target && *n->target ? by_id(n->target) : 0;
+        int dest = n->target && *n->target ? by_id(id, n->target) : max_i(0, ancestor(id, ROLE_FRAME));
         if (dest >= 0 && !nodes[dest].hidden) {
             int selected = -1;
             for (int j = dest; j < nodes[dest].end; j++)
@@ -800,9 +823,27 @@ static void apply_request(Request action) {
     }
     }
 }
+#if USE_FRAME_LOAD
+// A load event observes the committed subtree and the completed layout.
+// Deliver it outside refresh_tree(), never halfway through a click handler.
+static int loaded_frame(void) {
+    for (int i = 0; i < count; ++i) {
+        Node *n = nodes + i;
+        if (n->role == ROLE_FRAME && (n->listeners & LISTEN(EV_LOAD)) && n->state &&
+            n->state->frame_page != n->link_page) {
+            n->state->frame_page = n->link_page;
+            if (n->link_page) return i;
+        }
+    }
+    return -1;
+}
+#endif
 static void redraw(void) {
     refresh_tree();
     int next = 0;
+#if USE_FRAME_LOAD
+    int loads = 0;
+#endif
 #if USE_SCROLLING
     int signals = 0;
 #endif
@@ -812,6 +853,14 @@ static void redraw(void) {
             refresh_tree();
             continue;
         }
+#if USE_FRAME_LOAD
+        int frame_id = loaded_frame();
+        if (frame_id >= 0) {
+            check(++loads <= MAX_NODES + 32, L"Repeated frame load");
+            fire(frame_id, EV_LOAD);
+            continue;
+        }
+#endif
 #if USE_SCROLLING
         // Coalesce both axes and read the dimensions of the completed
         // layout. A handler can itself request a bounded follow-up scroll.
