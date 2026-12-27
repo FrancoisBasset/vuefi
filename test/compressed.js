@@ -7,7 +7,7 @@ import { ffmpeg } from './film.js'
 // is accessible to the guest or the preview.
 export async function makeTrack(dir, format) {
   const ogg = format === 'ogg'
-  const aac = format === 'aac'
+  const aac = format === 'aac' || format === 'm4a'
   assert.ok(ogg || aac || format === 'mp3')
   const name = 'tone.' + format
   const title = ogg ? 'Ogg Vorbis' : aac ? 'AAC-LC' : 'Layer III'
@@ -21,7 +21,13 @@ export async function makeTrack(dir, format) {
     ...(ogg
       ? ['-c:a', 'libvorbis', '-q:a', '5']
       : aac
-        ? ['-c:a', 'aac', '-b:a', '160k', '-write_id3v2', '1']
+        ? [
+            '-c:a',
+            'aac',
+            '-b:a',
+            '160k',
+            ...(format === 'aac' ? ['-write_id3v2', '1'] : ['-movflags', '+faststart'])
+          ]
         : ['-c:a', 'libmp3lame', '-b:a', '192k', '-write_id3v1', '1']),
     '-metadata',
     'title=' + title,

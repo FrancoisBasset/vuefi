@@ -309,7 +309,7 @@ export function compileMedia(ctx, el, node, picture) {
   if (!!staticSrc + !!dynamicSrc + !!sources.length + !!file !== 1)
     source.fail(
       el,
-      'Provide one src or nested <source> alternatives. Use :file for VFM, MJPEG AVI, PCM WAV, MP3, AAC-LC or Ogg Vorbis.'
+      'Provide one src or nested <source> alternatives. Use :file for VFM, MJPEG AVI, PCM WAV, MP3, AAC-LC (ADTS, M4A, MP4, MOV) or Ogg Vorbis.'
     )
   const quality = attr(el, 'quality'),
     compression = attr(el, 'compression'),

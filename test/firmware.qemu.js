@@ -36,7 +36,7 @@ async function boot(t, name, background, media = 'folder', pointing = 'tablet') 
     await makeRecipe(project, 'avi')
     await makeAvi(project, 'detail.avi', { audio: false })
   } else if (name === 'playlist') await makePlaylist(project)
-  else if (['mp3', 'ogg', 'aac'].includes(name)) await makeTrack(project, name)
+  else if (['mp3', 'ogg', 'aac', 'm4a'].includes(name)) await makeTrack(project, name)
   else if (
     [
       'flex',
@@ -1404,7 +1404,8 @@ test(
 for (const [format, kind] of [
   ['mp3', 'MP3'],
   ['ogg', 'Ogg Vorbis'],
-  ['aac', 'AAC-LC']
+  ['aac', 'AAC-LC'],
+  ['m4a', 'M4A']
 ])
   test(
     'OVMF · raw ' + kind + ' from FAT, HD Audio, pause, seek and resume',

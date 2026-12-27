@@ -2,7 +2,19 @@
 // The display shares a single packed image window. Each active player
 // owns a directory and an input window for PCM or compressed audio.
 #define MAX_FRAME_BYTES (VIDEO_CAPACITY * 3 + (USE_MJPEG ? 4096 : 8))
-enum { STREAM_UNKNOWN, STREAM_VFM, STREAM_WAVE, STREAM_MP3, STREAM_AVI, STREAM_VORBIS, STREAM_AAC };
+enum {
+    STREAM_UNKNOWN,
+    STREAM_VFM,
+    STREAM_WAVE,
+    STREAM_MP3,
+    STREAM_AVI,
+    STREAM_VORBIS,
+    STREAM_AAC,
+    STREAM_M4A
+};
+static int stream_uses_aac(int format) {
+    return format == STREAM_AAC || format == STREAM_M4A;
+}
 struct Stream {
     Reader source;
     u32 base, window_offset, window_bytes;
@@ -144,6 +156,7 @@ static u32 id3_start(Stream *s) {
 #endif
 #if USE_AAC
 #include "aac.h"
+#include "m4a.h"
 #endif
 #if USE_MP3
 #include "mp3.h"
@@ -168,6 +181,7 @@ static int stream_format(Text path, int video) {
 #endif
 #if USE_AAC
     if (valid_file(path, L"aac")) return STREAM_AAC;
+    if (valid_file(path, L"m4a") || valid_file(path, L"mp4") || valid_file(path, L"mov")) return STREAM_M4A;
 #endif
     return STREAM_UNKNOWN;
 }
@@ -190,6 +204,8 @@ static int read_track(Stream *s, int format, int video) {
         return vorbis_header(s) ? 0 : BAD_OGG;
 #endif
 #if USE_AAC
+    case STREAM_M4A:
+        return m4a_header(s) ? 0 : BAD_M4A;
     case STREAM_AAC:
         return aac_header(s) ? 0 : BAD_AAC;
 #endif

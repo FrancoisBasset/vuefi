@@ -4,9 +4,9 @@ Créez un projet `npx vuefi new radio -t audio`. Après `cd radio`, exécutez `n
 
 Pour tracer la forme d’onde d’un morceau sur un Canvas, consultez [Cue Studio et `peakAt`](studio.md). Les niveaux instantanés `peakLeft` et `peakRight` dépendent du volume, de la balance et de la lecture en cours.
 
-## Un lecteur de fichiers WAV, MP3, AAC et Ogg Vorbis
+## Un lecteur de fichiers WAV, MP3, AAC, M4A et Ogg Vorbis
 
-Cette application lit directement depuis le disque, sans étape de conversion et sans FFmpeg. Pour l’essayer dans l’aperçu, copiez un WAV, un MP3, un AAC ou un Ogg Vorbis dans le projet et [ajoutez-le en pièce jointe](images.md#fournir-les-fichiers-de-départ). Choisissez ensuite le répertoire EFI dans le sélecteur. Dans le firmware, le sélecteur accède aussi aux autres volumes montés.
+Cette application lit directement depuis le disque, sans étape de conversion et sans FFmpeg. Pour l’essayer dans l’aperçu, copiez un WAV, un MP3, un AAC, un M4A ou un Ogg Vorbis dans le projet et [ajoutez-le en pièce jointe](images.md#fournir-les-fichiers-de-départ). Choisissez ensuite le répertoire EFI dans le sélecteur. Dans le firmware, le sélecteur accède aussi aux autres volumes montés.
 
 ```vue
 <script setup>
@@ -17,7 +17,7 @@ const balance = ref(0)
 <template>
   <main>
     <h1>Écoute</h1>
-    <input type="file" accept=".wav,.mp3,.aac,.ogg,.oga" v-model="file" />
+    <input type="file" accept=".wav,.mp3,.aac,.m4a,.mp4,.mov,.ogg,.oga" v-model="file" />
     <audio ref="sound" :file="file" :balance="balance" autoplay controls />
     <label for="pan">Balance {{ balance }}</label>
     <input id="pan" type="range" min="-100" max="100" step="5" v-model="balance" />
@@ -35,7 +35,7 @@ audio { width: 460px; }
 </style>
 ```
 
-- `:file` accepte les chemins absolus vers un WAV RIFF, un MP3, un AAC-LC, un Ogg Vorbis ou un VFM contenant du son. Pour les WAV, choisissez un ou deux canaux, entre 8 et 96 kHz et une durée maximale de 240 secondes. Le lecteur ignore les blocs de métadonnées inconnus dans la limite de 256 blocs examinés.
+- `:file` accepte les chemins absolus vers un WAV RIFF, un MP3, un AAC-LC (ADTS, M4A, MP4 ou MOV), un Ogg Vorbis ou un VFM contenant du son. Pour les WAV, choisissez un ou deux canaux, entre 8 et 96 kHz et une durée maximale de 240 secondes. Le lecteur ignore les blocs de métadonnées inconnus dans la limite de 256 blocs examinés.
 - Le lecteur lit par blocs, rééchantillonne à 48 kHz par interpolation linéaire et duplique un canal mono sur les deux sorties. Pour de la musique ou un taux non entier, privilégiez la conversion au build pour bénéficier du rééchantillonneur de FFmpeg.
 - `peakLeft` et `peakRight` renvoient le pic de chaque canal sur 10 ms autour de la position de lecture, en pourcentage après application du volume et de la balance. Ce sont les données décodées du lecteur. Une absence de sortie matérielle reste signalée par `uefi.audio` et `@error`.
 - `play()`, `stop()`, `pause()`, `seekMs()`, `setVolume()`, la vitesse, les raccourcis et les événements sont identiques à ceux du [lecteur vidéo](media.md#programmer-les-commandes). Le volume est un entier entre 0 et 100.
@@ -62,6 +62,15 @@ Copiez un fichier MP3 dans un dossier de la clé, puis sélectionnez-le dans le 
 - Chaque lecteur MP3 ouvert dans le firmware réserve environ 295 Kio supplémentaires pour le décodeur et les 64 trames décodées les plus récentes. Le changement de fichier ou la suppression du lecteur rend cette mémoire au firmware. Un saut décode aussi quelques trames antérieures afin de reconstituer le début du son.
 - En cas d’erreur de structure, `@error` et `sound.error` signalent `Invalid or unsupported MP3`. Vérifiez le format puis essayez le même fichier en `src` pour le convertir sur la machine de développement.
 
+## Ouvrir un M4A
+
+Sélectionnez un fichier `.m4a`, `.mp4` ou `.mov` dans le lecteur ci-dessus. Il lit la première piste audio AAC-LC. Par exemple, pour écouter le commentaire d’un film, vous pouvez ouvrir le MP4 directement avec `<audio :file="file" controls />`. Les images restent sur le volume. Pour embarquer le son du fichier, utilisez `<audio src="./film.mp4" controls />`.
+
+- Le [lecteur du conteneur](../runtime/isom.h) vérifie que les paquets appartiennent aux blocs locaux de données et enregistre leurs positions. Les tables peuvent précéder ou suivre le contenu. La lecture audio utilise une fenêtre de 64 Kio, y compris si le film est entrelacé avec le son.
+- La première piste audio doit être au format `mp4a`, AAC-LC à 1 024 échantillons par trame, mono ou stéréo, aux fréquences indexées de 7 350 à 96 000 Hz. Le fichier est limité à 256 Mio et la piste lue à 240 secondes. Le lecteur accepte les positions de paquets sur 32 ou 64 bits.
+- Une [liste de montage](https://developer.apple.com/standards/qtff-2001.pdf) peut retarder le son, retirer la latence de l’encodeur et couper le remplissage de fin. VueFI accepte une seule plage à vitesse normale, précédée éventuellement d’un silence. Le [test de boucle](../test/m4a.test.js) vérifie même un extrait de 80 échantillons.
+- Les fichiers fragmentés, chiffrés, avec références externes, pistes ALAC ou montages complexes produisent une erreur explicite. Pour un autre codec pris en charge par FFmpeg, utilisez `src` à la compilation.
+
 ## Ouvrir un Ogg Vorbis
 
 Copiez un fichier `.ogg` ou `.oga` sur un volume monté et choisissez-le dans le lecteur ci-dessus. Pour l’inclure dans une ISO, déclarez par exemple `<link rel="attachment" href="./vagues.ogg" />`. Le fichier apparaît sous `\EFI\VAGUES.OGG` et conserve ses octets compressés.
@@ -76,9 +85,9 @@ Copiez un fichier `.ogg` ou `.oga` sur un volume monté et choisissez-le dans le
 Copiez un fichier `.aac` sur la clé et ouvrez-le depuis la bibliothèque. Pour joindre le fichier à une application, ajoutez `<link rel="attachment" href="./bip.aac" />` dans le template. La copie du projet se trouve alors dans `\\EFI\\BIP.AAC` (chaîne JavaScript). Le lecteur utilise les octets d’origine.
 
 - Le chemin `:file` accepte les flux [ADTS](https://ffmpeg.org/doxygen/trunk/adts__header_8c_source.html) avec un bloc AAC-LC par trame, sans CRC, en mono ou stéréo, aux fréquences indexées de 7 350 à 96 000 Hz. Limites de 16 Mio et 240 secondes. Le lecteur accepte une étiquette ID3v2 au début et une étiquette ID3v1 à la fin.
-- Chaque bloc contient 1 024 échantillons par canal. ADTS conserve le délai de l’encodeur et le bourrage final. Une tonalité de cinq secondes à 44,1 kHz peut ainsi durer 5 039 ms. Pour une boucle à l’échantillon près, préférez un WAV.
+- Chaque bloc contient 1 024 échantillons par canal. ADTS conserve le délai de l’encodeur et le bourrage final. Une tonalité de cinq secondes à 44,1 kHz peut ainsi durer 5 039 ms. Pour une boucle à l’échantillon près, préférez un WAV ou un M4A avec les informations de montage.
 - Le lecteur indexe les trames à l’ouverture. Lors d’un saut, le [décodeur](../runtime/aac.h) reconstitue la fin de la trame précédente puis la trame visée. Chaque lecteur actif ajoute environ 670 Kio à la mémoire de lecture dans le firmware. L’application continue à répondre si le fichier est rejeté.
-- Pour HE-AAC, une autre configuration de canaux ou un fichier `.m4a`, utilisez le chemin `src` pour convertir le son sur le poste de développement. Un fichier incompatible sur disque est signalé par `@error` et `sound.error`. Voir aussi la [bibliothèque et sa licence](../runtime/vendor/README.md#miniaac).
+- Pour HE-AAC ou une autre configuration de canaux, utilisez le chemin `src` pour convertir le son sur le poste de développement. Un fichier incompatible sur disque est signalé par `@error` et `sound.error`. Voir aussi la [bibliothèque et sa licence](../runtime/vendor/README.md#miniaac).
 
 ## Balance et boucles
 

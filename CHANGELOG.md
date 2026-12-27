@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.52.0 · Soundtracks on disk
+
+- Play the first AAC-LC soundtrack from a local M4A, MP4 or MOV. The [library](examples/library/App.vue) opens original files from mounted volumes. The preview and firmware use the same code.
+- Index local media chunks, respect the sample timeline and apply a simple edit list. A delayed soundtrack starts with silence. Short loops trim the encoder delay and padding.
+- Compare mono and stereo [samples and seeks](test/m4a.test.js) with FFmpeg. Reject fragmented movies, external references and invalid packet tables through the player’s error event.
+
 ## 0.51.0 · AAC-LC from a volume
 
 - Open an ADTS `.aac` file in the media library or through `<audio :file="path">`. The firmware reads original packets from a 64 KiB window and mixes one or two channels with the other players. The `src` conversion path remains available.

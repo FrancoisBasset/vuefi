@@ -57,7 +57,7 @@ static Stream *file_open(Player *p, Text path, int format, int *error) {
     if (!reader_open(&s->source, path)) return 0;
 #if USE_AAC
     static AacStream aac[PLAYER_COUNT];
-    s->aac = format == STREAM_AAC ? &aac[p - players] : 0;
+    s->aac = stream_uses_aac(format) ? &aac[p - players] : 0;
 #endif
 #if USE_MP3
     static struct Mp3Stream decoders[PLAYER_COUNT];

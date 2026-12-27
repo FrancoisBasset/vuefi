@@ -366,7 +366,7 @@ static void draw_media(Node *n) {
         rect(x, y, w, h, 0, 0x151515, 0, 0);
         player_caption(p->error   ? media_error(p)
                        : p->video ? L"Select a .vfm or .avi file"
-                                  : L"Select WAV, MP3, AAC, Ogg or VFM",
+                                  : L"Select WAV, MP3, AAC, M4A, Ogg or VFM",
                        x, y + max_i(0, (h - 26) / 2), w);
         return;
     }

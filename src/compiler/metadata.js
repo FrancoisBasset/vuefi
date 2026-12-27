@@ -91,7 +91,7 @@ export function prepareDocument(source, build) {
         if (!attachmentName.test(name))
           fail(
             el,
-            'Attach WAV, MP3, AAC, OGG, OGA, BMP, PNG, JPEG, GIF, AVI or VFM files with 1 to 25 ASCII letters, numbers or underscores in the name.'
+            'Attach WAV, MP3, AAC, M4A, MP4, MOV, OGG, OGA, BMP, PNG, JPEG, GIF, AVI or VFM files with 1 to 25 ASCII letters, numbers or underscores in the name.'
           )
         const other = build.attachments.get(name)
         if (other && other.file !== file) fail(el, 'Another attachment already uses ' + name)

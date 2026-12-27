@@ -301,7 +301,8 @@ test('VirtualBox · media, paths and stereo capture', { timeout: 420000 }, async
   for (const [format, kind] of [
     ['mp3', 'MP3'],
     ['ogg', 'Ogg Vorbis'],
-    ['aac', 'AAC-LC']
+    ['aac', 'AAC-LC'],
+    ['m4a', 'M4A']
   ])
     await t.test('compressed ' + kind + ' on the boot volume', async (t) => {
       const project = path.join(dir, format)

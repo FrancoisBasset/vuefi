@@ -18,7 +18,7 @@ typedef struct AacStream {
     maac_channel channels[2];
     u32 offsets[AAC_PACKETS];
     u16 sizes[AAC_PACKETS];
-    u32 count, next, frequency, skip;
+    u32 count, next, frequency, skip, lead;
     u32 samples[AAC_CACHE][AAC_FRAMES];
     u32 index[AAC_CACHE], current, oldest;
 } AacStream;
@@ -99,15 +99,17 @@ static int aac_get(Stream *s, u32 id) {
     }
     return 1;
 }
-static int aac_configure(Stream *s, u32 frequency, u32 channels, u32 frames, u32 skip) {
+static int aac_configure(Stream *s, u32 frequency, u32 channels, u32 frames, u32 skip, u32 lead) {
     AacStream *a = s->aac;
     if (frequency >= COUNT(aac_rates) || !channels || channels > 2 || !frames ||
         skip > a->count * AAC_FRAMES || frames > a->count * AAC_FRAMES - skip ||
-        frames > aac_rates[frequency] * MEDIA_SECONDS)
+        frames + lead > aac_rates[frequency] * MEDIA_SECONDS)
         return 0;
     s->channels = channels;
     s->byte_width = 2;
     s->source_rate = aac_rates[frequency];
+    a->lead = lead;
+    frames += lead;
     s->source_bytes = frames * channels * 2;
     a->frequency = frequency;
     a->next = a->oldest = a->current = 0;
@@ -142,11 +144,12 @@ static int aac_header(Stream *s) {
         a->sizes[a->count++] = (u16)(bytes - 7);
         pos += bytes;
     }
-    return aac_configure(s, frequency, channels, a->count * AAC_FRAMES, 0);
+    return aac_configure(s, frequency, channels, a->count * AAC_FRAMES, 0, 0);
 }
 static u32 aac_sample(Player *p, u32 t) {
     AacStream *a = p->stream->aac;
-    t += a->skip;
+    if (t < a->lead) return 0;
+    t = t - a->lead + a->skip;
     u32 id = t / AAC_FRAMES;
     if (a->index[a->current] != id && !aac_get(p->stream, id)) {
         stream_error(p, BAD_AAC);

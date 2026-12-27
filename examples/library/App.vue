@@ -11,7 +11,8 @@ const image = computed(() => isPhoto(file.value.toLowerCase()))
 const sound = computed(() => soundOnly.value || isSound(file.value.toLowerCase()))
 
 function isSound(name) {
-  return name.endsWith('.wav') || name.endsWith('.mp3') || name.endsWith('.aac') || name.endsWith('.ogg') || name.endsWith('.oga')
+  return name.endsWith('.wav') || name.endsWith('.mp3') || name.endsWith('.aac') || name.endsWith('.m4a')
+    || name.endsWith('.mp4') || name.endsWith('.mov') || name.endsWith('.ogg') || name.endsWith('.oga')
 }
 
 function isPhoto(name) {
@@ -21,7 +22,7 @@ function isPhoto(name) {
 function open(path, name) {
   const lower = name.toLowerCase()
   if (path !== '' && !lower.endsWith('.vfm') && !lower.endsWith('.avi') && !isSound(lower) && !isPhoto(lower)) {
-    note.value = 'Use VFM, AVI, WAV, MP3, AAC, Ogg Vorbis, BMP, PNG, GIF or JPEG'
+    note.value = 'Unsupported file. Choose an image, a movie or an audio track.'
     return
   }
   file.value = path
@@ -139,7 +140,8 @@ onMounted(() => {
         <button @click="open('\\EFI\\ISLE.BMP', 'ISLE.BMP')">F3  Photo</button>
         <button @click="open('\\EFI\\TIDE.WAV', 'TIDE.WAV')">F4  Audio</button>
         <div class="space"/>
-        <p>{{ note ? note : 'VFM / AVI / WAV / MP3 / AAC / Ogg / BMP / PNG / GIF / JPEG' }}</p>
+        <p v-if="note">{{ note }}</p>
+        <p v-else>VFM AVI · WAV MP3 AAC M4A MP4 MOV Ogg · BMP PNG GIF JPEG</p>
       </nav>
     </article>
   </main>
@@ -166,6 +168,7 @@ button {
   background: #2e4653; color: white; font-size: 15px; padding: 10px 15px;
   border-radius: 6px; border-width: 0; outline-color: #93e8ff;
 }
+article > nav p { width: 360px; text-align: right; }
 aside nav button { flex: 1; padding: 10px 0; }
 button:disabled { color: #99acb5; background: #253842; }
 .entry { padding: 7px; background: #243a47; text-align: left; }

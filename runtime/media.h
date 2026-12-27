@@ -121,7 +121,8 @@ enum {
     BAD_MP3,
     BAD_AVI,
     BAD_OGG,
-    BAD_AAC
+    BAD_AAC,
+    BAD_M4A
 };
 static Text media_error(Player *p) {
     switch (p->error) {
@@ -140,7 +141,9 @@ static Text media_error(Player *p) {
 #endif
     case BAD_PATH:
 #if USE_MP3
-        return p->video ? L"Use an absolute .vfm or .avi path" : L"Use WAV, MP3, AAC, Ogg Vorbis or VFM";
+        return p->video ? L"Use an absolute .vfm or .avi path" : L"Use WAV, MP3, AAC, M4A, Ogg Vorbis or VFM";
+    case BAD_M4A:
+        return L"Use AAC-LC in a local, non-fragmented M4A or MP4";
     case BAD_AAC:
         return L"Use mono or stereo AAC-LC in ADTS";
     case BAD_OGG:

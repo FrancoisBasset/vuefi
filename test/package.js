@@ -142,7 +142,7 @@ try {
   assert.deepEqual(await fs.readFile(path.join(viewer, 'dist/EFI/AURORA.GIF')), gif)
   assert.ok((await fs.readFile(path.join(viewer, 'dist/vuefi.iso'))).includes(gif))
   console.log('✓ Installed CLI built the GIF viewer without a converter')
-  for (const format of ['mp3', 'ogg', 'aac']) {
+  for (const format of ['mp3', 'ogg', 'aac', 'm4a']) {
     await makeTrack(music, format)
     await exec(process.execPath, [cli, 'build'], {
       cwd: music,
