@@ -330,13 +330,22 @@ async function main() {
   if (command === 'run') {
     if (result.network && values.network !== 'nat')
       log('  Network disabled. Use vuefi run --network nat for Internet access.')
-    log(`  Starting QEMU · ${media} · read-only · ${values.network === 'nat' ? 'NAT' : 'no network'}`)
+    const nic =
+      result.networkAdapter === 'both'
+        ? 'Virtio + USB RNDIS'
+        : result.networkAdapter === 'usb'
+          ? 'USB RNDIS'
+          : 'Virtio'
+    log(
+      `  Starting QEMU · ${media} · read-only · ${values.network === 'nat' ? 'NAT · ' + nic : 'no network'}`
+    )
     await run(
       media === 'folder' ? path.join(root, 'dist') : result.iso,
       media,
       result.audio,
       values.audio,
-      values.network
+      values.network,
+      result.networkAdapter
     )
   }
 }

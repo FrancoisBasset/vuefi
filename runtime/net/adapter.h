@@ -71,6 +71,41 @@ unsigned vf_net_random(void) {
     return state;
 }
 
+// A firmware taking the short USB boot path may not have bound its
+// network driver yet. Ask it to connect just the network controllers.
+static void network_drivers(int wireless) {
+    if (!bs->connect || (!wireless && protocol(0, &snp_id))) return;
+    Handle *list = 0;
+    u64 count = 0;
+    if (bs->handles(2, &pci_io_id, 0, &count, &list)) return;
+    for (u64 i = 0; i < count; i++) {
+        PciIo *io = protocol(list[i], &pci_io_id);
+        u32 class;
+        if (io && io->config && !io->config(io, 2, 8, 1, &class) && (class >> 24) == 2)
+            bs->connect(list[i], 0, 0, 1);
+    }
+    bs->free(list);
+}
+
+#if NET_USB
+#include "rndis.h"
+
+int vf_net_send(const unsigned char *frame, unsigned bytes) {
+    return rndis_send(frame, bytes);
+}
+static void adapter_close(void) {
+    if (tether.ctrl) {
+        vf_net_stop();
+        rndis_close();
+    }
+}
+static int adapter_connected(void) {
+    return rndis_live() && !tether.failed;
+}
+static int adapter_poll(int budget) {
+    return rndis_poll(budget);
+}
+#else
 typedef struct {
     Snp *nic;
     Handle handle;
@@ -167,22 +202,6 @@ static int adapter_connected(void) {
     Snp *s = adapter.nic;
     return s && s->mode && (!s->mode->sense || s->mode->present);
 }
-// A firmware taking the short USB boot path may not have bound its
-// network driver yet. Ask it to connect just the network controllers.
-static void network_drivers(int wireless) {
-    if (!bs->connect || (!wireless && protocol(0, &snp_id))) return;
-    Handle *list = 0;
-    u64 count = 0;
-    if (bs->handles(2, &pci_io_id, 0, &count, &list)) return;
-    for (u64 i = 0; i < count; i++) {
-        PciIo *io = protocol(list[i], &pci_io_id);
-        u32 class;
-        if (io && io->config && !io->config(io, 2, 8, 1, &class) && (class >> 24) == 2)
-            bs->connect(list[i], 0, 0, 1);
-    }
-    bs->free(list);
-}
-
 static int adapter_open(Handle target, const NetOptions *options) {
     // The application owns the SNP session until it exits. Some firmwares
     // leave the receive queue inert after a second Initialize on one handle.
@@ -243,3 +262,4 @@ static int adapter_poll(int budget) {
     }
     return budget;
 }
+#endif

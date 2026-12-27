@@ -49,20 +49,17 @@ function bootDrive(source, media) {
   throw new Error('Choose a boot medium with --media usb, cdrom or folder.')
 }
 
-export function networkDevices(network = 'none') {
+export function networkDevices(network = 'none', nic = 'virtio') {
   if (network === 'none') return ['-net', 'none']
-  if (network === 'nat')
-    return [
-      '-netdev',
-      'user,id=vuefi',
-      '-device',
-      'virtio-net-pci,netdev=vuefi,romfile=',
-      '-device',
-      'virtio-rng-pci'
-    ]
-  throw new Error('Choose --network nat or none.')
+  if (network !== 'nat') throw new Error('Choose --network nat or none.')
+  const devices = []
+  if (nic !== 'usb')
+    devices.push('-netdev', 'user,id=vuefi', '-device', 'virtio-net-pci,netdev=vuefi,romfile=')
+  if (nic === 'usb' || nic === 'both')
+    devices.push('-netdev', 'user,id=link', '-device', 'usb-net,netdev=link,id=tether')
+  return [...devices, '-device', 'virtio-rng-pci']
 }
-export function machine(source, extra = [], media = 'folder', network = 'none') {
+export function machine(source, extra = [], media = 'folder', network = 'none', nic = 'virtio') {
   const rom = firmware()
   if (!rom) throw new Error('Install OVMF or set VUEFI_OVMF to OVMF.fd. See docs/uefi.md.')
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'vuefi-vm-'))
@@ -95,7 +92,7 @@ export function machine(source, extra = [], media = 'folder', network = 'none') 
       '-device',
       'usb-tablet',
       ...bootDrive(source, media),
-      ...networkDevices(network),
+      ...networkDevices(network, nic),
       '-serial',
       'none',
       '-no-reboot',
@@ -115,12 +112,19 @@ export function audioDevices(audio, controller = 'auto') {
   if (controller === 'ac97') return ['AC97']
   throw new Error('Choose --audio auto, ac97, hda or none.')
 }
-export async function run(source, media = 'folder', audio = false, controller = 'auto', network = 'none') {
+export async function run(
+  source,
+  media = 'folder',
+  audio = false,
+  controller = 'auto',
+  network = 'none',
+  nic = 'virtio'
+) {
   if (!qemuReady())
     throw new Error('Install qemu-system-x86_64 to run the EFI, or use vuefi dev for the preview.')
   const extra = ['-monitor', 'none', '-name', 'VueFI']
   for (const device of audioDevices(audio, controller)) extra.push('-device', device)
-  const vm = machine(source, extra, media, network)
+  const vm = machine(source, extra, media, network, nic)
   try {
     const child = spawn(executable, vm.args, { stdio: 'inherit' })
     const [code, signal] = await once(child, 'exit')

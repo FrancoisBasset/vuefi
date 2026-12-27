@@ -8,7 +8,8 @@ typedef struct {
 typedef struct Usb Usb;
 struct Usb {
     Status (*control)(Usb *, UsbRequest *, u32, u32, void *, u64, u32 *);
-    void *bulk, *async;
+    Status (*bulk)(Usb *, u8, void *, u64 *, u64, u32 *);
+    void *async;
     Status (*interrupt)(Usb *, u8, void *, u64 *, u64, u32 *);
     Status (*iso)(Usb *, u8, void *, u64, u32 *);
     void *iso_async;

@@ -54,7 +54,11 @@ static void clear_address(void) {
 static void network_disconnect(void) {
     if (net.connected || net.connecting) net.pending |= NET_DISCONNECTED;
 #ifndef PREVIEW
+#if NET_USB
+    adapter_close();
+#else
     vf_net_stop();
+#endif
 #if NET_WIFI
     wifi_leave();
 #endif
@@ -122,6 +126,9 @@ static void network_init(void) {
 #ifdef PREVIEW
     net.available = NET_ENABLED;
     net.interface_name = L"preview";
+#elif NET_USB
+    net.available = 0;
+    net.interface_name = L"usb";
 #else
     net.available = NET_ENABLED && protocol(0, &snp_id) != 0;
     net.interface_name = L"ethernet";
@@ -159,6 +166,14 @@ static int network_update(int ms) {
     if (net.opening) {
         net.opening = 0;
         NetOptions config = {NET_DHCP, NET_IP, NET_NETMASK, NET_GATEWAY, NET_DNS};
+#if NET_USB
+        int attached = rndis_open(&config);
+        net.available = tether_present;
+        if (!attached) {
+            network_failed(tether_error);
+            return 1;
+        }
+#else
         Handle target = 0;
 #if NET_WIFI
         if (!NET_ETHERNET_ONLY && (NET_PREFER_WIFI || radio.manual || (NET_PROFILE && wifi_find()))) {
@@ -186,8 +201,15 @@ static int network_update(int ms) {
                                          : L"No UEFI network driver (SNP)");
             return 1;
         }
+#endif
         net.check = 0;
     }
+#if NET_USB
+    if (!rndis_tick(ms)) {
+        network_failed(L"USB RNDIS device stopped responding");
+        return 1;
+    }
+#endif
     if (adapter_poll(96) < 0) {
         network_failed(L"Network adapter stopped responding");
         return 1;

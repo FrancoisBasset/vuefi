@@ -55,7 +55,7 @@ Les projets générés ignorent `.env`, `.vuefi/` et `WIFI.CFG` dans Git. Dans u
 - `ssid` peut aussi être le nom du réseau, sur 1 à 32 octets UTF-8. Conservez une référence de variable pour garder le nom privé. Utilisez `hidden: true` pour demander explicitement sa recherche.
 - `security` accepte `open` (sans propriété `password`), `wpa2` et `wpa3`. Les profils protégés demandent une phrase secrète de 8 à 63 caractères ASCII imprimables. VueFI délègue l’authentification au firmware. Il exige CCMP et refuse une association ouverte si un profil protégé a été demandé.
 - `wpa3` sélectionne SAE uniquement si le supplicant annonce cette capacité. Le protocole du firmware peut encore refuser l’opération. Les réseaux d’entreprise 802.1X, les portails captifs et WEP ne sont pas pris en charge.
-- Avec `preferredInterface: "auto"`, un profil Wi-Fi est essayé si le firmware propose la radio. Sinon, VueFI recherche une carte Ethernet. Utilisez `"wifi"` pour demander la radio exclusivement, ou `"ethernet"` pour couper l’accès Wi-Fi.
+- Avec `preferredInterface: "auto"`, un profil Wi-Fi est essayé si le firmware propose la radio. Sinon, VueFI recherche une carte Ethernet. Utilisez `"wifi"` pour demander la radio exclusivement, ou `"ethernet"` pour couper l’accès Wi-Fi. Le mode [`"usb"`](network.md#adaptateur-usb-rndis) utilise un adaptateur USB RNDIS et désactive la radio de VueFI.
 
 | Membre de `useNetwork()` | Utilisation |
 | --- | --- |

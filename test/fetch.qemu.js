@@ -15,17 +15,10 @@ import { setTimeout as delay } from 'node:timers/promises'
 
 if (process.argv.includes('--capture')) process.env.VUEFI_CAPTURE_DIR = path.resolve('dist', 'captures')
 import { listen, boot, press } from './net-fixture.js'
-const meters = process.argv.includes('--dashboard-only')
-const download = process.argv.includes('--downloads-only')
-const radio = process.argv.includes('--radio-only')
-const assets =
-  meters ||
-  download ||
-  radio ||
-  process.argv.includes('--assets-only') ||
-  process.argv.includes('--stream-only')
-const tls = assets ? test.skip : test
-const plain = process.argv.includes('--tls-only') || assets ? test.skip : test
+const filters = process.argv.filter((arg) => arg.endsWith('-only'))
+const suite = (name) => !filters.length || filters.includes('--' + name + '-only')
+const tls = suite('tls') ? test : test.skip
+const plain = suite('http') ? test : test.skip
 const screen = `</script>
 <template><main><h1>VueFI · HTTP</h1>
 <p>{{ note }}</p>
@@ -243,7 +236,7 @@ plain('OVMF + preview · HTTP starter reads the installed loopback example', { t
   assert.deepEqual(log, ['GET /status', 'GET /status'])
 })
 
-if (meters || (!assets && !process.argv.includes('--tls-only'))) {
+if (suite('dashboard')) {
   test(
     'OVMF · link monitor counts exact body sizes, statuses and failures',
     { timeout: 80000 },
@@ -445,12 +438,17 @@ tls(
 )
 
 if (process.argv.includes('--public'))
-  test('OVMF · optional public DNS and HTTPS round trip', { timeout: 110000 }, async (t) => {
-    // The default CI suite is loopback-only. This opt-in request includes no
-    // device identifiers, cookies, addresses from the Wi-Fi profile or tokens.
-    const vm = await boot(
-      t,
-      `<script setup>
+  for (const [suiteName, driver] of [
+    ['tls', 'ethernet'],
+    ['usb', 'usb']
+  ]) {
+    if (!suite(suiteName)) continue
+    test('OVMF · optional public DNS and HTTPS round trip via ' + driver, { timeout: 110000 }, async (t) => {
+      // The default CI suite is loopback-only. This opt-in request includes no
+      // device identifiers, cookies, addresses from the Wi-Fi profile or tokens.
+      const vm = await boot(
+        t,
+        `<script setup>
     const net=useNetwork()
     const note=ref('DNS and HTTPS')
     const failed=ref(false)
@@ -464,10 +462,12 @@ if (process.argv.includes('--public'))
       }catch(e){note.value=e.message;failed.value=true}
     })
   ` + screen,
-      'internet'
-    )
-    await verify(vm, 'public-https')
-  })
+        'internet-' + driver,
+        { preferredInterface: driver }
+      )
+      await verify(vm, driver === 'usb' ? 'public-usb' : 'public-https')
+    })
+  }
 
 tls(
   'OVMF · weather starter receives a local sample and can switch to public HTTPS',
@@ -505,21 +505,8 @@ tls(
   }
 )
 
-if (
-  !meters &&
-  !download &&
-  !radio &&
-  !process.argv.includes('--tls-only') &&
-  !process.argv.includes('--stream-only')
-)
-  await import('./remote.qemu.js')
-if (
-  !meters &&
-  !download &&
-  !radio &&
-  !process.argv.includes('--tls-only') &&
-  !process.argv.includes('--assets-only')
-)
-  await import('./streaming.qemu.js')
-if (radio || (!assets && !process.argv.includes('--tls-only'))) await import('./radio.qemu.js')
-if (download || (!assets && !process.argv.includes('--tls-only'))) await import('./downloads.qemu.js')
+if (suite('assets')) await import('./remote.qemu.js')
+if (suite('stream')) await import('./streaming.qemu.js')
+if (suite('radio')) await import('./radio.qemu.js')
+if (suite('downloads')) await import('./downloads.qemu.js')
+if (suite('usb')) await import('./tether.qemu.js')

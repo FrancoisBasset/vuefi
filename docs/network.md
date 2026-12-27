@@ -8,7 +8,7 @@ cd link
 npx vuefi run --network nat
 ```
 
-QEMU démarre l’ISO avec une carte Virtio et un réseau utilisateur NAT. La configuration ne redirige aucun port entrant. Le système invité peut ouvrir des connexions sortantes et accéder aux services de l’hôte exposés par QEMU. Utilisez cette option pour des applications de confiance. La commande `vuefi run` laisse le réseau coupé par défaut.
+Par défaut, cette commande démarre l’ISO avec une carte Virtio et un réseau utilisateur NAT. La configuration ne redirige aucun port entrant. Le système invité peut ouvrir des connexions sortantes et accéder aux services de l’hôte exposés par QEMU. Utilisez cette option pour des applications de confiance. La commande `vuefi run` laisse le réseau coupé par défaut.
 
 Le voyant devient vert quand une adresse locale est disponible. L’attribution peut prendre plusieurs secondes pendant la vérification des conflits d’adresse. **D** libère la connexion et **R** relance la configuration. Les valeurs d’adresse et de DNS sont celles reçues par le firmware. Un serveur particulier peut être indisponible même si le voyant est vert.
 
@@ -69,6 +69,37 @@ Dans les paramètres de la machine virtuelle, activez EFI et choisissez **NAT**,
 
 Pour joindre le serveur local de démonstration depuis cette VM, l’option [`--nat-localhostreachable1`](https://docs.oracle.com/en/virtualization/virtualbox/7.2/user/vboxmanage.html) permet l’accès aux services locaux de l’hôte à travers `10.0.2.2`. Réservez cet accès à une machine de test de confiance. Les requêtes vers un service public n’en dépendent pas. Les tests VueFI créent leur propre VM temporaire sans modifier une machine existante.
 
+## Adaptateur USB RNDIS
+
+Certains appareils de partage de connexion USB proposent un adaptateur **Remote NDIS**. VueFI peut l’utiliser directement si le firmware publie ses deux interfaces USB. Ce mode est expérimental et demande un choix explicite. Le PC n’a alors pas besoin d’un pilote Ethernet SNP pour cet adaptateur.
+
+1. Créez `vuefi new wired -t connected-dashboard` puis ouvrez le dossier `wired`.
+2. Créez `vuefi.config.json` au même niveau que `App.vue` avec le contenu suivant.
+
+```json
+{
+  "network": {
+    "preferredInterface": "usb"
+  }
+}
+```
+
+3. Pour un essai dans QEMU, lancez `vuefi network --demo` puis, dans un autre terminal, `vuefi run --network nat`. VueFI sélectionne automatiquement le périphérique USB virtuel. Une fois la liaison établie, **Check** appelle le serveur de test. L’adresse `10.0.2.2` est celle de l’hôte dans cette configuration.
+4. Pour essayer le binaire sur le matériel, exécutez `vuefi build`, puis [démarrez sur un support de test](uefi.md). Branchez un périphérique RNDIS de confiance, activez son partage de connexion si nécessaire et choisissez **Reconnect**. Attendez l’adresse locale puis testez une adresse HTTPS comme `https://example.com/`. Les données peuvent être décomptées du forfait de l’appareil.
+
+Le mode USB reste indépendant de la radio du PC. Il ne configure aucun point d’accès et ne lit aucun profil Wi-Fi. Le pilote choisit uniquement des interfaces compatibles et disponibles dans la configuration USB active. Il les libère à la déconnexion. Il ne modifie ni le mode USB de l’appareil ni le pilote d’un périphérique déjà utilisé.
+
+| Message | Vérification |
+| --- | --- |
+| `No USB RNDIS adapter` | L’appareil est-il en mode partage de connexion RNDIS, avec un câble de données ? Le firmware expose-t-il ses interfaces USB ? |
+| `Unsupported USB RNDIS interfaces` | Le pilote attend une paire de contrôle et de données de la même fonction, reliées par un descripteur CDC Union. Les profils CDC-ECM, NCM et les adaptateurs à protocole propriétaire ne sont pas pris en charge par ce pilote. |
+| `USB RNDIS interface already in use` | Essayez le mode Ethernet si le firmware réserve cette interface et la publie déjà avec SNP. |
+| `Network adapter stopped responding` | Vérifiez le câble et la disponibilité du partage, puis relancez la connexion. |
+
+Les [tests sous OVMF](../test/tether.qemu.js) couvrent le périphérique `usb-net` de QEMU, DHCP, les transferts JSON, une seconde connexion et le retrait. Le test facultatif `npm run test:fetch -- --usb-only --public` ajoute une résolution DNS et une requête HTTPS vers `example.com`. Le pilote a été testé en VM, sans appareil USB physique. Les transferts USB sont synchrones et peuvent réduire la fluidité de l’interface.
+
+Le [pilote](../runtime/net/rndis.h) utilise [EFI USB I/O](https://uefi.org/specs/UEFI/2.11/17_Protocols_USB_Support.html), le [canal de contrôle RNDIS](https://learn.microsoft.com/en-us/windows-hardware/drivers/network/control-channel-characteristics) et les [trames Ethernet](https://learn.microsoft.com/en-us/windows-hardware/drivers/network/remote-ndis-packet-msg). Il gère les réponses de contrôle plus courtes que le tampon demandé, y compris le cas particulier du [pilote EDK II](https://github.com/tianocore/edk2/blob/master/MdeModulePkg/Bus/Usb/UsbBusDxe/UsbBus.c#L87-L118).
+
 ## Options du projet
 
 Le compilateur active le module réseau à la demande. Un composant qui utilise `useNetwork()`, `uefi.network` ou [`fetch()`](fetch.md) demande l’ouverture automatique de l’interface. Les autres applications ne paient aucun coût de pile réseau. Créez un fichier facultatif `vuefi.config.json` à côté d’`App.vue`. Ce bloc reprend les valeurs par défaut.
@@ -88,7 +119,7 @@ Le compilateur active le module réseau à la demande. Un composant qui utilise 
 
 - `enabled: false` garde la connexion fermée même sur demande. `autoConnect: false` attend un appel explicite.
 - `timeout` fixe le délai d’attribution en millisecondes, de 1 000 à 300 000. Après une erreur, `autoReconnect` programme une tentative après cinq secondes. Une déconnexion volontaire reste en vigueur.
-- `preferredInterface` accepte `auto`, `ethernet` et `wifi`. Pour utiliser la radio, consultez le [guide Wi-Fi](wifi.md). VueFI sélectionne une carte active disposant du protocole réseau du firmware.
+- `preferredInterface` accepte `auto`, `ethernet`, `wifi` et `usb`. Consultez les guides [Wi-Fi](wifi.md) et [USB RNDIS](#adaptateur-usb-rndis). Le mode automatique utilise les interfaces réseau fournies par le firmware.
 - Le serveur DNS provient normalement de DHCP ou d’une annonce de routeur IPv6. `dns` permet d’indiquer une adresse IPv4 ou IPv6.
 - Pour une adresse statique, fournissez `dhcp: false`, `ip`, `netmask` et `gateway`. Utilisez les paramètres de votre réseau. L’exemple ci-dessous concerne exclusivement le NAT par défaut de QEMU.
 
@@ -125,6 +156,6 @@ Avec `vuefi dev`, l’interface s’appelle `preview`. Elle reflète l’indicat
 
 ## Architecture
 
-Le binaire utilise le [protocole SNP d’UEFI](https://uefi.org/specs/UEFI/2.11/24_Network_Protocols_SNP_PXE_BIS.html) pour les trames Ethernet. Lorsqu’il dispose aussi du [protocole Managed Network](https://github.com/tianocore/edk2/blob/master/MdePkg/Include/Protocol/ManagedNetwork.h), VueFI ouvre sa propre file de paquets. Cela évite de perdre la réponse entre deux images quand le firmware partage la carte. Il demande au firmware de lier ses pilotes réseau si un démarrage rapide les a ignorés. [lwIP](https://github.com/lwip-tcpip/lwip/tree/STABLE-2_2_1_RELEASE) fournit les protocoles IP, TCP et UDP, la configuration DHCPv4, l’autoconfiguration IPv6 et la résolution de noms A et AAAA. Ce choix évite de dépendre d’une pile HTTP spécifique à un firmware. Les paramètres restent en mémoire pendant l’application. VueFI ne modifie pas les variables réseau persistantes du firmware.
+Hors du mode USB, le binaire utilise le [protocole SNP d’UEFI](https://uefi.org/specs/UEFI/2.11/24_Network_Protocols_SNP_PXE_BIS.html) pour les trames Ethernet. Lorsqu’il dispose aussi du [protocole Managed Network](https://github.com/tianocore/edk2/blob/master/MdePkg/Include/Protocol/ManagedNetwork.h), VueFI ouvre sa propre file de paquets. Cela évite de perdre la réponse entre deux images quand le firmware partage la carte. Il demande au firmware de lier ses pilotes réseau si un démarrage rapide les a ignorés. [lwIP](https://github.com/lwip-tcpip/lwip/tree/STABLE-2_2_1_RELEASE) fournit les protocoles IP, TCP et UDP, la configuration DHCPv4, l’autoconfiguration IPv6 et la résolution de noms A et AAAA. Ce choix évite de dépendre d’une pile HTTP spécifique à un firmware. Les paramètres restent en mémoire pendant l’application. VueFI ne modifie pas les variables réseau persistantes du firmware.
 
 L’application utilise une interface à la fois. IPv6 dépend du multicast et des annonces du routeur. Le module n’offre ni service d’écoute, ni routage de paquets, ni interface JavaScript à bas niveau. Voir les [tests de connexion](../test/network.qemu.js).

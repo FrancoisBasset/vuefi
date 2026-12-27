@@ -58,8 +58,8 @@ export function validateNetwork(config) {
     if (name in n && typeof n[name] !== 'boolean') configError('network.' + name + ' must be true or false.')
   if ('timeout' in n && (!Number.isInteger(n.timeout) || n.timeout < 1000 || n.timeout > 300000))
     configError('Choose a network.timeout from 1000 to 300000 ms.')
-  if ('preferredInterface' in n && !['auto', 'ethernet', 'wifi'].includes(n.preferredInterface))
-    configError('Choose auto, wifi or ethernet for preferredInterface.')
+  if ('preferredInterface' in n && !['auto', 'ethernet', 'wifi', 'usb'].includes(n.preferredInterface))
+    configError('Choose auto, wifi, usb or ethernet for preferredInterface.')
   for (const name of ['ip', 'netmask', 'gateway']) {
     if (n.dhcp === false) {
       if (isIP(n[name]) !== 4) configError('With dhcp disabled, set network.' + name + ' to an IPv4 address.')
@@ -107,6 +107,7 @@ export function networkConfig(build) {
     build.anchors = bundle.certs
   }
   if (!build.features.has('NETWORK')) return []
+  build.usbNetwork = n.preferredInterface === 'usb'
   // Only booleans, integers and validated address literals reach native code.
   const flags = {
     ENABLED: n.enabled !== false,
@@ -116,7 +117,8 @@ export function networkConfig(build) {
     DHCP: n.dhcp !== false,
     WIFI: build.features.has('WIFI') || !!n.wifi || n.preferredInterface === 'wifi',
     PREFER_WIFI: n.preferredInterface === 'wifi',
-    ETHERNET_ONLY: n.preferredInterface === 'ethernet',
+    ETHERNET_ONLY: n.preferredInterface === 'ethernet' || build.usbNetwork,
+    USB: build.usbNetwork,
     PROFILE: !!n.wifi
   }
   const out = Object.entries(flags).map(([key, v]) => '#define NET_' + key + ' ' + Number(v))

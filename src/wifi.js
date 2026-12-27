@@ -32,7 +32,7 @@ function resolve(value, env) {
 export async function prepareWifi(root) {
   const n = validateNetwork(readConfig(root).config)
   if (!n.wifi) throw new Error('Add network.wifi to vuefi.config.json. See docs/wifi.md.')
-  if (n.enabled === false || n.preferredInterface === 'ethernet')
+  if (n.enabled === false || ['usb', 'ethernet'].includes(n.preferredInterface))
     throw new Error('Wi-Fi is disabled by this project.')
   const env = await readEnvironment(root)
   const ssid = resolve(n.wifi.ssid, env)

@@ -45,6 +45,9 @@ test('HD Audio borrows only a free output and leaves inherited command rings alo
 test('HD Audio negotiates speaker and headphone routes, selectors and input mutes on an ALC255 replay', (t) =>
   runNative(t, 'routes'))
 
+test('USB Ethernet checks paired ports, short control replies, padding and message offsets', (t) =>
+  runNative(t, 'rndis'))
+
 test('USB audio refuses malformed routes, restores alt zero and stops on removal', (t) =>
   runNative(t, 'usbaudio'))
 

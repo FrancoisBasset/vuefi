@@ -14,6 +14,12 @@ test('network · native programs opt in, CLI keeps the guest offline by default'
   assert.deepEqual(networkDevices('none'), networkDevices())
   assert.ok(networkDevices('nat').includes('user,id=vuefi'))
   assert.throws(() => networkDevices('bridge'), /nat or none/)
+  assert.deepEqual(networkDevices('none', 'usb'), ['-net', 'none'])
+  assert.match(networkDevices('nat', 'usb').join(' '), /usb-net,netdev=link/)
+  assert.doesNotMatch(networkDevices('nat', 'usb').join(' '), /virtio-net/)
+  const mixed = networkDevices('nat', 'both').join(' ')
+  assert.match(mixed, /usb-net,netdev=link/)
+  assert.match(mixed, /virtio-net-pci,netdev=vuefi/)
   assert.equal(compile(example('network')).network, true)
 })
 

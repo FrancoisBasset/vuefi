@@ -32,8 +32,14 @@ export async function boot(t, source, tag, network = {}, background = 0x101e29, 
       }
     })
   )
-  const { iso } = await build(project)
-  const vm = machine(iso, ['-display', 'none', '-qmp', 'stdio', '-monitor', 'none'], 'usb', 'nat')
+  const { iso, networkAdapter } = await build(project)
+  const vm = machine(
+    iso,
+    ['-display', 'none', '-qmp', 'stdio', '-monitor', 'none'],
+    'usb',
+    'nat',
+    networkAdapter
+  )
   // Advancing the guest clock exercises expiry without changing the host.
   if (ca) vm.args.push('-rtc', 'base=' + new Date(Date.now() + 36 * 3600000).toISOString().slice(0, 19))
   return openVM(t, vm, { name: tag, background, media: 'usb', project, pointing })

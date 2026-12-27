@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.76.0 · Opt-in USB networking without a firmware NIC driver
+
+- Add `network.preferredInterface: "usb"` for Remote NDIS Ethernet with EFI USB I/O. Claim only a matching, unused control/data pair and release it on disconnect.
+- Select the corresponding QEMU adapters for `run --network nat`, including builds with companion applications. The default VM still has networking disabled.
+- Test DHCP, HTTP payloads, removal and reconnection with QEMU USB Ethernet. The optional public test verifies DNS and HTTPS over both transports. Physical USB tethering has not been validated.
+
 ## 0.75.0 · Audio controller compatibility and Wi-Fi rescans
 
 - Select a free HD Audio output stream even if an earlier one was reserved. Support the optional immediate command interface on idle controllers without overwriting existing DMA rings.

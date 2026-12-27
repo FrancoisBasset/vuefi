@@ -308,6 +308,7 @@ async function targetBuild(
     stateLayout: program.stateLayout,
     web: program.web,
     network: program.network,
+    networkAdapter: program.networkAdapter,
     audio: program.audio,
     ranges,
     external
@@ -390,6 +391,8 @@ export async function build(
       const {
         data,
         audio,
+        network,
+        networkAdapter,
         external: files
       } = await linkProject(dir, { onStage, storage: mediaStorage, prefix: path.relative(project, dir) })
       for (const [name, file] of files) {
@@ -398,6 +401,10 @@ export async function build(
         external.set(name, file)
       }
       main.audio ||= audio
+      main.network ||= network
+      if (networkAdapter)
+        main.networkAdapter =
+          main.networkAdapter && main.networkAdapter !== networkAdapter ? 'both' : networkAdapter
       children.push({ name: name + '.efi', data })
     }
     let image
