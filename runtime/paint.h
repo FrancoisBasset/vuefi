@@ -101,17 +101,88 @@ static int mono_sample(const Glyph *g, const u8 *mask, int x, int y, int w, int 
     const u8 *a = mask + y0 * g->width, *b = mask + y1 * g->width;
     return (a[x0] + a[x1] + b[x0] + b[x1] + 2) / 4;
 }
+// Selection and paint share the visible run, including truncation.
+static int visible_line(Node *n, Text str, int w, int *size, int *dots) {
+    Style *s = &n->s;
+    int len = next_line(n, str, w);
+    int width = string_width(n, str, len);
+    int ellipsis = 0;
+    if (s->ellipsis && !n->model && width > w) {
+        int remaining = w - advance_width(n, 0x2026);
+        width = 0;
+        for (int j = 0; j < len; j += glyph_units(str + j)) {
+            int adv = advance_width(n, code_point(str + j)) + s->spacing;
+            if (width + adv > remaining) {
+                len = j;
+                break;
+            }
+            width += adv;
+        }
+        width += advance_width(n, 0x2026);
+        ellipsis = 1;
+    }
+
+    *size = width;
+    *dots = ellipsis;
+    return len;
+}
+#if USE_SELECTION
+static int logical_index(Text shown, int at) {
+#if USE_DIRECTION
+    if (shown == direction_text) return direction_index[at];
+#endif
+    return at;
+}
+static int in_selection(Node *n, int first, Text shown, int at) {
+    int i = first + (logical_index(shown, at) & 32767);
+    return i >= n->selected_from && i < n->selected_to;
+}
+static void highlight_run(Node *n, Text shown, int first, int len, int x, int y) {
+    int begin = x, active = 0;
+    for (int k = 0; k < len; k += glyph_units(shown + k)) {
+        int selected = in_selection(n, first, shown, k);
+        if (active != selected) {
+            if (active) rect(begin, y, x - begin, line_height(n), 0, 0xa7c8f8, 0, 0);
+            begin = x;
+            active = selected;
+        }
+        x += advance_width(n, code_point(shown + k)) + n->s.spacing;
+    }
+    if (active) rect(begin, y, x - begin - n->s.spacing, line_height(n), 0, 0xa7c8f8, 0, 0);
+}
+#endif
 static void paint_run(Node *n, Text str, int len, int width, int ellipsis, int x, int y, int baseline,
                       int left, int w, u32 color) {
     Style *s = &n->s;
+#if USE_SELECTION
+    int selected = n->selected_to > n->selected_from;
+    int first = selected ? (int)(str - (pool + n->start)) : 0;
+#endif
 #if USE_DIRECTION
     if (n->resolved && len > 1) str = visual_text(n->resolved, str, len);
+#endif
+#if USE_SELECTION
+    if (selected) {
+        ClipRect outer = clip;
+        clip.top = max_i(clip.top, n->y - scroll);
+        clip.bottom = min_i(clip.bottom, n->y - scroll + n->h);
+        if (s->preserve < 2 || s->overflow_x || s->ellipsis) {
+            clip.left = max_i(clip.left, n->x);
+            clip.right = min_i(clip.right, n->x + n->w);
+        }
+        highlight_run(n, str, first, len, x, y);
+        clip = outer;
+    }
 #endif
     if (s->decoration) {
         int pos = s->decoration == 1 ? baseline + 2 : s->decoration == 2 ? baseline - s->size / 3 : y + 1;
         rect(x, pos, min_i(w, width), max_i(1, s->size / 16), 0, color, 0, 0);
     }
     for (int k = 0; k < len + ellipsis;) {
+        u32 ink = color;
+#if USE_SELECTION
+        if (selected && k < len && in_selection(n, first, str, k)) ink = 0x10243d;
+#endif
         u32 ch = k == len ? 0x2026 : code_point(str + k);
         k += k == len ? 1 : glyph_units(str + k);
         const Glyph *g = glyph(n->font, ch);
@@ -137,7 +208,7 @@ static void paint_run(Node *n, Text str, int len, int width, int ellipsis, int x
                     dot(px + s->text_shadow_x, py + s->text_shadow_y, s->text_shadow & 0xffffff,
                         a * (s->text_shadow >> 24) / 255);
 #endif
-                dot(px, py, color, n->key ? a * s->color_alpha / 255 : a);
+                dot(px, py, ink, n->key ? a * s->color_alpha / 255 : a);
             }
         }
         x += adv + s->spacing;
@@ -164,6 +235,13 @@ static void paint_pieces(Node *n, u32 bg, int focused, u32 color) {
     }
 }
 #endif
+// Center only after accounting for every hard line break. For wrapped
+// text the first line remains at the top of the content box.
+static int text_vertical_offset(Node *n, Text str, int w, int line) {
+    int lines, inner = n->h - pad_y(&n->s);
+    if (inner <= line || natural_text_width(n, str, &lines) > w) return 0;
+    return offset(n->key ? n->s.vertical : CENTER, max_i(0, inner - lines * line));
+}
 static void draw_text(Node *n, int focused) {
     Style *s = &n->s;
     Text str = pool + n->start;
@@ -185,26 +263,10 @@ static void draw_text(Node *n, int focused) {
         edit_visible(n, w);
         if (multiline && *n->model) str += edit_line(n, n->state->first_line, -1).first;
     }
-    if (!multiline && n->h > line + pad_y(s) && string_width(n, str, COUNT(pool)) <= w)
-        y += offset(n->key ? s->vertical : CENTER, n->h - line - pad_y(s));
+    if (!multiline) y += text_vertical_offset(n, str, w, line);
     do {
-        int len = next_line(n, str, w);
-        int width = string_width(n, str, len);
-        int ellipsis = 0;
-        if (s->ellipsis && !n->model && width > w) {
-            int remaining = w - advance_width(n, 0x2026);
-            width = 0;
-            for (int j = 0; j < len; j += glyph_units(str + j)) {
-                int adv = advance_width(n, code_point(str + j)) + s->spacing;
-                if (width + adv > remaining) {
-                    len = j;
-                    break;
-                }
-                width += adv;
-            }
-            width += advance_width(n, 0x2026);
-            ellipsis = 1;
-        }
+        int width, ellipsis;
+        int len = visible_line(n, str, w, &width, &ellipsis);
         int x = left + offset(s->text_align, w - width);
         int baseline = y + (line + (s->size * 73 / 100)) / 2;
         int position = caret - (int)(str - (pool + n->start));

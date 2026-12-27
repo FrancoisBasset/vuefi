@@ -224,6 +224,9 @@ static void key_down(int key, int modifiers, int repeat, int timeout) {
     if (!handled && active && !(modifiers & (MOD_CTRL | MOD_ALT | MOD_META)))
         handled = media_key(active, key);
 #endif
+#if USE_SELECTION
+    if (!handled && !fault) handled = document_key(key, modifiers);
+#endif
     if (!handled && !fault && !key_field(key)) {
         if (key == KEY_ESCAPE)
             sys.exit_requested = 1;

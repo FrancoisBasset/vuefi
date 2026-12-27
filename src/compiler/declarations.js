@@ -393,6 +393,8 @@ export function declaration(prop, raw, fail) {
           '100% 100%': 0
         })
       }
+    case 'user-select':
+      return { user_select: oneOf({ auto: 0, none: 1, text: 2, all: 3, contain: 4 }) }
     case 'pointer-events':
       return { inert: oneOf({ auto: 0, none: 1 }) }
     case 'cursor': {

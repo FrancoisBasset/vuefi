@@ -66,6 +66,7 @@ Les contrôles désactivés sont atténués par défaut. Pour imposer vos propre
 | `position`, `top`, `right`, `bottom`, `left` | `static`, `relative`, `absolute` dans le premier ancêtre positionné, `fixed` dans la fenêtre et `sticky` sur les deux axes, par exemple `thead { position: sticky; top: 0; }`. Décalages en longueurs ou pourcentages entiers. |
 | `z-index` | Entier signé. Chaque parent empile ses propres enfants en conservant l’ordre des égalités. Les dialogues modaux passent au-dessus. |
 | `overflow`, `overflow-x`, `overflow-y` | `visible`, `hidden`, `clip`, `scroll` ou `auto`. Pour deux valeurs, axe horizontal puis vertical. Défilement imbriqué, barres déplaçables et première colonne fixe dans le [guide des tableaux](table.md). |
+| `user-select` | `auto`, `text`, `none`, `all` ou `contain` pour la [sélection dans la page](selection.md). |
 | `visibility`, `pointer-events`, `cursor` | `visible` ou `hidden`, `auto` ou `none`, puis [curseurs natifs et images avec point actif](input.md#souris-et-tactile). |
 | `list-style-type`, `list-style` | `disc`, `circle`, `square`, `decimal`, `lower-alpha`, `upper-alpha`, `lower-roman`, `upper-roman` ou `none`. |
 | `border-spacing`, `border-collapse`, `vertical-align` | Espacement horizontal et vertical des cellules. `collapse` partage la bordure entre les cellules. `top`, `middle` ou `bottom` pour le contenu des cellules et éléments en ligne. |

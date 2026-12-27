@@ -199,6 +199,7 @@ export function compileField(ctx, el, a, node, fonts, api) {
     'datetime-local',
     'color'
   ].includes(type)
+  if (['text', 'search', 'email', 'url', 'tel', 'textarea'].includes(type)) build.features.add('SELECTION')
   const place = typed || type === 'file' ? a.get('placeholder') : null
   build.view.push(`${node}->placeholder=${place ?? 'L""'};`)
   if (typed) {

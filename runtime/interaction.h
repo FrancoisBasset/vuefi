@@ -63,6 +63,11 @@ static int fire_pair(u64 key, int a, int b) {
 #if USE_SCROLLING
 #include "scrollinput.h"
 #endif
+static int last_x, last_y;
+static int nearby_click(void) {
+    return elapsed_click <= 360 && pointer_x >= last_x - 4 && pointer_x <= last_x + 4 &&
+           pointer_y >= last_y - 4 && pointer_y <= last_y + 4;
+}
 static int horizontal_wheel;
 static int pointer_event(int x, int y, int pressed, int wheel) {
     if (fault) return 0;
@@ -82,6 +87,9 @@ static int pointer_event(int x, int y, int pressed, int wheel) {
         fire(lookup(drag_key), EV_POINTERCANCEL);
 #if USE_DRAG
         drag_end(0, 1);
+#endif
+#if USE_SELECTION
+        document_range.dragging = 0;
 #endif
         drag_key = context_key = down_button = 0;
         redraw();
@@ -156,6 +164,10 @@ static int pointer_event(int x, int y, int pressed, int wheel) {
 #endif
         down_button = 1;
         drag_key = key;
+#if USE_SELECTION
+        int may_select = 1;
+        document_range.dragging = 0;
+#endif
         if (key) {
             changed |= fire_pair(key, EV_MOUSEDOWN, EV_POINTERDOWN);
             int prevent = ev.prevent;
@@ -163,20 +175,29 @@ static int pointer_event(int x, int y, int pressed, int wheel) {
                 changed |= fire(lookup(key), EV_TOUCHSTART);
                 prevent |= ev.prevent;
             }
+#if USE_SELECTION
+            may_select = !prevent;
+#endif
             int i = lookup(key);
             while (i >= 0 && !can_focus(i) && !nodes[i].disabled && nodes[i].role != ROLE_FRAME)
                 i = nodes[i].parent;
 #if USE_DRAG
-            if (!prevent && drag_begin(key))
+            if (!prevent && drag_begin(key)) {
                 changed = 1;
-            else
+#if USE_SELECTION
+                may_select = 0;
+#endif
+            } else
 #endif
                 if (!prevent && can_focus(i)) {
+#if USE_SELECTION
+                may_select = 0;
+#endif
                 key = nodes[i].key;
                 activate(i, 1);
                 changed = 1;
                 i = lookup(key);
-                if (i >= 0 && last_click == key && elapsed_click <= 360) {
+                if (i >= 0 && last_click == key && nearby_click()) {
                     if (nodes[i].model) {
                         select_word(nodes + i);
                         fire(i, EV_SELECT);
@@ -188,6 +209,21 @@ static int pointer_event(int x, int y, int pressed, int wheel) {
                 elapsed_click = 0;
             }
         }
+#if USE_SELECTION
+        if (may_select) {
+            int owner = pointed();
+            u64 place = owner >= 0 ? nodes[owner].key : 0;
+            int twice = place && last_click == place && nearby_click();
+            if (start_selection(twice)) {
+                last_click = twice ? 0 : place;
+                elapsed_click = 0;
+                changed = 1;
+            } else if (owner >= 0 && selection_mode(owner) != SELECT_NONE)
+                changed |= clear_document_range();
+        }
+#endif
+        last_x = pointer_x;
+        last_y = pointer_y;
     } else if (pressed == 3) {
         if (key) {
             context_key = key;
@@ -195,6 +231,9 @@ static int pointer_event(int x, int y, int pressed, int wheel) {
             changed |= fire(lookup(key), EV_CONTEXTMENU);
         }
     } else if (pressed == 2) {
+#if USE_SELECTION
+        if (moved) changed |= extend_selection();
+#endif
 #if USE_DRAG
         if (moved) changed |= drag_move(key);
 #endif
@@ -214,6 +253,10 @@ static int pointer_event(int x, int y, int pressed, int wheel) {
             changed = 1;
         }
     } else if (!pressed && down_button) {
+#if USE_SELECTION
+        if (moved) changed |= extend_selection();
+        document_range.dragging = 0;
+#endif
 #if USE_DRAG
         if (moved) changed |= drag_move(key);
         changed |= drag_end(key, 0);

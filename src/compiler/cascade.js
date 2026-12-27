@@ -456,6 +456,7 @@ function applyStyles(ctx, el, node, kind, inherited, base, declarations) {
       )
         build.features.add('INTRINSIC')
       if (key === 'wall_x' || key === 'object_x') build.features.add('FIT_POSITION')
+      if (key === 'user_select') build.features.add('SELECTION')
       if (key === 'box_mode') build.features.add('BOX_MODEL')
       if (key === 'wrap' && value) build.features.add('WRAPPING')
       if (key === 'overflow' || key === 'overflow_x' || key === 'position') build.features.add('SCROLLING')

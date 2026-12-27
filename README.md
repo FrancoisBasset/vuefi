@@ -36,7 +36,7 @@ cd my-first-app
 npx vuefi dev
 ```
 
-Without Git, use `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master` or `npm install ./vuefi-0.48.0.tgz` at the installation step. For an existing app, run `npm install -D FrancoisBasset/vuefi` inside the project and check `npx vuefi --version`.
+Without Git, use `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master` or `npm install ./vuefi-0.49.0.tgz` at the installation step. For an existing app, run `npm install -D FrancoisBasset/vuefi` inside the project and check `npx vuefi --version`.
 
 Open the URL printed in your terminal. Type your name and watch the heading change. The default [minimal starter](examples/minimal/App.vue) has no CSS. Try adding `<style>h1 { color: #234567; }</style>` and save. Compatible style edits keep the name you typed. Stop the server with Ctrl+C, or open a second terminal in the app directory.
 
@@ -99,7 +99,7 @@ For [VirtualBox](docs/uefi.md#virtualbox), choose **EFI 64-bit**, **USB Tablet**
 
 ## Pick a starter
 
-**Edit text and drag a clip onto the page.** Try `npx vuefi new notes -t editor`. [Daybook](examples/editor/App.vue) keeps a scratchpad and undo history in RAM. See the [keyboard, clipboard, drag and pointer guide](docs/input.md).
+**Edit text and drag a clip onto the page.** Try `npx vuefi new notes -t editor`. [Daybook](examples/editor/App.vue) keeps a scratchpad and undo history in RAM. See the [keyboard, clipboard, drag and pointer guide](docs/input.md). Try [selecting a flight code](docs/selection.md) with one click or copy styled paragraphs into a field.
 
 **Measure a real frame.** Try `npx vuefi new monitor -t pulse` or run `npm run benchmark` from a checkout. [Compare update rates and memory use](docs/performance.md) on the same component in OVMF and WebAssembly.
 

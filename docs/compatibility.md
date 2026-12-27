@@ -107,6 +107,7 @@ La référence des [styles](styles.md) donne les valeurs admises, les unités et
 | `z-index` | 🟡 | Ordre entre frères, dialogues modaux prioritaires. |
 | `overflow`, `overflow-x`, `overflow-y` | ✅ | Découpage et [défilement sur les deux axes](table.md). |
 | `content` | 🟡 | [Chaînes, attributs et boîtes vides](generated.md) dans les pseudo-éléments. |
+| `user-select` | 🟡 | [Sélection](selection.md) au pointeur par groupes, mots et paragraphes. Presse-papiers local. |
 | `visibility`, `pointer-events` | 🟡 | Visible ou caché, interactions activées ou neutralisées. |
 | `cursor` | ✅ | [Formes natives, image et point actif](input.md#souris-et-tactile). |
 | `list-style`, `list-style-type` | 🟡 | Marqueurs géométriques, lettres, nombres, chiffres romains ou aucun. |

@@ -33,10 +33,20 @@ static void resolve_directions(void) {
         n->s.rtl = mode == RIGHT_DIR || mode == FORCE_RTL;
     }
 }
+static u16 direction_text[COUNT(pool)];
+#if USE_SELECTION
+// Visual position -> logical UTF-16 offset. The top bit records whether
+// this glyph advances right to left. The text pool has 32768 units.
+static u16 direction_index[COUNT(pool)];
+static Text direction_source;
+#endif
 static void copy_run(u16 *out, Text str, int len, int rtl) {
     for (int p = 0; p < len;) {
         int n = min_i(glyph_units(str + p), len - p);
         int at = rtl ? len - p - n : p;
+#if USE_SELECTION
+        direction_index[out - direction_text + at] = (u16)((str - direction_source + p) | (rtl ? 32768 : 0));
+#endif
         for (int i = 0; i < n; i++)
             out[at + i] = str[p + i];
         p += n;
@@ -46,8 +56,11 @@ static void copy_run(u16 *out, Text str, int len, int rtl) {
 // sequences and digits keep their order. Neutral separators follow agreeing
 // neighbors or the base direction. bdo explicitly overrides the run logic.
 static Text visual_text(int mode, Text str, int len) {
-    static u16 out[COUNT(pool)];
-    if (mode == FORCE_LTR || len < 2 || len >= COUNT(out)) return str;
+    u16 *out = direction_text;
+    if (mode == FORCE_LTR || len < 2 || len >= COUNT(direction_text)) return str;
+#if USE_SELECTION
+    direction_source = str;
+#endif
     out[len] = 0;
     if (mode == FORCE_RTL) {
         copy_run(out, str, len, 1);

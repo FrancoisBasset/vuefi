@@ -418,6 +418,23 @@ test('VirtualBox · media, paths and stereo capture', { timeout: 420000 }, async
     })
   }
   await recipe(
+    'copy styled paragraphs and paste the ticket reference',
+    'selection',
+    'station',
+    async (vm, ui, match) => {
+      await vm.key('1c', '9c')
+      ui.app.key(13)
+      assert.ok(ui.id('result').text.includes('FR-2418'))
+      await match('copy through the article reference')
+      await vm.key('0f', '8f', '1d', '2f', 'af', '9d')
+      ui.app.key(9)
+      ui.app.key_event(118, 2, 1)
+      ui.app.key_event(118, 2, 0)
+      assert.ok(ui.id('memo').text.startsWith('Vol ORION'))
+      await match('paste through a keyboard shortcut')
+    }
+  )
+  await recipe(
     'compare Unicode symbols and edit one supplementary character',
     'unicode',
     'flight',

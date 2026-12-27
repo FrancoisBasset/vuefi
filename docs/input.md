@@ -4,6 +4,8 @@ Pour une expérience complète, essayez `npx vuefi new carnet -t editor`. Le [ca
 
 ## Sélection et presse-papiers
 
+Pour sélectionner les caractères affichés dans les paragraphes, les titres et les tableaux, essayez la [carte de vol](selection.md). Faites glisser sur plusieurs lignes, puis utilisez **Ctrl+C**. Dans un champ de texte, **Ctrl+V** colle ces lignes. Un champ simple remplace les sauts de ligne par des espaces.
+
 ```vue
 <script setup>
 const note = ref('Sélectionnez un mot.')

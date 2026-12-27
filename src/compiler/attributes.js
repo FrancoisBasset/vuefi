@@ -173,6 +173,8 @@ function listen(ctx, el, p, node) {
     (!supportedEvents.has(name) && !((el.styleTag || el.tag) === 'img' && ['load', 'error'].includes(name)))
   )
     source.fail(p, 'Unsupported event. See docs/syntax.md.')
+  if (['copy', 'select'].includes(name) && !['input', 'textarea'].includes(el.tag))
+    build.features.add('SELECTION')
   if (name === 'scroll') build.features.add('SCROLLING')
   const code = 'EV_' + name.toUpperCase()
   const conditions = [`action>=0&&${node}->key==event_receiver`, `event_kind==${code}`],
@@ -332,6 +334,8 @@ export function elementAction(ctx, object, member, args, at) {
     const bounds = args.map((p) => expect(ctx, p, expr(ctx, p), 'number'))
     return `request_position(${object.code},ACT_SCROLL_${name === 'scrollBy' ? 'BY' : 'TO'},${bounds.join(',')});`
   }
+  if ((name === 'select' || name === 'copy') && !['input', 'textarea'].includes(object.tag))
+    ctx.build.features.add('SELECTION')
   if (name === 'setSelectionRange' && args.length === 2) {
     const bounds = args.map((p) => expect(ctx, p, expr(ctx, p), 'number'))
     return `request_position(${object.code},ACT_RANGE,${bounds.join(',')});`

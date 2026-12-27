@@ -161,6 +161,9 @@ typedef struct {
     Edge edge[4];
 #endif
     int position, top, right, bottom, left, z, overflow, overflow_x, invisible, inert, cursor;
+#if USE_SELECTION
+    int user_select;
+#endif
     int oriented, reverse, wrap, self, fit, bg_fit, casing;
 #if USE_RATIO
     int ratio_x, ratio_y;
@@ -204,6 +207,9 @@ typedef struct {
     u64 witness;
 #endif
     int role, parent, hidden, disabled, tab_index, autofocus, skip_validation, draggable;
+#if USE_SELECTION
+    int selected_from, selected_to;
+#endif
     Text id, name, title, aria, aria_role, value, target, lang, drag_value;
     int fx, fy, extent, inner_scroll, alpha;
     int line_end, line_size, phrasing;

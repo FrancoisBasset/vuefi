@@ -112,7 +112,7 @@ test('each supported CSS property has a working example value and a compatibilit
   check('pane', 'grid-area')
   check('1 / 3', 'grid-row grid-column')
   check('relative', 'position')
-  check('auto', 'overflow overflow-x overflow-y pointer-events cursor')
+  check('auto', 'overflow overflow-x overflow-y pointer-events cursor user-select')
   check('visible', 'visibility')
   check('square', 'list-style list-style-type')
   check('collapse', 'border-collapse')

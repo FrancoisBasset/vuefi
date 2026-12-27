@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.49.0 · Select and copy the page
+
+- Select a word with a double click, extend a range across styled paragraphs and copy it to the internal clipboard. Press Ctrl+A within a group or copy through an element reference. Try [the boarding card](docs/selection.md).
+- Support `user-select` with `text`, `all`, `none`, `contain` and `auto`. Read `uefi.selection` and `uefi.selectionTruncated` from the template or a handler. Keep selections tied to stable keys, including reversed lists.
+- Apply the same geometry to highlighting and pointer input after wrapping, transformation, scrolling and text reordering. Center explicit multiline labels using their full height. Ignore consecutive clicks far apart when detecting a double click.
+
 ## 0.48.0 · Ogg Vorbis from a volume
 
 - Select an Ogg Vorbis file in the media library or open it with `<audio :file="path">`. The firmware and the preview use the same decoder, without a conversion step. See [the file reader](docs/audio.md#ouvrir-un-ogg-vorbis) for memory and input limits.

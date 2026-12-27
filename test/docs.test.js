@@ -9,6 +9,14 @@ import { root, scratch, preview, makeRecipe } from './support.js'
 // Interact with the source as published. An example can compile yet
 // still be unusable if focus, scrolling or value propagation regresses.
 const recipes = {
+  selection(ui) {
+    ui.click('Copier la note')
+    assert.equal(ui.id('result').text, '[Vol ORION à 12 h.\nFR-2418\nPorte 6]')
+    ui.app.key(9)
+    ui.app.key_event(118, 2, 1)
+    ui.app.key_event(118, 2, 0)
+    assert.equal(ui.id('memo').text, 'Vol ORION à 12 h. FR-2418 Porte 6')
+  },
   unicode(ui) {
     assert.ok(ui.find('🔧') && ui.find('Ariane 🚀'))
     ui.app.key(13)

@@ -155,6 +155,7 @@ export function compile(project, { check = false, mediaCache, editable = false }
     'WAVEFORM',
     'MP3',
     'VORBIS',
+    'SELECTION',
     'ANIMATION',
     'ELAPSED',
     'VECTOR',

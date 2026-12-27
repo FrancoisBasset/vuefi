@@ -27,7 +27,12 @@ export function truth(ctx, node, value = expr(ctx, node)) {
 function firmware(ctx, n, field) {
   const { features } = ctx.build
   switch (field) {
+    case 'selection':
+    case 'selectionTruncated':
+      features.add('SELECTION')
+      return field === 'selection' ? str('selection_text') : bool('selection_truncated')
     case 'clipboard':
+      features.add('SELECTION')
       return str('clipboard')
     case 'document':
       return ctx.source.document

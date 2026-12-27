@@ -208,9 +208,15 @@ static Style *cursor_style(void) {
     return id >= 0 && nodes[id].s.cursor_image ? &nodes[id].s : 0;
 }
 #endif
+#if USE_SELECTION
+static int over_selectable_text(void);
+#endif
 static int cursor_kind(void) {
     int id = pointed();
     if (id >= 0 && nodes[id].s.cursor) return nodes[id].s.cursor - 1;
+#if USE_SELECTION
+    if (!can_focus(hover) && over_selectable_text()) return I_BEAM;
+#endif
     return !can_focus(hover)                                              ? ARROW
            : nodes[hover].model && nodes[hover].field.type != FIELD_COLOR ? I_BEAM
                                                                           : HAND;
@@ -255,8 +261,13 @@ static void render_tree(void) {
     } while (!fault && dirty);
 #endif
 }
+#if USE_SELECTION
+static int fire(int id, int kind);
+static void change_focus(int id);
+#include "selection.h"
+#endif
 static void describe_event(Node *target);
-static void refresh_tree(void) {
+static void refresh_contents(void) {
     render_tree();
 #if PICTURE_COUNT
     for (int round = 0; !fault; round++) {
@@ -335,6 +346,9 @@ static void refresh_tree(void) {
             }
     }
     set_focus(next);
+#if USE_SELECTION
+    sync_selection();
+#endif
     if (popup.type) {
         int owner = lookup(popup.key);
         if (!can_focus(owner))
@@ -344,6 +358,20 @@ static void refresh_tree(void) {
     }
     hover = hit_test();
 }
+static void refresh_tree(void) {
+#if USE_SELECTION
+    // A branch or a new string may have changed the selection. Update
+    // bindings once more after restoring its endpoints in the new tree.
+    if (document_range.anchor.key) {
+        static u16 before[TEXT_CAP];
+        copy(before, selection_text, TEXT_CAP);
+        int truncated = selection_truncated;
+        refresh_contents();
+        if (fault || (truncated == selection_truncated && equal(before, selection_text))) return;
+    }
+#endif
+    refresh_contents();
+}
 static void describe_event(Node *target) {
     Field *f = &target->field;
     ev.target = target->key;
@@ -352,6 +380,12 @@ static void describe_event(Node *target) {
     ev.index = f->selected;
     ev.selection_start = target->model ? selection_start(target->state) : 0;
     ev.selection_end = target->model ? selection_end(target->state) : 0;
+#if USE_SELECTION
+    if (!target->model) {
+        ev.selection_start = target->selected_from;
+        ev.selection_end = target->selected_to;
+    }
+#endif
     int px, py;
     relative_pointer(target, &px, &py);
     ev.local_x = px - target->x;
@@ -401,6 +435,9 @@ static void finish_edit(int id) {
     }
 }
 static void change_focus(int id) {
+#if USE_SELECTION
+    if (id >= 0 && id < count && nodes[id].model) clear_document_range();
+#endif
     u64 key = id >= 0 && id < count ? nodes[id].key : 0;
     if (key == focus_key) return;
     u64 old = focus_key;
@@ -709,6 +746,18 @@ static void apply_request(Request action) {
     case ACT_COPY:
     case ACT_CUT:
     case ACT_PASTE:
+#if USE_SELECTION
+        if (!n->model && (action.kind == ACT_SELECT || action.kind == ACT_COPY)) {
+            if (document_select_all(id)) {
+                if (focus >= 0 && nodes[focus].model) change_focus(-1);
+                if (action.kind == ACT_COPY)
+                    copy_document();
+                else
+                    fire(lookup(action.key), EV_SELECT);
+            }
+            break;
+        }
+#endif
         if (n->model && can_focus(id)) {
             change_focus(id);
             id = lookup(action.key);

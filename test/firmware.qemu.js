@@ -37,7 +37,11 @@ async function boot(t, name, background, media = 'folder', pointing = 'tablet') 
     await makeAvi(project, 'detail.avi', { audio: false })
   } else if (name === 'playlist') await makePlaylist(project)
   else if (name === 'mp3' || name === 'ogg') await makeTrack(project, name)
-  else if (['flex', 'relations', 'timetable', 'generated', 'opacity', 'captions', 'unicode'].includes(name))
+  else if (
+    ['flex', 'relations', 'timetable', 'generated', 'opacity', 'captions', 'unicode', 'selection'].includes(
+      name
+    )
+  )
     await makeRecipe(project, name)
   else if (name === 'photos') await makePhotos(project)
   else if (name === 'gif') await makeGif(project, 7)
@@ -1766,5 +1770,53 @@ test(
     ui.app.key(114)
     assert.ok(ui.find('Paused 0'))
     await waitForFrame(shot, ui)
+  }
+)
+
+test(
+  'OVMF · document selection across a formatted paragraph, Ctrl+C and Ctrl+V on USB',
+  { timeout: 90000 },
+  async (t) => {
+    const { ui, keys, shot, capture, move, input } = await boot(t, 'selection', 0xe8eef4, 'usb')
+    const ctrl = async (name) => {
+      await keys('ctrl-' + name)
+      ui.app.key_event(name.charCodeAt(0), 2, 1)
+      ui.app.key_event(name.charCodeAt(0), 2, 0)
+    }
+    async function point(id, dx, state) {
+      const node = ui.id(id),
+        x = node.x + dx,
+        y = node.y + 12
+      await move(x, y)
+      ui.app.pointer(x, y, state === 2 ? 2 : 0, 0)
+      if (state === 1) {
+        await input('mouse_button 1')
+        ui.app.pointer(x, y, 1, 0)
+      }
+      if (state !== 3) {
+        await input('mouse_button 0')
+        ui.app.pointer(x, y, 0, 0)
+      }
+      return { x, y, offset: -2 }
+    }
+    let cursor = await point('code', 18, 1)
+    await ctrl('c')
+    assert.equal(ui.id('result').text, '[FR-2418]')
+    await waitForFrame(shot, ui, cursor)
+    cursor = await point('memo', 22, 1)
+    await ctrl('v')
+    assert.equal(ui.id('memo').text, 'FR-2418')
+    await waitForFrame(shot, ui, cursor)
+    await point('flight', 2, 3)
+    await input('mouse_button 1')
+    ui.app.pointer(ui.id('flight').x + 2, ui.id('flight').y + 12, 1, 0)
+    cursor = await point('last', 130, 2)
+    await ctrl('c')
+    assert.equal(ui.id('result').text, '[ORION à 12 h.\nFR-2418\nPorte 6]')
+    await capture('selection-note', await waitForFrame(shot, ui, cursor))
+    await ctrl('a')
+    await ctrl('c')
+    assert.equal(ui.id('result').text, '[Vol ORION à 12 h.\nFR-2418\nPorte 6]')
+    await waitForFrame(shot, ui, cursor)
   }
 )

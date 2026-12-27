@@ -253,6 +253,10 @@ enum {
 _Static_assert(EV_POINTERCANCEL < 64, "listener mask capacity");
 enum { MOD_SHIFT = 1, MOD_CTRL = 2, MOD_ALT = 4, MOD_META = 8 };
 static u16 clipboard[TEXT_CAP];
+#if USE_SELECTION
+static u16 selection_text[TEXT_CAP];
+static int selection_truncated;
+#endif
 static int pointer_sensitivity = 100, pointer_acceleration = 100;
 static void pointer_tune(int sensitivity, int acceleration) {
     check(sensitivity >= 10 && sensitivity <= 500 && acceleration >= 0 && acceleration <= 300,
