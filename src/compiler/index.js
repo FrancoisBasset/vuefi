@@ -163,6 +163,7 @@ export function compile(project, { check = false, mediaCache, editable = false, 
   const flags = [
     'NETWORK',
     'RADIO',
+    'DOWNLOAD',
     'ASYNC',
     'WEB',
     'REMOTE',

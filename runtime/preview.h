@@ -100,6 +100,9 @@ EXPORT(unmount) void unmount(void) {
 #if USE_RADIO
     station_stop();
 #endif
+#if USE_DOWNLOAD
+    download_cancel();
+#endif
     web_shutdown();
 #endif
     network_disconnect();

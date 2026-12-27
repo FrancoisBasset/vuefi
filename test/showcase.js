@@ -44,6 +44,7 @@ const apps = [
   ['remote-gallery', 0x101e23],
   ['streaming', 0x161623],
   ['radio', 0x171f23],
+  ['downloads', 0x102127],
   ['studio', 0x10181b],
   ['testcard', 0xe6e5dc]
 ]

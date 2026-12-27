@@ -148,6 +148,8 @@ main { align-items: center; justify-content: center; gap: 12px; }
 
 ### Parcourir le volume
 
+Le navigateur de fichiers reste en lecture seule. Deux API écrivent dans des fichiers distincts à la demande de l’application, [l’export de diagnostic](devices.md) et [l’enregistrement d’un téléchargement](downloads.md).
+
 Le premier accès à la liste ou au chemin active la lecture du répertoire de démarrage. `uefi.files.length` donne le nombre d’entrées chargées, au plus 128. Les indices commencent à 0. La taille est exprimée en octets, ou vaut `-1` au-delà de 2 147 483 647. Les entrées `.` et `..` sont filtrées. Le chemin accepte jusqu’à 511 unités UTF-16 et le nom jusqu’à 255.
 
 - `uefi.open(index)` entre dans le répertoire désigné. Sélectionner un fichier ordinaire ne l’exécute pas.

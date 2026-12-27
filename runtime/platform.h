@@ -309,6 +309,9 @@ Status efi_main(Handle handle, System *system) {
 #if USE_RADIO
     station_stop();
 #endif
+#if USE_DOWNLOAD
+    download_cancel();
+#endif
     web_shutdown();
 #endif
     network_disconnect();

@@ -197,6 +197,9 @@ static int network_update(int ms) {
 }
 #if USE_WEB
 #include "client.h"
+#if USE_DOWNLOAD
+#include "download.h"
+#endif
 #if USE_RADIO
 #include "radio.h"
 #endif
@@ -215,6 +218,9 @@ static int network_step(int ms) {
     changed |= network_update(ms);
 #if USE_WEB
     web_poll(ms);
+#if USE_DOWNLOAD
+    changed |= download_step(ms);
+#endif
 #if USE_RADIO
     changed |= station_step();
 #endif

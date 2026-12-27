@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.73.0 · Downloads to a selected volume
+
+- Inspect a file with HEAD, confirm size and ETag, verify reception without writing or save a new copy on a selected UEFI volume. Stream through a bounded queue and discard partial output on cancellation when possible.
+- Add the Downloads starter, with a second confirmation before writing. The preview and default QEMU setup can verify receipt without writing to host disks.
+- Test cancellation, two distinct payloads exceeding 1 MiB and exact byte comparison on a disposable FAT volume under OVMF.
+
 ## 0.72.0 · Live MP3 radio
 
 - Add `useRadio()`, a three-second stereo buffer and a bounded streaming consumer for native HTTP and the development preview. Handle variable bitrate MP3, sample-rate conversion, optional in-band ICY metadata, stalls, stop and finite response completion.

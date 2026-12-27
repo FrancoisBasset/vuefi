@@ -159,13 +159,13 @@ struct File {
     u64 revision;
     Status (*open)(File *, File **, Text, u64, u64);
     Status (*close)(File *);
-    void *remove;
+    Status (*remove)(File *);
     Status (*read)(File *, u64 *, void *);
     Status (*write)(File *, u64 *, void *);
     Status (*position)(File *, u64 *);
     Status (*seek)(File *, u64);
     Status (*info)(File *, const Guid *, u64 *, void *);
-    void *set_info;
+    Status (*set_info)(File *, const Guid *, u64, void *);
     Status (*flush)(File *);
 };
 typedef struct Volume Volume;
@@ -206,6 +206,7 @@ static const Guid pointer_id = {0x31878c87, 0x0b75, 0x11d5, {0x9a, 0x4f, 0, 0x90
 static const Guid absolute_id = {
     0x8d59d32b, 0xc655, 0x4ae9, {0x9b, 0x15, 0xf2, 0x59, 0x04, 0x99, 0x2a, 0x43}};
 static const Guid loaded_id = {0x5b1b31a1, 0x9562, 0x11d2, {0x8e, 0x3f, 0, 0xa0, 0xc9, 0x69, 0x72, 0x3b}};
+static const Guid file_info_id = {0x9576e92, 0x6d3f, 0x11d2, {0x8e, 0x39, 0x0, 0xa0, 0xc9, 0x69, 0x72, 0x3b}};
 static const Guid volume_info_id = {
     0x9576e93, 0x6d3f, 0x11d2, {0x8e, 0x39, 0x0, 0xa0, 0xc9, 0x69, 0x72, 0x3b}};
 static const Guid volume_id = {0x964e5b22, 0x6459, 0x11d2, {0x8e, 0x39, 0, 0xa0, 0xc9, 0x69, 0x72, 0x3b}};

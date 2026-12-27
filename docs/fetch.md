@@ -104,6 +104,8 @@ Pour une liste vide, le compilateur déduit les champs texte utilisés dans le g
 
 `const data = JSON.parse(text)` fonctionne dans un gestionnaire asynchrone. `JSON.stringify()` construit des textes à partir de valeurs scalaires, tableaux et objets littéraux et de fiches réactives scalaires. La lecture JSON limite un document à 131 072 unités UTF-16, 8 192 valeurs et clés, et 32 niveaux. Le caractère nul et les séquences Unicode invalides sont refusés. Les champs persistants des applications qui utilisent fetch disposent par défaut de 1 023 unités UTF-16. Les chaînes temporaires partagent 16 384 unités par passage. Préférez la projection de quelques champs à la conversion du document entier en texte.
 
+Pour des réponses plus grandes que 1 Mio, utilisez [useDownload](downloads.md) pour télécharger un fichier, [le lecteur distant](streaming.md) pour parcourir un film ou [useRadio](radio.md) pour recevoir un flux MP3.
+
 ## Comment ça marche
 
 Le compilateur transforme un gestionnaire `async` en une fonction C avec des points de reprise. Le traitement rend la main au clavier, au son et au rendu pendant le transfert. Un maximum de huit tâches et de huit canaux réseau peuvent coexister. Chaque tâche garde ses arguments scalaires et ses variables locales. Conservez les champs utiles avant la prochaine requête ou le prochain décodage JSON. Le compilateur refuse les références périmées.

@@ -117,6 +117,17 @@ function member(ctx, n) {
   const object = expr(ctx, n.object)
   const web = webMember(ctx, n, object, p)
   if (web) return web
+  if (object.type === 'download') {
+    if (['name', 'type', 'status', 'error', 'url'].includes(p)) return str('download.' + p)
+    if (['ready', 'active'].includes(p)) return bool('download.' + p)
+    if (p === 'totalKiB' || p === 'receivedKiB')
+      return num('((int)((download.' + (p === 'totalKiB' ? 'total' : 'written') + '+1023)/1024))')
+    if (p === 'progress') return num('(download.total?(int)(download.written*100/download.total):0)')
+    ctx.source.fail(
+      n,
+      'Read download.name, type, url, status, error, ready, active, totalKiB, receivedKiB or progress.'
+    )
+  }
   if (object.type === 'radio') {
     if (['name', 'title', 'error', 'status'].includes(p)) return str('station.' + p)
     if (['playing', 'buffering'].includes(p)) return bool('station.' + p)

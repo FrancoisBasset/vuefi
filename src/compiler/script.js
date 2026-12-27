@@ -14,6 +14,7 @@ function checkName(ctx, id) {
     [
       'useNetwork',
       'useRadio',
+      'useDownload',
       'JSON',
       'fetch',
       'AbortController',
@@ -87,6 +88,11 @@ function initial(ctx, init, id) {
     ['ref', 'reactive', 'computed', 'defineProps', 'defineEmits'].includes(callee.name)
   )
     source.fail(init, 'Expected one argument.')
+  if (named(callee, 'useDownload')) {
+    if (init.arguments.length) source.fail(init, 'Use useDownload() then download.prepare(url).')
+    for (const feature of ['DOWNLOAD', 'VOLUMES', 'NETWORK', 'WEB']) build.features.add(feature)
+    return { type: 'download', firmware: true }
+  }
   if (named(callee, 'useRadio')) {
     if (init.arguments.length) source.fail(init, 'Use useRadio() then radio.play(url).')
     for (const feature of ['RADIO', 'MP3', 'AUDIO', 'OUTPUTS', 'NETWORK', 'WEB']) build.features.add(feature)
@@ -207,9 +213,16 @@ export function setup(source, build, props, listeners, loop) {
           n.specifiers.some(
             (s) =>
               s.type !== 'ImportSpecifier' ||
-              !['ref', 'reactive', 'computed', 'uefi', 'useNetwork', 'useRadio', ...hookNames].includes(
-                s.imported.name
-              ) ||
+              ![
+                'ref',
+                'reactive',
+                'computed',
+                'uefi',
+                'useNetwork',
+                'useRadio',
+                'useDownload',
+                ...hookNames
+              ].includes(s.imported.name) ||
               s.local.name !== s.imported.name
           )
         )
@@ -437,6 +450,49 @@ function effect(ctx, n) {
       const object = expr(ctx, n.callee.object)
       if (object.type === 'abort' && property(n.callee) === 'abort' && !n.arguments.length)
         return object.code + '=1;'
+      if (object.type === 'download') {
+        const name = property(n.callee),
+          args = n.arguments
+        if (!args.length && ['cancel', 'verify'].includes(name)) return 'download_' + name + '();'
+        if (args.length === 1 && name === 'prepare')
+          return 'download_prepare(' + expect(ctx, args[0], expr(ctx, args[0]), 'string') + ');'
+        if (name === 'save' && (args.length === 1 || args.length === 2)) {
+          const ext =
+            args.length === 1 ? 'bin' : args[1].type === 'StringLiteral' && args[1].value.toLowerCase()
+          if (
+            ![
+              'bin',
+              'txt',
+              'mp4',
+              'm4v',
+              'mov',
+              'vfm',
+              'avi',
+              'gif',
+              'bmp',
+              'jpg',
+              'png',
+              'mp3',
+              'wav',
+              'ogg',
+              'm4a',
+              'aac'
+            ].includes(ext)
+          )
+            source.fail(
+              args[1],
+              'Use a literal data or media extension such as "bin", "mp4" or "png". Never use paths.'
+            )
+          return (
+            'download_save(' +
+            expect(ctx, args[0], expr(ctx, args[0]), 'number') +
+            ',L"' +
+            ext.toUpperCase() +
+            '");'
+          )
+        }
+        source.fail(n, 'Use download.prepare(url), verify(), save(volumeIndex, "mp4") or cancel().')
+      }
       if (object.type === 'radio') {
         const name = property(n.callee),
           args = n.arguments
