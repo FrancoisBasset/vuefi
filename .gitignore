@@ -6,3 +6,7 @@ dist/
 *.log
 .DS_Store
 .vuefi-volume-*/
+.env
+.env.*
+!.env.example
+WIFI.CFG

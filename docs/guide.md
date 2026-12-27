@@ -20,7 +20,7 @@ npm install FrancoisBasset/vuefi
 npx vuefi doctor
 ```
 
-La commande courte utilise Git. Sans Git, remplacez la ligne d’installation par `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master`. Si vous avez déjà l’archive, utilisez `npm install ./vuefi-0.65.0.tgz`, en adaptant son chemin. Avec un clone Git, utilisez `npm ci` à la racine du dépôt puis `npm run dev` pour ouvrir le serveur de l’exemple compteur, ou `node bin/vuefi.js help` pour voir toutes les commandes.
+La commande courte utilise Git. Sans Git, remplacez la ligne d’installation par `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master`. Si vous avez déjà l’archive, utilisez `npm install ./vuefi-0.66.0.tgz`, en adaptant son chemin. Avec un clone Git, utilisez `npm ci` à la racine du dépôt puis `npm run dev` pour ouvrir le serveur de l’exemple compteur, ou `node bin/vuefi.js help` pour voir toutes les commandes.
 
 **Installation globale.** Pour utiliser la commande `vuefi` depuis plusieurs dossiers sur Linux, installez l’archive GitHub dans le préfixe de la version active de Node. Cette commande inclut les dépendances facultatives de la chaîne de compilation.
 
@@ -146,6 +146,7 @@ Installez les outils facultatifs [QEMU et OVMF](uefi.md), puis utilisez `npx vue
 | `check [dossier]` | Analyse les composants, styles et ressources, y compris les utilitaires de `apps/`. Vérifie les médias `direct` avec leurs décodeurs natifs sans créer de dossier `dist`. |
 | `build [dossier] [--no-iso]` | Produit les EFI et l’ISO. `--no-iso` produit les EFI et leurs éventuels fichiers de médias et laisse toute ISO existante inchangée. |
 | `media fichier [--quality hd] [--fps 30] [--compression h264]` | Prépare un média VFM ou MP4. `--vfm1` cible les anciens lecteurs. `--split` seul vérifie et fractionne [un film compatible](large-video.md). |
+| `network --prepare` | Prépare un [profil Wi-Fi privé](wifi.md) dans `.vuefi/WIFI.CFG` à partir de `.env`. |
 | `run --network nat` | Fournit une carte Ethernet virtuelle à l’application. Consultez le [guide réseau](network.md). |
 | `devices`, `audio`, `network` | [Identifiez les contrôleurs de la machine hôte](devices.md) sous Linux. |
 | `run [dossier] [--media usb] [--audio auto] [--network none]` | Compile et lance QEMU en lecture seule. Choisissez `usb` (par défaut), `cdrom` ou `folder` pour présenter tout le dossier `dist`. Pour le [son](audio.md), choisissez `auto`, `ac97`, `hda` ou `none`. |

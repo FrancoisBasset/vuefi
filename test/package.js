@@ -136,6 +136,18 @@ try {
     'freestanding/string.h'
   ])
     assert.ok(paths.has('runtime/vendor/' + file), 'Missing decoder file ' + file)
+  for (const name of [
+    'runtime/vendor/lwip/COPYING',
+    'runtime/vendor/lwip/core/tcp.c',
+    'runtime/net/port/arch/cc.h',
+    'runtime/net/wifi.h',
+    'examples/wifi/.env.example',
+    'examples/wifi/vuefi.config.json'
+  ])
+    assert.ok(paths.has(name), 'Missing network file ' + name)
+  assert.ok(
+    [...paths].every((name) => !['.env', 'wifi.cfg'].includes(path.posix.basename(name).toLowerCase()))
+  )
   const base = path.join(root, 'examples')
   for (const file of await fs.readdir(base, { recursive: true, withFileTypes: true })) {
     if (!file.isFile()) continue
@@ -145,6 +157,12 @@ try {
   }
   await npm(cwd, 'install', './' + tarball.filename, '--ignore-scripts', '--prefer-offline')
   await checkGlobal(tarball)
+  await npm(cwd, 'exec', '--offline', '--', 'vuefi', 'new', 'radio-lab', '-t', 'wifi', '-y')
+  const radio = path.join(cwd, 'radio-lab')
+  await npm(radio, 'exec', '--offline', '--', 'vuefi', 'build')
+  assert.match(await fs.readFile(path.join(radio, '.gitignore'), 'utf8'), /WIFI\.CFG/)
+  inspectEFI(await fs.readFile(path.join(radio, 'dist/EFI/BOOT/BOOTX64.EFI')))
+  console.log('✓ Installed CLI built Wi-Fi and the native TCP/IP stack without credentials')
   await npm(cwd, 'exec', '--offline', '--', 'vuefi', 'new', 'orbit', '-t', 'dashboard', '-y')
   const child = path.join(cwd, 'orbit')
   await checkDev(child)

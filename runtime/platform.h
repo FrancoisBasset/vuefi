@@ -299,6 +299,9 @@ Status efi_main(Handle handle, System *system) {
 #if USE_NETWORK
     network_disconnect();
     adapter_close();
+#if NET_WIFI
+    wifi_shutdown();
+#endif
 #endif
 #if PICTURE_COUNT
     picture_begin();

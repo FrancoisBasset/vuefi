@@ -8,7 +8,7 @@
 
 // The reactive view reports local connectivity, never an assumption that
 // a remote site is reachable. Timeouts use the event loop's monotonic clock.
-enum { NET_CONNECTING = 1, NET_CONNECTED = 2, NET_DISCONNECTED = 4, NET_ERROR = 8 };
+enum { NET_CONNECTING = 1, NET_CONNECTED = 2, NET_DISCONNECTED = 4, NET_ERROR = 8, NET_SCAN = 16 };
 static void app_network(int event);
 static struct {
     int pending;
@@ -19,6 +19,9 @@ static struct {
     u16 ip[16], ipv6[48], dns[48], gateway[16], netmask[16];
 } net;
 
+#if NET_WIFI
+#include "wifi.h"
+#endif
 static void clear_address(void) {
     net.ip[0] = net.ipv6[0] = net.dns[0] = net.gateway[0] = net.netmask[0] = 0;
 }
@@ -26,6 +29,9 @@ static void network_disconnect(void) {
     if (net.connected || net.connecting) net.pending |= NET_DISCONNECTED;
 #ifndef PREVIEW
     vf_net_stop();
+#if NET_WIFI
+    wifi_leave();
+#endif
 #endif
     clear_address();
     net.generation++;
@@ -87,6 +93,13 @@ static void network_init(void) {
 #else
     net.available = NET_ENABLED && protocol(0, &snp_id) != 0;
     net.interface_name = L"ethernet";
+#if NET_WIFI
+    wifi_available = NET_ENABLED && !NET_ETHERNET_ONLY && protocol(0, &wifi_id) != 0;
+    if (!NET_ETHERNET_ONLY && (NET_PREFER_WIFI || NET_PROFILE)) {
+        net.interface_name = L"wifi";
+        net.available = wifi_available;
+    }
+#endif
 #endif
     if (NET_AUTO) network_connect();
 }
@@ -114,9 +127,29 @@ static int network_update(int ms) {
     if (net.opening) {
         net.opening = 0;
         NetOptions config = {NET_DHCP, NET_IP, NET_NETMASK, NET_GATEWAY, NET_DNS};
-        network_drivers();
-        net.available = protocol(0, &snp_id) != 0;
-        if (!adapter_open(0, &config)) {
+        Handle target = 0;
+#if NET_WIFI
+        if (!NET_ETHERNET_ONLY && (NET_PREFER_WIFI || radio.manual || (NET_PROFILE && wifi_find()))) {
+            net.interface_name = L"wifi";
+            int ready = wifi_open();
+            net.available = wifi_available;
+            if (ready < 0 || (!ready && net.elapsed >= NET_TIMEOUT)) {
+                network_failed(ready < 0 ? wifi_error : L"Wi-Fi connection timed out");
+                return 1;
+            }
+            if (!ready) {
+                net.opening = 1;
+                return 0;
+            }
+            target = radio.controller;
+        } else
+#endif
+        {
+            net.interface_name = L"ethernet";
+            network_drivers(0);
+            net.available = protocol(0, &snp_id) != 0;
+        }
+        if (!adapter_open(target, &config)) {
             network_failed(net.available ? L"Cannot start Ethernet adapter"
                                          : L"No UEFI network driver (SNP)");
             return 1;
@@ -163,10 +196,14 @@ static int network_update(int ms) {
     return 1;
 }
 static int network_step(int ms) {
-    int changed = network_update(ms);
+    int changed = 0;
+#if NET_WIFI && !defined(PREVIEW)
+    changed |= wifi_poll(ms);
+#endif
+    changed |= network_update(ms);
     int flags = net.pending;
     net.pending = 0;
-    for (int e = 1; e <= NET_ERROR; e <<= 1)
+    for (int e = 1; e <= NET_SCAN; e <<= 1)
         if (flags & e) app_network(e);
     return changed || flags;
 }

@@ -48,7 +48,7 @@ Le compilateur active le module réseau à la demande. Un composant qui utilise 
 
 - `enabled: false` garde la connexion fermée même sur demande. `autoConnect: false` attend un appel explicite.
 - `timeout` fixe le délai d’attribution en millisecondes, de 1 000 à 300 000. Après une erreur, `autoReconnect` programme une tentative après cinq secondes. Une déconnexion volontaire reste en vigueur.
-- `preferredInterface` accepte `auto` et `ethernet`. VueFI sélectionne une carte active disposant du protocole réseau du firmware.
+- `preferredInterface` accepte `auto`, `ethernet` et `wifi`. Pour utiliser la radio, consultez le [guide Wi-Fi](wifi.md). VueFI sélectionne une carte active disposant du protocole réseau du firmware.
 - Le serveur DNS provient normalement de DHCP ou d’une annonce de routeur IPv6. `dns` permet d’indiquer une adresse IPv4 ou IPv6.
 - Pour une adresse statique, fournissez `dhcp: false`, `ip`, `netmask` et `gateway`. Utilisez les paramètres de votre réseau. L’exemple ci-dessous concerne exclusivement le NAT par défaut de QEMU.
 

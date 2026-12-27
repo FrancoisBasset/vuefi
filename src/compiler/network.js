@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { isIP } from 'node:net'
-import { bool, num, str } from './expressions.js'
+import { bool, num, str, expr, expect } from './expressions.js'
 
 function configError(note) {
   // Never include file content in an error. It may contain a private SSID or key.
@@ -33,9 +33,7 @@ export function readConfig(root) {
   return { file, config }
 }
 
-export function networkConfig(build) {
-  const { config, file } = readConfig(build.root)
-  if (file) build.dependencies.add(file)
+export function validateNetwork(config) {
   const n = config?.network === undefined ? {} : config.network
   record(
     n,
@@ -49,6 +47,7 @@ export function networkConfig(build) {
       'netmask',
       'gateway',
       'dns',
+      'wifi',
       'preferredInterface'
     ],
     'network'
@@ -57,8 +56,8 @@ export function networkConfig(build) {
     if (name in n && typeof n[name] !== 'boolean') configError('network.' + name + ' must be true or false.')
   if ('timeout' in n && (!Number.isInteger(n.timeout) || n.timeout < 1000 || n.timeout > 300000))
     configError('Choose a network.timeout from 1000 to 300000 ms.')
-  if ('preferredInterface' in n && !['auto', 'ethernet'].includes(n.preferredInterface))
-    configError('Choose auto or ethernet for preferredInterface.')
+  if ('preferredInterface' in n && !['auto', 'ethernet', 'wifi'].includes(n.preferredInterface))
+    configError('Choose auto, wifi or ethernet for preferredInterface.')
   for (const name of ['ip', 'netmask', 'gateway']) {
     if (n.dhcp === false) {
       if (isIP(n[name]) !== 4) configError('With dhcp disabled, set network.' + name + ' to an IPv4 address.')
@@ -74,6 +73,32 @@ export function networkConfig(build) {
   }
   if ('dns' in n && (!isIP(n.dns) || n.dns.includes('%')))
     configError('Use an IPv4 or IPv6 address for network.dns.')
+  if ('wifi' in n) {
+    const w = n.wifi
+    record(w, ['ssid', 'password', 'security', 'hidden'], 'network.wifi')
+    if ('hidden' in w && typeof w.hidden !== 'boolean') configError('wifi.hidden must be true or false.')
+    if ('security' in w && !['open', 'wpa2', 'wpa3'].includes(w.security))
+      configError('Choose open, wpa2 or wpa3 for wifi.security.')
+    const variable = /^\$\{[A-Z_][A-Z_0-9]*\}$/
+    if (
+      typeof w.ssid !== 'string' ||
+      !w.ssid ||
+      (!variable.test(w.ssid) && (Buffer.byteLength(w.ssid) > 32 || /[\x00-\x1f\x7f]/.test(w.ssid)))
+    )
+      configError('Use a Wi-Fi SSID of up to 32 UTF-8 bytes or a variable reference.')
+    if (w.security === 'open') {
+      if ('password' in w) configError('Remove wifi.password for an open network.')
+    } else if (typeof w.password !== 'string' || !variable.test(w.password))
+      configError(
+        'Reference a password variable with "${WIFI_PASSWORD}" and place the value in .env. Never put a passphrase in shared configuration.'
+      )
+  }
+  return n
+}
+export function networkConfig(build) {
+  const { config, file } = readConfig(build.root)
+  if (file) build.dependencies.add(file)
+  const n = validateNetwork(config)
   if (!build.features.has('NETWORK')) return []
   // Only booleans, integers and validated address literals reach native code.
   const flags = {
@@ -81,7 +106,11 @@ export function networkConfig(build) {
     AUTO: n.autoConnect !== false,
     RETRY: n.autoReconnect !== false,
     TIMEOUT: n.timeout ?? 30000,
-    DHCP: n.dhcp !== false
+    DHCP: n.dhcp !== false,
+    WIFI: build.features.has('WIFI') || !!n.wifi || n.preferredInterface === 'wifi',
+    PREFER_WIFI: n.preferredInterface === 'wifi',
+    ETHERNET_ONLY: n.preferredInterface === 'ethernet',
+    PROFILE: !!n.wifi
   }
   const out = Object.entries(flags).map(([key, v]) => '#define NET_' + key + ' ' + Number(v))
   for (const key of ['ip', 'netmask', 'gateway', 'dns'])
@@ -97,6 +126,15 @@ export function networkField(ctx, n, key) {
   if (['status', 'interface', 'ip', 'ipv6', 'netmask', 'gateway', 'dns', 'error'].includes(key))
     return str('net.' + (key === 'interface' ? 'interface_name' : key))
   if (['connected', 'connecting', 'available', 'enabled'].includes(key)) return bool('net.' + key)
+  if (['ssid', 'wifiError', 'security', 'wifiAvailable', 'scanning', 'networks', 'signal'].includes(key)) {
+    ctx.build.features.add('WIFI')
+    if (key === 'networks')
+      return { type: 'array', item: 'accessPoint', code: 'wifi_list', length: 'wifi_count', firmware: true }
+    if (key === 'signal') return num('wifi_signal')
+    if (key === 'wifiAvailable') return bool('wifi_available')
+    if (key === 'scanning') return bool('wifi_scanning')
+    return str('wifi_' + (key === 'wifiError' ? 'error' : key))
+  }
   if (key === 'attempts') return num('net.attempts')
   ctx.source.fail(
     n,
@@ -104,6 +142,18 @@ export function networkField(ctx, n, key) {
   )
 }
 export function networkAction(ctx, n, key) {
+  if (key === 'scan' && !n.arguments.length) {
+    ctx.build.features.add('WIFI')
+    return 'network_scan();'
+  }
+  if (key === 'connect' && n.arguments.length === 2) {
+    ctx.build.features.add('WIFI')
+    const [index, secret] = n.arguments
+    const ref = expr(ctx, secret)
+    if (ref.type !== 'string' || !ref.mutable || !ref.storage || ref.storage !== ref.code)
+      throw new Error('Pass a password field backed by a string ref to network.connect(index, password).')
+    return `network_join(${expect(ctx, index, expr(ctx, index), 'number')},${ref.code});`
+  }
   if (!n.arguments.length && ['connect', 'disconnect', 'reconnect', 'refresh'].includes(key))
     return 'network_' + key + '();'
   ctx.source.fail(n, 'Use network.connect(), reconnect(), disconnect() or refresh().')

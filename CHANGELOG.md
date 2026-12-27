@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.66.0 · Manage Wi-Fi profiles without embedding credentials
+
+- [Wi-Fi starter](docs/wifi.md), scanning, signal quality, hidden SSID requests and wireless joins through firmware Wi-Fi 2 and its supplicant. Choose open networks, WPA2 PSK or advertised SAE support. Controllers require a compatible UEFI driver.
+- `vuefi network --prepare` writes a private, unencrypted sidecar from local variables. Ordinary builds never read the password or copy this file into an ISO.
+- Test missing drivers, filtering, selection, credential erasure, disconnect, real boot-volume I/O and UEFI events with a scripted Wi-Fi protocol over Virtio Ethernet. A physical radio has not been validated.
+
 ## 0.65.0 · Connect to a local network from firmware
 
 - Add [useNetwork()](docs/network.md) and the Network starter. Request DHCPv4, listen for IPv6 router advertisements, configure an IPv4 address or a resolver and react to connection changes.

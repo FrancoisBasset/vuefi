@@ -8,7 +8,8 @@ const networkEvents = new Map([
   ['onOnline', 'NET_CONNECTED'],
   ['onDisconnected', 'NET_DISCONNECTED'],
   ['onOffline', 'NET_DISCONNECTED'],
-  ['onNetworkError', 'NET_ERROR']
+  ['onNetworkError', 'NET_ERROR'],
+  ['onWifiScan', 'NET_SCAN']
 ])
 export const hookNames = [
   ...networkEvents.keys(),
@@ -34,6 +35,7 @@ export function hook(ctx, call, handle) {
   if (networkEvents.has(name)) {
     build.features.add('NETWORK')
     const event = networkEvents.get(name)
+    if (name === 'onWifiScan') build.features.add('WIFI')
     const handle = callback(ctx, args[0], name === 'onNetworkError' ? [str('net.error')] : [])
     build.netEvents.push(`if(event==${event}){${handle}}`)
     return

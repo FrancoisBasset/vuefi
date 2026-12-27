@@ -27,6 +27,7 @@ ${badge}     From a Vue component to bare metal.
   ${mint('vuefi devices')}                          List host audio and network controllers
   ${mint('vuefi audio')}                            Inspect audio devices and codecs
   ${mint('vuefi network')}                          Inspect network controllers
+  ${mint('vuefi network --prepare')}                Prepare a local Wi-Fi file from .env
   ${mint('vuefi doctor')}                           Check installed tools
   ${mint('vuefi help')}                             Show this guide
 
@@ -118,6 +119,7 @@ async function main() {
       media: { type: 'string' },
       audio: { type: 'string' },
       network: { type: 'string' },
+      prepare: { type: 'boolean' },
       quality: { type: 'string' },
       fps: { type: 'string' },
       compression: { type: 'string' },
@@ -135,6 +137,7 @@ async function main() {
     throw new Error('Unexpected argument. See vuefi help.')
   if (
     (command !== 'new' && (values.yes || values.template !== undefined || values.list)) ||
+    (command !== 'network' && values.prepare) ||
     (command !== 'dev' && values.port !== undefined) ||
     (command !== 'build' && values['no-iso']) ||
     (command !== 'media' &&
@@ -149,6 +152,13 @@ async function main() {
   )
     throw new Error('Option unavailable for ' + command + '. See vuefi help.')
   if (command === 'doctor') return doctor()
+  if (command === 'network' && values.prepare) {
+    const { prepareWifi } = await import('../src/wifi.js')
+    await prepareWifi(process.cwd())
+    log('  Wi-Fi profile saved locally in .vuefi/WIFI.CFG')
+    log('  Contains plaintext credentials. Keep it private. Copy to EFI/WIFI.CFG on your own USB device.')
+    return
+  }
   if (['devices', 'audio', 'network'].includes(command)) {
     const { inspectDevices } = await import('../src/devices.js')
     log(badge + '   Host hardware · ' + process.platform)

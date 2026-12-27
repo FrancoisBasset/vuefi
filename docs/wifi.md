@@ -1,0 +1,75 @@
+# Wi-Fi avant le démarrage du système
+
+Le modèle `wifi` utilise le protocole UEFI **Wireless MAC Connection II**. La carte et ses pilotes doivent être utilisables *avant* le lancement du système. Un PC peut disposer du Wi-Fi sous Linux ou Windows tout en n’exposant aucune radio à une application EFI.
+
+```sh
+npx vuefi new wireless -t wifi
+cd wireless
+npx vuefi build
+```
+
+Démarrez votre support. Le modèle demande un relevé des points d’accès. Choisissez un réseau, saisissez la phrase secrète dans le champ masqué puis sélectionnez **Join**. Laissez le champ vide pour un réseau ouvert. **Scan** actualise le relevé. **Disconnect** demande la déconnexion. Les paramètres de connexion sont limités à cette session.
+
+La présence de `No UEFI Wi-Fi 2 driver` signifie que VueFI n’a pas trouvé ce protocole. Essayez [Ethernet](network.md) ou vérifiez les options et les pilotes préamorçage fournis par le constructeur. Le contrôleur Virtio de `vuefi run --network nat` simule une carte Ethernet, même si le PC hôte utilise le Wi-Fi. Le navigateur de `vuefi dev` ne pilote pas la radio.
+
+## Profil facultatif sur une clé privée
+
+Pour éviter de ressaisir le mot de passe, le modèle propose un profil séparé. **Le profil contient la phrase secrète en clair.** Toute personne qui peut lire la clé peut la récupérer. Pour une démonstration ou un support à partager, privilégiez la saisie manuelle. N’ajoutez pas ce fichier aux publications GitHub, aux archives npm ou à une ISO.
+
+1. Adaptez le fichier `vuefi.config.json`. Les références entre accolades désignent des variables locales. Les guillemets font partie du JSON.
+
+```json
+{
+  "network": {
+    "enabled": true,
+    "autoConnect": false,
+    "autoReconnect": false,
+    "preferredInterface": "wifi",
+    "timeout": 30000,
+    "dhcp": true,
+    "wifi": {
+      "ssid": "${WIFI_SSID}",
+      "password": "${WIFI_PASSWORD}",
+      "security": "wpa2",
+      "hidden": false
+    }
+  }
+}
+```
+
+2. Copiez `.env.example` en `.env` sur votre ordinateur. Remplissez localement les variables. Les guillemets simples préservent les espaces et les caractères comme `#`. Les valeurs de `.env` ont priorité sur les variables de votre terminal. Sur Linux ou macOS, limitez la lecture du fichier avec `chmod 600 .env`.
+
+```dotenv
+WIFI_SSID='Nom de votre réseau'
+WIFI_PASSWORD='Remplacez ce texte sur votre ordinateur'
+```
+
+3. Lancez `npx vuefi network --prepare`. Cette commande écrit `.vuefi/WIFI.CFG` dans le projet, avec le mode `0600` sur les systèmes Unix. Le compilateur ne lit ni le fichier de mots de passe ni les variables Wi-Fi pendant un build.
+4. Sur une clé FAT inscriptible, copiez le dossier `dist/EFI`, puis copiez le seul fichier `.vuefi/WIFI.CFG` au chemin **`EFI/WIFI.CFG` sur le même volume que l’application**. Une image optique en lecture seule ne permet pas cet ajout. Ne placez pas le profil dans `EFI/BOOT`.
+5. Démarrez la clé et choisissez **USB profile**. Régénérez le fichier après tout changement de réseau ou de phrase secrète. Pour une connexion automatique, réglez `autoConnect` sur `true` et recompilez. Évitez les tentatives automatiques répétées en cas d’identifiants erronés.
+
+Les projets générés ignorent `.env`, `.vuefi/` et `WIFI.CFG` dans Git. Dans un projet existant, vérifiez votre `.gitignore` avant de créer le profil. Ne stockez jamais le mot de passe dans le composant ou le JSON partagé. VueFI refuse les mots de passe littéraux dans `network.wifi.password`.
+
+## Réseaux et API
+
+- `ssid` peut aussi être le nom du réseau, sur 1 à 32 octets UTF-8. Conservez une référence de variable pour garder le nom privé. Utilisez `hidden: true` pour demander explicitement sa recherche.
+- `security` accepte `open` (sans propriété `password`), `wpa2` et `wpa3`. Les profils protégés demandent une phrase secrète de 8 à 63 caractères ASCII imprimables. VueFI délègue l’authentification au firmware. Il exige CCMP et refuse une association ouverte si un profil protégé a été demandé.
+- `wpa3` sélectionne SAE uniquement si le supplicant annonce cette capacité. Le protocole du firmware peut encore refuser l’opération. Les réseaux d’entreprise 802.1X, les portails captifs et WEP ne sont pas pris en charge.
+- Avec `preferredInterface: "auto"`, un profil Wi-Fi est essayé si le firmware propose la radio. Sinon, VueFI recherche une carte Ethernet. Utilisez `"wifi"` pour demander la radio exclusivement, ou `"ethernet"` pour couper l’accès Wi-Fi.
+
+| Membre de `useNetwork()` | Utilisation |
+| --- | --- |
+| `scan()`, `scanning`, `wifiAvailable`, `wifiError` | Lancer un relevé, suivre sa progression et obtenir un diagnostic |
+| `networks` | Jusqu’à 32 entrées comprenant `ssid`, `signal` (0 à 100), `security`, `secure` et `supported` |
+| `connect(index, password)` | Indice dans le dernier relevé et référence de chaîne mutable. Le gestionnaire efface la référence après lecture. |
+| `reconnect()` | Recharger le profil USB si configuré |
+| `ssid`, `signal`, `security` | Réseau associé et dernière qualité de réception fournie par le pilote |
+| `onWifiScan(fn)` | Fin du relevé. Vérifiez aussi `wifiError`. |
+
+Le modèle [wifi/App.vue](../examples/wifi/App.vue) contient l’interface complète. La connexion IP passe ensuite par le même [module réseau](network.md) que pour Ethernet.
+
+## État des vérifications
+
+Les [tests de profil](../test/wifi.test.js) vérifient notamment l’absence des identifiants dans l’EFI, l’ISO et l’aperçu. Le [test sous OVMF](../test/wifi.qemu.js) observe l’absence de pilote puis utilise un double des interfaces [Wi-Fi 2](https://github.com/tianocore/edk2/blob/master/MdePkg/Include/Protocol/WiFi2.h) et [Supplicant](https://github.com/tianocore/edk2/blob/master/MdePkg/Include/Protocol/Supplicant.h). Les événements, la lecture du profil sur le volume et l’interface Ethernet sont ceux de la machine virtuelle. **Aucune authentification avec un véritable point d’accès n’a été validée.**
+
+Le firmware doit fournir les interfaces Wi-Fi et Ethernet sur le même contrôleur. Un pilote peut retarder la sortie de l’application si une requête radio est en cours. VueFI attend la notification finale avant de libérer le code de rappel.

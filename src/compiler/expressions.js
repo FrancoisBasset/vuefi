@@ -123,6 +123,11 @@ function member(ctx, n) {
     if (p === 'testing') return bool('(test_frames > 0)')
     ctx.source.fail(n, 'Read audio.devices, selected, available, volume, muted or testing.')
   }
+  if (object.type === 'accessPoint') {
+    if (['ssid', 'security'].includes(p)) return str(object.code + '.' + p)
+    if (p === 'signal') return num(object.code + '.signal')
+    if (['secure', 'supported'].includes(p)) return bool(object.code + '.' + p)
+  }
   if (object.type === 'output') {
     if (['name', 'driver'].includes(p)) return str(object.code + '.' + p)
     if (['pin', 'rate'].includes(p)) return num(object.code + '.' + p)

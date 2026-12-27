@@ -38,7 +38,8 @@ export const templates = new Map([
   ['devices', 'PCI audio and network report · export to a test drive'],
   ['audio-test', 'Sound check · outputs, channels and master volume'],
   ['large-video', 'Long distance · disk player for movies and split files'],
-  ['network', 'Network status · addresses, DNS and reconnect']
+  ['network', 'Network status · addresses, DNS and reconnect'],
+  ['wifi', 'Wi-Fi · scan, choose an access point and join']
 ])
 const examples = fileURLToPath(new URL('../examples/', import.meta.url))
 // Keep the numbers shown in the wizard in sync with the standalone list.
@@ -51,7 +52,7 @@ const groups = [
     'Firmware tools',
     ['dashboard', 'diagnostics', 'pulse', 'explorer', 'setup', 'boot', 'departure', 'devices']
   ],
-  ['Connected', ['network']]
+  ['Connected', ['network', 'wifi']]
 ]
 const names = groups.flatMap(([, items]) => items)
 
@@ -124,7 +125,10 @@ export async function scaffold(name, template, { yes = false, log = console.log 
     filter: (file) => !['dist', 'node_modules', '.vuefi'].includes(path.basename(file))
   })
   await fs.writeFile(path.join(dir, 'package.json'), JSON.stringify(manifest, null, 2) + '\n')
-  await fs.writeFile(path.join(dir, '.gitignore'), 'dist/\nnode_modules/\n.vuefi/\n')
+  await fs.writeFile(
+    path.join(dir, '.gitignore'),
+    'dist/\nnode_modules/\n.vuefi/\n.env\n.env.*\n!.env.example\nWIFI.CFG\n'
+  )
   await fs.writeFile(
     path.join(dir, 'README.md'),
     [
