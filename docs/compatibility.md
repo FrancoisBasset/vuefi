@@ -213,7 +213,7 @@ Un **`src`** local désigne un fichier du projet à compiler. Une URL ouvre une 
 | `.mp4`, `.mov`, `.m4v` | 🟡 | [Conversion avec FFmpeg](media.md) par `src`. En direct, [H.264 Baseline ou Motion JPEG](mp4.md) avec son AAC-LC facultatif, ou [piste AAC-LC seule](audio.md#ouvrir-un-m4a). |
 | `.webm`, `.mkv`, `.ogv` | ✅ | [Conversion vidéo avec FFmpeg](media.md) par `src`, lecture des images compressées dans le firmware. |
 | `.gif` | ✅ | Conversion vidéo par `src`, [animation et transparence sur disque](images.md#animer-un-gif-depuis-une-clé) avec `<img :file>`. |
-| `.mp3` | ✅ | Conversion par `src` ou [décodage natif à partir du disque](audio.md#ouvrir-un-mp3-depuis-une-clé) par `:file`. |
+| `.mp3` | ✅ | Conversion par `src` ou [décodage natif à partir du disque](audio.md#ouvrir-un-mp3-depuis-une-clé) par `:file`. [Radio en direct](radio.md) par `useRadio()`. |
 | `.ogg`, `.oga` | ✅ | Conversion par `src` ou [lecture native de Vorbis](audio.md#ouvrir-un-ogg-vorbis) par `:file`. |
 | `.aac` | ✅ | Conversion par `src` ou [lecture native AAC-LC dans ADTS](audio.md#ouvrir-un-aac-depuis-une-clé) par `:file`. |
 | `.m4a` | ✅ | Conversion par `src` ou [lecture directe de la première piste AAC-LC](audio.md#ouvrir-un-m4a) par `<audio :file>`. |

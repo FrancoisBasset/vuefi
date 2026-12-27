@@ -13,6 +13,7 @@ function checkName(ctx, id) {
   if (
     [
       'useNetwork',
+      'useRadio',
       'JSON',
       'fetch',
       'AbortController',
@@ -86,6 +87,11 @@ function initial(ctx, init, id) {
     ['ref', 'reactive', 'computed', 'defineProps', 'defineEmits'].includes(callee.name)
   )
     source.fail(init, 'Expected one argument.')
+  if (named(callee, 'useRadio')) {
+    if (init.arguments.length) source.fail(init, 'Use useRadio() then radio.play(url).')
+    for (const feature of ['RADIO', 'MP3', 'AUDIO', 'OUTPUTS', 'NETWORK', 'WEB']) build.features.add(feature)
+    return { type: 'radio', firmware: true }
+  }
   if (named(callee, 'useNetwork')) {
     if (init.arguments.length)
       source.fail(init, 'Use useNetwork() and set network options in vuefi.config.json.')
@@ -201,7 +207,7 @@ export function setup(source, build, props, listeners, loop) {
           n.specifiers.some(
             (s) =>
               s.type !== 'ImportSpecifier' ||
-              !['ref', 'reactive', 'computed', 'uefi', 'useNetwork', ...hookNames].includes(
+              !['ref', 'reactive', 'computed', 'uefi', 'useNetwork', 'useRadio', ...hookNames].includes(
                 s.imported.name
               ) ||
               s.local.name !== s.imported.name
@@ -431,6 +437,22 @@ function effect(ctx, n) {
       const object = expr(ctx, n.callee.object)
       if (object.type === 'abort' && property(n.callee) === 'abort' && !n.arguments.length)
         return object.code + '=1;'
+      if (object.type === 'radio') {
+        const name = property(n.callee),
+          args = n.arguments
+        if (name === 'stop' && !args.length) return 'station_stop();'
+        if (args.length === 1 && (name === 'play' || name === 'setVolume')) {
+          const key = name === 'play' ? 'play' : 'volume'
+          return (
+            'station_' +
+            key +
+            '(' +
+            expect(ctx, args[0], expr(ctx, args[0]), name === 'play' ? 'string' : 'number') +
+            ');'
+          )
+        }
+        source.fail(n, 'Use radio.play(url), radio.stop() or radio.setVolume(0..100).')
+      }
       if (object.type === 'network') return networkAction(ctx, n, property(n.callee))
       if (object.audioBus) {
         ctx.build.features.add('OUTPUTS')

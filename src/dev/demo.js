@@ -39,6 +39,25 @@ function sendFile(req, res, [file, type]) {
   pipeline(fs.createReadStream(path, { start, end }), res, () => {})
 }
 
+// Synthetic rain from tools/make-ambience.js. Pace eight 24 ms MP3
+// frames per chunk. A slow reader exerts backpressure on this one timer.
+function radio(req, res) {
+  const frames = fs.readFileSync(new URL('./rain.mp3', import.meta.url))
+  res.writeHead(200, { 'Content-Type': 'audio/mpeg', 'icy-name': 'Rainfall', 'icy-br': '128' })
+  if (req.method === 'HEAD') return res.end()
+  let offset = 0,
+    timer
+  res.once('close', () => clearTimeout(timer))
+  function next() {
+    if (res.destroyed) return
+    const block = frames.subarray(offset, offset + 3072)
+    offset = (offset + block.length) % frames.length
+    if (res.write(block)) timer = setTimeout(next, block.length / 16)
+    else res.once('drain', next)
+  }
+  next()
+}
+
 // Fixed public fixtures only. No project paths, proxy or credentials.
 export async function demoServer(port = 8181, report = () => {}) {
   const server = http.createServer((req, res) => {
@@ -56,7 +75,10 @@ export async function demoServer(port = 8181, report = () => {}) {
       return
     }
     if (origin) res.setHeader('Access-Control-Allow-Origin', origin)
-    res.setHeader('Access-Control-Expose-Headers', 'Content-Range, Accept-Ranges, ETag, X-VueFI')
+    res.setHeader(
+      'Access-Control-Expose-Headers',
+      'Content-Range, Accept-Ranges, ETag, X-VueFI, icy-name, icy-br'
+    )
     if (req.method === 'OPTIONS') {
       if (!origin || !fixtures.has(req.url)) return res.writeHead(403).end()
       return res
@@ -78,6 +100,10 @@ export async function demoServer(port = 8181, report = () => {}) {
     if (req.url === '/status') {
       report(req.method + ' /status')
       return send({ message: 'Hello from the other side!', status: 'online', version: 1 })
+    }
+    if (req.url === '/radio') {
+      report(req.method + ' /radio')
+      return radio(req, res)
     }
     if (req.url === '/weather') {
       report(req.method + ' /weather')

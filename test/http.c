@@ -70,6 +70,20 @@ int main(void) {
     feed("HTTP/1.0 404 Missing\r\n\r\nNOT HERE", 5);
     web_eof(&req);
     assert(req.status == 404 && req.used == 8 && req.state == HTTP_DONE);
+    // A streaming consumer may empty its queue between two socket polls.
+    // The total wire length and current buffer occupancy are independent.
+    init("http://server");
+    req.flowing = 1;
+    feed("HTTP/1.1 200 OK\r\nContent-Length: 4294967299\r\n\r\n", 1);
+    req.received = 4294967296ULL;
+    feed("abc", 1);
+    assert(req.state == HTTP_DONE && req.used == 3 && req.received == 4294967299ULL);
+    init("http://server");
+    req.flowing = 1;
+    feed("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n100000000\r\nxy", 1);
+    assert(req.state == HTTP_READ && req.received == 2 && req.remaining == 4294967294ULL);
+    web_eof(&req);
+    assert(req.state == HTTP_FAILED);
     bad("HTTP/1.1 200 OK\r\nContent-Length: 12\r\n\r\nabc");
     bad("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nContent-Length: 0\r\n\r\n0\r\n\r\n");
     bad("HTTP/1.1 200 OK\r\nContent-Length: 1\r\nContent-Length: 2\r\n\r\n12");

@@ -43,6 +43,7 @@ const apps = [
   ['weather', 0x10233d],
   ['remote-gallery', 0x101e23],
   ['streaming', 0x161623],
+  ['radio', 0x171f23],
   ['studio', 0x10181b],
   ['testcard', 0xe6e5dc]
 ]

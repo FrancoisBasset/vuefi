@@ -162,6 +162,7 @@ export function compile(project, { check = false, mediaCache, editable = false, 
   if (build.fonts.size > 24) throw new Error('Use at most 24 combinations of font size and weight.')
   const flags = [
     'NETWORK',
+    'RADIO',
     'ASYNC',
     'WEB',
     'REMOTE',

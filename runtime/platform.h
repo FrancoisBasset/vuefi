@@ -306,6 +306,9 @@ Status efi_main(Handle handle, System *system) {
 #if USE_REMOTE
     remote_shutdown();
 #endif
+#if USE_RADIO
+    station_stop();
+#endif
     web_shutdown();
 #endif
     network_disconnect();

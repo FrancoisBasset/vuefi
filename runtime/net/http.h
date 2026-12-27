@@ -18,11 +18,11 @@ typedef struct WebRequest {
     Text error;
     int state, channel, method, redirects, redirect_limit, timeout, ms, generation;
     int head_len, status, fields, mode, interim, has_size, chunked, has_range;
-    int used, limit, remaining, line_len, trailer_bytes, upload_len;
+    int used, limit, flowing, line_len, trailer_bytes, upload_len;
     int custom_len, send_len, sent, range, content_type;
     int token, client, progress, consumed, has_upload;
     int *signal;
-    u64 length, start, end, total, first, last;
+    u64 length, start, end, total, first, last, received, remaining;
     char status_text[128], line[512];
     WebField names[80], values[80];
     // The following arrays are overwritten only up to the recorded lengths.
@@ -46,6 +46,7 @@ static int web_is(WebField field, const char *s) {
 static void web_response_reset(WebRequest *r) {
     r->head_len = r->status = r->fields = r->mode = r->chunked = r->has_size = r->has_range = 0;
     r->used = r->remaining = r->line_len = r->trailer_bytes = 0;
+    r->received = 0;
     r->length = r->start = r->end = r->total = 0;
     r->status_text[0] = 0;
 }
@@ -174,7 +175,11 @@ static int web_parse_headers(WebRequest *r) {
     if (r->range && r->status == 206 &&
         (r->start != r->first || r->end != (r->last < r->total ? r->last : r->total - 1)))
         return 0;
-    if (r->has_size && r->length > (u64)r->limit) {
+    if (r->flowing && r->status != 200) {
+        web_fail(r, L"Streaming requires an HTTP 200 response");
+        return 0;
+    }
+    if (!r->flowing && r->has_size && r->length > (u64)r->limit) {
         web_fail(r, r->range && r->status == 200 ? L"Server ignored HTTP Range"
                                                  : L"HTTP response exceeds the byte limit");
         return 0;
@@ -188,7 +193,7 @@ static int web_parse_headers(WebRequest *r) {
     return 1;
 }
 static void web_finish_body(WebRequest *r) {
-    if (r->status == 206 && (!r->has_range || r->end - r->start + 1 != (u64)r->used)) {
+    if (r->status == 206 && (!r->has_range || r->end - r->start + 1 != r->received)) {
         web_fail(r, L"Incomplete HTTP range");
         return;
     }
@@ -218,11 +223,11 @@ static int web_chunk_line(WebRequest *r) {
         value = (value << 4) | web_hex(r->line[i++]);
     }
     if (!i || (i < n && r->line[i] != ';')) return 0;
-    if (value > (u64)(r->limit - r->used)) {
+    if ((!r->flowing && value > (u64)(r->limit - r->used)) || value > ~0ULL - r->received) {
         web_fail(r, L"HTTP response exceeds the byte limit");
         return 0;
     }
-    r->remaining = (int)value;
+    r->remaining = value;
     r->mode = value ? CHUNK_BYTES : CHUNK_TRAILER;
     return 1;
 }
@@ -243,22 +248,28 @@ static void web_feed(WebRequest *r, const u8 *bytes, int n) {
             }
         } else if (r->mode == READ_PLAIN || r->mode == CHUNK_BYTES) {
             int count = n - i;
-            if (r->mode == CHUNK_BYTES)
-                count = min_i(count, r->remaining);
-            else if (r->has_size)
-                count = min_i(count, (int)r->length - r->used);
+            u64 left = r->mode == CHUNK_BYTES ? r->remaining
+                       : r->has_size          ? r->length - r->received
+                                              : ~0ULL - r->received;
+            if (left < (u64)count) count = (int)left;
+            if (!count) {
+                web_fail(r, L"Invalid HTTP body length");
+                return;
+            }
             if (count > r->limit - r->used) {
                 web_fail(r, L"HTTP response exceeds the byte limit");
                 return;
             }
             memcpy(r->data + r->used, bytes + i, count);
             r->used += count;
+            r->received += count;
+            if (r->flowing) r->ms = 0;
             i += count;
             r->progress++;
             if (r->mode == CHUNK_BYTES) {
                 r->remaining -= count;
                 if (!r->remaining) r->mode = CHUNK_CR;
-            } else if (r->has_size && r->used == r->length)
+            } else if (r->has_size && r->received == r->length)
                 web_finish_body(r);
         } else if (r->mode == CHUNK_CR || r->mode == CHUNK_LF) {
             if (bytes[i++] != (r->mode == CHUNK_CR ? 13 : 10)) {

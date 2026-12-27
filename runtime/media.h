@@ -79,6 +79,11 @@ static Player players[PLAYER_COUNT];
 static Player *fullscreen;
 static int audio_revision;
 static u32 audio_clock;
+#if USE_RADIO
+static int station_active(void);
+static void station_mix(int *left, int *right, int offset);
+static int station_advance(int ms);
+#endif
 #if USE_OUTPUTS
 #include "master.h"
 #endif
@@ -433,6 +438,9 @@ static int media_step(int delta) {
     dirty = stream_dirty;
     stream_dirty = 0;
 #endif
+#if USE_RADIO
+    dirty |= station_advance(delta);
+#endif
 #if USE_OUTPUTS
     if (test_frames) {
         test_frames = max_i(0, test_frames - 48 * delta);
@@ -526,6 +534,9 @@ static int player_peak(Player *p, int right) {
 
 #if USE_AUDIO
 static int audio_active(void) {
+#if USE_RADIO
+    if (station_active()) return 1;
+#endif
 #if USE_OUTPUTS
     if (test_frames) return 1;
 #endif
@@ -595,6 +606,9 @@ static void audio_mix(short *out, int frames, int offset) {
             l += left * gain_left[i] / 100;
             r += right * gain_right[i] / 100;
         }
+#endif
+#if USE_RADIO
+        station_mix(&l, &r, offset + k);
 #endif
 #if USE_OUTPUTS
         master_mix(&l, &r, offset + k);

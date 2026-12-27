@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.72.0 · Live MP3 radio
+
+- Add `useRadio()`, a three-second stereo buffer and a bounded streaming consumer for native HTTP and the development preview. Handle variable bitrate MP3, sample-rate conversion, optional in-band ICY metadata, stalls, stop and finite response completion.
+- Try the Wideband starter with `vuefi network --demo`. Its local station uses a synthetic rain loop. No FFmpeg is needed to play it.
+- Test long responses above 1 MiB without raising the ordinary fetch limit, 64-bit framing, reconnect by user action and continuous stereo capture in OVMF.
+
 ## 0.71.1 · USB audio detection
 
 - Probe idle USB Audio Class 1 streaming interfaces. Only expose a compatible 48 kHz stereo output after the firmware accepts a silent isochronous transfer. Restore the alternate setting on exit and stop on removal.

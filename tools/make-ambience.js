@@ -27,6 +27,32 @@ function channel(name, side) {
     low += 0.032 * (noise - low)
     bass += 0.008 * (noise - bass)
     mid += 0.36 * (noise - mid)
+    if (name === 'rain') {
+      // Continuous demo station. Eight 24 ms frames form a 3072-byte block.
+      const target = fileURLToPath(new URL('../src/dev/rain.mp3', import.meta.url))
+      const encode = spawnSync(process.env.VUEFI_FFMPEG || 'ffmpeg', [
+        '-nostdin',
+        '-v',
+        'error',
+        '-y',
+        '-i',
+        output,
+        '-ac',
+        '2',
+        '-ar',
+        '48000',
+        '-codec:a',
+        'libmp3lame',
+        '-b:a',
+        '128k',
+        '-write_xing',
+        '0',
+        '-id3v2_version',
+        '0',
+        target
+      ])
+      if (encode.error || encode.status !== 0) throw encode.error || new Error(encode.stderr.toString())
+    }
     if (name === 'coast') {
       const swell = Math.pow(0.5 + 0.5 * Math.sin(2 * a + 0.42 * Math.cos(3 * a)), 2)
       out[i] = (low * 0.6 + bass * 1.25) * (0.6 + swell) + mid * (0.025 + swell * 0.34)

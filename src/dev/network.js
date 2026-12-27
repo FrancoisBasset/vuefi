@@ -59,7 +59,19 @@ async function transfer(app, id, token, controller) {
       for (;;) {
         const { done, value } = await reader.read()
         if (done) break
-        if (!send(value)) return
+        // Firmware stops reading when the consumer's window fills. Match
+        // this backpressure in the preview without buffering the rest.
+        for (let from = 0; from < value.length;) {
+          if (app.web_pending(id) !== token || controller.signal.aborted) return
+          const room = info(7)
+          if (!room) {
+            await new Promise((resolve) => setTimeout(resolve, 12))
+            continue
+          }
+          const end = Math.min(value.length, from + room)
+          if (!send(value.subarray(from, end))) return
+          from = end
+        }
       }
     }
     app.web_input(id, token, 0, 1)

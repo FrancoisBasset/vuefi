@@ -37,6 +37,8 @@ WEB_EXPORT(web_info) int web_info(int id, int token, int item) {
         return (int)web_incoming;
     case 6:
         return sizeof web_incoming;
+    case 7:
+        return web_room(r);
     }
     return 0;
 }

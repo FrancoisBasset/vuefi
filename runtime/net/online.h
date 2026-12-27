@@ -197,6 +197,9 @@ static int network_update(int ms) {
 }
 #if USE_WEB
 #include "client.h"
+#if USE_RADIO
+#include "radio.h"
+#endif
 #if USE_REMOTE
 #include "remote.h"
 #endif
@@ -212,6 +215,9 @@ static int network_step(int ms) {
     changed |= network_update(ms);
 #if USE_WEB
     web_poll(ms);
+#if USE_RADIO
+    changed |= station_step();
+#endif
 #if USE_REMOTE
     changed |= remote_step();
 #endif

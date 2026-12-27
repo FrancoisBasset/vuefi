@@ -43,7 +43,8 @@ export const templates = new Map([
   ['http-client', 'HTTP client · GET, progress and JSON'],
   ['weather', 'Weather · HTTPS, JSON and a local sample'],
   ['remote-gallery', 'Photo journal · remote images, HTTP and JSON'],
-  ['streaming', 'Screening room · MP4 over HTTP and a JSON catalog']
+  ['streaming', 'Screening room · MP4 over HTTP and a JSON catalog'],
+  ['radio', 'Live MP3 · listen to a continuous HTTP stream']
 ])
 const examples = fileURLToPath(new URL('../examples/', import.meta.url))
 // Keep the numbers shown in the wizard in sync with the standalone list.
@@ -56,7 +57,7 @@ const groups = [
     'Firmware tools',
     ['dashboard', 'diagnostics', 'pulse', 'explorer', 'setup', 'boot', 'departure', 'devices']
   ],
-  ['Connected', ['network', 'wifi', 'http-client', 'weather', 'remote-gallery', 'streaming']]
+  ['Connected', ['network', 'wifi', 'http-client', 'weather', 'remote-gallery', 'streaming', 'radio']]
 ]
 const names = groups.flatMap(([, items]) => items)
 

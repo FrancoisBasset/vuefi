@@ -164,6 +164,7 @@ async function main() {
     log(badge + '   Local examples · Ctrl+C to stop')
     log('  Preview   http://127.0.0.1:' + port + '/status')
     log('  QEMU      http://10.0.2.2:' + port + '/status · run --network nat')
+    log('  Samples   /weather · /photos · /videos · /radio')
     for (const sig of ['SIGINT', 'SIGTERM']) process.once(sig, () => void demo.close())
     return
   }

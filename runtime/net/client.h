@@ -24,6 +24,19 @@ static WebRequest *web_acquire(void) {
     }
     return 0;
 }
+// Streaming owners drain the queue at their own pace. Never read more
+// from the socket than can be appended, even when headers and the first
+// body bytes arrive in the same segment.
+static int web_room(const WebRequest *r) {
+    return r->flowing ? min_i(r->limit - r->used, sizeof web_incoming) : sizeof web_incoming;
+}
+static void web_drain(WebRequest *r, int count) {
+    if (!r->flowing || count < 0 || count > r->used) return web_fail(r, L"Invalid HTTP queue position");
+    if (!count) return;
+    if (count < r->used) memmove(r->data, r->data + count, r->used - count);
+    r->used -= count;
+    net_clear(r->data + r->used, count);
+}
 static void web_start(WebRequest *r, Text url, int method, int timeout, int limit, int redirects) {
     if (!r) return;
     char data[URL_LIMIT + 1];
@@ -203,7 +216,9 @@ static void web_transfer(WebRequest *r) {
     }
     // Yield to keyboard, audio and rendering between bounded transfers.
     for (int i = 0; i < 8 && r->state == HTTP_READ; i++) {
-        int got = web_read(r, web_incoming, sizeof web_incoming);
+        int room = web_room(r);
+        if (!room) break;
+        int got = web_read(r, web_incoming, room);
         if (got == -1) {
             web_eof(r);
             break;
@@ -225,7 +240,7 @@ static void web_poll(int ms) {
         WebRequest *r = web_channels + i;
         if (r->state == HTTP_FREE) continue;
         if (!web_terminal(r)) {
-            r->ms += ms;
+            if (!r->flowing || web_room(r) > 0) r->ms += ms;
             if (r->signal && *r->signal)
                 web_fail(r, L"Request aborted");
             else if (r->generation != net.generation || (!net.connected && !net.connecting))

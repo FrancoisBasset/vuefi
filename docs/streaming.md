@@ -73,7 +73,7 @@ ffmpeg -i source.mkv -map 0:v:0 -map '0:a:0?' -vf 'scale=1280:720:force_original
 
 Les index MP4 sont lus par plages à l’ouverture. Ils doivent tenir dans le cache partagé et l’analyse est limitée à 128 tentatives. Une coupure détectée par le pilote peut relancer une même plage jusqu’à deux fois si la reconnexion automatique est active. Un serveur qui change de version provoque une erreur. Consultez les règles de [cache, plages HTTP et CORS](remote.md) et de [validation TLS](https.md). Pour une vidéo sur clé USB, utilisez le [lecteur de fichiers](large-video.md).
 
-Le WAV PCM, le VFM et le MP4 utilisent des lectures à la demande. MP3, AAC brut, Ogg Vorbis et AVI demandent un parcours complet pour l’indexation et sont limités à 16 Mio par URL. Dans l’aperçu, deux Ogg distants peuvent être ouverts simultanément. Les manifestes VFS sont réservés aux volumes locaux. Les URL ne déclenchent aucune conversion FFmpeg. Les listes HLS, DASH, les contenus chiffrés et les flux de durée inconnue ne sont pas acceptés par ce lecteur de fichiers.
+Le WAV PCM, le VFM et le MP4 utilisent des lectures à la demande. MP3, AAC brut, Ogg Vorbis et AVI demandent un parcours complet pour l’indexation et sont limités à 16 Mio par URL. Dans l’aperçu, deux Ogg distants peuvent être ouverts simultanément. Les manifestes VFS sont réservés aux volumes locaux. Les URL ne déclenchent aucune conversion FFmpeg. Les listes HLS, DASH, les contenus chiffrés et les flux de durée inconnue ne sont pas acceptés par ce lecteur de fichiers. Pour un flux MP3 en direct, utilisez [useRadio](radio.md).
 
 ## Reproduire les mesures
 

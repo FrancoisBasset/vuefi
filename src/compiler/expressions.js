@@ -117,6 +117,17 @@ function member(ctx, n) {
   const object = expr(ctx, n.object)
   const web = webMember(ctx, n, object, p)
   if (web) return web
+  if (object.type === 'radio') {
+    if (['name', 'title', 'error', 'status'].includes(p)) return str('station.' + p)
+    if (['playing', 'buffering'].includes(p)) return bool('station.' + p)
+    if (['volume', 'bitrate', 'frequency', 'seconds', 'peak', 'receivedKiB'].includes(p))
+      return num('station.' + p)
+    if (p === 'bufferedMs') return num('(station.count/48)')
+    ctx.source.fail(
+      n,
+      'Read radio.status, playing, buffering, error, bufferedMs, name, title, bitrate, frequency, volume, seconds, peak or receivedKiB.'
+    )
+  }
   if (object.type === 'network') return networkField(ctx, n, p)
   if (object.audioBus) {
     ctx.build.features.add('OUTPUTS')

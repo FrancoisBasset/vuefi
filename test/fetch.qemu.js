@@ -15,7 +15,8 @@ import { setTimeout as delay } from 'node:timers/promises'
 
 if (process.argv.includes('--capture')) process.env.VUEFI_CAPTURE_DIR = path.resolve('dist', 'captures')
 import { listen, boot } from './net-fixture.js'
-const assets = process.argv.includes('--assets-only') || process.argv.includes('--stream-only')
+const radio = process.argv.includes('--radio-only')
+const assets = radio || process.argv.includes('--assets-only') || process.argv.includes('--stream-only')
 const tls = assets ? test.skip : test
 const plain = process.argv.includes('--tls-only') || assets ? test.skip : test
 const screen = `</script>
@@ -461,7 +462,8 @@ tls(
   }
 )
 
-if (!process.argv.includes('--tls-only') && !process.argv.includes('--stream-only'))
+if (!radio && !process.argv.includes('--tls-only') && !process.argv.includes('--stream-only'))
   await import('./remote.qemu.js')
-if (!process.argv.includes('--tls-only') && !process.argv.includes('--assets-only'))
+if (!radio && !process.argv.includes('--tls-only') && !process.argv.includes('--assets-only'))
   await import('./streaming.qemu.js')
+if (radio || (!assets && !process.argv.includes('--tls-only'))) await import('./radio.qemu.js')

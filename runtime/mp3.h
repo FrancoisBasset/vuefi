@@ -1,11 +1,6 @@
 #pragma once
-// Direct reading of local .mp3 files. Only <audio :file> needs this
-// decoder. Media with a known src still uses the host conversion path.
-#include "codec.h"
-#define MINIMP3_IMPLEMENTATION
-#define MINIMP3_ONLY_MP3
-#define MINIMP3_NO_SIMD
-#include "vendor/minimp3.h"
+// Indexed MP3 playback and seeking. Live audio uses net/radio.h instead.
+#include "layer3.h"
 
 // At the fastest rate (400%), the display's peak meter and the tail of
 // the 320 ms audio queue can be 54 Layer III frames apart. A FIFO keeps
