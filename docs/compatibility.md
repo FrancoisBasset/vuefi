@@ -197,7 +197,8 @@ Ajoutez le préfixe `@`. Les [gestes et raccourcis](input.md) dépendent du pilo
 | `scroll` | ✅ | Position après le déplacement et la mise en page. |
 | `animationstart`, `animationiteration`, `animationend`, `transitionstart`, `transitionend` | ✅ | Notifications des animations et transitions natives. |
 | `draw` | ✅ | Fonction synchrone de dessin du Canvas. |
-| `load`, `error` | 🟡 | Chargement d’une image ou d’un cadre. Erreur sur une image ou un lecteur. |
+| `load`, `error` | 🟡 | Chargement d’une image, d’un cadre ou d’un lecteur. Erreur sur une image ou un lecteur. |
+| `buffering`, `canplay`, `progress` | 🟡 | [Attente, disponibilité et octets reçus](streaming.md) pour les lecteurs audio et vidéo en réseau. |
 | `loadedmetadata`, `play`, `pause`, `ended`, `timeupdate` | ✅ | Métadonnées, lecture, fin sans boucle et position périodique. |
 | `cuechange`, `trackchange` | ✅ | Texte en cours et sélection de la piste sur `video`. |
 | `seeking`, `seeked`, `volumechange`, `ratechange` | ✅ | Déplacement, volume, sourdine et vitesse. |
