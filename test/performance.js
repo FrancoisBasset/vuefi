@@ -55,6 +55,11 @@ test(
       source = source.replace('src="./flight.mp4"', 'src="./hd.mov" quality="hd" fps="30" storage="external"')
       t.diagnostic('1280 × 720, 30 fps external, moving square')
     } else await fs.copyFile(path.join(example('cinema'), 'flight.mp4'), path.join(project, 'flight.mp4'))
+    const fade = process.env.VUEFI_BENCH_FADE === '1'
+    if (fade) {
+      source = source.replace('<section>', '<section style="opacity: 0.5">')
+      t.diagnostic('Group opacity 50% on film and drawings')
+    }
     await fs.writeFile(path.join(project, 'App.vue'), source)
     const counter = await build(example('counter'), { write: false, iso: false })
     const benchmark = await build(project)
@@ -85,7 +90,8 @@ test(
       await until((f) => !f.rgb.includes(0xe7fa79), 'warm-up for ' + name)
       await delay(4300)
       const frame = await until((f) => f.rgb.includes(0x83d6fe), name + ' results')
-      if (name.includes('paths')) assert.ok(frame.rgb.includes(0x82d8ac), 'bound SVG missing')
+      if (name.includes('paths'))
+        assert.ok(frame.rgb.includes(fade ? 0x497666 : 0x82d8ac), 'bound SVG missing')
       if (name.includes('film'))
         assert.ok(frame.rgb.filter((c) => c === 0xcf83fe).length > 4, 'film did not advance')
       await capture('bench-' + name, frame)

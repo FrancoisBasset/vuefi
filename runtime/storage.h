@@ -168,6 +168,9 @@ static void launch(Text path) {
     // A child owns the screen until it returns. Drop the retained frame
     // and force a full presentation even if the child used the same mode.
     release_back_buffer();
+#if USE_COMPOSITE
+    release_layers();
+#endif
     status = bs->start(child, 0, 0);
     reserve_back_buffer();
 #if USE_AUDIO

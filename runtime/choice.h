@@ -20,6 +20,15 @@ static void draw_choice(Node *control, int first, int x, int y, int width, int h
         if (n->hidden || n->s.invisible || !n->alpha) continue;
         int top = n->y - scroll;
         clip.alpha = n->alpha;
+#if USE_COMPOSITE
+        // Inside the select's layer the outer opacity is still pending.
+        if (layer_depth) {
+            int alpha = 255;
+            for (int j = i; j >= first; j = nodes[j].parent)
+                alpha = alpha * nodes[j].s.opacity / 255;
+            clip.alpha = alpha;
+        }
+#endif
 #if USE_PARAGRAPHS
         if (n->first_piece) {
             paint_pieces(n, n->s.bg, 0, n->s.color == control->s.color ? ink : n->s.color);

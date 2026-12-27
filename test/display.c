@@ -7,6 +7,58 @@
 enum { CAP = 1920 * 1080 };
 static u32 buffer[2][CAP], output[CAP];
 static int calls, area, fail;
+static int layer_space, layer_used, failures, allocs, releases, drops;
+static u32 *layer_data;
+static void release_back_buffer(void) {
+    drops++;
+}
+#include "layerstore.h"
+static Status reserve(u32 type, u64 bytes, void **address) {
+    assert(type==2 && bytes<=sizeof(buffer[0]));
+    if(failures) {
+        failures--;
+        return 9;
+    }
+    *address = buffer[allocs++ % 2];
+    return 0;
+}
+static Status discard(void *address) {
+    assert(address==buffer[releases++%2]);
+    return 0;
+}
+static void check_layers(void) {
+    Boot boot = {.alloc=reserve,.free=discard};
+    bs=&boot;
+    sys.width=1280;
+    sys.height=800;
+    assert(!layer_data && !layer_space);
+    assert(grow_layers(120));
+    assert(layer_space==16384 && allocs==1);
+    // Growing while a group is active must preserve its backdrop.
+    layer_used=137;
+    for(int i=0;i<layer_used;i++) layer_data[i]=i+9876;
+    assert(grow_layers(17000));
+    assert(layer_space==32768 && allocs==2 && releases==1);
+    for(int i=0;i<layer_used;i++) assert(layer_data[i]==i+9876);
+    // Retry with just the required size after dropping the spare frame.
+    failures=1;
+    assert(grow_layers(44901));
+    assert(drops==1 && allocs==3 && releases==2 && layer_space==44901);
+    failures=2;
+    assert(!grow_layers(88801));
+    assert(drops==2 && allocs==3 && releases==2 && layer_space==44901);
+    for(int i=0;i<layer_used;i++) assert(layer_data[i]==i+9876);
+    assert(!grow_layers(1280*800*2+1));
+    layer_used=0;
+    assert(grow_layers(1280*800*2));
+    assert(allocs==4 && releases==3);
+    release_layers();
+    release_layers();
+    assert(allocs==releases && !layer_data && !layer_space);
+    sys.width=sys.height=8192;
+    assert(!grow_layers(8388609));
+    bs=0;
+}
 static Status transfer(Graphics *g, u32 *p, u32 op, u64 sx, u64 sy, u64 dx, u64 dy, u64 w, u64 h,
                        u64 stride) {
     assert(op == 2 && !sx && !sy && w && h && g == display);
@@ -172,7 +224,31 @@ static void check_rgba(void) {
         }
     }
 }
+static void check_fade(void) {
+    u32 saved[280], layer[280], expected[280];
+    for (int p = 0; p < 280; p++) {
+        saved[p] = (p * 0x432175u) & 0xffffff;
+    }
+    for (int alpha = 0; alpha < 256; alpha++) {
+        for (int shift = 0; shift < 4; shift++) {
+            int n = (alpha * 19 + shift * 3) & 255;
+            for (int p = 0; p < 280; p++) {
+                int a = p % 45 < 12 ? 255 : p % 45 < 24 ? 0 : (p * 133 + alpha * 7) & 255;
+                u32 rgb = (p * 0x32154du) & 0xffffff;
+                layer[p] = ((u32)a << 24) | rgb;
+                expected[p] = p < shift || p >= shift + n
+                                  ? layer[p]
+                                  : blend(saved[p + 4 - 2*shift],rgb,(a*alpha+127)/255);
+            }
+            fade_row(layer+shift,saved+4-shift,n,alpha);
+            for (int p = 0; p < 280; p++)
+                assert(layer[p] == expected[p]);
+        }
+    }
+}
 int main(void) {
+    check_layers();
+    check_fade();
     check_rgba();
     check_frames();
     check_patches();

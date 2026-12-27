@@ -75,4 +75,4 @@ Placez un seul enfant natif avec `v-if` ou `v-show` dans `Transition`, en dehors
 - `filter: grayscale(60%) contrast(1.2)` agit sur le groupe avec ses descendants. `brightness`, `saturate`, `sepia` et `invert` sont également disponibles. `blur(4px)` applique un filtre séparable, jusqu’à 16 pixels. Les effets ont un ordre interne fixe.
 - Les transformations et filtres se font par logiciel. Le rendu utilise le rectangle source visible à l’écran, avec échantillonnage au pixel le plus proche. Les pixels déjà hors écran ne peuvent pas réapparaître par rotation. Le budget simultané des surfaces imbriquées dans le firmware est de deux écrans, au plus 32 Mio. Une scène plus complexe doit réduire les surfaces ou l’imbrication.
 
-Pour limiter le travail par image, préférez des zones petites et laissez les cycles finis s’arrêter. Les applications sans animation ni filtre n’allouent pas ces surfaces.
+Pour limiter le travail par image, préférez des zones petites et laissez les cycles finis s’arrêter. La [composition de groupe](opacity.md) réserve l’espace de travail à la demande. Les éléments opaques sans filtre, rotation ni mise à l’échelle se dessinent directement.

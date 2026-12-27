@@ -64,6 +64,9 @@ static void release_back_buffer(void) {
     if (spare) bs->free(spare);
     spare = retained = 0;
 }
+#if USE_COMPOSITE
+#include "layerstore.h"
+#endif
 #include "storage.h"
 #if BITMAP_COUNT
 static u8 *bitmap_alloc(int id, u32 bytes) {
@@ -249,16 +252,6 @@ Status efi_main(Handle handle, System *system) {
     Status result = bs->alloc(2, (u64)sys.width * sys.height * 4, &buffer);
     if (result) return result;
     pixels = buffer;
-#if USE_COMPOSITE
-    layer_space = min_i(2 * sys.width * sys.height, 8388608);
-    void *room = 0;
-    result = bs->alloc(2, (u64)layer_space * 4, &room);
-    if (result) {
-        bs->free(buffer);
-        return result;
-    }
-    layer_data = room;
-#endif
     reserve_back_buffer();
     bs->watchdog(0, 0, 0, 0);
     if (st->output) {
@@ -304,7 +297,7 @@ Status efi_main(Handle handle, System *system) {
     close_audio();
 #endif
 #if USE_COMPOSITE
-    bs->free(layer_data);
+    release_layers();
 #endif
     release_back_buffer();
     bs->free(pixels);

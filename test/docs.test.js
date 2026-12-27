@@ -9,6 +9,15 @@ import { root, scratch, preview } from './support.js'
 // Interact with the source as published. An example can compile yet
 // still be unusable if focus, scrolling or value propagation regresses.
 const recipes = {
+  opacity(ui) {
+    assert.ok(ui.id('fade').focused && ui.find('50 %'))
+    ui.app.key(65539)
+    assert.ok(ui.find('60 %'))
+    ui.app.key(65544)
+    assert.ok(ui.find('100 %') && ui.rgb.includes(0xffc252))
+    ui.app.key(65543)
+    assert.ok(ui.find('0 %') && !ui.rgb.includes(0xffc252))
+  },
   generated(ui) {
     assert.ok(ui.id('sample').focused && ui.find('0') && ui.find('Brest'))
     ui.click('0')

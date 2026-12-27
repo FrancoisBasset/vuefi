@@ -114,3 +114,17 @@ Les mesures x64 suivantes portent sur le même projet vide contenant un ou quatr
 Dans le firmware, le lecteur réserve le décodeur GIF et sa fenêtre de 64 Kio à l’ouverture du fichier. Une première version à quatre décodeurs préalloués occupait 1 126 400 octets au chargement. L’image courante utilise quatre octets par pixel. Le lecteur ne conserve une copie du rectangle modifié que lorsque le mode de disposition demande de rétablir les pixels précédents. Il garde assez de place pour le plus grand rectangle rencontré jusqu’à la fermeture du fichier. L’aperçu WebAssembly utilise des réserves fixes distinctes, sans import de fonction d’allocation.
 
 Le test `node test/gif.test.js` compare chaque pixel des 48 images de [l’animation livrée](images.md#animer-un-gif-depuis-une-clé) à un décodage indépendant par FFmpeg. Il effectue la même comparaison sur leur copie dans un Canvas, puis vérifie le retour à l’image initiale.
+
+## Opacité de groupe
+
+Pour reproduire la scène sur un hôte Linux, lancez `VUEFI_BENCH_HD=1 VUEFI_BENCH_FADE=1 npm run benchmark`. Le test applique `opacity: 0.5` à la boîte du film et des dessins. Il vérifie encore le changement des images et la couleur mélangée d’une forme SVG.
+
+Trois exécutions alternées par variante sur le même poste, sous QEMU TCG avec OVMF, 256 Mio, surface de 1 280 × 800 et sans périphérique sonore. La source est le film de mesure 1 280 × 720 à 30 images/s, affiché sur 800 × 450. Les deux variantes composent le groupe entier. La première utilise le chemin général de rotation et de filtrage. La seconde mélange directement les lignes alignées et préserve les copies de lignes du lecteur vidéo. Le tableau donne les médianes de ces trois passages.
+
+| Scène | Images vidéo différentes/s, chemin général | Images vidéo différentes/s, lignes alignées | Calcul médian d’une image dans l’aperçu, général puis aligné |
+| --- | ---: | ---: | ---: |
+| Film | 5,7 | 30,0 | 15,21 puis 4,00 ms |
+| Film, SVG et Canvas | 4,4 | 25,4 | 18,18 puis 5,86 ms |
+| SVG et Canvas seuls | — | — | 4,33 puis 3,02 ms |
+
+Les deux variantes indiquaient 191 Mio disponibles au démarrage. Il s’agit du relevé initial, avant l’activation du groupe. La [réserve de composition](opacity.md) est ensuite dimensionnée à la demande. Les essais natifs couvrent les 256 niveaux d’opacité, les lignes non alignées, la conservation de la surface parente quand la réserve grandit et les refus d’allocation. Les temps dépendent du processeur, du contenu, de la taille des surfaces et du firmware.

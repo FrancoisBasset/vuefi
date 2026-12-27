@@ -204,8 +204,9 @@ static void video_pixels(Node *n, int x, int y, int w, int h, int inset) {
     int top = max_i(max_i(0, fit.y), clip.top - y), bottom = min_i(min_i(h, fit.y + fit.h), clip.bottom - y);
     int curved = rounded(&n->s, w, h, inset);
     int flat = !curved && clip.alpha == 255;
+    u32 opaque = 0;
 #if USE_COMPOSITE
-    flat = flat && !layer_depth;
+    if (layer_depth) opaque = 0xff000000u;
 #endif
     // Letterbox or composite only when needed. A fully opaque film can
     // overwrite the destination without a second full-area fill.
@@ -233,7 +234,7 @@ static void video_pixels(Node *n, int x, int y, int w, int h, int inset) {
         last = row;
         if (flat) {
             for (int i = 0; i < right - left; i++)
-                out[i] = rgb565(video_frame[row + columns[i]]);
+                out[i] = opaque | rgb565(video_frame[row + columns[i]]);
         } else {
             for (int i = left; i < right; i++) {
                 u32 rgb = rgb565(video_frame[row + columns[i - left]]);

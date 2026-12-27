@@ -117,7 +117,7 @@ La référence des [styles](styles.md) donne les valeurs admises, les unités et
 | `background`, `background-image` | 🟡 | Couleur ou une seule couche, image, dégradé linéaire ou radial centré. |
 | `background-size`, `object-fit` | ✅ | `fill`, `contain`, `cover`, `scale-down` ou `none`. |
 | `object-position`, `background-position` | 🟡 | Mots-clés et pourcentages, sans décalages en pixels. |
-| `opacity` | 🟡 | Transparence appliquée aux primitives du sous-arbre. |
+| `opacity` | 🟡 | [Opacité du groupe](opacity.md) après composition des enfants. Les menus et barres de défilement ont leur propre passe. |
 | `box-shadow`, `text-shadow` | 🟡 | Une ombre de boîte et une ombre de texte. |
 | `border`, `border-width`, `border-style`, `border-color` | ✅ | Aucun trait, continu, double, pointillé ou tirets. |
 | `border-top`, `border-right`, `border-bottom`, `border-left` | ✅ | Épaisseur, style et couleur d’un côté. |

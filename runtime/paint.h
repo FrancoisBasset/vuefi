@@ -19,6 +19,10 @@ static int layer_depth;
 static void paint_pixel(u32 *pixel, u32 color, int alpha) {
 #if USE_COMPOSITE
     if (layer_depth) {
+        if (alpha >= 255) {
+            *pixel = color | 0xff000000u;
+            return;
+        }
         int total = alpha + ((int)(*pixel >> 24) * (255 - alpha) + 127) / 255;
         if (total)
             *pixel = blend(*pixel & 0xffffff, color & 0xffffff, alpha * 255 / total) | ((u32)total << 24);
@@ -322,22 +326,27 @@ static void draw_focus(Node *n, int y) {
     }
     rect(n->x - pad, y - pad, n->w + 2 * pad, n->h + 2 * pad, radius, TRANSPARENT, width, ink);
 }
+static void paint_error(void) {
+    reset_clip();
+    fill_pixels(pixels, sys.width * sys.height, 0xffffff);
+    Node message = {.font = fonts, .x = 24, .w = sys.width - 48, .y = 24, .h = 80};
+    message.s.color = 0x991b1b;
+    message.s.size = fonts->size;
+    used = scroll = 0;
+    append_str(L"VueFI  /  ");
+    append_str(fault);
+    draw_text(&message, 0);
+}
 static void paint(void) {
 #ifndef PREVIEW
     begin_paint();
 #endif
-    reset_clip();
-    fill_pixels(pixels, sys.width * sys.height, 0xffffff);
     if (fault) {
-        Node message = {.font = fonts, .x = 24, .w = sys.width - 48, .y = 24, .h = 80};
-        message.s.color = 0x991b1b;
-        message.s.size = fonts->size;
-        used = scroll = 0;
-        append_str(L"VueFI  /  ");
-        append_str(fault);
-        draw_text(&message, 0);
+        paint_error();
         return;
     }
+    reset_clip();
+    fill_pixels(pixels, sys.width * sys.height, 0xffffff);
 #if USE_MEDIA
     if (fullscreen) {
         Node full = media_full();
@@ -358,11 +367,20 @@ static void paint(void) {
 #if USE_COMPOSITE
             close_layers(i);
             begin_layer(i);
+            if (fault) {
+                // Allocation failed during paint. Discard the partial frame
+                // and show the message even if no more events arrive.
+                layer_depth = layer_used = 0;
+                paint_error();
+                return;
+            }
 #endif
             int y = n->y - scroll;
             if (s->invisible || !n->alpha || (!s->shadow && (y + n->h <= 0 || y >= sys.height))) continue;
             clip = (ClipRect){n->clip_left, n->clip_top, n->clip_right, n->clip_bottom, n->alpha};
 #if USE_COMPOSITE
+            // The group opacity is applied when its complete layer closes.
+            if (layer_depth) clip.alpha = 255;
             limit_clip();
 #endif
             u32 bg = hover == i && s->hover_bg != TRANSPARENT ? s->hover_bg : s->bg;

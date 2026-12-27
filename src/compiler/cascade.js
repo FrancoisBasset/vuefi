@@ -375,6 +375,7 @@ function applyStyles(ctx, el, node, kind, inherited, base, declarations) {
   const edges = new Set()
   for (const d of declarations) {
     let fields = d.fields || declaration(d.prop, d.raw, d.fail)
+    if ('opacity' in fields) build.features.add('COMPOSITE')
     fields = resetEdges(fields, edges)
     if (fields.family?.type === 'family')
       fields = { ...fields, ...resolveFamily(source, fields.family.names, d.fail) }

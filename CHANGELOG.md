@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.43.0 · Group opacity
+
+- Blend the complete group once after drawing the background, children, text, images and video. Preserve coverage with nested groups, filters, keyframes and transforms. Experiment with the [route overlay](docs/opacity.md).
+- Allocate the firmware composition buffer on demand, grow only when needed and release it before starting a child EFI. Show an error even if allocation fails on the last frame.
+- Blend aligned groups in pixel rows, retaining the fast video path. Exercise every opacity level in the native test and compare the layered SVG against the preview in QEMU and VirtualBox.
+
 ## 0.42.0 · Generated content
 
 - Style `::before` and `::after` with a separate cascade, variables and native layout. Combine escaped strings, `attr()` and reactive data attributes. Use `content: ""` for shapes or backgrounds.

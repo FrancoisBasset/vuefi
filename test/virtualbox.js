@@ -366,102 +366,106 @@ test('VirtualBox · media, paths and stereo capture', { timeout: 420000 }, async
       await vm.close()
     }
   })
-  await t.test('compare the flexible departure board before and after wrapping', async (t) => {
-    const project = path.join(dir, 'board')
-    await fs.mkdir(project)
-    await makeRecipe(project, 'flex')
-    const { iso } = await build(project)
-    const vm = await virtualMachine(path.join(dir, 'board-vm'), iso, 'hda', profile)
-    try {
-      const first = await vm.waitFor((f) => pixel(f, 30, 90) === 0x186251, 'departure board ISO', 30000)
-      const ui = await preview(project, first.width, first.height)
-      const matches = comparePanels(ui, ['station'])
-      await vm.waitFor(matches, 'expanded panel')
+  async function recipe(name, guide, panel, exercise) {
+    await t.test(name, async () => {
+      const project = path.join(dir, guide)
+      await fs.mkdir(project)
+      await makeRecipe(project, guide)
+      const { iso } = await build(project)
+      const vm = await virtualMachine(path.join(dir, guide + '-vm'), iso, 'hda', profile)
+      try {
+        const first = await vm.waitFor(
+          (f) => (guide === 'flex' ? pixel(f, 30, 90) === 0x186251 : pixel(f, 0, 0) === 0xe8eef4),
+          guide + ' ISO',
+          30000
+        )
+        const ui = await preview(project, first.width, first.height)
+        const match = (label) => vm.waitFor(comparePanels(ui, [panel]), label)
+        await match('initial ' + guide + ' panel')
+        await exercise(vm, ui, match)
+      } finally {
+        await vm.close()
+      }
+    })
+  }
+  await recipe(
+    'compare the flexible departure board before and after wrapping',
+    'flex',
+    'station',
+    async (vm, ui, match) => {
       await vm.key('13', '93', '2e', 'ae', '0f', '8f', '1c', '9c')
       ui.type('rc')
       ui.app.key(9)
       ui.app.key(13)
       assert.ok(ui.find('Trajet Grand Lac'))
-      await vm.waitFor(matches, 'compact panel and a keyboard selection')
-    } finally {
-      await vm.close()
+      await match('compact panel and a keyboard selection')
     }
-  })
-
-  await t.test('compare the checklist after typing, checking and resetting', async (t) => {
-    const project = path.join(dir, 'checklist')
-    await fs.mkdir(project)
-    await makeRecipe(project, 'relations')
-    const { iso } = await build(project)
-    const vm = await virtualMachine(path.join(dir, 'checklist-vm'), iso, 'hda', profile)
-    try {
-      const first = await vm.waitFor((f) => pixel(f, 0, 0) === 0xe8eef4, 'checklist ISO', 30000)
-      const ui = await preview(project, first.width, first.height)
-      const matches = comparePanels(ui, ['card'])
-      await vm.waitFor(matches, 'empty fields')
+  )
+  await recipe(
+    'compare the checklist after typing, checking and resetting',
+    'relations',
+    'card',
+    async (vm, ui, match) => {
       await vm.key('1e', '9e', '13', '93', '2e', 'ae', '0f', '8f', '39', 'b9')
       ui.type('arc')
       ui.app.key(9)
       ui.app.key(32)
       assert.ok(ui.find('Départ autorisé'))
-      await vm.waitFor(matches, 'checked and valid')
+      await match('checked and valid')
       await vm.key('0f', '8f', '1c', '9c')
       ui.app.key(9)
       ui.app.key(13)
       assert.ok(ui.find('Contrôles en attente'))
-      await vm.waitFor(matches, 'reset fields')
-    } finally {
-      await vm.close()
+      await match('reset fields')
     }
-  })
-
-  await t.test('compare CSS-generated labels, signal and counter', async (t) => {
-    const project = path.join(dir, 'station')
-    await fs.mkdir(project)
-    await makeRecipe(project, 'generated')
-    const { iso } = await build(project)
-    const vm = await virtualMachine(path.join(dir, 'station-vm'), iso, 'hda', profile)
-    try {
-      const first = await vm.waitFor((f) => pixel(f, 0, 0) === 0xe8eef4, 'station ISO', 30000)
-      const ui = await preview(project, first.width, first.height)
-      const matches = comparePanels(ui, ['station'])
-      await vm.waitFor(matches, 'empty counter')
+  )
+  await recipe(
+    'compare the translucent route and the slider with preview pixels',
+    'opacity',
+    'card',
+    async (vm, ui, match) => {
+      await vm.key('e0', '4d', 'e0', 'cd')
+      ui.app.key(65539)
+      assert.ok(ui.find('60 %'))
+      await match('opacity 60%')
+      await vm.key('e0', '4f', 'e0', 'cf')
+      ui.app.key(65544)
+      assert.ok(ui.find('100 %') && ui.rgb.includes(0xffc252))
+      await match('solid')
+    }
+  )
+  await recipe(
+    'compare CSS-generated labels, signal and counter',
+    'generated',
+    'station',
+    async (vm, ui, match) => {
       await vm.key('1c', '9c', '1c', '9c')
       ui.app.key(13)
       ui.app.key(13)
       assert.ok(ui.find('2') && ui.find('En service'))
-      await vm.waitFor(matches, 'green signal')
+      await match('green signal')
       await vm.key('0f', '8f', '1c', '9c')
       ui.app.key(9)
       ui.app.key(13)
-      await vm.waitFor(matches, 'reset counter')
-    } finally {
-      await vm.close()
+      await match('reset counter')
     }
-  })
-  await t.test('compare merged and separate borders across a changing row group', async (t) => {
-    const project = path.join(dir, 'timetable')
-    await fs.mkdir(project)
-    await makeRecipe(project, 'timetable')
-    const { iso } = await build(project)
-    const vm = await virtualMachine(path.join(dir, 'timetable-vm'), iso, 'hda', profile)
-    try {
-      const first = await vm.waitFor((f) => pixel(f, 0, 0) === 0xe8eef4, 'timetable ISO', 30000)
-      const ui = await preview(project, first.width, first.height)
-      await vm.waitFor(comparePanels(ui, ['plan']), 'fixed layout')
+  )
+  await recipe(
+    'compare merged and separate borders across a changing row group',
+    'timetable',
+    'plan',
+    async (vm, ui, match) => {
       await vm.key('1c', '9c')
       ui.app.key(13)
       assert.equal(ui.id('am').h, 126)
-      await vm.waitFor(comparePanels(ui, ['plan']), 'extra row')
+      await match('extra row')
       await vm.key('0f', '8f', '1c', '9c')
       ui.app.key(9)
       ui.app.key(13)
       assert.equal(ui.id('caption').y, ui.id('board').y)
-      await vm.waitFor(comparePanels(ui, ['plan']), 'separate borders and caption above')
-    } finally {
-      await vm.close()
+      await match('separate borders and caption above')
     }
-  })
+  )
   await t.test('Cue Studio uses the same indexed waveform, video frame and cue table', async (t) => {
     const project = path.join(dir, 'studio')
     await fs.cp(example('studio'), project, { recursive: true, filter: (f) => path.basename(f) !== 'dist' })

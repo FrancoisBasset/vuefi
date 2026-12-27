@@ -37,7 +37,8 @@ async function boot(t, name, background, media = 'folder', pointing = 'tablet') 
     await makeAvi(project, 'detail.avi', { audio: false })
   } else if (name === 'playlist') await makePlaylist(project)
   else if (name === 'mp3') await makeMP3(project)
-  else if (['flex', 'relations', 'timetable', 'generated'].includes(name)) await makeRecipe(project, name)
+  else if (['flex', 'relations', 'timetable', 'generated', 'opacity'].includes(name))
+    await makeRecipe(project, name)
   else if (name === 'photos') await makePhotos(project)
   else if (name === 'gif') await makeGif(project, 7)
   else if (name === 'fill') await makeFraming(project)
@@ -1513,6 +1514,27 @@ test(
     assert.ok(ui.find('Départ autorisé') && ui.rgb.includes(0x126045) && ui.rgb.includes(0xdaf6e7))
     await sync(['tab', 9], ['ret', 13])
     assert.ok(ui.find('Contrôles en attente') && ui.rgb.includes(0x87460a) && !ui.rgb.includes(0xdaf6e7))
+  }
+)
+
+test(
+  'OVMF · opacity groups fade a layered SVG without changing the route overprint',
+  { timeout: 90000 },
+  async (t) => {
+    const { ui, keys, shot, capture } = await boot(t, 'opacity', 0xe8eef4, 'cdrom')
+    assert.ok(ui.find('50 %') && ui.id('fade').focused)
+    await capture('opacity-half', await waitForFrame(shot, ui))
+    for (const [name, code, value] of [
+      ['end', 65544, 100],
+      ['home', 65543, 0],
+      ['right', 65539, 10]
+    ]) {
+      await keys(name)
+      ui.app.key(code)
+      assert.ok(ui.find(value + ' %'))
+      assert.equal(ui.rgb.includes(0xffc252), value === 100)
+      await capture('opacity-' + value, await waitForFrame(shot, ui))
+    }
   }
 )
 

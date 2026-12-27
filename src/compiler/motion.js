@@ -199,7 +199,8 @@ export function motionProgram(ctx, value, fail) {
   if (!frames) fail('Missing @keyframes ' + value.name + '.')
   const name = build.id('animation')
   const rows = frames.map(([at, values]) => {
-    if (Object.hasOwn(values, 'rotation') || Object.hasOwn(values, 'gray')) build.features.add('COMPOSITE')
+    if (['rotation', 'gray', 'opacity'].some((key) => Object.hasOwn(values, key)))
+      build.features.add('COMPOSITE')
     return `{${at},${mask(Object.keys(values))},{${motionKeys.map((key) => values[key] ?? 0).join(',')}}}`
   })
   const { duration, delay, curve, repeats, way, fill } = value

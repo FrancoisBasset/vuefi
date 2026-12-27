@@ -1,13 +1,15 @@
 #pragma once
 #if USE_COMPOSITE
 // Isolate a subtree, then map its pixels back to the screen. A stack
-// of compact rectangles handles nested transforms. No per-frame malloc.
+// of compact rectangles handles nested transformations and group opacity.
+// The firmware grows the retained storage only at a new high-water mark.
 typedef struct {
     int node, x, y, w, h, offset;
 } Layer;
 static Layer layers[48];
 static int layer_space, layer_used;
 static u32 *layer_data;
+static int grow_layers(int need);
 
 typedef struct {
     double cx, cy, c, s, scale_x, scale_y;
@@ -98,7 +100,7 @@ static void limit_clip(void) {
 static void begin_layer(int index) {
     Node *n = nodes + index;
     Style *s = &n->s;
-    if (!transformed(s) && !filtered(s) && !s->filter_blur) return;
+    if (!n->alpha || (s->opacity == 255 && !transformed(s) && !filtered(s) && !s->filter_blur)) return;
     int left = sys.width, right = 0, top = sys.height, bottom = 0;
     for (int j = index; j < n->end; j++) {
         Node *a = nodes + j;
@@ -107,6 +109,8 @@ static void begin_layer(int index) {
         if (a->s.shadow)
             pad += a->s.blur + max_i(0, a->s.spread) +
                    max_i((int)v_abs(a->s.shadow_x), (int)v_abs(a->s.shadow_y));
+        if (a->s.text_shadow) pad += max_i((int)v_abs(a->s.text_shadow_x), (int)v_abs(a->s.text_shadow_y));
+        if (a->role == ROLE_ITEM) pad += 128;
         if (j > index && transformed(&a->s)) pad += max_i(a->w, a->h);
         left = min_i(left, a->x - pad);
         top = min_i(top, a->y - scroll - pad);
@@ -119,15 +123,16 @@ static void begin_layer(int index) {
     bottom = min_i(sys.height, bottom);
     int w = right - left, h = bottom - top;
     if (w <= 0 || h <= 0) return;
-    if (layer_depth >= COUNT(layers) || w * h > layer_space - layer_used) {
+    if (layer_depth >= COUNT(layers) ||
+        (w * h > layer_space - layer_used && !grow_layers(layer_used + w * h))) {
         check(0, L"Reduce nested CSS surface sizes");
         return;
     }
     layers[layer_depth++] = (Layer){index, left, top, w, h, layer_used};
     for (int j = top; j < bottom; j++) {
         u32 *dst = pixels + j * sys.width + left;
-        memcpy(layer_data + layer_used, dst, w * 4);
-        memset(dst, 0, w * 4);
+        copy_pixels(layer_data + layer_used, dst, w);
+        fill_pixels(dst, w, 0);
         layer_used += w;
     }
 }
@@ -137,6 +142,25 @@ static void finish_layer(void) {
     Style *s = &n->s;
     layer_used = l.offset;
     u32 *src = layer_data + l.offset;
+    // An opacity-only layer is already aligned with its destination.
+    // Avoid swapping two images and performing an inverse transform at
+    // every pixel. Outside the parent clip we must restore the backdrop.
+    if (!layer_depth && !transformed(s) && !filtered(s) && !s->filter_blur) {
+        int left = clamp(n->clip_left - l.x, 0, l.w);
+        int right = clamp(n->clip_right - l.x, left, l.w);
+        for (int j = 0; j < l.h; j++) {
+            u32 *row = pixels + (l.y + j) * sys.width + l.x;
+            const u32 *saved = src + j * l.w;
+            if (l.y + j < n->clip_top || l.y + j >= n->clip_bottom) {
+                copy_pixels(row, saved, l.w);
+                continue;
+            }
+            if (left) copy_pixels(row, saved, left);
+            fade_row(row + left, saved + left, right - left, s->opacity);
+            if (right < l.w) copy_pixels(row + right, saved + right, l.w - right);
+        }
+        return;
+    }
     for (int j = 0; j < l.h; j++) {
         u32 *row = pixels + (l.y + j) * sys.width + l.x;
         for (int i = 0; i < l.w; i++) {
@@ -175,7 +199,8 @@ static void finish_layer(void) {
             if (u < 0 || v < 0 || u >= l.w || v >= l.h) continue;
             u32 p = src[v * l.w + u];
             if (p >> 24)
-                paint_pixel(pixels + j * sys.width + i, apply ? filter_rgb(s, p) : p & 0xffffff, p >> 24);
+                paint_pixel(pixels + j * sys.width + i, apply ? filter_rgb(s, p) : p & 0xffffff,
+                            ((p >> 24) * s->opacity + 127) / 255);
         }
     }
 }

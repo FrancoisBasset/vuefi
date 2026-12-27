@@ -1,6 +1,11 @@
 #pragma once
 // Host simulator. It has no imports, and no access to the developer's filesystem.
 static u32 screen[1920 * 1200];
+#if USE_COMPOSITE
+static int grow_layers(int need) {
+    return 0; // The preview has a fixed, import-free memory.
+}
+#endif
 #if BITMAP_COUNT
 static Gif *gif_alloc(int id) {
     static Gif animations[BITMAP_COUNT];
@@ -137,7 +142,7 @@ EXPORT(init) u32 *init(int width, int height) {
 #if USE_COMPOSITE
     static u32 room[2 * 1920 * 1200];
     layer_data = room;
-    layer_space = COUNT(room);
+    layer_space = 2 * clamp(width, 1, 1920) * clamp(height, 1, 1200);
 #endif
     sys.width = clamp(width, 1, 1920);
     sys.height = clamp(height, 1, 1200);

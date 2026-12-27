@@ -236,6 +236,7 @@ export function common(ctx, el, node, kind, a) {
   ]) {
     const value = a.get(name, type)
     if (value !== undefined) {
+      if (name === 'disabled') build.features.add('COMPOSITE')
       if (name === 'title') for (const c of alphabet) build.fonts.get(defaultFont).add(c)
       if (field === 'hidden' || field === 'disabled') build.view.push(`${node}->${field}|=!!(${value});`)
       else push(field, value)
