@@ -1,6 +1,6 @@
 #pragma once
 // Shared timeline. All durations exposed to the clock are integer milliseconds.
-// External inputs are indexed VFM files or canonical PCM WAV streams.
+// External inputs are indexed VFM files, PCM WAV or MPEG Layer III streams.
 #if USE_MEDIA
 #define VFM_MAX_PATCHES 8
 typedef struct {
@@ -74,7 +74,7 @@ static void media_event(Player *p, int kind) {
 #if USE_CAPTIONS
 #include "captions.h"
 #endif
-enum { NO_AUDIO = 1, FILE_MISSING, BAD_MEDIA, READ_FAILED, BAD_PATH, NO_SPACE, BAD_WAVE };
+enum { NO_AUDIO = 1, FILE_MISSING, BAD_MEDIA, READ_FAILED, BAD_PATH, NO_SPACE, BAD_WAVE, BAD_MP3 };
 static Text media_error(Player *p) {
     switch (p->error) {
     case NO_AUDIO:
@@ -87,7 +87,13 @@ static Text media_error(Player *p) {
     case BAD_WAVE:
         return L"Use PCM WAV (8 or 16 bit)";
     case BAD_PATH:
+#if USE_MP3
+        return p->video ? L"Use an absolute .vfm path" : L"Use a .wav, .mp3 or .vfm path";
+    case BAD_MP3:
+        return L"Invalid or unsupported MP3";
+#else
         return p->video ? L"Use an absolute .vfm path" : L"Use a .wav or .vfm path";
+#endif
     case READ_FAILED:
         return L"Media read failed";
     case NO_SPACE:
@@ -350,7 +356,7 @@ static void audio_mix(short *out, int frames, int offset) {
             phase[i] = next;
             if (!p->playing || t < 0 || t >= p->period) continue;
 #if USE_STREAM
-            // A raw WAV may have its own rate. Interpolate directly in
+            // A WAV or MP3 may have its own rate. Interpolate directly in
             // source coordinates, not through an intermediate 48 kHz pair.
             if (p->stream && p->stream->source_rate != 48000) {
                 u32 pair = stream_pair(p, t);

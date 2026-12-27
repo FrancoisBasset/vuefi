@@ -1,18 +1,36 @@
 #pragma once
-// A VFM reader only needs the directory, one window of packed images shared
-// by the display and a short private PCM window for each active player.
+// The display shares a single packed image window. Each active player
+// owns a directory and an input window for PCM samples or Layer III frames.
 #define MAX_FRAME_BYTES (VIDEO_CAPACITY * 3 + 8)
 struct Stream {
     Reader source;
-    u32 base, pcm_offset, pcm_bytes;
+    u32 base, window_offset, window_bytes;
     u32 source_bytes, source_rate, channels, byte_width;
     Clip clip;
     u32 offsets[VIDEO_MAX_FPS * MEDIA_SECONDS];
-    u8 pcm[65536];
+    u8 window[65536];
+#if USE_MP3
+    struct Mp3Stream *mp3;
+#endif
 };
-static Stream *file_open(Player *p, Text path, int *error);
+static Stream *file_open(Player *p, Text path, int mp3, int *error);
 static int file_read(Stream *s, u32 offset, u32 bytes, void *out) {
     return reader_read(&s->source, offset, bytes, out);
+}
+// Keep the preceding samples on a miss, so interpolation across a page
+// boundary or a short backward seek doesn't cause repeated disk reads.
+static const u8 *audio_window(Stream *s, u32 offset, u32 bytes) {
+    if (offset > s->source.size || bytes > s->source.size - offset) return 0;
+    if (offset < s->window_offset || offset + bytes > s->window_offset + s->window_bytes) {
+        s->window_bytes = 0;
+        s->window_offset = offset < 4096 ? 0 : (offset - 4096) & ~4095u;
+        u32 available = s->source.size - s->window_offset;
+        u32 size = available > sizeof(s->window) ? sizeof(s->window) : available;
+        if (offset - s->window_offset + bytes > size || !file_read(s, s->window_offset, size, s->window))
+            return 0;
+        s->window_bytes = size;
+    }
+    return s->window + (offset - s->window_offset);
 }
 static void file_close(Stream *s);
 static int stream_dirty;
@@ -86,22 +104,37 @@ static int stream_header(Stream *s, int video) {
     return 1;
 }
 #include "wave.h"
+#if USE_MP3
+#include "mp3.h"
+#endif
 static const Clip *stream_open(Player *p, Text path, int video) {
     static const Clip empty = {.width = 320, .height = 180};
     if (!path || !path[0]) return &empty;
     if (length(path) < TEXT_CAP) copy(p->file, path, TEXT_CAP);
     int error = BAD_PATH;
     int wave = !video && valid_file(path, L"wav");
-    if (wave || valid_file(path, L"vfm")) {
+    int mp3 = 0;
+#if USE_MP3
+    mp3 = !video && valid_file(path, L"mp3");
+#endif
+    if (wave || mp3 || valid_file(path, L"vfm")) {
         error = FILE_MISSING;
-        Stream *s = file_open(p, path, &error);
+        Stream *s = file_open(p, path, mp3, &error);
         if (s) {
-            if (wave ? wave_header(s) : stream_header(s, video)) {
+            s->window_offset = s->window_bytes = 0;
+            int valid;
+#if USE_MP3
+            if (mp3)
+                valid = mp3_header(s);
+            else
+#endif
+                valid = wave ? wave_header(s) : stream_header(s, video);
+            if (valid) {
                 p->stream = s;
                 return &s->clip;
             }
             file_close(s);
-            error = wave ? BAD_WAVE : BAD_MEDIA;
+            error = mp3 ? BAD_MP3 : wave ? BAD_WAVE : BAD_MEDIA;
         }
     }
     stream_error(p, error);
@@ -111,17 +144,14 @@ static u32 stream_sample(Player *p, u32 t) {
     Stream *s = p->stream;
     u32 at = t * s->channels * s->byte_width;
     if (at >= s->source_bytes) return 0;
-    if (at < s->pcm_offset || at >= s->pcm_offset + s->pcm_bytes) {
-        // Keep the preceding sample even when interpolation crosses a
-        // page boundary and the next output needs the same two samples.
-        s->pcm_offset = at < 4096 ? 0 : (at - 4096) & ~4095u;
-        s->pcm_bytes = min_i(sizeof(s->pcm), s->source_bytes - s->pcm_offset);
-        if (!file_read(s, s->base + s->pcm_offset, s->pcm_bytes, s->pcm)) {
-            stream_error(p, READ_FAILED);
-            return 0;
-        }
+#if USE_MP3
+    if (s->mp3) return mp3_sample(p, t);
+#endif
+    const u8 *src = audio_window(s, s->base + at, s->channels * s->byte_width);
+    if (!src) {
+        stream_error(p, READ_FAILED);
+        return 0;
     }
-    const u8 *src = s->pcm + (at - s->pcm_offset);
     u32 left = s->byte_width == 1 ? (src[0] ^ 128) << 8 : src[0] | (src[1] << 8);
     if (s->channels == 1) return left | (left << 16);
     src += s->byte_width;

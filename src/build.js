@@ -81,9 +81,12 @@ async function linkProject(project, preview, onStage, storage) {
   try {
     await fs.writeFile(path.join(cwd, 'app.c'), program.body)
     const notices = await Promise.all(
-      ['LICENSE', 'THIRD_PARTY.md', ...(program.photos ? ['runtime/vendor/LICENSE-MIT'] : [])].map((name) =>
-        fs.readFile(new URL('../' + name, import.meta.url), 'utf8')
-      )
+      [
+        'LICENSE',
+        'THIRD_PARTY.md',
+        ...(program.photos ? ['runtime/vendor/LICENSE-MIT'] : []),
+        ...(program.mp3 ? ['runtime/vendor/LICENSE-CC0'] : [])
+      ].map((name) => fs.readFile(new URL('../' + name, import.meta.url), 'utf8'))
     )
     const metadata = `__attribute__((used,section(".vuefi"))) const u8 vuefi_notices[] = ${bytes(notices.join('\n'))};\n`
     const { header: media, external } = await embedMedia(
@@ -114,7 +117,7 @@ async function linkProject(project, preview, onStage, storage) {
       '-g0',
       '-I',
       runtime,
-      ...(program.photos ? ['-I', path.join(runtime, 'vendor', 'freestanding')] : []),
+      ...(program.photos || program.mp3 ? ['-I', path.join(runtime, 'vendor', 'freestanding')] : []),
       '-Werror',
       '-Wno-parentheses-equality',
       '-Wno-unused-function',

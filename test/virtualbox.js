@@ -13,6 +13,7 @@ import { PNG } from 'pngjs'
 import { build } from '../src/build.js'
 import { makePhotos } from './photos.js'
 import { makeLoop } from './loops.js'
+import { makeMP3 } from './mp3.js'
 import { makeHD, measuredTone } from './film.js'
 import { scratch, preview } from './support.js'
 
@@ -249,6 +250,26 @@ test('VirtualBox · media, paths and stereo capture', { timeout: 180000 }, async
       await vm.close()
     }
     await verifySignal(t, vm, 'hda')
+  })
+
+  await t.test('compressed MP3 on the boot volume', async (t) => {
+    const project = path.join(dir, 'mp3')
+    await fs.mkdir(project)
+    await makeMP3(project)
+    const { iso } = await build(project)
+    const vm = await virtualMachine(path.join(dir, 'mp3-hda'), iso, 'hda', profile)
+    try {
+      const playing = (f) => f.data.includes(Buffer.from([180, 237, 207, 255]))
+      await vm.waitFor(playing, 'start MP3', 30000)
+      await delay(1600)
+      await vm.key('1c', '9c')
+      await vm.waitFor((f) => f.data.includes(Buffer.from([186, 174, 206, 255])), 'pause MP3')
+      await vm.key('1c', '9c')
+      await vm.waitFor(playing, 'resume MP3')
+    } finally {
+      await vm.close()
+    }
+    await verifySignal(t, vm, 'MP3 / hda')
   })
 
   await t.test('PNG and JPEG on the boot volume', async (t) => {

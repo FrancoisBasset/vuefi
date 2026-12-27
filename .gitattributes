@@ -1,2 +1,4 @@
-# Generated upstream C release, preserved byte for byte.
+# Upstream releases and license text preserved byte for byte.
 runtime/vendor/wuffs-v0.4.c -text linguist-vendored=true -diff
+runtime/vendor/minimp3.h -text linguist-vendored=true -diff
+runtime/vendor/LICENSE-CC0 -text whitespace=-blank-at-eof

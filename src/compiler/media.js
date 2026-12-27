@@ -203,7 +203,7 @@ export function compileMedia(ctx, el, node, picture) {
   if (!!staticSrc + !!dynamicSrc + !!sources.length + !!file !== 1)
     source.fail(
       el,
-      'Provide one src or nested <source> alternatives. Use :file for a VFM or a PCM WAV audio file.'
+      'Provide one src or nested <source> alternatives. Use :file for VFM, PCM WAV or MP3 audio.'
     )
   const quality = attr(el, 'quality'),
     rate = attr(el, 'fps')
@@ -229,6 +229,7 @@ export function compileMedia(ctx, el, node, picture) {
     clipCode = '0'
     build.features.add('STREAM')
     if (video) build.features.add('FILE_VIDEO')
+    else build.features.add('MP3')
     build.features.add('VOLUMES')
     build.features.add('AUDIO')
   } else if (dynamicSrc) {

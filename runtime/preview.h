@@ -41,11 +41,14 @@ static void reader_close(Reader *r) {
     r->handle = 0;
 }
 #if USE_STREAM
-static Stream *file_open(Player *p, Text path, int *error) {
+static Stream *file_open(Player *p, Text path, int mp3, int *error) {
     static Stream streams[PLAYER_COUNT];
     Stream *s = &streams[p - players];
     if (!reader_open(&s->source, path)) return 0;
-    s->pcm_bytes = s->pcm_offset = 0;
+#if USE_MP3
+    static struct Mp3Stream decoders[PLAYER_COUNT];
+    s->mp3 = mp3 ? &decoders[p - players] : 0;
+#endif
     return s;
 }
 static void file_close(Stream *s) {

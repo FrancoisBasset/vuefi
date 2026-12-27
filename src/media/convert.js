@@ -1,5 +1,5 @@
-// The only codec dependency runs on the build host. The EFI contains indexed
-// RGB565 frames and stereo PCM. Never invoke a shell or open a remote playlist.
+// The src pipeline converts to indexed RGB565 frames and stereo PCM on
+// the build host. Never invoke a shell or open a remote playlist.
 import { spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'

@@ -8,7 +8,11 @@ const photo = ref(null)
 const movie = ref(null)
 const song = ref(null)
 const image = computed(() => isPhoto(file.value.toLowerCase()))
-const sound = computed(() => soundOnly.value || file.value.toLowerCase().endsWith('.wav'))
+const sound = computed(() => soundOnly.value || isSound(file.value.toLowerCase()))
+
+function isSound(name) {
+  return name.endsWith('.wav') || name.endsWith('.mp3')
+}
 
 function isPhoto(name) {
   return name.endsWith('.bmp') || name.endsWith('.png') || name.endsWith('.jpg') || name.endsWith('.jpeg')
@@ -16,8 +20,8 @@ function isPhoto(name) {
 
 function open(path, name) {
   const lower = name.toLowerCase()
-  if (path !== '' && !lower.endsWith('.vfm') && !lower.endsWith('.wav') && !isPhoto(lower)) {
-    note.value = 'Use VFM, PCM WAV, BMP, PNG or JPEG'
+  if (path !== '' && !lower.endsWith('.vfm') && !isSound(lower) && !isPhoto(lower)) {
+    note.value = 'Use VFM, PCM WAV, MP3, BMP, PNG or JPEG'
     return
   }
   file.value = path
@@ -134,7 +138,7 @@ onMounted(() => {
         <button @click="open('\\EFI\\ISLE.BMP', 'ISLE.BMP')">F3  Photo</button>
         <button @click="open('\\EFI\\TIDE.WAV', 'TIDE.WAV')">F4  Audio</button>
         <div class="space"/>
-        <p>{{ note ? note : 'VFM   /   WAV   /   BMP   /   PNG   /   JPEG' }}</p>
+        <p>{{ note ? note : 'VFM / WAV / MP3 / BMP / PNG / JPEG' }}</p>
       </nav>
     </article>
   </main>

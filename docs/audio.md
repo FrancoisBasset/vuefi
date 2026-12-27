@@ -2,9 +2,9 @@
 
 Créez un projet `npx vuefi new radio -t audio`. Après `cd radio`, exécutez `npx vuefi dev` et cliquez sur un paysage sonore. Dans [Field radio](../examples/audio/App.vue), **Espace** lit ou suspend la piste, **N** change de piste, **M** coupe le son et **L** bascule la répétition. Quand la répétition est désactivée, l’événement de fin lance la piste suivante.
 
-## Un lecteur de fichiers WAV
+## Un lecteur de fichiers WAV et MP3
 
-Cette application lit directement depuis le disque, sans étape de conversion et sans FFmpeg. Pour l’essayer dans l’aperçu, copiez un WAV dans le projet et [ajoutez-le en pièce jointe](images.md#fournir-les-fichiers-de-départ). Choisissez ensuite le répertoire EFI dans le sélecteur. Dans le firmware, le sélecteur accède aussi aux autres volumes montés.
+Cette application lit directement depuis le disque, sans étape de conversion et sans FFmpeg. Pour l’essayer dans l’aperçu, copiez un WAV ou un MP3 dans le projet et [ajoutez-le en pièce jointe](images.md#fournir-les-fichiers-de-départ). Choisissez ensuite le répertoire EFI dans le sélecteur. Dans le firmware, le sélecteur accède aussi aux autres volumes montés.
 
 ```vue
 <script setup>
@@ -15,7 +15,7 @@ const balance = ref(0)
 <template>
   <main>
     <h1>Écoute</h1>
-    <input type="file" accept=".wav" v-model="file" />
+    <input type="file" accept=".wav,.mp3" v-model="file" />
     <audio ref="sound" :file="file" :balance="balance" autoplay controls />
     <label for="pan">Balance {{ balance }}</label>
     <input id="pan" type="range" min="-100" max="100" step="5" v-model="balance" />
@@ -33,10 +33,20 @@ audio { width: 460px; }
 </style>
 ```
 
-- `:file` accepte les chemins absolus vers un WAV RIFF PCM ou un VFM contenant du son. Pour le [PCM](https://learn.microsoft.com/en-us/windows/win32/api/mmreg/ns-mmreg-waveformatex), choisissez un ou deux canaux, 8 bits non signés ou 16 bits signés, entre 8 et 96 kHz et une durée maximale de 240 secondes. Le lecteur accepte aussi l’en-tête extensible avec ce sous-format. Il ignore les blocs de métadonnées inconnus dans la limite de 256 blocs examinés.
+- `:file` accepte les chemins absolus vers un WAV RIFF PCM, un MP3 ou un VFM contenant du son. Pour le [PCM](https://learn.microsoft.com/en-us/windows/win32/api/mmreg/ns-mmreg-waveformatex), choisissez un ou deux canaux, 8 bits non signés ou 16 bits signés, entre 8 et 96 kHz et une durée maximale de 240 secondes. Le lecteur accepte aussi l’en-tête extensible avec ce sous-format. Il ignore les blocs de métadonnées inconnus dans la limite de 256 blocs examinés.
 - Le lecteur lit par blocs, rééchantillonne à 48 kHz par interpolation linéaire et duplique un canal mono sur les deux sorties. Pour de la musique ou un taux non entier, privilégiez la conversion au build pour bénéficier du rééchantillonneur de FFmpeg.
 - `peakLeft` et `peakRight` renvoient le pic de chaque canal sur 10 ms autour de la position de lecture, en pourcentage après application du volume et de la balance. Ce sont les données décodées du lecteur. Une absence de sortie matérielle reste signalée par `uefi.audio` et `@error`.
 - `play()`, `stop()`, `pause()`, `seekMs()`, `setVolume()`, la vitesse, les raccourcis et les événements sont identiques à ceux du [lecteur vidéo](media.md#programmer-les-commandes). Le volume est un entier entre 0 et 100.
+
+## Ouvrir un MP3 depuis une clé
+
+Copiez un fichier MP3 dans un dossier de la clé, puis sélectionnez-le dans le lecteur ci-dessus. Il peut aussi être livré avec le projet. Si vous ajoutez `<link rel="attachment" href="./test.mp3" />` sous `main`, le chemin du fichier livré est `\EFI\TEST.MP3`. En l’absence de source à convertir, aucun outil audio n’est nécessaire au build.
+
+- Le chemin `:file` utilise [minimp3](../runtime/vendor/README.md#minimp3) et un index construit à l’ouverture. VueFI lit les en-têtes de tout le fichier avant de démarrer. Sur une clé lente, cette opération peut retarder la première lecture. Les échantillons sont décodés à la demande.
+- Sont acceptés les flux MPEG-1, 2 et 2.5 Layer III d’au plus 16 Mio et 240 secondes, mono ou stéréo, à débit constant ou variable. Le nombre de canaux et la fréquence, de 8 à 48 kHz selon le profil MPEG, doivent rester constants. Le mode à débit libre, les fichiers concaténés et les métadonnées APE ne sont pas pris en charge.
+- Une balise [ID3v2](https://id3.org/id3v2.4.0-structure) initiale et une balise ID3v1 finale sont ignorées. Les indications de délai et de fin de LAME et de FFmpeg dans un en-tête Xing ou Info servent à retirer le décalage d’encodage. Sans cette information le lecteur conserve toutes les trames sonores, y compris un éventuel silence.
+- Chaque lecteur MP3 ouvert dans le firmware réserve environ 295 Kio supplémentaires pour le décodeur et les 64 trames décodées les plus récentes. Le changement de fichier ou la suppression du lecteur rend cette mémoire au firmware. Un saut décode aussi quelques trames antérieures afin de reconstituer le début du son.
+- En cas d’erreur de structure, `@error` et `sound.error` signalent `Invalid or unsupported MP3`. Vérifiez le format puis essayez le même fichier en `src` pour le convertir sur la machine de développement.
 
 ## Balance et boucles
 

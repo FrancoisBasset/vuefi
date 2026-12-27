@@ -13,6 +13,7 @@ import { example, scratch, simpleCounter } from './support.js'
 import { gallery, buildGallery } from '../tools/gallery.js'
 import { makeFilm, makeHD, film, measuredTone } from './film.js'
 import { makeLoop } from './loops.js'
+import { makeMP3 } from './mp3.js'
 import { makePhotos } from './photos.js'
 import { makeFraming } from './framing.js'
 import { makeTypeProject } from './typeface.js'
@@ -27,6 +28,7 @@ async function boot(t, name, background, media = 'folder', pointing = 'tablet') 
   } else if (name === 'hd') await makeHD(project)
   else if (name === 'phrases') await makePhrases(project)
   else if (name === 'loop') await makeLoop(project)
+  else if (name === 'mp3') await makeMP3(project)
   else if (name === 'photos') await makePhotos(project)
   else if (name === 'fill') await makeFraming(project)
   else if (name === 'typeface') await makeTypeProject(project)
@@ -1339,3 +1341,26 @@ test(
     await waitForFrame(shot, ui, { x, y })
   }
 )
+
+test('OVMF · raw MP3 from FAT, HD Audio, pause, seek and resume', { timeout: 90000 }, async (t) => {
+  const { ui, keys, shot, sound } = await boot(t, 'mp3', 0xffffff, 'usb', 'hda')
+  const check = async (text) => {
+    assert.ok(ui.find(text), ui.texts().join(' '))
+    await waitForFrame(shot, ui)
+  }
+  await check('Playing / 5000 ms / 0 seeks')
+  await delay(1100)
+  await keys('ret', 'tab', 'ret')
+  for (const key of [13, 9, 13]) ui.app.key(key)
+  await check('Paused / 5000 ms / 1 seeks')
+  await keys('tab', 'ret', 'tab', 'ret')
+  for (const key of [9, 13, 9, 13]) ui.app.key(key)
+  await check('Playing / 5000 ms / 2 seeks')
+  await delay(900)
+  const pcm = await sound()
+  for (const channel of [0, 1]) {
+    const hz = measuredTone(pcm, channel)
+    assert.ok(Math.abs(hz - 600) < 4, 'frequency was ' + hz)
+    t.diagnostic('MP3 channel ' + (channel + 1) + ' · ' + hz.toFixed(2) + ' Hz')
+  }
+})

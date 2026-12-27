@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.33.0 · MP3 files on disk
+
+- Open local MP3 files through [`<audio :file>`](docs/audio.md#ouvrir-un-mp3-depuis-une-clé) and browse them in Media library. Keep compressed attachments intact across preview, ISO and FAT.
+- Index Layer III frames once and decode on demand. Restore the bit reservoir and filter state on seeks. Honor Xing and Info trim fields for mono and stereo, including variable bit rates.
+- Compile the [CC0 decoder](runtime/vendor/README.md#minimp3) only for applications with an audio file reader. Share the 64 KiB input window with the existing PCM reader.
+- Compare decoded samples to an independent reference at six rates. Test malformed files and recovery. Capture a 600 Hz signal from a compressed file on both channels in QEMU and VirtualBox.
+
 ## 0.32.0 · Reactive paths and gradients
 
 - Draw [elliptical arcs and calibrated dashes](docs/svg.md) from live SVG coordinates. Support skew, separate corner radii, gradient transforms, focal circles, reflection and repeat.

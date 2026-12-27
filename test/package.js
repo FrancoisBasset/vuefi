@@ -9,6 +9,7 @@ import { createInterface } from 'node:readline'
 import { promisify } from 'node:util'
 import { root, simulate } from './support.js'
 import { inspectEFI } from '../src/build.js'
+import { makeMP3 } from './mp3.js'
 
 const exec = promisify(execFile)
 const cwd = await fs.mkdtemp(path.join(os.tmpdir(), 'vuefi package '))
@@ -62,6 +63,15 @@ try {
   const [tarball] = JSON.parse(stdout)
   assert.ok(tarball.files.every((f) => !f.path.includes('dist/') && !f.path.includes('node_modules/')))
   const paths = new Set(tarball.files.map((f) => f.path))
+  for (const file of [
+    'wuffs-v0.4.c',
+    'minimp3.h',
+    'LICENSE-MIT',
+    'LICENSE-CC0',
+    'freestanding/stdlib.h',
+    'freestanding/string.h'
+  ])
+    assert.ok(paths.has('runtime/vendor/' + file), 'Missing decoder file ' + file)
   const base = path.join(root, 'examples')
   for (const file of await fs.readdir(base, { recursive: true, withFileTypes: true })) {
     if (!file.isFile()) continue
@@ -87,6 +97,19 @@ try {
   assert.ok(inspectEFI(film).bytes > 800000)
   assert.ok((await fs.readFile(path.join(cinema, 'dist/vuefi.iso'))).includes(film))
   console.log('✓ Installed CLI built video, audio and captions into one EFI')
+  const music = path.join(cwd, 'file-player')
+  await fs.mkdir(music)
+  await makeMP3(music)
+  const cli = path.join(cwd, 'node_modules/vuefi/bin/vuefi.js')
+  const absent = path.join(music, 'no-converter')
+  await exec(process.execPath, [cli, 'build'], {
+    cwd: music,
+    env: { ...process.env, VUEFI_FFMPEG: absent, VUEFI_FFPROBE: absent }
+  })
+  const mp3 = await fs.readFile(path.join(music, 'dist/EFI/TONE.MP3'))
+  assert.deepEqual(mp3, await fs.readFile(path.join(music, 'tone.mp3')))
+  assert.ok((await fs.readFile(path.join(music, 'dist/vuefi.iso'))).includes(mp3))
+  console.log('✓ Installed CLI packaged a native MP3 player without a converter')
   console.log(`✓ ${tarball.filename} built a ${bytes}-byte dashboard and a ${image.length}-byte ISO`)
 } finally {
   await fs.rm(cwd, { force: true, recursive: true })

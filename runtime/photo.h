@@ -30,20 +30,7 @@ PRIVATE_CONSTRUCTOR(wuffs_jpeg__decoder);
 #include "vendor/wuffs-v0.4.c"
 
 #define PHOTO_WORK_MAX (16u * 1024 * 1024)
-void *memmove(void *dst, const void *src, usize length) {
-    u8 *d = dst;
-    const u8 *s = src;
-    if ((usize)d < (usize)s) {
-        for (usize i = 0; i < length; i++)
-            d[i] = s[i];
-    } else if (d != s) {
-        while (length) {
-            --length;
-            d[length] = s[length];
-        }
-    }
-    return dst;
-}
+#include "codec.h"
 static int photo_more(Reader *r, wuffs_base__io_buffer *src) {
     if (src->meta.closed) return 0;
     wuffs_base__io_buffer__compact(src);
