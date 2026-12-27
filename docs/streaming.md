@@ -7,6 +7,8 @@
 3. Exécutez `npx vuefi run --network nat --audio hda`. Vous pouvez aussi utiliser `npx vuefi dev`.
 4. Appuyez sur **Get films** puis **Cove**. Déplacez le curseur temporel. **Catalog** arrête le lecteur et libère son cache. Ouvrez ensuite **Signal** pour tester les impulsions stéréo.
 
+Sur un PC physique, vous pouvez créer le même projet avec `vuefi new salle -t streaming --network wifi` ou `--network usb`. Préparez [la connexion correspondante](network.md#choisir-la-connexion-à-la-création-du-projet) puis indiquez une URL accessible par le PC.
+
 ### Lire votre propre film
 
 Si vous avez déjà une URL directe, saisissez-la à la place du catalogue et choisissez **Play URL**. Le serveur doit renvoyer le film, avec le profil de lecture et les plages HTTP décrits plus bas. Utilisez des URL publiques sans identifiants. Une page de partage ou de lecteur web ne convient pas.
@@ -100,3 +102,14 @@ Ajoutez `--volume` pour fabriquer dans le dossier temporaire un MOV de plus de 1
 Pour reproduire le test H.264 de plus de 5 Gio, exécutez `npm run test:fetch -- --reel-only --capture` avec FFmpeg et libx264. Le [générateur](../test/reel.js) encode une seconde en 1280 × 720 à 24 images/s, construit un index `co64` et répète les paquets en mémoire à la demande du serveur. Tous les octets sont lisibles sans réserver 5 Gio sur disque. Le test vérifie les pixels de la première et de la dernière image et le retour au début. Il affiche la taille, la durée logique, le nombre d’images, le temps de déplacement en millisecondes, les octets transférés et le nombre de requêtes. Il ne chronomètre pas la lecture intégrale.
 
 Sur une exécution locale dans QEMU avec 256 Mio de RAM, le fichier représentait 5 384 793 832 octets et 112 128 images. Cinq requêtes ont transféré 2 191 080 octets pour atteindre la fin et revenir. Le regroupement des plages dépend des délais du serveur et de la machine.
+
+### Vérifier une lecture continue
+
+Le [test de lecture continue](../test/endurance.qemu.js) sert une séquence de test en HTTPS depuis la boucle locale. Il n’effectue aucun déplacement dans le film. Il vérifie la couverture de toutes les pages demandées, la progression continue, la limite de cache à l’arrivée et les pixels de la dernière image dans l’EFI. L’application tourne dans QEMU avec 256 Mio de mémoire. Le film est une répétition de la seconde de test sans piste audio. Le serveur génère à la demande les octets demandés. Il ne faut donc pas 5 Gio de disque pour le grand essai.
+
+| Commande dans le dépôt | Essai |
+| --- | --- |
+| `npm run test:fetch -- --endurance-only --sample --capture` | 40 secondes de vidéo en 720p. Prévoyez plusieurs minutes avec l’émulation logicielle. |
+| `npm run test:fetch -- --endurance-only --capture` | Plus de 5 Gio de vidéo, entièrement lus en HTTPS. Réservez plusieurs heures avec QEMU en mode TCG. |
+
+Les mesures incluent la génération du binaire et le démarrage de la VM. `fromFirstRequest` indique les secondes depuis la première requête. Le test vérifie la continuité des données et la fin de la vidéo. Il ne garantit ni l’affichage de chaque image intermédiaire ni le respect de la cadence nominale. L’option `--capture` enregistre des vues dans `dist/captures`.

@@ -180,8 +180,9 @@ static int web_parse_headers(WebRequest *r) {
     if (r->range && r->status == 206 &&
         (r->start != r->first || r->end != (r->last < r->total ? r->last : r->total - 1)))
         return 0;
-    if (r->flowing && r->status != 200) {
-        web_fail(r, L"Streaming requires an HTTP 200 response");
+    if (r->flowing && r->status != (r->range ? 206 : 200)) {
+        web_fail(r, r->range ? L"Streaming requires an HTTP 206 response"
+                             : L"Streaming requires an HTTP 200 response");
         return 0;
     }
     if (!r->flowing && r->has_size && r->length > (u64)r->limit) {
@@ -261,6 +262,10 @@ static void web_feed(WebRequest *r, const u8 *bytes, int n) {
                 web_fail(r, L"Invalid HTTP body length");
                 return;
             }
+            // Unknown-length and chunked ranges can span multiple queue
+            // drains. Never accept bytes past the declared Content-Range.
+            if (r->status == 206 && (u64)count > r->end - r->start + 1 - r->received)
+                return web_fail(r, L"HTTP range exceeds the declared length");
             if (count > r->limit - r->used) {
                 web_fail(r, L"HTTP response exceeds the byte limit");
                 return;

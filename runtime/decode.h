@@ -19,8 +19,14 @@ static int read_frame(Player *p, int frame) {
     if (p->stream && p->stream->movie) {
         u32 offset = (u32)frame; // 64-bit movie byte positions live in the per-track index.
         if (cached_player == p && cached_offset == offset) return 1;
-        cached_player = 0;
-        if (!movie_decode(p->stream, frame)) return 0;
+        if (!movie_decode(p->stream, frame)) {
+            // Waiting for a packet does not touch the previous RGB surface.
+#if USE_REMOTE_MEDIA
+            if (p->remote && remote_waiting(p->remote)) return 0;
+#endif
+            cached_player = 0;
+            return 0;
+        }
         cached_player = p;
         cached_offset = offset;
         return 1;
@@ -46,7 +52,6 @@ static int read_frame(Player *p, int frame) {
         while (next < clip->frames && clip->offsets[next] == entry)
             next++;
         u32 length = (next < clip->frames ? (clip->offsets[next] & ~1u) : clip->bytes) - start;
-        cached_player = 0;
         const u8 *ptr;
 #if USE_STREAM
         if (p->stream) {
@@ -58,6 +63,7 @@ static int read_frame(Player *p, int frame) {
         } else
 #endif
             ptr = clip->data + start;
+        cached_player = 0;
 #if USE_MJPEG
         if (clip->encoding == VFM_JPEG) {
             if (!jpeg_frame(video_frame, clip->width, clip->height, ptr, length)) return 0;

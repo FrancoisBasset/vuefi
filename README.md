@@ -39,7 +39,7 @@ cd my-first-app
 npx vuefi dev
 ```
 
-Without Git, use `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master` or `npm install ./vuefi-0.82.0.tgz` at the installation step. For an existing app, run `npm install -D FrancoisBasset/vuefi` inside the project and check `npx vuefi --version`.
+Without Git, use `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master` or `npm install ./vuefi-0.83.0.tgz` at the installation step. For an existing app, run `npm install -D FrancoisBasset/vuefi` inside the project and check `npx vuefi --version`.
 
 To install the CLI globally, use `npm install --global --include=optional https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master`. Run `vuefi doctor` and `vuefi new --list`. With a global install, use `vuefi` directly for each command. See the [installation guide](docs/guide.md#1-installer-le-framework) for PATH and local version checks.
 
@@ -87,6 +87,7 @@ const count = ref(0)
 | --- | --- |
 | `vuefi new --list` | Browse starter projects by category and see which ones require FFmpeg. |
 | `vuefi new [name] [-t template] [-y]` | Ask for a name and a starter, or use explicit choices. |
+| `vuefi new theatre -t streaming --network wifi` | Configure a Connected starter for `wifi`, `ethernet` or USB tethering (`usb`). See [firmware interfaces](docs/network.md#choisir-la-connexion-à-la-création-du-projet). |
 | `vuefi dev [dir] [--port 5173] [--network auto]` | Preview the shared C renderer on localhost with live reload and optional `slow` or `offline` network simulation. |
 | `vuefi check [dir]` | Check syntax, types, assets and companion apps. Verify direct media with the native readers without writing build outputs. |
 | `vuefi build [dir] [--no-iso]` | Compile the native EFI files and build a hybrid ISO. Use `--no-iso` to skip packaging. |

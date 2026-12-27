@@ -45,7 +45,8 @@ ${badge}     From a Vue component to bare metal.
   --split          Verify and split an original MP4 into 1 GiB parts for FAT
   --vfm1           Create media for players built before VueFI 0.25
   --media          Boot the ISO as usb (default) or cdrom, or use folder to expose dist
-  --network        run: QEMU networking (nat or none, default none)
+  --network        new: choose wifi, usb or ethernet for a Connected template
+                   run: QEMU networking (nat or none, default none)
                    dev: simulate auto, slow or offline (default auto)
   --audio          Choose a QEMU sound card for run (auto, ac97, hda or none)
   -h, --help       Show help             -v, --version   Show version
@@ -158,7 +159,7 @@ async function main() {
         values.vfm1 ||
         values.split)) ||
     (command !== 'run' && (values.media !== undefined || values.audio !== undefined)) ||
-    (!['dev', 'run'].includes(command) && values.network !== undefined) ||
+    (!['dev', 'run', 'new'].includes(command) && values.network !== undefined) ||
     (!['run', 'build'].includes(command) && values['media-storage'] !== undefined)
   )
     throw new Error('Option unavailable for ' + command + '. See vuefi help.')
@@ -264,7 +265,7 @@ async function main() {
     return log(`  ${mint('✓')}  ${path.relative(process.cwd(), file)}  ${dim(summary)}`)
   }
   if (command === 'new' && values.list) {
-    if (arg !== undefined || values.template !== undefined || values.yes)
+    if (arg !== undefined || values.template !== undefined || values.yes || values.network !== undefined)
       throw new Error('Use vuefi new --list on its own, without a project name or other options.')
     log(`\n${badge}    ${templates.size} starter projects`)
     listTemplates()
@@ -276,6 +277,17 @@ async function main() {
     log(
       `\n  ${mint('✓')}  ${project.name} is ready  ${dim('· ' + project.template)}\n\n     cd ${project.name}\n     npx vuefi dev\n\n  Edit App.vue, then run ${mint('npx vuefi build')}.\n`
     )
+    if (project.network === 'wifi') {
+      log('  Wi-Fi needs firmware support. Copy .env.example to .env and fill in the values locally.')
+      log('  Run vuefi network --prepare. Keep EFI/WIFI.CFG private. It contains the password in plain text.')
+      log('  See README.md for the USB drive layout.')
+    } else if (project.network) {
+      log(
+        '  ' +
+          (project.network === 'usb' ? 'USB RNDIS' : 'Ethernet') +
+          ' selected. In QEMU, use vuefi run --network nat.'
+      )
+    }
     return
   }
   const root = path.resolve(arg ?? '.')

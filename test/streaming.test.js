@@ -200,7 +200,7 @@ test('stream reader selection diagnoses unsupported URLs, storage options and pr
   }
 })
 
-test('5 GiB H.264 playback coalesces fast reads, slows down on a delayed response and resets after a seek', async (t) => {
+test('5 GiB H.264 over HTTP coalesces fast reads, slows down on a delayed response and resets after a seek', async (t) => {
   const movie = await makeReel(await scratch(t))
   const log = []
   let resume
@@ -224,7 +224,7 @@ test('5 GiB H.264 playback coalesces fast reads, slows down on a delayed respons
     `<script setup>
     const clip=ref(null)
     </script><template><main>
-    <video width="320" height="180" autoplay ref="clip" src="https://video.test/dense.mp4"/>
+    <video width="320" height="180" autoplay ref="clip" src="http://video.test/dense.mp4"/>
     <p>{{clip.currentFrame}} / {{clip.frameCount}} / {{clip.buffering}} / {{clip.error}}</p>
     <button @click="clip.value.pause()">Pause</button>
     <button @click="clip.value.seekMs(clip.value.durationMs-1)">End</button>
@@ -255,4 +255,115 @@ test('5 GiB H.264 playback coalesces fast reads, slows down on a delayed respons
   assert.equal(log[before][1], page)
   assert.ok(log.slice(1).every((r) => r[2] === '"loop"'))
   assert.ok(log.every((r) => r[1] <= 4 * page))
+})
+
+test('HTTPS video exposes a full verified page before the burst ends and cancels it on seek', async (t) => {
+  const film = await makeReel(await scratch(t), 22)
+  const block = 256 * 1024
+  const log = []
+  let stalled
+  t.mock.method(globalThis, 'fetch', async (_url, { headers, signal }) => {
+    const [, a, b] = /^bytes=(\d+)-(\d+)$/.exec(headers.get('Range'))
+    const start = Number(a),
+      end = Number(b)
+    log.push([start, end - start + 1, headers.get('If-Range')])
+    const response = {
+      status: 206,
+      headers: {
+        'Content-Range': `bytes ${start}-${end}/${film.size}`,
+        ETag: '"loop"',
+        'Content-Length': String(end - start + 1)
+      }
+    }
+    if (log.length === 2) {
+      stalled = signal
+      return new Response(
+        new ReadableStream({
+          start(writer) {
+            writer.enqueue(film.read(start, block + 33))
+            signal.addEventListener('abort', () => writer.close(), { once: true })
+          }
+        }),
+        response
+      )
+    }
+    return new Response(film.read(start, end - start + 1), response)
+  })
+  const ui = await open(
+    t,
+    `<script setup>const v=ref(null)</script>
+  <template><main>
+    <video id="screen" ref="v" src="https://video.test/film.mp4" width="320" height="180" autoplay/>
+    <p>Frame {{v.currentFrame}} / {{v.buffering}} / {{v.error}}</p>
+    <p>Bytes {{v.bytesLoaded}} / {{v.bufferedBytes}}</p>
+    <button @click="v.value.pause()">Pause</button>
+    <button @click="v.value.seekMs(v.value.durationMs - 1)">End</button>
+  </main></template>`
+  )
+  await advance(ui, 30, 50)
+  assert.deepEqual(log, [
+    [0, block, null],
+    [block, 16 * block, '"loop"']
+  ])
+  assert.ok(ui.find('Bytes 524321 / 524288'), ui.texts())
+  const current = ui
+    .texts()
+    .join(' ')
+    .match(/Frame (\d+) \/ true/)
+  assert.ok(current && Number(current[1]) >= 7, ui.texts())
+  // While data is missing the previous picture remains behind the caption.
+  const box = ui.id('screen')
+  const row = ui.rgb.subarray((box.y + 55) * 800 + box.x, (box.y + 55) * 800 + box.x + box.w)
+  assert.ok(new Set(row).size > 10, 'blank picture during buffering')
+  ui.click('Pause')
+  ui.click('End')
+  await advance(ui, 30)
+  assert.ok(stalled.aborted)
+  assert.ok(log[2][0] > film.size - 2 * 1024 * 1024)
+  assert.equal(log[2][1], block)
+  assert.ok(ui.find(`Frame ${film.frames - 1} / false /`), ui.texts())
+})
+
+test('HTTPS prefetch falls back on a size cap and checks the validator before exposing new pages', async (t) => {
+  const film = await makeReel(await scratch(t), 22)
+  const block = 256 * 1024
+  const log = []
+  t.mock.method(globalThis, 'fetch', async (url, { headers }) => {
+    const [, a, b] = /^bytes=(\d+)-(\d+)$/.exec(headers.get('Range'))
+    const start = Number(a),
+      end = Number(b)
+    log.push([start, end - start + 1])
+    const cap = url.endsWith('cap.mp4')
+    if (cap && end - start + 1 > block) return new Response(null, { status: 416 })
+    return new Response(film.read(start, end - start + 1), {
+      status: 206,
+      headers: {
+        'Content-Range': `bytes ${start}-${end}/${film.size}`,
+        ETag: start === 0 || cap ? '"source"' : '"changed"'
+      }
+    })
+  })
+  const ui = await open(
+    t,
+    `<script setup>
+    const v=ref(null)
+    const source=ref('https://video.test/cap.mp4')
+  </script>
+  <template><main>
+    <video ref="v" :src="source" formats="mp4" width="320" height="180" autoplay/>
+    <p>{{v.bufferedBytes}} / {{v.playing}} / {{v.error}}</p>
+    <button @click="source='https://video.test/changed.mp4'">Replace</button>
+  </main></template>`
+  )
+  await advance(ui, 30, 50)
+  assert.deepEqual(log.slice(0, 3), [
+    [0, block],
+    [block, block * 16],
+    [block, block]
+  ])
+  assert.ok(log.length > 4 && log.slice(2).every((r) => r[1] === block))
+  assert.match(ui.texts().join(' '), /true \/ /)
+  ui.click('Replace')
+  await advance(ui, 16, 30)
+  assert.match(ui.texts().join(' '), /262144 \/ false \/ Remote file changed/)
 })

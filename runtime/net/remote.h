@@ -4,6 +4,7 @@
 // to the event loop and retry from a safe boundary once the page arrives.
 #define REMOTE_PAGE (256u * 1024)
 #define REMOTE_PAGES 128
+#define REMOTE_BURST (16u * REMOTE_PAGE)
 #define REMOTE_LIMIT (128ull << 30)
 struct NetSource {
     u16 url[TEXT_CAP], final[URL_LIMIT + 1], validator[256];
@@ -11,7 +12,7 @@ struct NetSource {
     WebRequest *request;
     u64 size, wanted, received, through, next;
     u32 window, span;
-    int refs, resident, pending, demand, retries, modified, progress;
+    int refs, resident, pending, demand, retries, modified, progress, secure, compact;
 };
 static NetSource sources[24];
 static struct {
@@ -88,11 +89,13 @@ static void remote_need(NetSource *s, u64 page, int required) {
         s->request = 0;
         s->progress = s->retries = 0;
     }
-    // A cold read or seek starts with one page. Coalesce only contiguous
-    // reads on a fast connection. Never re-fetch an intervening cached page.
+    // A cold read or seek starts with one page. Consecutive HTTPS
+    // prefetches amortize the handshake over a larger range. Retain the
+    // small window for metadata, random access and capped endpoints.
     s->span = REMOTE_PAGE;
     if (s->size > 16u * 1024 * 1024 && page == s->next) {
-        while (s->span < s->window && page + s->span < s->size && cache_lookup(s, page + s->span) < 0)
+        u32 limit = !required && s->secure && !s->compact ? REMOTE_BURST : s->window;
+        while (s->span < limit && page + s->span < s->size && cache_lookup(s, page + s->span) < 0)
             s->span += REMOTE_PAGE;
     }
     s->pending = 1;
@@ -178,6 +181,29 @@ static int remote_identity(NetSource *s, WebRequest *r) {
         s->final[i] = (u8)r->url.text[i];
     return 1;
 }
+// A completed 256 KiB page can be shown while the remainder of an
+// authenticated range is still arriving. The parser already checked
+// status, framing, offsets and total size. Check the version first too.
+static Text remote_store(NetSource *s, WebRequest *r, u32 count) {
+    if (!remote_identity(s, r)) return L"Remote file changed during playback";
+    s->size = r->total;
+    s->secure = r->url.tls;
+    for (u32 i = 0; i < count; i += REMOTE_PAGE) {
+        u32 n = min_i(REMOTE_PAGE, count - i);
+        if (!cache_store(s, s->wanted + i, r->data + i, n)) return L"Network cache is full";
+    }
+    s->received += count;
+    s->next = s->wanted + count;
+    // The high-water mark counts consecutive bytes from the beginning,
+    // never a jump made by a seek or a second transfer of the same block.
+    if (s->wanted <= s->through && s->next > s->through) {
+        s->through = s->next;
+        while (s->through < s->size && cache_lookup(s, s->through) >= 0)
+            s->through += REMOTE_PAGE;
+        if (s->through > s->size) s->through = s->size;
+    }
+    return 0;
+}
 static Text remote_accept(NetSource *s, WebRequest *r) {
     if (r->state == HTTP_FAILED) return r->error;
     if (r->status == 200) {
@@ -187,26 +213,9 @@ static Text remote_accept(NetSource *s, WebRequest *r) {
         return L"Remote asset needs HTTP 200 or 206";
     if (!r->used || !r->total) return L"Empty remote asset";
     if (r->total > REMOTE_LIMIT) return L"Remote file exceeds 128 GiB";
-    if (!remote_identity(s, r)) return L"Remote file changed during playback";
-    s->size = r->total;
-    for (int i = 0; i < r->used; i += REMOTE_PAGE) {
-        u32 n = min_i(REMOTE_PAGE, r->used - i);
-        if (!cache_store(s, s->wanted + i, r->data + i, n)) return L"Network cache is full";
-    }
-    s->received += r->used;
-    s->next = s->wanted + r->used;
-    // Keep room for slower replies and the request timeout. Expose data
-    // to the decoder only after the complete range has been validated.
-    s->window = r->ms < 600 && r->ms < r->timeout / 3 ? min_i(2 * s->span, WEB_ENTITY) : REMOTE_PAGE;
-    // The high-water mark counts consecutive bytes from the beginning,
-    // never a jump made by a seek or a second transfer of the same block.
-    if (s->wanted <= s->through && s->wanted + r->used > s->through) {
-        s->through = s->wanted + r->used;
-        while (s->through < s->size && cache_lookup(s, s->through) >= 0)
-            s->through += REMOTE_PAGE;
-        if (s->through > s->size) s->through = s->size;
-    }
-    return 0;
+    s->window =
+        r->ms < 600 && r->ms < r->timeout / 3 && !s->compact ? min_i(2 * s->span, WEB_ENTITY) : REMOTE_PAGE;
+    return remote_store(s, r, r->used);
 }
 static int remote_step(void) {
     int changed = 0;
@@ -219,10 +228,28 @@ static int remote_step(void) {
             if (!(s->request = r = web_acquire())) continue;
             web_start(r, *s->final ? s->final : s->url, WEB_GET, NET_TIMEOUT, WEB_ENTITY, 5);
             r->range = 1;
+            if (s->span > WEB_ENTITY) {
+                r->flowing = 1;
+                // Some wire chunks straddle a cache page boundary.
+                r->limit = REMOTE_PAGE + sizeof web_incoming;
+            }
             r->first = s->wanted;
             r->last = s->wanted + s->span - 1;
             if (s->size && r->last >= s->size) r->last = s->size - 1;
             if (*s->validator) web_header(r, "If-Range", s->validator);
+        }
+        if (!web_terminal(r) && r->flowing && r->used >= REMOTE_PAGE && r->end >= s->wanted + REMOTE_PAGE) {
+            // Keep the last page until HTTP framing has finished too.
+            Text reason = remote_store(s, r, REMOTE_PAGE);
+            if (reason)
+                web_fail(r, reason);
+            else {
+                web_drain(r, REMOTE_PAGE);
+                s->wanted += REMOTE_PAGE;
+                s->span -= REMOTE_PAGE;
+                s->demand = 0;
+                changed = 1;
+            }
         }
         if (!web_terminal(r)) {
             if (r->used != s->progress) {
@@ -231,7 +258,12 @@ static int remote_step(void) {
             }
             continue;
         }
-        if (r->state == HTTP_FAILED && net.retry && s->retries < 2) {
+        if (r->flowing && !r->received && r->status == 416 && !s->compact) {
+            // A server can cap the size of a single range. Retry one
+            // ordinary page and keep this source in compact mode.
+            s->compact = 1;
+            s->window = s->span = REMOTE_PAGE;
+        } else if (r->state == HTTP_FAILED && net.retry && s->retries < 2) {
             s->retries++;
         } else {
             s->error = remote_accept(s, r);
@@ -267,7 +299,12 @@ static u64 remote_metric(NetSource *s, int field) {
 static void remote_hint(NetSource *s, u64 offset) {
     if (!s || s->pending || offset >= s->size) return;
     u64 page = offset - offset % REMOTE_PAGE + REMOTE_PAGE;
-    if (page < s->size && cache_lookup(s, page) < 0) remote_need(s, page, 0);
+    int ahead = s->secure && !s->compact && s->size > 16u * 1024 * 1024 ? 4 : 1;
+    for (int i = 0; i < ahead && page < s->size; ++i, page += REMOTE_PAGE) {
+        if (cache_lookup(s, page) >= 0) continue;
+        remote_need(s, page, 0);
+        break;
+    }
 }
 static void remote_seek(NetSource *s) {
     if (!s || s->refs != 1) return;

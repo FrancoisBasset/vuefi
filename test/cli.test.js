@@ -78,6 +78,7 @@ test('new --list describes each available starter and never creates a directory'
   assert.ok(stdout.split('\n').every((row) => row.length <= 80))
   await assert.rejects(cli(dir, 'new', 'x', '--list'), /on its own/)
   await assert.rejects(cli(dir, 'new', '--list', '--yes'), /on its own/)
+  await assert.rejects(cli(dir, 'new', '--list', '--network', 'usb'), /on its own/)
   await assert.rejects(cli(dir, 'build', '--list'), /Option unavailable/)
   assert.deepEqual(await fs.readdir(dir), [])
 })
@@ -154,4 +155,53 @@ test('media creates a portable VFM with no project or overwrite', async (t) => {
   await assert.rejects(cli(dir, 'build', '--quality', 'hd'), /Option unavailable/)
   await assert.rejects(cli(dir, 'build', '--vfm1'), /Option unavailable/)
   await assert.rejects(cli(dir, 'doctor', '--media-storage', 'auto'), /Option unavailable/)
+})
+
+test('new · choose a physical interface, preserve the starter and keep credentials out of scaffolds', async (t) => {
+  const dir = await scratch(t)
+  const run = (name, template, network) =>
+    cli(dir, 'new', name, ...(template ? ['-t', template] : []), '--network', network, '--yes')
+  for (const [name, template, adapter] of [
+    ['screen', 'streaming', 'wifi'],
+    ['forecast', 'weather', 'usb'],
+    ['wired', 'http-client', 'ethernet'],
+    ['radio', null, 'wifi'],
+    ['tether', null, 'usb'],
+    ['cable', null, 'ethernet']
+  ]) {
+    const { stdout } = await run(name, template, adapter)
+    const destination = path.join(dir, name)
+    const read = (file) => fs.readFile(path.join(destination, file), 'utf8')
+    const source = template ?? { wifi: 'wifi', usb: 'usb-network', ethernet: 'network' }[adapter]
+    assert.equal(
+      await read('App.vue'),
+      await fs.readFile(path.join(root, 'examples', source, 'App.vue'), 'utf8')
+    )
+    const { network } = JSON.parse(await read('vuefi.config.json'))
+    assert.equal(network.preferredInterface, adapter)
+    const paths = await fs.readdir(destination)
+    assert.ok(!paths.includes('.env') && !paths.includes('WIFI.CFG') && !paths.includes('.vuefi'))
+    if (adapter === 'wifi') {
+      assert.equal(network.wifi.ssid, '${WIFI_SSID}')
+      assert.equal(network.wifi.password, '${WIFI_PASSWORD}')
+      assert.equal(network.autoReconnect, false)
+      assert.equal(network.autoConnect === false, source === 'wifi')
+      assert.match(stdout, /plain text/i)
+      assert.match(await read('README.md'), /EFI\/WIFI\.CFG/)
+      assert.match(await read('.env.example'), /WIFI_PASSWORD=\s*$/)
+      assert.match(await read('.gitignore'), /WIFI\.CFG/)
+    } else {
+      assert.ok(!network.wifi && !paths.includes('.env.example'))
+      assert.match(stdout, /--network nat/)
+    }
+    assert.match((await cli(destination, 'check')).stdout, /Checked/)
+  }
+  for (const [template, network, reason] of [
+    ['counter', 'wifi', /Connected template/],
+    ['wifi', 'usb', /requires --network wifi/],
+    ['usb-network', 'ethernet', /requires --network usb/],
+    ['weather', 'nat', /wifi, usb or ethernet/]
+  ])
+    await assert.rejects(run('bad', template, network), reason)
+  await assert.rejects(fs.stat(path.join(dir, 'bad')), { code: 'ENOENT' })
 })

@@ -20,7 +20,7 @@ npm install FrancoisBasset/vuefi
 npx vuefi doctor
 ```
 
-La commande courte utilise Git. Sans Git, remplacez la ligne d’installation par `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master`. Si vous avez déjà l’archive, utilisez `npm install ./vuefi-0.82.0.tgz`, en adaptant son chemin. Avec un clone Git, utilisez `npm ci` à la racine du dépôt puis `npm run dev` pour ouvrir le serveur de l’exemple compteur, ou `node bin/vuefi.js help` pour voir toutes les commandes.
+La commande courte utilise Git. Sans Git, remplacez la ligne d’installation par `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master`. Si vous avez déjà l’archive, utilisez `npm install ./vuefi-0.83.0.tgz`, en adaptant son chemin. Avec un clone Git, utilisez `npm ci` à la racine du dépôt puis `npm run dev` pour ouvrir le serveur de l’exemple compteur, ou `node bin/vuefi.js help` pour voir toutes les commandes.
 
 **Installation globale.** Pour utiliser la commande `vuefi` depuis plusieurs dossiers sur Linux, installez l’archive GitHub dans le préfixe de la version active de Node. Cette commande inclut les dépendances facultatives de la chaîne de compilation.
 
@@ -132,7 +132,7 @@ dist/
 └── vuefi.iso
 ```
 
-`BOOTX64.EFI` est le programme natif. `vuefi.iso` est une image amorçable pour CD et clé USB. Les programmes secondaires de `apps/` sont compilés dans `dist/EFI/` et inclus dans cette image. Avec une vidéo volumineuse, `dist/EFI` peut aussi contenir des médias `.VFM`. Les [pièces jointes](images.md#fournir-les-fichiers-de-départ) telles que les photos ou les [MP3](audio.md#ouvrir-un-mp3-depuis-une-clé) et [Ogg Vorbis](audio.md#ouvrir-un-ogg-vorbis) y sont copiées intactes. L’ISO est construite en mémoire à partir des exécutables et des médias de la compilation en cours. Les sources, les dépendances, les anciens fichiers EFI et les autres documents de `dist` en sont exclus.
+`BOOTX64.EFI` est le programme natif. `vuefi.iso` est une image amorçable pour CD et clé USB. Les programmes secondaires de `apps/` sont compilés dans `dist/EFI/` et inclus dans cette image. Les [films volumineux](large-video.md) peuvent aussi produire des fichiers MP4, des parties accompagnées d’un index `.VFS` ou des médias `.VFM` dans `dist/EFI`. Les [pièces jointes](images.md#fournir-les-fichiers-de-départ) telles que les photos ou les [MP3](audio.md#ouvrir-un-mp3-depuis-une-clé) et [Ogg Vorbis](audio.md#ouvrir-un-ogg-vorbis) y sont copiées intactes. Pour les gros volumes, le générateur écrit l’ISO par blocs à partir des exécutables et des médias de la compilation en cours. Les sources, les dépendances, les anciens fichiers EFI et les autres documents de `dist` en sont exclus.
 
 Installez les outils facultatifs [QEMU et OVMF](uefi.md), puis utilisez `npx vuefi run`. Cette commande recompile le projet et démarre l’ISO sur une clé USB virtuelle. Pour tester la voie optique, utilisez `npx vuefi run --media cdrom`. Pour un PC physique, lisez [Démarrer sur une clé USB](uefi.md#démarrer-sur-une-clé-usb) avant toute écriture.
 
@@ -142,12 +142,13 @@ Installez les outils facultatifs [QEMU et OVMF](uefi.md), puis utilisez `npx vue
 | --- | --- |
 | `new --list` | Affiche les modèles par catégorie et les besoins en FFmpeg, sans créer de dossier. |
 | `new [nom] [-t modèle] [-y]` | Assistant interactif. `--template` choisit le modèle. `--yes` ou une entrée non interactive utilise `my-first-app` et `minimal` par défaut. |
+| `new salle -t streaming --network wifi` | [Configure le réseau du projet](network.md#choisir-la-connexion-à-la-création-du-projet). Les modèles connectés acceptent `wifi`, `usb` ou `ethernet`. |
 | `dev --network slow` | [Simulez une liaison lente ou une panne](network.md#tester-un-réseau-lent-ou-interrompu) avec `slow` ou `offline`. `auto` suit le navigateur. |
 | `dev [dossier] [--port 5173]` | Aperçu local. Sans option, le serveur essaie les ports 5173 à 5183. Une valeur explicite, entre 1 et 65535, impose le port. |
 | `check [dossier]` | Analyse les composants, styles et ressources, y compris les utilitaires de `apps/`. Vérifie les médias `direct` avec leurs décodeurs natifs sans créer de dossier `dist`. |
 | `build [dossier] [--no-iso]` | Produit les EFI et l’ISO. `--no-iso` produit les EFI et leurs éventuels fichiers de médias et laisse toute ISO existante inchangée. |
 | `media fichier [--quality hd] [--fps 30] [--compression h264]` | Prépare un média VFM ou MP4. `--vfm1` cible les anciens lecteurs. `--split` seul vérifie et fractionne [un film compatible](large-video.md). |
-| `network --demo [--port 8181]` | Lance le serveur local pour [tester fetch](fetch.md) depuis QEMU et la prévisualisation. |
+| `network --demo [--port 8181] [--video film.mp4]` | Lance le serveur local pour [tester fetch](fetch.md) depuis QEMU et la prévisualisation. `--video` ajoute [un film de votre choix](streaming.md#lire-votre-propre-film). |
 | `network --prepare` | Prépare un [profil Wi-Fi privé](wifi.md) dans `.vuefi/WIFI.CFG` à partir de `.env`. |
 | `run --network nat` | Fournit une carte Ethernet virtuelle à l’application. Consultez le [guide réseau](network.md). |
 | `devices`, `audio`, `network` | [Identifiez les contrôleurs de la machine hôte](devices.md) sous Linux. |

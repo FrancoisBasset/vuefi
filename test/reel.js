@@ -102,7 +102,7 @@ export function reel(bytes, seconds) {
   }
   return { frames, seconds, size, read, prefix: prefix.length, group: media.length }
 }
-export async function makeReel(dir) {
+export async function makeReel(dir, seconds) {
   await ffmpeg(dir, [
     '-f',
     'lavfi',
@@ -130,6 +130,7 @@ export async function makeReel(dir) {
     'gop.mp4'
   ])
   const bytes = await fs.readFile(path.join(dir, 'gop.mp4'))
+  if (seconds) return reel(bytes, seconds)
   const movie = reel(bytes, Math.ceil((5 * 1024 ** 3) / (bytes.length - 4096)))
   assert.ok(movie.size > 5 * 1024 ** 3)
   return movie

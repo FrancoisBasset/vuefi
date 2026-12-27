@@ -84,6 +84,21 @@ int main(void) {
     assert(req.state == HTTP_READ && req.received == 2 && req.remaining == 4294967294ULL);
     web_eof(&req);
     assert(req.state == HTTP_FAILED);
+    // The total Content-Range remains binding across queue drains.
+    for (int valid = 0; valid < 2; ++valid) {
+        init("https://server");
+        req.range = req.flowing = 1;
+        req.first = 40;
+        req.last = 44;
+        feed("HTTP/1.1 206 Partial Content\r\nTransfer-Encoding: chunked\r\nContent-Range: bytes "
+             "40-44/45\r\n\r\n3\r\nABC\r\n",
+             7);
+        assert(req.state == HTTP_READ && req.used == 3 && req.received == 3);
+        req.used = 0;
+        feed(valid ? "2\r\nDE\r\n0\r\n\r\n" : "3\r\nDEF\r\n0\r\n\r\n", 1);
+        assert(req.state == (valid ? HTTP_DONE : HTTP_FAILED));
+        assert(req.received == 5 && req.used == 2);
+    }
     bad("HTTP/1.1 200 OK\r\nContent-Length: 12\r\n\r\nabc");
     bad("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nContent-Length: 0\r\n\r\n0\r\n\r\n");
     bad("HTTP/1.1 200 OK\r\nContent-Length: 1\r\nContent-Length: 2\r\n\r\n12");

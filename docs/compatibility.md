@@ -202,7 +202,8 @@ Ajoutez le préfixe `@`. Les [gestes et raccourcis](input.md) dépendent du pilo
 | `loadedmetadata`, `play`, `pause`, `ended`, `timeupdate` | ✅ | Métadonnées, lecture, fin sans boucle et position périodique. |
 | `cuechange`, `trackchange` | ✅ | Texte en cours et sélection de la piste sur `video`. |
 | `seeking`, `seeked`, `volumechange`, `ratechange` | ✅ | Déplacement, volume, sourdine et vitesse. |
-| `online`, `offline`, `popstate` | 🔴 | Pas de réseau ni d’historique de navigateur. |
+| `online`, `offline` | 🔴 | Pour les changements de connexion, utilisez les fonctions [onOnline et onOffline](network.md#réactivité) dans le script. |
+| `popstate` | 🔴 | Pas d’historique de navigateur. |
 
 ## Formats
 

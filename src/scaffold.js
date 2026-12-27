@@ -51,6 +51,18 @@ export const templates = new Map([
 ])
 const examples = fileURLToPath(new URL('../examples/', import.meta.url))
 // Keep the numbers shown in the wizard in sync with the standalone list.
+const connected = [
+  'network',
+  'wifi',
+  'http-client',
+  'weather',
+  'remote-gallery',
+  'streaming',
+  'radio',
+  'downloads',
+  'connected-dashboard',
+  'usb-network'
+]
 const groups = [
   ['Start here', ['minimal', 'counter', 'hello', 'calculator']],
   ['Video and audio', ['testcard', 'cinema', 'studio', 'audio', 'library', 'audio-test', 'large-video']],
@@ -60,21 +72,7 @@ const groups = [
     'Firmware tools',
     ['dashboard', 'diagnostics', 'pulse', 'explorer', 'setup', 'boot', 'departure', 'devices']
   ],
-  [
-    'Connected',
-    [
-      'network',
-      'wifi',
-      'http-client',
-      'weather',
-      'remote-gallery',
-      'streaming',
-      'radio',
-      'downloads',
-      'connected-dashboard',
-      'usb-network'
-    ]
-  ]
+  ['Connected', connected]
 ]
 const names = groups.flatMap(([, items]) => items)
 
@@ -95,7 +93,53 @@ function nameError(name) {
   if (existsSync(name)) return `${name} already exists. Pick a new name to preserve its contents.`
 }
 
-export async function scaffold(name, template, { yes = false, log = console.log } = {}) {
+const networkTemplates = new Map([
+  ['wifi', 'wifi'],
+  ['usb', 'usb-network'],
+  ['ethernet', 'network']
+])
+function networkGuide(kind, template) {
+  if (kind === 'wifi')
+    return [
+      '## Wi-Fi on a physical PC',
+      '',
+      'Your firmware must provide Wi-Fi 2. QEMU NAT and the browser preview do not expose a Wi-Fi radio.',
+      template === 'wifi'
+        ? 'You can choose an access point and enter the password in the app.'
+        : 'The firmware app reads the profile from the boot drive at startup.',
+      '',
+      '1. Copy .env.example to .env and fill in the two variables on your own computer.',
+      '2. Run `npx vuefi network --prepare`. The resulting `.vuefi/WIFI.CFG` contains the password **in plain text**.',
+      '3. Build the project. Copy the whole `dist/EFI` directory to a private FAT32 test drive and add the profile at `EFI/WIFI.CFG`.',
+      '',
+      'Never share the profile or commit it to source control. See the [Wi-Fi guide](https://github.com/FrancoisBasset/vuefi/blob/master/docs/wifi.md).',
+      ''
+    ]
+  if (kind === 'usb' || kind === 'ethernet')
+    return [
+      '## Network',
+      '',
+      kind === 'usb'
+        ? 'Enable RNDIS tethering on a trusted USB device. Data charges may apply.'
+        : 'Connect an Ethernet cable. The firmware needs a compatible SNP driver.',
+      'Use `npx vuefi run --network nat` for QEMU. The [network guide](https://github.com/FrancoisBasset/vuefi/blob/master/docs/network.md) describes the demo server and the firmware drivers.',
+      ''
+    ]
+  return []
+}
+
+function starterFile(file) {
+  const name = path.basename(file).toLowerCase()
+  if (name === '.env.example') return true
+  return !['dist', 'node_modules', '.vuefi', '.env', 'wifi.cfg'].includes(name) && !name.startsWith('.env.')
+}
+
+export async function scaffold(name, template, { yes = false, log = console.log, network } = {}) {
+  if (network !== undefined) {
+    if (!networkTemplates.has(network))
+      throw new Error('Choose wifi, usb or ethernet with vuefi new --network.')
+    template ??= networkTemplates.get(network)
+  }
   const invalid = name !== undefined && nameError(name)
   if (invalid) throw new Error(invalid)
   if (process.stdin.isTTY && process.stdout.isTTY && !process.env.CI && !yes && (!name || !template)) {
@@ -126,6 +170,14 @@ export async function scaffold(name, template, { yes = false, log = console.log 
   template ??= defaultTemplate
   if (!templates.has(template))
     throw new Error(`Unknown template "${template}". Run vuefi new --list to see all starters.`)
+  const dedicated = template === 'wifi' ? 'wifi' : template === 'usb-network' ? 'usb' : undefined
+  if (network !== undefined) {
+    if (!connected.includes(template))
+      throw new Error('Choose a Connected template with --network. Try -t streaming or -t http-client.')
+    if (dedicated && network !== dedicated)
+      throw new Error('The ' + template + ' starter requires --network ' + dedicated + '.')
+  }
+  const adapter = network ?? dedicated
   const dir = path.resolve(name)
   try {
     await fs.mkdir(dir)
@@ -144,8 +196,23 @@ export async function scaffold(name, template, { yes = false, log = console.log 
   }
   await fs.cp(starter, dir, {
     recursive: true,
-    filter: (file) => !['dist', 'node_modules', '.vuefi'].includes(path.basename(file))
+    filter: starterFile
   })
+  if (adapter && !dedicated) {
+    // Do not resolve credentials at creation time. The only operation
+    // allowed to read the user's variables is network --prepare.
+    const options = { preferredInterface: adapter }
+    if (adapter === 'wifi') {
+      options.autoReconnect = false
+      options.wifi = { ssid: '${WIFI_SSID}', password: '${WIFI_PASSWORD}', security: 'wpa2', hidden: false }
+      await fs.copyFile(path.join(examples, 'wifi', '.env.example'), path.join(dir, '.env.example'))
+    }
+    await fs.writeFile(
+      path.join(dir, 'vuefi.config.json'),
+      JSON.stringify({ network: options }, null, 2) + '\n',
+      { flag: 'wx' }
+    )
+  }
   await fs.writeFile(path.join(dir, 'package.json'), JSON.stringify(manifest, null, 2) + '\n')
   await fs.writeFile(
     path.join(dir, '.gitignore'),
@@ -166,11 +233,12 @@ export async function scaffold(name, template, { yes = false, log = console.log 
       '- `npm run qemu -- --media usb` boots the ISO as a virtual USB drive in QEMU with OVMF.',
       '- `npm run qemu -- --media cdrom` uses the optical boot path.',
       '',
+      ...networkGuide(adapter, template),
       'Writing an ISO to a USB drive erases it. Read the [firmware guide](https://github.com/FrancoisBasset/vuefi/blob/master/docs/uefi.md) first.',
       '',
       'Use Tab or the arrow keys to navigate, Enter to activate, Esc to exit.',
       ''
     ].join('\n')
   )
-  return { name, template }
+  return { name, template, network: adapter }
 }

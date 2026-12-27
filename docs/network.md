@@ -29,6 +29,24 @@ onNetworkError(message => { note.value = message })
 </template>
 ```
 
+## Choisir la connexion à la création du projet
+
+Le paramètre `--network` de **new** prépare le fichier `vuefi.config.json` des modèles de la catégorie **Connected**. Le composant reste identique. Pour votre première application réseau, choisissez par exemple l’une de ces commandes.
+
+| Commande | Utilisation |
+| --- | --- |
+| `vuefi new salle -t streaming --network wifi` | [Vidéo sur le réseau](streaming.md) avec un profil Wi-Fi lu au démarrage. |
+| `vuefi new meteo -t weather --network usb` | [Météo HTTPS](https.md) avec le partage de connexion RNDIS d’un périphérique USB compatible. |
+| `vuefi new client -t http-client --network ethernet` | [Requête GET et JSON](fetch.md) sur une carte disposant d’un pilote SNP. |
+
+Sans `-t`, ces trois options sélectionnent respectivement les modèles de diagnostic `wifi`, `usb-network` et `network`. Les deux premiers sont propres à leur matériel. Pour un choix interactif, lancez `vuefi new` puis adaptez les [options du projet](#options-du-projet).
+
+**Sur le PC**. Avec `--network wifi`, copiez `.env.example` dans `.env` et renseignez les valeurs sur votre machine. Suivez le [guide du profil privé](wifi.md#profil-facultatif-sur-une-clé-privée) pour générer et placer `EFI/WIFI.CFG` sur la clé. Ce fichier contient le mot de passe en clair. Les applications ordinaires demandent la connexion au démarrage et évitent les nouvelles tentatives automatiques en cas d’erreur. Le modèle `wifi` attend votre action et permet également la saisie manuelle. La présence d’un pilote Wi-Fi 2 reste nécessaire.
+
+**Dans QEMU**. Pour une connexion filaire ou USB, utilisez `vuefi run --network nat`. Cette option donne une carte à la VM. QEMU ne simule pas de radio Wi-Fi. Pour tester la logique d’une application Wi-Fi sans radio, utilisez `vuefi dev`. L’aperçu utilise la connexion du navigateur et ne lit pas le profil privé.
+
+L’adresse `10.0.2.2` des exemples désigne le PC hôte dans le réseau NAT de QEMU. Sur le matériel, choisissez une URL HTTPS accessible depuis votre réseau ou adaptez l’URL par défaut dans `App.vue`.
+
 ## Tester un réseau lent ou interrompu
 
 Lancez `npx vuefi network --demo` dans un premier terminal. Dans un second, démarrez le tableau de bord.

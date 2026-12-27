@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.83.0 · Choose a network when creating a project and stream large movies over HTTPS
+
+- `vuefi new theatre -t streaming --network wifi` prepares placeholders and a local setup guide. Other connected starters accept Wi-Fi, Ethernet and RNDIS as appropriate. Never copy a .env file or WIFI.CFG from a starter.
+- Prefetch up to 4 MiB per sequential HTTPS range, validate the entity and publish complete 256 KiB pages as they arrive. Keep the previous frame visible during buffering. Cancel on seek and use smaller requests after a 416 response.
+- Add native tests for generated projects and an optional continuous 720p HTTPS playback test. Document the command, memory limit and differences between firmware and preview.
+
 ## 0.82.0 · Avoid collisions with firmware audio streams
 
 - Select a free HD Audio stream number shared by the chosen controller output and DAC. Exclude stream numbers already assigned to other outputs, including digital converters, even on an idle controller.

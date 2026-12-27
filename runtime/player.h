@@ -144,6 +144,9 @@ static int current_frame(Player *p) {
             else
 #endif
                 stream_error(p, READ_FAILED);
+#if USE_REMOTE_MEDIA
+            if (p->buffering) return cached_player == p;
+#endif
             return 0;
         }
 #endif

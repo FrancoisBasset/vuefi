@@ -14,6 +14,8 @@ Démarrez votre support. Le modèle demande un relevé des points d’accès. Ch
 
 La présence de `No UEFI Wi-Fi 2 driver` signifie que VueFI n’a pas trouvé ce protocole. Essayez [Ethernet](network.md), [un partage USB RNDIS](network.md#adaptateur-usb-rndis) ou vérifiez les options et les pilotes préamorçage fournis par le constructeur. Le contrôleur Virtio de `vuefi run --network nat` simule une carte Ethernet, même si le PC hôte utilise le Wi-Fi. Le navigateur de `vuefi dev` ne pilote pas la radio.
 
+Pour utiliser le Wi-Fi depuis un autre composant, par exemple pour appeler une API, lancez `vuefi new client -t http-client --network wifi`. La CLI prépare les deux fichiers de configuration ci-dessous. Le client charge alors le profil privé à son démarrage. La saisie interactive reste propre au modèle `wifi`.
+
 ## Profil facultatif sur une clé privée
 
 Pour éviter de ressaisir le mot de passe, le modèle propose un profil séparé. **Le profil contient la phrase secrète en clair.** Toute personne qui peut lire la clé peut la récupérer. Pour une démonstration ou un support à partager, privilégiez la saisie manuelle. N’ajoutez pas ce fichier aux publications GitHub, aux archives npm ou à une ISO.
