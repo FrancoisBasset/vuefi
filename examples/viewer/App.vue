@@ -32,6 +32,15 @@ function toggle() {
   play.value = !play.value
 }
 
+function animation() {
+  if (photo.value.animated) photo.value.toggle()
+  else {
+    play.value = false
+    path.value = '\\EFI\\AURORA.GIF'
+    reset()
+  }
+}
+
 function move(x, y) {
   if (drag.down && zoom.value > 1) {
     drag.left = Math.max(-180, Math.min(180, x - drag.x))
@@ -57,16 +66,19 @@ setInterval(() => {
 
 <template>
   <main @keydown.left.prevent="change(-1)" @keydown.right.prevent="change(1)"
-    @keydown.z="enlarge" @keydown.r="turn = (turn + 1) % 4" @keydown.s="toggle">
+    @keydown.z="enlarge" @keydown.r="turn = (turn + 1) % 4" @keydown.s="toggle" @keydown.g="animation"
+    @keydown.home="photo.value.stop()">
+    <link rel="attachment" href="./aurora.gif"/>
     <article>
       <header>
         <section>
           <p class="label">{{ path ? 'FROM DISK' : 'LANDSCAPES    /    0' + (frame + 1) }}</p>
-          <h1>{{ path ? 'Local picture' : titles[frame] }}</h1>
+          <h1>{{ path ? (photo.animated ? 'Animated GIF' : 'Local picture') : titles[frame] }}</h1>
         </section>
         <div class="space"/>
-        <label for="open">Open photo</label>
-        <input id="open" type="file" accept=".bmp,.png,.jpg,.jpeg" v-model="path" @change="play = false; reset()"/>
+        <button id="gif" @click="animation">{{ photo.playing ? 'Pause GIF' : photo.animated ? 'Play GIF' : 'Try GIF' }}</button>
+        <label for="open">Open</label>
+        <input id="open" type="file" accept=".bmp,.png,.jpg,.jpeg,.gif" v-model="path" @change="play = false; reset()"/>
       </header>
       <figure id="stage" :class="{ zoom: zoom > 1, down: drag.down }"
         @pointerdown="start($event.clientX, $event.clientY)"

@@ -74,6 +74,9 @@ static u8 *bitmap_alloc(int id, u32 bytes) {
 static void bitmap_free(const u8 *bytes) {
     bs->free((void *)bytes);
 }
+static Gif *gif_alloc(int id) {
+    return (Gif *)bitmap_alloc(id, sizeof(Gif));
+}
 #endif
 static void refresh_clock(void) {
     Time t;

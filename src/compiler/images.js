@@ -229,7 +229,10 @@ export function bindImage(ctx, el, a, node, image, file) {
       source.fail(el, 'Place a single image with a file binding, ref or load event outside v-for.')
     if (file && file.type !== 7) source.fail(file, 'Bind a path from the picker with :file="path".')
     if (file && build.bitmapCount >= 4) source.fail(file, 'Use at most four dynamic images at a time.')
-    if (file) build.features.add('VOLUMES')
+    if (file) {
+      build.features.add('VOLUMES')
+      build.features.add('ANIMATION')
+    }
     const path = file ? a.value(file, 'string') : '0'
     const slot = build.pictureCount++,
       id = file ? build.bitmapCount++ : -1

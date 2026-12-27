@@ -47,7 +47,10 @@ test('Showcase · every starter and companion is a native image', async () => {
   inspectEFI(await fs.readFile(path.join(efi, 'BOOT', 'BOOTX64.EFI')))
   const files = await fs.readdir(efi)
   assert.ok(
-    files.includes('ISLE.BMP') && files.includes('TIDE.WAV') && files.some((n) => /^FLIGHT_\w+\.VFM$/.test(n))
+    files.includes('AURORA.GIF') &&
+      files.includes('ISLE.BMP') &&
+      files.includes('TIDE.WAV') &&
+      files.some((n) => /^FLIGHT_\w+\.VFM$/.test(n))
   )
 })
 

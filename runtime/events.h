@@ -808,6 +808,9 @@ static int animate(int ms) {
 #if USE_MEDIA
     changed |= media_step(ms);
 #endif
+#if BITMAP_COUNT
+    changed |= picture_step(ms);
+#endif
     if (changed || fault) redraw();
     return changed || fault;
 }

@@ -17,6 +17,7 @@ import { makePlaylist } from './playlist.js'
 import { makeLoop } from './loops.js'
 import { makeMP3 } from './mp3.js'
 import { makePhotos } from './photos.js'
+import { makeGif, hues } from './gif.js'
 import { makeFraming } from './framing.js'
 import { makeTypeProject } from './typeface.js'
 import { makePhrases, pixels as phrasePixels } from './phrases.js'
@@ -38,6 +39,7 @@ async function boot(t, name, background, media = 'folder', pointing = 'tablet') 
   else if (name === 'mp3') await makeMP3(project)
   else if (['flex', 'relations', 'timetable'].includes(name)) await makeRecipe(project, name)
   else if (name === 'photos') await makePhotos(project)
+  else if (name === 'gif') await makeGif(project, 7)
   else if (name === 'fill') await makeFraming(project)
   else if (name === 'typeface') await makeTypeProject(project)
   else if (name === 'simple-counter') await fs.copyFile(simpleCounter, path.join(project, 'App.vue'))
@@ -722,8 +724,8 @@ test(
 )
 
 test('OVMF · zoom and rotate a picture on the viewer ISO', { timeout: 90000 }, async (t) => {
-  const { ui, keys, shot, capture, screen } = await boot(t, 'viewer', 0x191923, 'cdrom')
-  sameFrame(screen, ui)
+  const { ui, keys, shot, capture, until } = await boot(t, 'viewer', 0x191923, 'cdrom')
+  await waitForFrame(shot, ui)
   for (const [key, code] of [
     ['right', 65539],
     ['r', 114],
@@ -734,6 +736,23 @@ test('OVMF · zoom and rotate a picture on the viewer ISO', { timeout: 90000 }, 
     ui.app.key(code)
     await capture('viewer-' + key, await waitForFrame(shot, ui))
   }
+  await keys('g')
+  ui.app.key(103)
+  const { x, y, w, h } = ui.id('photo')
+  const first = await until((f) => f.rgb.includes(0x0a1025), 'northern lights')
+  await until((f) => {
+    let delta = 0
+    for (let i = y; i < y + h; i += 2)
+      for (let j = x; j < x + w; j += 2) {
+        const k = i * f.w + j
+        if (f.rgb[k] !== first.rgb[k]) delta++
+      }
+    return delta > 500
+  }, 'GIF motion')
+  await keys('home')
+  ui.app.key(65543)
+  assert.ok(ui.find('Play GIF'))
+  await capture('viewer-aurora', await waitForFrame(shot, ui))
 })
 
 test(
@@ -1595,5 +1614,44 @@ test(
       if (Math.abs(l - r) > 100) stereo++
     }
     assert.ok(loud > 12000 && stereo > 12000, 'stereo surf on the HDA device')
+  }
+)
+
+test(
+  'OVMF · animated GIF from USB composites partial frames, loops and freezes on command',
+  { timeout: 120000 },
+  async (t) => {
+    const { ui, shot, keys, capture, until } = await boot(t, 'gif', 0xd3d5eb, 'usb')
+    const { x, y } = ui.id('pic')
+    const frame = (pattern) => (f) =>
+      [...pattern].every((n, index) => f.rgb[(y + 42) * f.w + x + 42 + 108 * index] === hues[n])
+    await keys('r')
+    ui.app.key(114)
+    await capture('gif-first', await waitForFrame(shot, ui))
+    await keys('p')
+    for (const name of ['1220', '3100', '0002', '1100']) {
+      await until(frame(name), 'GIF pattern ' + name)
+    }
+    ui.app.key(112)
+    ui.app.advance(2800)
+    ui.app.advance(2800)
+    assert.ok(ui.find('Ended 3'))
+    await until(frame('0002'), 'GIF last frame')
+    await capture('gif-last', await waitForFrame(shot, ui))
+    await keys('r', 's')
+    ui.app.key(114)
+    ui.app.key(115)
+    assert.ok(ui.find('Still 0'))
+    await waitForFrame(shot, ui)
+    await keys('e')
+    ui.app.key(101)
+    ui.app.advance(750)
+    assert.ok(ui.find('Invalid or unsupported GIF'))
+    await waitForFrame(shot, ui)
+    await keys('l', 'r')
+    ui.app.key(108)
+    ui.app.key(114)
+    assert.ok(ui.find('Paused 0'))
+    await waitForFrame(shot, ui)
   }
 )

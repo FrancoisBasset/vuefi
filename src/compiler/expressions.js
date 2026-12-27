@@ -166,6 +166,11 @@ function member(ctx, n) {
     if (p === 'selectionStart' || p === 'selectionEnd')
       return num(`element_selection(${object.code},${Number(p === 'selectionEnd')})`)
     if (object.tag === 'img') {
+      if (object.fileImage) {
+        if (p === 'currentFrame') return num(`picture_motion(${object.code},GIF_FRAME)`)
+        if (['playing', 'paused', 'ended', 'animated'].includes(p))
+          return bool(`picture_motion(${object.code},GIF_${p.toUpperCase()})`)
+      }
       if (p === 'error') return str(`picture_error(${object.code})`)
       if (p === 'complete') return bool(`picture_info(${object.code},2)`)
       if (p === 'naturalWidth' || p === 'naturalHeight')

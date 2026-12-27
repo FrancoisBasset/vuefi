@@ -100,3 +100,17 @@ Les scènes F3 et F4 du [banc d’essai](../test/fixtures/performance.vue) ajout
 | Temps médian par `advance(20)` dans le moteur WebAssembly, film et tracés | 4,80 ms | 3,24 ms |
 
 Le remplissage réutilise les arêtes actives d’une ligne à l’autre. Les couleurs du dégradé sont calculées par plages et les opérations sur les pixels contigus utilisent des copies groupées. Les changements mesurés concernent l’index de l’image dans le lecteur. La fréquence de rafraîchissement physique du moniteur et les performances d’un autre firmware peuvent différer.
+
+## Lecteur GIF à la demande
+
+Les mesures x64 suivantes portent sur le même projet vide contenant un ou quatre `<img :file="''" />` dans `main`. Le compteur est le modèle `counter`. La taille sur disque est celle de `BOOTX64.EFI`. La taille au chargement est `SizeOfImage` dans l’en-tête PE, avant la création du tampon graphique ou l’ouverture de fichiers. Toutes les valeurs sont en octets.
+
+| Composant | 0.40, fichier | 0.41, fichier | 0.40, chargement | 0.41, chargement |
+| --- | ---: | ---: | ---: | ---: |
+| Compteur | 179 200 | 179 200 | 548 864 | 548 864 |
+| Une image de volume | 244 736 | 265 728 | 581 632 | 602 112 |
+| Quatre images de volume | 245 248 | 266 240 | 585 728 | 602 112 |
+
+Dans le firmware, le lecteur réserve le décodeur GIF et sa fenêtre de 64 Kio à l’ouverture du fichier. Une première version à quatre décodeurs préalloués occupait 1 126 400 octets au chargement. L’image courante utilise quatre octets par pixel. Le lecteur ne conserve une copie du rectangle modifié que lorsque le mode de disposition demande de rétablir les pixels précédents. Il garde assez de place pour le plus grand rectangle rencontré jusqu’à la fermeture du fichier. L’aperçu WebAssembly utilise des réserves fixes distinctes, sans import de fonction d’allocation.
+
+Le test `node test/gif.test.js` compare chaque pixel des 48 images de [l’animation livrée](images.md#animer-un-gif-depuis-une-clé) à un décodage indépendant par FFmpeg. Il effectue la même comparaison sur leur copie dans un Canvas, puis vérifie le retour à l’image initiale.

@@ -15,13 +15,13 @@ function isSound(name) {
 }
 
 function isPhoto(name) {
-  return name.endsWith('.bmp') || name.endsWith('.png') || name.endsWith('.jpg') || name.endsWith('.jpeg')
+  return name.endsWith('.bmp') || name.endsWith('.png') || name.endsWith('.jpg') || name.endsWith('.jpeg') || name.endsWith('.gif')
 }
 
 function open(path, name) {
   const lower = name.toLowerCase()
   if (path !== '' && !lower.endsWith('.vfm') && !lower.endsWith('.avi') && !isSound(lower) && !isPhoto(lower)) {
-    note.value = 'Use VFM, MJPEG AVI, WAV, MP3, BMP, PNG or JPEG'
+    note.value = 'Use VFM, AVI, WAV, MP3, BMP, PNG, GIF or JPEG'
     return
   }
   file.value = path
@@ -130,6 +130,7 @@ onMounted(() => {
             <button v-if="file.toLowerCase().endsWith('.vfm')" @click="soundOnly = !soundOnly">
               {{ soundOnly ? 'Video' : 'Audio only' }}
             </button>
+            <button v-if="image && photo.animated" @click="photo.value.toggle()">{{ photo.playing ? 'Pause GIF' : 'Play GIF' }}</button>
           </footer>
         </div>
       </section>
@@ -138,7 +139,7 @@ onMounted(() => {
         <button @click="open('\\EFI\\ISLE.BMP', 'ISLE.BMP')">F3  Photo</button>
         <button @click="open('\\EFI\\TIDE.WAV', 'TIDE.WAV')">F4  Audio</button>
         <div class="space"/>
-        <p>{{ note ? note : 'VFM / AVI / WAV / MP3 / BMP / PNG / JPEG' }}</p>
+        <p>{{ note ? note : 'VFM / AVI / WAV / MP3 / BMP / PNG / GIF / JPEG' }}</p>
       </nav>
     </article>
   </main>

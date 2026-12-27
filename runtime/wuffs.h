@@ -15,13 +15,15 @@
 #define WUFFS_CONFIG__MODULE__DEFLATE
 #define WUFFS_CONFIG__MODULE__ZLIB
 #define WUFFS_CONFIG__MODULE__PNG
+#define WUFFS_CONFIG__MODULE__GIF
+#define WUFFS_CONFIG__MODULE__LZW
 #define WUFFS_CONFIG__DST_PIXEL_FORMAT__ALLOW_RGBA_NONPREMUL
 #endif
 #if USE_MJPEG
 #define WUFFS_CONFIG__DST_PIXEL_FORMAT__ALLOW_BGR_565
 #endif
 #define WUFFS_CONFIG__DST_PIXEL_FORMAT__ENABLE_ALLOWLIST
-// This version leaves six optional constructors externally linked even
+// This version leaves optional constructors externally linked even
 // in static mode. Give them internal linkage so unused heap APIs drop
 // out completely. VueFI initializes caller-owned decoder storage below.
 #define PRIVATE_CONSTRUCTOR(type) static struct type##__struct *type##__alloc(void)
@@ -31,6 +33,8 @@ PRIVATE_CONSTRUCTOR(wuffs_crc32__ieee_hasher);
 PRIVATE_CONSTRUCTOR(wuffs_deflate__decoder);
 PRIVATE_CONSTRUCTOR(wuffs_zlib__decoder);
 PRIVATE_CONSTRUCTOR(wuffs_png__decoder);
+PRIVATE_CONSTRUCTOR(wuffs_gif__decoder);
+PRIVATE_CONSTRUCTOR(wuffs_lzw__decoder);
 #endif
 PRIVATE_CONSTRUCTOR(wuffs_jpeg__decoder);
 #undef PRIVATE_CONSTRUCTOR

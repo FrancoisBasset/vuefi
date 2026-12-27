@@ -10,6 +10,10 @@ typedef struct {
     Text error;
     const Image *source, *current;
     Image bitmap;
+#if BITMAP_COUNT
+    struct Gif *motion;
+    int report;
+#endif
 } PictureSlot;
 static PictureSlot pictures[PICTURE_COUNT];
 #if BITMAP_COUNT
@@ -17,6 +21,7 @@ static PictureSlot pictures[PICTURE_COUNT];
 static u8 *bitmap_alloc(int id, u32 bytes);
 static void bitmap_free(const u8 *bytes);
 #include "photo.h"
+#include "gif.h"
 static u16 read16(const u8 *p) {
     return (u16)(p[0] | (p[1] << 8));
 }
@@ -62,9 +67,28 @@ static Text read_bitmap(Reader *r, Image *target, int id) {
     *target = (Image){w, height, pixels};
     return 0;
 }
-static Text open_bitmap(Text path, Image *target, int id) {
+static Text open_bitmap(Text path, PictureSlot *p, int id) {
+    Image *target = &p->bitmap;
+    if (valid_file(path, L"gif")) {
+        Gif *g = gif_alloc(id);
+        if (!g) return L"GIF decoder unavailable";
+        memset(g, 0, sizeof(*g));
+        g->id = id;
+        Text error = gif_first(g, id, path);
+        if (error) {
+            if (g->data) bitmap_free(g->data);
+            gif_destroy(g);
+            return error;
+        }
+        *target = (Image){g->width, g->height, g->data};
+        if (g->animated)
+            p->motion = g;
+        else
+            gif_destroy(g);
+        return 0;
+    }
     int jpg = valid_file(path, L"jpg") || valid_file(path, L"jpeg"), png = valid_file(path, L"png");
-    if (!jpg && !png && !valid_file(path, L"bmp")) return L"Use an absolute BMP, PNG or JPEG path";
+    if (!jpg && !png && !valid_file(path, L"bmp")) return L"Use an absolute BMP, PNG, GIF or JPEG path";
     Reader r;
     if (!reader_open(&r, path)) return L"Image file missing";
     Text error = jpg || png ? read_photo(&r, target, id, jpg) : read_bitmap(&r, target, id);
@@ -74,6 +98,7 @@ static Text open_bitmap(Text path, Image *target, int id) {
 #endif
 static void release_picture(PictureSlot *p) {
 #if BITMAP_COUNT
+    gif_destroy(p->motion);
     if (p->bitmap.rgba) bitmap_free(p->bitmap.rgba);
 #endif
     memset(p, 0, sizeof(*p));
@@ -102,7 +127,8 @@ static void picture_bind(Node *n, int i, int id, Text file, const Image *fallbac
 #if BITMAP_COUNT
         if (*file) {
             copy(p->path, file, TEXT_CAP);
-            p->error = open_bitmap(file, &p->bitmap, id);
+            p->error = open_bitmap(file, p, id);
+            p->report = !!(n->listeners & LISTEN(EV_ERROR));
             if (!p->error)
                 p->current = &p->bitmap;
             else
@@ -135,4 +161,71 @@ static int picture_info(u64 key, int field) {
     if (!p || !p->current || p->error) return 0;
     return field == 0 ? p->current->width : field == 1 ? p->current->height : 1;
 }
+#if BITMAP_COUNT
+enum {
+    GIF_FRAME,
+    GIF_ANIMATED,
+    GIF_PLAYING,
+    GIF_PAUSED,
+    GIF_ENDED,
+    GIF_PLAY,
+    GIF_PAUSE,
+    GIF_TOGGLE,
+    GIF_STOP
+};
+static int picture_motion(u64 key, int query) {
+    PictureSlot *p = picture_by_key(key);
+    if (!p || !p->motion) return query == GIF_PAUSED;
+    Gif *g = p->motion;
+    if (query == GIF_FRAME) return (int)wuffs_base__frame_config__index(&g->shown);
+    if (query == GIF_ANIMATED) return g->animated;
+    if (query == GIF_ENDED) return g->ended;
+    int playing = g->animated && !g->ended && !g->paused;
+    return query == GIF_PLAYING ? playing : !playing;
+}
+static void picture_failed(PictureSlot *p, Text error) {
+    gif_destroy(p->motion);
+    bitmap_free(p->bitmap.rgba);
+    p->bitmap = (Image){0};
+    p->motion = 0;
+    p->current = p->source;
+    p->error = sys.status = error;
+    if (p->report) p->signal = EV_ERROR;
+}
+static void picture_command(u64 key, int command) {
+    PictureSlot *p = picture_by_key(key);
+    if (!p || !p->motion) return;
+    Gif *g = p->motion;
+    if (command == GIF_TOGGLE) command = g->ended || g->paused ? GIF_PLAY : GIF_PAUSE;
+    g->paused = command != GIF_PLAY;
+    if (command == GIF_STOP || (command == GIF_PLAY && g->ended)) {
+        g->ended = g->passes = g->wait = 0;
+        Text error = gif_first(g, g->id, p->path);
+        if (error) picture_failed(p, error);
+    }
+}
+static int picture_step(int ms) {
+    int changed = 0;
+    for (int i = 0; i < PICTURE_COUNT; i++) {
+        PictureSlot *p = pictures + i;
+        if (!p->active || !p->motion) continue;
+        Gif *g = p->motion;
+        if (g->paused || g->ended || !g->animated) continue;
+        g->wait -= ms;
+        // Keep the remaining delay across calls. Bound catch-up work to
+        // allow keyboard and pointer input on a slow volume or CPU.
+        for (int k = 0; k < 8 && g->wait <= 0; k++) {
+            changed = 1;
+            Text error = gif_next(g, g->id, p->path);
+            if (error) {
+                picture_failed(p, error);
+                break;
+            }
+            if (g->ended || !g->animated) break;
+        }
+        if (p->motion && g->wait < -1000) g->wait = -1000;
+    }
+    return changed;
+}
+#endif
 #endif

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.41.0 · GIFs from disk
+
+- Open a GIF directly from a firmware volume with `<img :file="path">`. Preserve transparency, patch disposal, interlacing, per-frame delays and finite loops. Read from a 64 KiB window and drop the reader when the picture is removed.
+- Pause, play or restart the animation from an image ref. Copy the current frame to a Canvas. The existing `src` path still supports video conversion for a single-file EFI.
+- Press **G** in [Landscapes](docs/images.md) for a 48-frame animated postcard. Compare every frame against FFmpeg, test independent players, reloading and a truncated frame, and exercise the reader under QEMU and VirtualBox.
+
 ## 0.40.0 · Cue Studio
 
 - Open [Cue Studio](docs/studio.md) with F4 in the gallery or create a project with `vuefi new desk -t studio`. Annotate a twelve-second stereo film, drag its waveform, step one frame at a time and jump between named cues. The default build embeds the film and sound effect in a single EFI.

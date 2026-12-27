@@ -12,6 +12,7 @@ import test from 'node:test'
 import { PNG } from 'pngjs'
 import { build } from '../src/build.js'
 import { makePhotos } from './photos.js'
+import { makeGif, hues } from './gif.js'
 import { makePlaylist } from './playlist.js'
 import { makeLoop } from './loops.js'
 import { makeMP3 } from './mp3.js'
@@ -460,6 +461,42 @@ test('VirtualBox · media, paths and stereo capture', { timeout: 240000 }, async
       ui.app.key(13)
       assert.ok(ui.find('4 / 6') && ui.find('red'))
       await vm.waitFor(matches, 'new cue')
+    } finally {
+      await vm.close()
+    }
+  })
+  await t.test('animated GIF restores the previous frame before drawing the next patch', async (t) => {
+    const project = path.join(dir, 'gif')
+    await fs.mkdir(project)
+    await makeGif(project, 9)
+    const { iso } = await build(project)
+    const vm = await virtualMachine(path.join(dir, 'gif-vm'), iso, 'hda', profile)
+    try {
+      const first = await vm.waitFor((f) => pixel(f, 0, 0) === 0xd3d5eb, 'GIF from disk', 30000)
+      const ui = await preview(project, first.width, first.height)
+      const { x, y } = ui.id('pic')
+      const matches = comparePanels(ui, ['pic'])
+      await vm.key('13', '93')
+      ui.app.key(114)
+      await vm.waitFor(matches, 'stopped GIF')
+      await vm.key('19', '99')
+      for (const row of ['1220', '3100', '0002', '1100']) {
+        await vm.waitFor(
+          (f) => [...row].every((n, i) => pixel(f, x + 42 + i * 108, y + 42) === hues[n]),
+          'GIF pattern ' + row
+        )
+      }
+      await vm.key('1f', '9f')
+      ui.app.key(115)
+      await vm.waitFor(matches, 'still GIF')
+      await vm.key('12', '92')
+      ui.app.key(101)
+      ui.app.advance(950)
+      await vm.waitFor(matches, 'discard truncated GIF')
+      await vm.key('26', 'a6', '13', '93')
+      ui.app.key(108)
+      ui.app.key(114)
+      await vm.waitFor(matches, 'reopen a valid GIF')
     } finally {
       await vm.close()
     }

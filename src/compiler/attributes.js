@@ -289,6 +289,10 @@ export function common(ctx, el, node, kind, a) {
 }
 export function elementAction(ctx, object, member, args, at) {
   const name = !member.computed && member.property.name
+  if (object.fileImage && ['play', 'pause', 'toggle', 'stop'].includes(name)) {
+    if (args.length) ctx.source.fail(at, 'Call the image playback method without arguments.')
+    return `picture_command(${object.code},GIF_${name.toUpperCase()});`
+  }
   if (name === 'setCustomValidity') {
     validationTarget(ctx, object, at)
     if (args.length !== 1)

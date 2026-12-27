@@ -87,10 +87,10 @@ export function prepareDocument(source, build) {
         if (!href || type) fail(el, 'Use a local <link rel="attachment" href="./asset.wav" />.')
         const file = source.resolve(href, el, '')
         const name = path.basename(file).toUpperCase()
-        if (!/^[A-Z0-9_]{1,25}\.(WAV|MP3|BMP|PNG|JPE?G|VFM|AVI)$/.test(name))
+        if (!/^[A-Z0-9_]{1,25}\.(WAV|MP3|BMP|PNG|JPE?G|GIF|VFM|AVI)$/.test(name))
           fail(
             el,
-            'Attach WAV, MP3, BMP, PNG, JPEG, AVI or VFM files with 1 to 25 ASCII letters, numbers or underscores in the name.'
+            'Attach WAV, MP3, BMP, PNG, JPEG, GIF, AVI or VFM files with 1 to 25 ASCII letters, numbers or underscores in the name.'
           )
         const other = build.attachments.get(name)
         if (other && other.file !== file) fail(el, 'Another attachment already uses ' + name)

@@ -126,6 +126,16 @@ try {
   await makeMP3(music)
   const cli = path.join(cwd, 'node_modules/vuefi/bin/vuefi.js')
   const absent = path.join(music, 'no-converter')
+  await npm(cwd, 'exec', '--offline', '--', 'vuefi', 'new', 'photos', '-t', 'viewer', '-y')
+  const viewer = path.join(cwd, 'photos')
+  await exec(process.execPath, [cli, 'build'], {
+    cwd: viewer,
+    env: { ...process.env, VUEFI_FFMPEG: absent, VUEFI_FFPROBE: absent }
+  })
+  const gif = await fs.readFile(path.join(viewer, 'aurora.gif'))
+  assert.deepEqual(await fs.readFile(path.join(viewer, 'dist/EFI/AURORA.GIF')), gif)
+  assert.ok((await fs.readFile(path.join(viewer, 'dist/vuefi.iso'))).includes(gif))
+  console.log('✓ Installed CLI built the GIF viewer without a converter')
   await exec(process.execPath, [cli, 'build'], {
     cwd: music,
     env: { ...process.env, VUEFI_FFMPEG: absent, VUEFI_FFPROBE: absent }

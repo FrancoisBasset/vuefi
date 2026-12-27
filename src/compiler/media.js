@@ -107,7 +107,9 @@ export function templateRef(ctx, id, list = false) {
     ['select', 'textarea'].includes(tag) ||
     (tag === 'input' &&
       !['submit', 'reset', 'button', 'image'].includes(attr(found[0], 'type')?.value?.content))
-  return { type: 'element', ref: true, code, tag, context, field }
+  const fileImage =
+    tag === 'img' && found[0].props.some((p) => p.name === 'bind' && p.arg?.content === 'file')
+  return { type: 'element', ref: true, code, tag, context, field, fileImage }
 }
 export function peakAt(ctx, call) {
   const player = expr(ctx, call.callee.object)
