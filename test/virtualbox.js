@@ -387,7 +387,10 @@ test('VirtualBox · media, paths and stereo capture', { timeout: 420000 }, async
       const vm = await virtualMachine(path.join(dir, guide + '-vm'), iso, 'hda', profile)
       try {
         const first = await vm.waitFor(
-          (f) => (guide === 'flex' ? pixel(f, 30, 90) === 0x186251 : pixel(f, 0, 0) === 0xe8eef4),
+          (f) =>
+            guide === 'flex'
+              ? pixel(f, 30, 90) === 0x186251
+              : pixel(f, 0, 0) === (guide === 'unicode' ? 0xe4e6eb : 0xe8eef4),
           guide + ' ISO',
           30000
         )
@@ -400,6 +403,29 @@ test('VirtualBox · media, paths and stereo capture', { timeout: 420000 }, async
       }
     })
   }
+  await recipe(
+    'compare Unicode symbols and edit one supplementary character',
+    'unicode',
+    'flight',
+    async (vm, ui, match) => {
+      for (const icon of ['📡', '🌍']) {
+        await vm.key('1c', '9c')
+        ui.app.key(13)
+        assert.ok(ui.find(icon))
+        await match(icon)
+      }
+      await vm.key('0f', '8f', '2d', 'ad')
+      ui.app.key(9)
+      ui.type('x')
+      assert.ok(ui.rgb.includes(0xb42c38))
+      await match('ninth code point invalidates name')
+      await vm.key('0e', '8e', '0e', '8e')
+      ui.app.key(8)
+      ui.app.key(8)
+      assert.equal(ui.id('flight-name').text, 'Ariane ')
+      await match('rocket removed')
+    }
+  )
   await recipe(
     'position and switch two WebVTT speakers while paused',
     'captions',

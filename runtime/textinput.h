@@ -1,6 +1,6 @@
 #pragma once
 // The same line boundaries drive mouse hits, keyboard navigation and painting.
-// Offsets are BMP code units in the model, including explicit line endings.
+// Offsets are UTF-16 code units in the model, including explicit line endings.
 static int control_icon(Node *n) {
     int t = n->field.type;
     return n->field.choices || t == FIELD_FILE || t == FIELD_SEARCH || t == FIELD_NUMBER ||
@@ -19,8 +19,17 @@ static int selection_end(Control *s) {
 static void select_text(Node *n, int anchor, int caret) {
     Control *s = n->state;
     int len = length(n->model);
-    s->anchor = clamp(anchor, 0, len);
-    s->caret = clamp(caret, 0, len);
+    s->anchor = glyph_start(n->model, clamp(anchor, 0, len));
+    s->caret = glyph_start(n->model, clamp(caret, 0, len));
+}
+// A password displays one bullet per glyph. Convert offsets only for paint
+// and pointer coordinates, leaving the model and public offsets in UTF-16.
+static int display_index(Node *n, int at) {
+    if (n->field.type != FIELD_PASSWORD || !n->model) return at;
+    int displayed = 0;
+    for (int i = 0; i < at && n->model[i]; i += glyph_units(n->model + i))
+        displayed++;
+    return displayed;
 }
 static int word_class(u16 c) {
     if (c <= 32) return 0;
@@ -61,8 +70,8 @@ static int edit_x(Node *n, TextLine line, int caret) {
 }
 static int nearest(Node *n, TextLine line, int dx) {
     Text text = edit_display(n);
-    for (int k = line.first; k < line.end; k++) {
-        int step = advance_width(n, text[k]) + (k == line.first ? 0 : n->s.spacing);
+    for (int k = line.first; k < line.end; k += glyph_units(text + k)) {
+        int step = advance_width(n, code_point(text + k)) + (k == line.first ? 0 : n->s.spacing);
         if (dx < step / 2) return k;
         dx -= step;
     }
@@ -78,7 +87,7 @@ static void edit_visible(Node *n, int w) {
         s->pan_x = 0;
     } else {
         int width = string_width(n, edit_display(n), TEXT_CAP);
-        int x = string_width(n, edit_display(n), s->caret);
+        int x = string_width(n, edit_display(n), display_index(n, s->caret));
         s->pan_x = clamp(s->pan_x, max_i(0, x - w + 2), min_i(x, max_i(0, width - w + 2)));
     }
 }
@@ -89,6 +98,12 @@ static void position_text(Node *n, int px, int py, int extend) {
     int dx = px - n->x - n->s.px + n->state->pan_x;
     dx -= offset(n->s.text_align, edit_width(n) - edit_x(n, line, line.end));
     int pos = nearest(n, line, dx);
+    if (n->field.type == FIELD_PASSWORD) {
+        int at = 0;
+        for (int k = 0; k < pos; k++)
+            at = following_glyph(n->model, at);
+        pos = at;
+    }
     select_text(n, extend ? n->state->anchor : pos, pos);
 }
 static int move_word(Text text, int pos, int right) {
@@ -119,7 +134,7 @@ static int edit_move(Node *n, int key, int ctrl, int shift) {
         else if (ctrl)
             pos = move_word(n->model, pos, right);
         else
-            pos = clamp(pos + (right ? 1 : -1), 0, len);
+            pos = right ? following_glyph(n->model, pos) : previous_glyph(n->model, pos);
     } else if (key == KEY_HOME || key == KEY_END) {
         if (!ctrl && multiline(n)) {
             TextLine here = edit_line(n, -1, pos);
@@ -155,7 +170,7 @@ static int replace_selection(Node *n, int lo, int hi, Text insert) {
     for (; p < lo; p++)
         buf[p] = n->model[p];
     for (int j = 0; insert[j]; j++) {
-        if (p + len - hi >= min_i(f->limit, TEXT_CAP - 1)) break;
+        if (p + len - hi + glyph_units(insert + j) > min_i(f->limit, TEXT_CAP - 1)) break;
         u16 c = insert[j];
         if (c == '\r') continue;
         if (c == '\n' && !multiline(n)) c = ' ';
@@ -205,14 +220,15 @@ static int edit_key(Node *n, int k) {
     if (k == KEY_BACKSPACE || k == KEY_DELETE) {
         if (lo == hi) {
             if (k == KEY_BACKSPACE)
-                lo = ctrl ? move_word(n->model, lo, 0) : lo - 1;
+                lo = ctrl ? move_word(n->model, lo, 0) : previous_glyph(n->model, lo);
             else
-                hi = ctrl ? move_word(n->model, hi, 1) : hi + 1;
+                hi = ctrl ? move_word(n->model, hi, 1) : following_glyph(n->model, hi);
         }
         return replace_selection(n, lo, hi, L"");
     }
     if (ctrl || (ev.modifiers & MOD_ALT)) return 0;
     if (k == KEY_ENTER && multiline(n)) k = '\n';
-    if (k != '\n' && (k < 32 || k > 65535)) return 0;
+    if (k != '\n' && (k < 32 || k > 65535 || high_surrogate(k) || low_surrogate(k) || presentation_mark(k)))
+        return 0;
     return replace_selection(n, lo, hi, (u16[]){(u16)k, 0});
 }

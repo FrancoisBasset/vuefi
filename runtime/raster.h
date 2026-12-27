@@ -211,8 +211,8 @@ static void v_bitmap(Surface *s, const Image *im, const u8 *mask, double sx, dou
 }
 static int v_measure(Surface *s, Text str) {
     int width = 0;
-    while (*str)
-        width += glyph(s->brush.font, *str++)->advance;
+    for (; *str; str += glyph_units(str))
+        width += glyph(s->brush.font, code_point(str))->advance;
     return width;
 }
 static void v_text(Surface *s, Text str, double x, double y, int outline) {
@@ -222,7 +222,8 @@ static void v_text(Surface *s, Text str, double x, double y, int outline) {
     if (s->brush.baseline == 2) y += font->size * 0.37;
     if (s->brush.baseline == 3) y -= font->size * 0.18;
     while (*str) {
-        const Glyph *g = glyph(font, *str++);
+        const Glyph *g = glyph(font, code_point(str));
+        str += glyph_units(str);
         Image bitmap = {g->width, g->height, 0};
         v_bitmap(s, &bitmap, font->alpha + g->start, 0, 0, g->width, g->height, x + g->x, y + g->y, g->width,
                  g->height, outline);

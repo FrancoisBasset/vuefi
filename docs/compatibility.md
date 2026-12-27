@@ -126,7 +126,7 @@ La référence des [styles](styles.md) donne les valeurs admises, les unités et
 | `border-top-color`, `border-right-color`, `border-bottom-color`, `border-left-color` | ✅ | Couleur indépendante par côté. |
 | `border-radius`, `border-top-left-radius`, `border-top-right-radius`, `border-bottom-right-radius`, `border-bottom-left-radius` | 🟡 | Rayons circulaires par angle, arrondi maximal avec `50%`. |
 | `outline`, `outline-width`, `outline-color` | 🟡 | Indicateur de focus. |
-| `font-family`, `font-size`, `font-weight`, `font-style` | 🟡 | [Polices locales](styles.md#polices-locales), deux graisses, italique synthétique, 10 à 96 px. |
+| `font-family`, `font-size`, `font-weight`, `font-style` | 🟡 | [Polices locales](styles.md#polices-locales), deux graisses, italique synthétique, 10 à 96 px et [pictogrammes monochromes](unicode.md). |
 | `text-decoration`, `text-decoration-line`, `text-transform` | 🟡 | Trait supérieur, médian ou inférieur et changement de casse latine. |
 | `text-align`, `line-height`, `letter-spacing` | ✅ | Alignement, hauteur des lignes et espacement entre caractères. |
 | `white-space`, `text-overflow` | 🟡 | `normal`, `pre`, `pre-wrap`, `nowrap` et ellipse sur une ligne. |

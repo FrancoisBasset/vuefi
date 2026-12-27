@@ -3,12 +3,12 @@
 // breaks to keep text in a narrower box are not natural wrapping points.
 static int minimum_word(Node *n) {
     int widest = 0, current = 0;
-    for (Text str = pool + n->start; *str; str++) {
+    for (Text str = pool + n->start; *str; str += glyph_units(str)) {
         if (*str == ' ' || *str == '\n') {
             widest = max_i(widest, current);
             current = 0;
         } else
-            current += (current ? n->s.spacing : 0) + advance_width(n, *str);
+            current += (current ? n->s.spacing : 0) + advance_width(n, code_point(str));
     }
     return max_i(widest, current) + pad_x(&n->s);
 }

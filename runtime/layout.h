@@ -87,7 +87,7 @@ typedef struct {
     u16 first, end, accept;
 } PatternState;
 typedef struct {
-    u16 low, high, next;
+    u32 low, high, next;
 } PatternArc;
 typedef struct {
     const PatternState *states;
@@ -430,23 +430,33 @@ static void end_node(Node *node) {
         node->font = fonts;
     }
 }
+static int glyph_index(u32 c) {
+    if (c >= 32 && c <= 255) return (int)c - 32;
+    int lo = 0, hi = COUNT(extra_chars);
+    while (lo < hi) {
+        int mid = (lo + hi) / 2;
+        if (extra_chars[mid] == c) return 224 + mid;
+        if (extra_chars[mid] < c)
+            lo = mid + 1;
+        else
+            hi = mid;
+    }
+    return '?' - 32;
+}
 #if USE_DIRECTION
 #include "direction.h"
 #endif
-static const Glyph *glyph(const Font *font, u16 c) {
-    if (c >= 32 && c <= 255) return &font->glyph[c - 32];
-    for (int i = 0; i < COUNT(extra_chars); ++i)
-        if (extra_chars[i] == c) return &font->glyph[224 + i];
-    return &font->glyph['?' - 32];
+static const Glyph *glyph(const Font *font, u32 c) {
+    return &font->glyph[glyph_index(c)];
 }
-static int advance_width(Node *n, u16 c) {
+static int advance_width(Node *n, u32 c) {
     return n->s.mono ? (n->s.size * 4 + 2) / 5 : glyph(n->font, c)->advance;
 }
 static int string_width(Node *n, Text str, int len) {
     int w = 0;
-    for (int i = 0; str[i] && i < len; ++i) {
+    for (int i = 0; i < len && str[i]; i += glyph_units(str + i)) {
         if (i) w += n->s.spacing;
-        w += advance_width(n, str[i]);
+        w += advance_width(n, code_point(str + i));
     }
     return w;
 }
@@ -457,24 +467,24 @@ static int line_height(Node *n) {
 static int natural_text_width(Node *n, Text text, int *lines) {
     int widest = 0, current = 0, chars = 0;
     *lines = 1;
-    for (; *text; ++text) {
+    for (; *text; text += glyph_units(text)) {
         if (*text == '\n') {
             (*lines)++;
             widest = max_i(widest, current);
             current = chars = 0;
         } else {
             if (chars++) current += n->s.spacing;
-            current += advance_width(n, *text);
+            current += advance_width(n, code_point(text));
         }
     }
     return max_i(widest, current);
 }
 static int next_line(Node *n, Text str, int limit) {
     int w = 0, space = 0;
-    for (int i = 0;; ++i) {
+    for (int i = 0;; i += glyph_units(str + i)) {
         if (!str[i]) return i;
         if (str[i] == ' ') space = i;
-        w += advance_width(n, str[i]) + (i ? n->s.spacing : 0);
+        w += advance_width(n, code_point(str + i)) + (i ? n->s.spacing : 0);
         if (str[i] == '\n') return i;
         if (i && n->s.preserve < 2 && w > limit && (n->kind != INPUT || n->field.type == FIELD_TEXTAREA))
             return space ? space : i;

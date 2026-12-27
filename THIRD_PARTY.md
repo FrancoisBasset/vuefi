@@ -1,8 +1,8 @@
 # Third-party notices
 
-VueFI rasterizes glyphs from [Inter](https://github.com/rsms/inter) at build time.
+VueFI rasterizes glyphs from [Inter](https://github.com/rsms/inter), [Noto Emoji](https://github.com/googlefonts/noto-emoji) and [Noto Sans Symbols 2](https://github.com/notofonts/symbols) at build time.
 The resulting glyph data is distributed under the SIL Open Font License 1.1.
-Each EFI includes the VueFI and Inter license texts in its read-only
+Each EFI includes the VueFI and font license texts in its read-only
 `.vuefi` section. Read them with `strings BOOTX64.EFI` or any PE section viewer.
 
 The host uses Vue's template parser, Babel's JavaScript parser, PostCSS,
@@ -10,10 +10,13 @@ opentype.js, pngjs and a Zig toolchain distributed by zigc. These packages
 run on the development machine. Their respective licenses are supplied
 in the installed packages. VueFI is an independent project.
 
-## Inter
+## Inter, Noto Emoji and Noto Sans Symbols 2
 
 ```text
 Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter) Inter-Italic[opsz,wght].ttf: Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter)
+
+Noto Emoji, Copyright 2013 Google LLC
+Noto Sans Symbols 2, Copyright 2022 The Noto Project Authors (https://github.com/notofonts/symbols)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:

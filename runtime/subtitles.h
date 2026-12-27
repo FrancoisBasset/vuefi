@@ -28,13 +28,13 @@ static CaptionLine cue_line(const CaptionPanel *panel, int start, int width) {
             space = pos;
             previous = used_px;
         }
-        int next = glyph(cue_font(cue_style(panel, pos)), text[pos])->advance;
+        int next = glyph(cue_font(cue_style(panel, pos)), code_point(text + pos))->advance;
         if (pos > start && used_px + next > width) {
             if (space > start) return (CaptionLine){start, space, previous};
             break;
         }
         used_px += next;
-        pos++;
+        pos += glyph_units(text + pos);
     }
     return (CaptionLine){start, pos, used_px};
 }

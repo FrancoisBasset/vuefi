@@ -32,15 +32,19 @@ static int matches_pattern(const Pattern *pattern, Text s, int len) {
     if (!pattern) return 1;
     const PatternState *state = pattern->states;
     for (int i = 0; i < len; i++) {
+        // Quantifiers consume code points. A presentation selector still
+        // counts as a separate scalar, even though it has no advance.
+        u32 value = code_point(s + i);
+        if (value > 65535) i++;
         int left = state->first, right = state->end;
         while (left < right) {
             int mid = (left + right) / 2;
-            if (pattern->arcs[mid].high < s[i])
+            if (pattern->arcs[mid].high < value)
                 left = mid + 1;
             else
                 right = mid;
         }
-        if (left == state->end || pattern->arcs[left].low > s[i]) return 0;
+        if (left == state->end || pattern->arcs[left].low > value) return 0;
         state = pattern->states + pattern->arcs[left].next;
     }
     return state->accept;

@@ -7,7 +7,7 @@ import { execFile, spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { createInterface } from 'node:readline'
 import { promisify } from 'node:util'
-import { root, simulate } from './support.js'
+import { root, simulate, makeRecipe } from './support.js'
 import { inspectEFI } from '../src/build.js'
 import { makeAvi, aviProject } from './avi.js'
 import { makeMP3 } from './mp3.js'
@@ -64,6 +64,8 @@ try {
   const [tarball] = JSON.parse(stdout)
   assert.ok(tarball.files.every((f) => !f.path.includes('dist/') && !f.path.includes('node_modules/')))
   const paths = new Set(tarball.files.map((f) => f.path))
+  for (const font of ['emoji', 'symbols', 'math', 'braille'])
+    assert.ok(paths.has('src/compiler/fonts/' + font + '.woff'), 'Missing fallback ' + font)
   for (const file of [
     'wuffs-v0.4.c',
     'minimp3.h',
@@ -155,6 +157,14 @@ try {
   assert.deepEqual(await fs.readFile(path.join(movie, 'dist/EFI/DETAIL.AVI')), original)
   assert.ok((await fs.readFile(path.join(movie, 'dist/vuefi.iso'))).includes(original))
   console.log('✓ Installed CLI packaged a direct AVI player without a converter')
+  const journal = path.join(cwd, 'flight-log')
+  await fs.mkdir(journal)
+  await makeRecipe(journal, 'unicode')
+  await exec(process.execPath, [cli, 'build'], { cwd: journal })
+  const log = await fs.readFile(path.join(journal, 'dist/EFI/BOOT/BOOTX64.EFI'))
+  assert.ok(log.includes('Noto Emoji, Copyright 2013 Google LLC'))
+  assert.ok((await fs.readFile(path.join(journal, 'dist/vuefi.iso'))).includes(log))
+  console.log('✓ Installed CLI rasterized Unicode pictograms into the flight log')
   console.log(`✓ ${tarball.filename} built a ${bytes}-byte dashboard and a ${image.length}-byte ISO`)
 } finally {
   await fs.rm(cwd, { force: true, recursive: true })

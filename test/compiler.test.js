@@ -217,7 +217,7 @@ test('unsupported syntax and invalid types fail with source locations', async (t
     [sfc("const send = defineEmits(['a','a'])", '<button @click="send"/>'), /only once/],
     [sfc('const x = ref(0)', '<button @click="fetch(x)"/>'), /Unknown handler/],
     [sfc('', '<iframe/>'), /local src/],
-    [sfc('', '<p>🔥</p>'), /Unsupported character/],
+    [sfc('', '<p>\u{10ffff}</p>'), /Unsupported character/],
     [sfc('', '<main><p v-else/></main>'), /after v-if/],
     [sfc('', '<img src="https://example.com/image.png"/>'), /local/],
     [sfc('', '<p/>', 'p { padding: 20parsec }'), /pixels/],

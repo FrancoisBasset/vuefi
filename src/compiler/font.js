@@ -1,5 +1,6 @@
 import { symbols, greek, sign } from './symbols.js'
 import { createRequire } from 'node:module'
+import { fileURLToPath } from 'node:url'
 import opentype from 'opentype.js'
 
 const require = createRequire(import.meta.url)
@@ -7,7 +8,17 @@ const faces = new Map()
 const cache = new Map()
 const extra = 'ŒœŸ€‘’“”–—…•→←↑↓−' + greek + symbols
 export const alphabet = Array.from({ length: 224 }, (_, i) => String.fromCharCode(i + 32)).join('') + extra
-const extended = ['latin-ext', 'cyrillic', 'cyrillic-ext', 'greek', 'greek-ext', 'vietnamese', 'latin']
+const symbolsFonts = ['emoji', 'symbols', 'math', 'braille']
+const extended = [
+  'latin-ext',
+  'cyrillic',
+  'cyrillic-ext',
+  'greek',
+  'greek-ext',
+  'vietnamese',
+  'latin',
+  ...symbolsFonts
+]
 const lookup = new Map()
 function nativeSubset(char) {
   if (!lookup.has(char)) {
@@ -23,7 +34,14 @@ function customFace(families, char, bold) {
   }
 }
 export function supported(char, build) {
-  if (char.length !== 1 || /[\x00-\x1f\x7f-\x9f\ud800-\udfff]/.test(char)) return false
+  if (
+    !char ||
+    char.length !== (char.codePointAt(0) > 0xffff ? 2 : 1) ||
+    /[\x00-\x1f\x7f-\x9f\ud800-\udfff\u200d\u{e0000}-\u{e007f}\p{Emoji_Modifier}\p{Regional_Indicator}]/u.test(
+      char
+    )
+  )
+    return false
   if (alphabet.includes(char)) return true
   if (
     !nativeSubset(char) &&
@@ -43,6 +61,13 @@ export function bytes(data) {
 }
 
 function face(bold, subset = 'latin') {
+  if (symbolsFonts.includes(subset)) {
+    if (!faces.has(subset)) {
+      const file = fileURLToPath(new URL('./fonts/' + subset + '.woff', import.meta.url))
+      faces.set(subset, opentype.loadSync(file))
+    }
+    return faces.get(subset)
+  }
   const key = subset + bold
   if (!faces.has(key)) {
     const file = '@fontsource/inter/files/inter-' + subset + '-' + (bold ? 700 : 400) + '-normal.woff'
@@ -148,7 +173,7 @@ function raster(glyph, size, offset, advance, horizontal) {
   }
 }
 
-function atlas(size, bold, family, chars, extendedChars, families) {
+function atlas(size, bold, family, chars, extendedChars, families, order) {
   const id = 'f' + size + '_' + bold + '_' + family
   const key = id + ':' + extendedChars + ':' + [...chars].sort().join('')
   const reusable = !families.length
@@ -158,7 +183,7 @@ function atlas(size, bold, family, chars, extendedChars, families) {
   const data = [],
     glyphs = []
   let offset = 0
-  for (const char of alphabet + extendedChars) {
+  for (const char of order) {
     if (!chars.has(char) && char !== '?' && !extendedChars.includes(char)) {
       glyphs.push('{0}')
       continue
@@ -211,8 +236,8 @@ function atlas(size, bold, family, chars, extendedChars, families) {
 
 // Only classify characters available in the app. Each entry describes a
 // letter, a decimal digit, or a neutral character for the simple run layout.
-function directionTable(extended) {
-  const values = Array.from(alphabet + extended, (c) =>
+function directionTable(order) {
+  const values = Array.from(order, (c) =>
     /\p{Decimal_Number}/u.test(c)
       ? 3
       : !/\p{Letter}/u.test(c)
@@ -227,20 +252,26 @@ function directionTable(extended) {
 }
 export function fonts(pairs, { families = [], extraGlyphs = [], features } = {}) {
   const extendedChars = [...extraGlyphs].sort().join('')
+  // Keep the Latin-1 block directly addressable. Beyond it, binary search
+  // the same code-point order in every size, weight and direction table.
+  const points = [...new Set(extra + extendedChars)].map((c) => c.codePointAt(0)).sort((a, b) => a - b)
+  const order = alphabet.slice(0, 224) + String.fromCodePoint(...points)
   let budget = 0
   const all = [...pairs].map(([key, chars]) => {
     const [size, bold, family = 0] = key.split('/').map(Number)
-    const compiled = atlas(size, bold, family, chars, extendedChars, families)
+    const compiled = atlas(size, bold, family, chars, extendedChars, families, order)
     budget += compiled.bytes
     if (budget > 16 * 1024 * 1024)
       throw new Error('Use fewer glyphs or sizes. The font mask budget is 16 MiB.')
     return compiled
   })
   return (
-    'static const u16 extra_chars[] = {' +
-    [...(extra + extendedChars)].map((c) => c.charCodeAt(0)).join(',') +
+    'static const ' +
+    (points.at(-1) > 65535 ? 'u32' : 'u16') +
+    ' extra_chars[] = {' +
+    points.join(',') +
     '};\n' +
-    (features?.has('DIRECTION') ? directionTable(extendedChars) : '') +
+    (features?.has('DIRECTION') ? directionTable(order) : '') +
     all.map((a) => a.table).join('') +
     'static const Font fonts[] = {' +
     all.map((a) => a.ref).join(',') +

@@ -37,7 +37,7 @@ async function boot(t, name, background, media = 'folder', pointing = 'tablet') 
     await makeAvi(project, 'detail.avi', { audio: false })
   } else if (name === 'playlist') await makePlaylist(project)
   else if (name === 'mp3') await makeMP3(project)
-  else if (['flex', 'relations', 'timetable', 'generated', 'opacity', 'captions'].includes(name))
+  else if (['flex', 'relations', 'timetable', 'generated', 'opacity', 'captions', 'unicode'].includes(name))
     await makeRecipe(project, name)
   else if (name === 'photos') await makePhotos(project)
   else if (name === 'gif') await makeGif(project, 7)
@@ -1514,6 +1514,36 @@ test(
     assert.ok(ui.find('Départ autorisé') && ui.rgb.includes(0x126045) && ui.rgb.includes(0xdaf6e7))
     await sync(['tab', 9], ['ret', 13])
     assert.ok(ui.find('Contrôles en attente') && ui.rgb.includes(0x87460a) && !ui.rgb.includes(0xdaf6e7))
+  }
+)
+
+test(
+  'OVMF · Unicode icons, reactive labels and whole-glyph editing agree with the preview',
+  { timeout: 90000 },
+  async (t) => {
+    const { ui, keys, shot, capture } = await boot(t, 'unicode', 0xe4e6eb, 'usb')
+    assert.ok(ui.find('🔧') && ui.find('Ariane 🚀'))
+    await capture('flight-start', await waitForFrame(shot, ui))
+    for (const [name, icon] of [
+      ['signal', '📡'],
+      ['orbit', '🌍']
+    ]) {
+      await keys('ret')
+      ui.app.key(13)
+      assert.ok(ui.find(icon))
+      await capture('flight-' + name, await waitForFrame(shot, ui))
+    }
+    assert.ok(!ui.rgb.includes(0xb42c38))
+    await keys('tab', 'end', 'x')
+    for (const k of [9, 65544, 120]) ui.app.key(k)
+    assert.ok(ui.rgb.includes(0xb42c38))
+    await waitForFrame(shot, ui)
+    await keys('backspace', 'backspace')
+    ui.app.key(8)
+    ui.app.key(8)
+    assert.ok(!ui.rgb.includes(0xb42c38))
+    assert.equal(ui.id('flight-name').text, 'Ariane ')
+    await waitForFrame(shot, ui)
   }
 )
 

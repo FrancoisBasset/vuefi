@@ -9,7 +9,7 @@ function match({ states, transitions }, text) {
   let index = 0
   for (const c of text) {
     const [start, end] = states[index]
-    const value = c.charCodeAt(0)
+    const value = c.codePointAt(0)
     const arc = transitions.slice(start, end).find(([lo, hi]) => lo <= value && value <= hi)
     if (!arc) return false
     index = arc[2]
@@ -31,6 +31,11 @@ test('compiled pattern tables agree with full matches for classes, bounds, group
     'A9-5',
     '77.52',
     '東京都',
+    '🔧',
+    '🌍🚀',
+    '📡🚀',
+    'λ🌍',
+    '⚙️',
     '12-34',
     'A+B',
     '[]',
@@ -70,6 +75,11 @@ test('compiled pattern tables agree with full matches for classes, bounds, group
     '\\\\',
     'É[a-zé]+-\\d',
     '[πβ]|東京都',
+    '.',
+    '[🔧📡]',
+    '[🌍-🌏]🚀',
+    '\\u{1F4E1}.',
+    '\\u03BB[^🚀]',
     '[a\\dc-]+',
     '(ab|b?)*(a|c)?'
   ]) {
@@ -85,6 +95,10 @@ test('pattern complexity is bounded before generating firmware', () => {
     '(?=a)b',
     '(a)\\1',
     '[z-a]',
+    '\\u{110000}',
+    '\\uDFFF',
+    '\\u{}',
+    '\ud800',
     'a{2,1}',
     'a{300}',
     '[',

@@ -241,8 +241,8 @@ static void bind_field(Node *n, u16 *text, int *number, Text value, int numeric_
             else
                 n->model = f->text;
             int len = length(n->model);
-            s->caret = fresh ? len : clamp(s->caret, 0, len);
-            s->anchor = fresh ? len : clamp(s->anchor, 0, len);
+            s->caret = fresh ? len : glyph_start(n->model, clamp(s->caret, 0, len));
+            s->anchor = fresh ? len : glyph_start(n->model, clamp(s->anchor, 0, len));
         }
     }
     if (fresh) {
@@ -259,7 +259,7 @@ static void field_caption(Node *n) {
         if (!*n->model)
             append_str(n->placeholder);
         else if (f->type == FIELD_PASSWORD) {
-            for (int i = 0; n->model[i]; ++i)
+            for (int i = 0; n->model[i]; i += glyph_units(n->model + i))
                 append_char(0x2022);
         } else
             append_str(n->model);

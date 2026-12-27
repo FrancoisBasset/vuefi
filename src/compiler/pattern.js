@@ -1,5 +1,5 @@
 // Input patterns are full matches. The compiler constructs an epsilon NFA,
-// then determinises it over disjoint UTF-16 ranges. The EFI only searches
+// then determinises it over disjoint Unicode ranges. The EFI only searches
 // read-only tables, without recursion, allocation or backtracking.
 const space = [
   [9, 13],
@@ -30,7 +30,7 @@ const complement = (items) => {
     if (lo > first) ranges.push([first, lo - 1])
     first = Math.max(first, hi + 1)
   }
-  if (first <= 65535) ranges.push([first, 65535])
+  if (first <= 0x10ffff) ranges.push([first, 0x10ffff])
   return ranges
 }
 const dot = complement([
@@ -38,7 +38,7 @@ const dot = complement([
   [13, 13],
   [8232, 8233]
 ])
-const single = (c) => [[c.charCodeAt(0), c.charCodeAt(0)]]
+const single = (c) => [[c.codePointAt(0), c.codePointAt(0)]]
 
 function parse(source) {
   let i = 0
@@ -46,13 +46,26 @@ function parse(source) {
     throw new Error(`Pattern at position ${i + 1}: ${why}`)
   }
   if (source.length > 512) fail('Use up to 512 characters.')
-  if (/[\ud800-\udfff]/.test(source)) fail('Use BMP characters.')
+  if (/[\ud800-\udfff]/u.test(source)) fail('Use complete Unicode characters.')
   const take = (char) => source[i] === char && ++i
   function symbol() {
     if (i === source.length) fail('Expected a character.')
-    if (!take('\\')) return single(source[i++])
+    if (!take('\\')) {
+      const cp = source.codePointAt(i)
+      i += cp > 65535 ? 2 : 1
+      return [[cp, cp]]
+    }
     const c = source[i++]
     if (!c) fail('Incomplete escape.')
+    if (c === 'u') {
+      const escape = /^(?:\{([a-fA-F0-9]{1,6})\}|([a-fA-F0-9]{4}))/.exec(source.slice(i))
+      if (!escape) fail('Expected a Unicode escape such as \\u{1F680}.')
+      const cp = Number.parseInt(escape[1] ?? escape[2], 16)
+      if (cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff))
+        fail('Use one complete Unicode code point per escape.')
+      i += escape[0].length
+      return [[cp, cp]]
+    }
     const set = classes[c.toLowerCase()]
     if (set) return c === c.toLowerCase() ? set : complement(set)
     if ('nrtfv'.includes(c)) return single('\n\r\t\f\v'['nrtfv'.indexOf(c)])

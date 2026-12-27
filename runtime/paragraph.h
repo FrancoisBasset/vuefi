@@ -162,12 +162,12 @@ static void line_item(Paragraph *line, int i, int pos, int width, int h) {
         r->length = r->width = 0;
         line->height = max_i(line->height, h);
     }
-    r->length++;
+    r->length += r->kind == RUN_TEXT ? glyph_units(pool + pos) : 1;
     r->width += width;
     line->x += width;
 }
 static int unit_width(int id, int pos) {
-    return advance_width(nodes + id, pool[pos]) + (parts[id].used ? nodes[id].s.spacing : 0);
+    return advance_width(nodes + id, code_point(pool + pos)) + (parts[id].used ? nodes[id].s.spacing : 0);
 }
 static void start_word(Paragraph *line, int id, int width) {
     int pending = line->space_node;
@@ -186,9 +186,9 @@ static int word_width(int i, int pos, int limit) {
     for (; i && parts[i].kind == RUN_TEXT; i = parts[i].next) {
         Node *a = nodes + i;
         int start = pos ? pos : a->start;
-        for (int p = start; pool[p]; p++) {
+        for (int p = start; pool[p]; p += glyph_units(pool + p)) {
             if (pool[p] == ' ' || pool[p] == '\n') return width;
-            width += advance_width(a, pool[p]) + (p == start ? 0 : a->s.spacing);
+            width += advance_width(a, code_point(pool + p)) + (p == start ? 0 : a->s.spacing);
             if (width > limit) return width;
         }
         pos = 0;
@@ -210,7 +210,7 @@ static void compose_text(Paragraph *line) {
             line_item(line, i, 0, width, a->h + margin_y(&a->s));
             boundary = 1;
         } else {
-            for (int p = a->start; pool[p] && !fault; p++) {
+            for (int p = a->start; pool[p] && !fault; p += glyph_units(pool + p)) {
                 if (pool[p] == '\n') {
                     finish_line(line, 1);
                     boundary = 1;

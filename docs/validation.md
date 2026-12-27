@@ -79,8 +79,10 @@ L’attribut est une chaîne littérale sur `text`, `search`, `password`, `tel`,
 | `[^/]+` | Au moins un caractère hors barre oblique. |
 | `\w+(\.\w+)?` | Un mot ASCII, éventuellement suivi d’un point et d’un second mot. |
 
-Le compilateur accepte les littéraux du plan multilingue de base, `.`, les classes et plages, `\d`, `\w`, `\s` et leurs compléments en majuscule, les groupes simples et non capturants, les alternatives et `?`, `+`, `*`, `{n}`, `{n,}` et `{n,m}`. Les ancres extérieures `^` et `$` sont facultatives. Dans un attribut Vue, écrivez un seul antislash.
+Une répétition agit sur des points de code Unicode. La valeur `🚀` vérifie le motif `.` et sa longueur UTF-16 vaut 2. Écrivez le caractère, une échappée à quatre chiffres telle que `\u03BB` ou un point de code entre accolades comme `\u{1F680}`. Les sélecteurs de présentation comptent chacun comme un point de code. Voir le [journal de vol](unicode.md).
 
-Les assertions, références arrière, fanions, classes imbriquées et propriétés Unicode ne sont pas disponibles. Une règle complexe produit un diagnostic à la compilation. Limites principales de 512 caractères, 12 niveaux et 255 répétitions explicites par borne. L’EFI parcourt une table déterministe, sans moteur JavaScript ni retour arrière.
+Le compilateur accepte les littéraux Unicode, `.`, les classes et plages, `\d`, `\w`, `\s` et leurs compléments en majuscule, les groupes simples et non capturants, les alternatives et `?`, `+`, `*`, `{n}`, `{n,}` et `{n,m}`. Les ancres extérieures `^` et `$` sont facultatives. Dans un attribut Vue, écrivez un seul antislash.
+
+Les assertions, références arrière, fanions, classes imbriquées et propriétés Unicode ne sont pas disponibles. Une règle complexe produit un diagnostic à la compilation. Limites principales de 512 unités UTF-16, 12 niveaux et 255 répétitions explicites par borne. L’EFI parcourt une table déterministe, sans moteur JavaScript ni retour arrière.
 
 [Revenir aux formulaires](forms.md) · [Champs de saisie](fields.md) · [Listes de choix](choices.md)

@@ -1,5 +1,5 @@
 #pragma once
-// String operations on the same UTF-16 BMP used by EFI text and edit buffers.
+// String operations use the same UTF-16 units as EFI text and edit buffers.
 // Results belong to the current render/handler. Assignments make a copy.
 static Text decimal(int value) {
     u16 buf[16];

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.47.0 · Unicode pictograms
+
+- Render supplementary characters from local fonts and monochrome symbols from Noto Emoji and Noto Sans Symbols 2. Use HTML references, CSS escapes, Vue bindings, Canvas and SVG text.
+- Handle surrogate pairs and presentation selectors together across line breaks, directional runs, pointer selection, deletion, password masks and clipboard operations. Search extended glyphs by code point and fit wide masks into monospace cells.
+- Match Unicode literals, ranges and escapes in form patterns. Quantifiers consume code points and input lengths still count UTF-16 units.
+- Try [Journal de vol](docs/unicode.md). The firmware tests step through all three indicators and edit the flight name.
+
 ## 0.46.0 · High-precision audio sources
 
 - Open 24-bit and 32-bit integer or 32-bit and 64-bit floating-point WAV files directly from a volume. The same reader plays uncompressed tracks in Motion JPEG AVI.

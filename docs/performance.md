@@ -144,3 +144,9 @@ Mesures sur Linux x64 avec Node 24, la chaîne native du paquet et FFmpeg. Chaqu
 | `library` | 7058 ms | 67 ms | 6606 ms | 1692 o | 8535 Kio |
 
 La dernière colonne compte les blocs du fichier objet et les données de conversion conservées. Le processus utilise aussi de la mémoire pour le module courant, le compilateur et ses calculs temporaires. La première ouverture garde le coût de la compilation et de la conversion. Un autre profil vidéo, une police ou un changement du code généré peuvent nécessiter une nouvelle compilation. Les [caches du serveur](architecture.md#serveur-de-développement) ne sont jamais incorporés dans une application EFI.
+
+## Taille des pictogrammes
+
+Sur le même poste, une compilation x64 du compteur avec la version 0.46.0 produit un fichier de 179 200 octets. La version 0.47.0 donne 181 760 octets avec la gestion des caractères supplémentaires et des sélections UTF-16. La taille en mémoire indiquée dans l’en-tête PE passe de 548 864 à 552 960 octets.
+
+Le [journal de vol](unicode.md) compilé en 0.47.0 occupe 957 952 octets, contre 915 968 en remplaçant chacun de ses six pictogrammes par un point d’exclamation. Les masques de ces caractères pour les différentes tailles expliquent les 41 Kio d’écart. Le champ modifiable et les chaînes dynamiques ont chacun besoin des glyphes de base. Les [quatre fichiers WOFF](../src/compiler/fonts/README.md) restent sur le poste de développement.

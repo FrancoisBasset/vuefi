@@ -56,14 +56,28 @@ export function readComponent(root, filename, build) {
     return js(input.content, input.loc.start, true)
   }
   function literal(value, at) {
-    for (const char of value)
-      if (!supported(char, build) && char !== '\n' && char !== '\t')
+    let previous = ''
+    for (const char of value) {
+      if (char === '\ufe0e' || char === '\ufe0f') {
+        if (!/\p{Extended_Pictographic}/u.test(previous))
+          fail(at, 'Place the variation selector after an emoji or pictograph.')
+      } else if (!supported(char, build) && char !== '\n' && char !== '\t')
         fail(
           at,
-          `Unsupported character ${JSON.stringify(char)}. Provide a local font with a matching BMP glyph or use an image.`
+          `Unsupported character ${JSON.stringify(char)}. Provide a local font with a matching glyph or use an image.`
         )
-    // Only numeric escapes cross the source-to-C boundary.
-    return 'L"' + Array.from(value, (c) => '\\x' + c.charCodeAt(0).toString(16)).join('') + '"'
+      previous = char
+    }
+    // Validate code points above, then emit both UTF-16 units of each
+    // supplementary character for the native string and firmware ABI.
+    return (
+      'L"' +
+      value
+        .split('')
+        .map((c) => '\\x' + c.charCodeAt(0).toString(16))
+        .join('') +
+      '"'
+    )
   }
   function setBase(specifier, at) {
     if (

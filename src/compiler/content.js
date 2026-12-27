@@ -33,9 +33,9 @@ export function parseContent(raw, fail) {
       const code = /^([0-9a-f]{1,6})(?:\r\n|[\t \r\n\f])?/i.exec(rest.slice(i))
       if (code) {
         const cp = parseInt(code[1], 16)
-        if (!cp || cp > 0xffff || (cp >= 0xd800 && cp <= 0xdfff))
-          fail('Use a supported BMP character or an image for this CSS escape.')
-        literal += String.fromCharCode(cp)
+        if (!cp || cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff))
+          fail('Use a valid Unicode character for this CSS escape.')
+        literal += String.fromCodePoint(cp)
         i += code[0].length
       } else if (rest[i] === '\r' && rest[i + 1] === '\n') i += 2
       else if (/[\n\r\f]/.test(rest[i])) i++

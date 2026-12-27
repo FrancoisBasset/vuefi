@@ -128,7 +128,7 @@ test('generated content is opt-in and invalid combinations are diagnosed at comp
     ['p::before{content:attr(data-name px)}', /attr\(name\)/],
     ['p::after{content:url(image.png)}', /background-image/],
     ['p::after{content:counter(section)}', /attr\(name\)/],
-    ['p::after{content:"\\110000"}', /BMP/],
+    ['p::after{content:"\\110000"}', /Unicode/],
     ['input::after{content:"no"}', /wrapper/]
   ]) {
     await fs.writeFile(

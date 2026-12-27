@@ -93,6 +93,14 @@ static u32 style_rgb(Text s) {
     check(rgb >= 0, L"Bound color must use #rrggbb");
     return (u32)max_i(0, rgb);
 }
+// An outline from a fallback face can be wider than a monospace cell.
+// Fit the mask into a single cell, keeping the aspect ratio and ink center.
+static int mono_sample(const Glyph *g, const u8 *mask, int x, int y, int w, int h) {
+    int x0 = (4 * x + 1) * g->width / (4 * w), x1 = (4 * x + 3) * g->width / (4 * w);
+    int y0 = (4 * y + 1) * g->height / (4 * h), y1 = (4 * y + 3) * g->height / (4 * h);
+    const u8 *a = mask + y0 * g->width, *b = mask + y1 * g->width;
+    return (a[x0] + a[x1] + b[x0] + b[x1] + 2) / 4;
+}
 static void paint_run(Node *n, Text str, int len, int width, int ellipsis, int x, int y, int baseline,
                       int left, int w, u32 color) {
     Style *s = &n->s;
@@ -103,21 +111,27 @@ static void paint_run(Node *n, Text str, int len, int width, int ellipsis, int x
         int pos = s->decoration == 1 ? baseline + 2 : s->decoration == 2 ? baseline - s->size / 3 : y + 1;
         rect(x, pos, min_i(w, width), max_i(1, s->size / 16), 0, color, 0, 0);
     }
-    for (int k = 0; k < len + ellipsis; ++k) {
-        u16 ch = k == len ? 0x2026 : str[k];
+    for (int k = 0; k < len + ellipsis;) {
+        u32 ch = k == len ? 0x2026 : code_point(str + k);
+        k += k == len ? 1 : glyph_units(str + k);
         const Glyph *g = glyph(n->font, ch);
         int adv = advance_width(n, ch);
         const u8 *mask = n->font->alpha + g->start;
-        for (int row = 0; row < g->height; ++row) {
-            int py = baseline + g->y + row;
+        int fit = s->mono && g->height > 0 && g->width > adv && adv > 0;
+        int gw = fit ? adv : g->width,
+            gh = fit ? max_i(1, (g->height * gw + g->width / 2) / g->width) : g->height;
+        int ink_x = fit ? x : x + g->x + (adv - g->advance) / 2;
+        int ink_y = baseline + g->y + (g->height - gh) / 2;
+        for (int row = 0; row < gh; ++row) {
+            int py = ink_y + row;
             if (py < n->y - scroll || py >= n->y - scroll + n->h) continue;
-            for (int col = 0; col < g->width; ++col) {
-                int px = x + g->x + col + (adv - g->advance) / 2 + (s->italic ? (baseline - py) / 5 : 0);
+            for (int col = 0; col < gw; ++col) {
+                int px = ink_x + col + (s->italic ? (baseline - py) / 5 : 0);
                 if ((px < n->x || px >= n->x + n->w) && (s->preserve < 2 || s->overflow_x || s->ellipsis ||
                                                          n->kind == INPUT || n->kind == BUTTON))
                     continue;
                 if (n->model && (px < left || px >= left + w)) continue;
-                int a = mask[row * g->width + col];
+                int a = fit ? mono_sample(g, mask, col, row, gw, gh) : mask[row * g->width + col];
 #if USE_SURFACES
                 if (s->text_shadow)
                     dot(px + s->text_shadow_x, py + s->text_shadow_y, s->text_shadow & 0xffffff,
@@ -165,7 +179,7 @@ static void draw_text(Node *n, int focused) {
     u32 color = s->color;
     if (n->model && !*n->model) color = blend(color, s->bg == TRANSPARENT ? 0x808080 : s->bg, 92);
     int multiline = n->field.type == FIELD_TEXTAREA;
-    int caret = n->model && n->state ? n->state->caret : 0;
+    int caret = n->model && n->state ? display_index(n, n->state->caret) : 0;
     int trailing = 0;
     if (n->model && n->state) {
         edit_visible(n, w);
@@ -180,8 +194,8 @@ static void draw_text(Node *n, int focused) {
         if (s->ellipsis && !n->model && width > w) {
             int remaining = w - advance_width(n, 0x2026);
             width = 0;
-            for (int j = 0; j < len; j++) {
-                int adv = advance_width(n, str[j]) + s->spacing;
+            for (int j = 0; j < len; j += glyph_units(str + j)) {
+                int adv = advance_width(n, code_point(str + j)) + s->spacing;
                 if (width + adv > remaining) {
                     len = j;
                     break;
@@ -198,10 +212,10 @@ static void draw_text(Node *n, int focused) {
         if (n->model && n->state && !multiline && *n->model) x -= n->state->pan_x;
         int caret_x = x + advance;
         if (n->model && !*n->model && focused && x == left) x += 3;
-        if (focused && n->state && n->model && *n->model && n->state->anchor != caret) {
+        if (focused && n->state && n->model && *n->model && n->state->anchor != n->state->caret) {
             int first = (int)(str - (pool + n->start));
-            int a = clamp(selection_start(n->state) - first, 0, len),
-                b = clamp(selection_end(n->state) - first, 0, len);
+            int a = clamp(display_index(n, selection_start(n->state)) - first, 0, len),
+                b = clamp(display_index(n, selection_end(n->state)) - first, 0, len);
             int begin = max_i(left, x + string_width(n, str, a));
             int end =
                 min_i(left + w, x + string_width(n, str, b) +

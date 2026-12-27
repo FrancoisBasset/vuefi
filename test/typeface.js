@@ -4,7 +4,7 @@ import opentype from 'opentype.js'
 
 // A glyph with a known advance and a cubic outline. Generated locally so
 // firmware tests never depend on installed desktop fonts.
-export function makeTypeface(width = 800) {
+export function makeTypeface(width = 800, symbolCode = 0xe014) {
   const symbol = new opentype.Path()
   symbol.moveTo(20, 0)
   symbol.lineTo(20, 560)
@@ -67,7 +67,7 @@ export function makeTypeface(width = 800) {
     glyphs: [
       new opentype.Glyph({ name: '.notdef', advanceWidth: 600, path: new opentype.Path() }),
       ...rtl,
-      new opentype.Glyph({ name: 'signal', unicode: 0xe014, advanceWidth: width, path: symbol }),
+      new opentype.Glyph({ name: 'signal', unicode: symbolCode, advanceWidth: width, path: symbol }),
       new opentype.Glyph({ name: 'A', unicode: 65, advanceWidth: width, path: symbol })
     ]
   })

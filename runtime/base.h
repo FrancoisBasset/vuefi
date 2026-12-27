@@ -6,6 +6,7 @@ typedef unsigned int u32;
 typedef unsigned long long u64;
 typedef __SIZE_TYPE__ usize;
 typedef const u16 *Text;
+#include "unicode.h"
 typedef struct {
     int mask, duration, delay, curve;
 } Transition;
