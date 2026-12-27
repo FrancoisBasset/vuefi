@@ -1,0 +1,43 @@
+# Ressources distantes dans l’UEFI
+
+Le modèle [Photo journal](../examples/remote-gallery/App.vue) lit une liste JSON, affiche trois vignettes dans une boucle puis agrandit la photo sélectionnée. Tout le transfert a lieu à l’exécution. Le compilateur ne contacte aucun de ces serveurs.
+
+1. Lancez `npx vuefi network --demo` sur l’ordinateur de développement.
+2. Dans un deuxième terminal, exécutez `npx vuefi new photos -t remote-gallery` puis `cd photos`.
+3. Démarrez `npx vuefi run --network nat` pour utiliser le binaire UEFI dans QEMU, ou `npx vuefi dev` pour l’aperçu.
+4. Appuyez sur **Open collection**. La console du serveur indique les fichiers demandés. Sélectionnez **Lunar** pour changer de paysage.
+
+Dans QEMU en mode NAT, la démonstration utilise `http://10.0.2.2:8181/photos`. Sur le poste hôte, l’aperçu utilise `http://127.0.0.1:8181/photos`. Sur un PC physique, remplacez ces adresses par une URL accessible depuis son réseau. Le serveur de démonstration accepte uniquement les accès locaux.
+
+## Afficher une photo
+
+```vue
+<script setup>
+const url = ref('http://10.0.2.2:8181/lagoon.png')
+const photo = ref(null)
+const status = ref('Chargement')
+</script>
+
+<template>
+  <main>
+    <img ref="photo" :src="url" width="360" height="200"
+         @load="status='Prêt'" @error="status=$event.error" />
+    <p>{{ status }} · {{ photo.naturalWidth }} × {{ photo.naturalHeight }}</p>
+    <button @click="url='http://10.0.2.2:8181/lunar.png'">Changer</button>
+  </main>
+</template>
+```
+
+- Vous pouvez aussi écrire `<img src="https://images.example.org/portrait.jpg" fallback="./attente.png" />`. L’image locale reste visible pendant le transfert et en cas d’erreur. Le fichier de secours doit exister à la compilation. Sans ce fichier, la surface reste transparente pendant le chargement.
+- La référence expose `complete`, `naturalWidth`, `naturalHeight` et `error`. Pour les GIF, elle expose aussi `animated`, `currentFrame`, `playing`, `paused` et `ended`. Les événements `load` et `error` sont émis une fois par changement de source.
+- Un fond CSS s’écrit `background-image: url("https://images.example.org/cover.png")`. Conservez une couleur de fond lisible en l’absence de réseau. Deux URL de fond distinctes sont possibles par projet.
+- Déclarez au plus quatre éléments `img` distants simultanément, y compris les lignes d’une boucle. Donnez une clé stable à chaque ligne. Les URL identiques chargées ensemble partagent le transfert. Une image supprimée libère ses ressources et le dernier utilisateur annule sa requête.
+- Les décodeurs natifs reconnaissent PNG, JPEG, BMP non compressé et GIF par leur contenu. Chaque fichier distant peut peser jusqu’à 4 Mio, avec au plus 2 097 152 pixels et 4 096 pixels par côté. Le rendu commence après réception de l’image. Pour un [SVG](svg.md), un WebP, un curseur, `srcset` ou une [police](styles.md#polices-locales), importez la ressource dans le projet.
+
+## Plages HTTP, cache et erreurs
+
+Une URL HTTP(S) absolue ou une chaîne réactive utilise le lecteur réseau. Une URL ne peut pas ouvrir un fichier EFI local. Une chaîne vide désactive le chargement. Les chemins relatifs littéraux, y compris les choix conditionnels entre chemins locaux, restent compilés. Pour un chemin choisi sur un disque, utilisez [`:file`](images.md).
+
+Le cache réseau en mémoire est partagé et limité à 32 Mio. Chaque requête demande une plage de 256 Kio. Un serveur peut renvoyer le fichier complet avec le statut 200 si sa taille ne dépasse pas 1 Mio. Au-delà, il doit accepter [Range](https://www.rfc-editor.org/rfc/rfc9110.html#name-range) et renvoyer 206 avec une plage et une taille totale cohérentes. VueFI contrôle la position et la taille, puis compare les identifiants de version fournis par le serveur. Il envoie `If-Range` avec un ETag fort ou, à défaut, la date de modification. Si le serveur ne fournit aucun identifiant, utilisez des URL immuables pour éviter de mélanger deux versions de même taille.
+
+Pour une source extérieure, utilisez [HTTPS avec vérification des certificats](https.md). L’aperçu respecte les règles CORS du navigateur. Rendez `Content-Range` et `ETag` accessibles via `Access-Control-Expose-Headers`, et autorisez les éventuelles requêtes préliminaires pour `Range` et `If-Range`. Ne placez aucun secret dans une URL. Limitez les catalogues JSON à des services de confiance, car leurs URL provoquent des connexions vers les hôtes désignés. Les transferts n’emportent ni cookies ni identifiants Wi-Fi.

@@ -1,5 +1,6 @@
 // Choice faces are non-interactive fragments. The select owns focus,
 // state, keyboard search and the single value submitted to its form.
+import { localGIF } from './remote.js'
 import { attrName } from './attributes.js'
 
 const content = new Set(
@@ -29,7 +30,7 @@ function inspect(ctx, children, labels, vector = false) {
         (p.type === 7 && ((!p.arg && p.name === 'bind') || !['bind', 'show'].includes(p.name))) ||
         ['ref', 'tabindex', 'autofocus', 'draggable', 'usemap'].includes(attrName(p)) ||
         (attrName(p) === 'id' && !vector) ||
-        (el.tag === 'img' && attrName(p) === 'src' && /\.gif$/i.test(p.value?.content || ''))
+        (el.tag === 'img' && attrName(p) === 'src' && localGIF(p.value?.content || ''))
       )
         ctx.source.fail(
           p,

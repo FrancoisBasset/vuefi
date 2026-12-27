@@ -51,7 +51,7 @@ Les balises de structure créent des boîtes dans l’arbre de rendu. D’autres
 | `output`, `progress`, `meter` | ✅ | [Résultat, progression déterminée ou animée et jauge à seuils](indicators.md). |
 | `details`, `summary` | ✅ | [Panneau repliable](details.md), état ouvert et événement `toggle`. |
 | `dialog` | ✅ | [Ouverture simple ou modale](dialog.md), retour du focus, annulation et fermeture. |
-| `img` | 🟡 | [Images locales](images.md), SVG et lecteur de fichiers BMP, PNG, GIF et JPEG. |
+| `img` | 🟡 | [Images locales](images.md), SVG local et [lecture sur disque ou par HTTP(S)](remote.md) de BMP, PNG, GIF et JPEG. |
 | `picture`, `source` | 🟡 | [Sélection selon la fenêtre ou première source média locale reconnue](documents.md#images-et-navigation). |
 | `figure`, `figcaption` | ✅ | Illustration et légende. |
 | `map`, `area` | ✅ | Cibles rectangulaires, circulaires, polygonales ou par défaut en coordonnées d’origine. |

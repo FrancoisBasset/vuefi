@@ -168,7 +168,7 @@ export function declaration(prop, raw, fail) {
       if (value.includes('gradient(')) return { gradient: gradient(value, fail), wallpaper: 0 }
       if (value === 'none')
         return { ...(prop === 'background' ? color('bg', 'transparent') : {}), gradient: 0, wallpaper: 0 }
-      if (prop === 'background-image') invalid('a gradient or a local url()')
+      if (prop === 'background-image') invalid('a gradient or a local, HTTP or HTTPS url()')
       return { ...color('bg'), gradient: 0, wallpaper: 0 }
     }
     case 'background-color':

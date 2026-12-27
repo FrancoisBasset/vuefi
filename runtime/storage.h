@@ -212,11 +212,17 @@ static int disk_read(Reader *r, u64 offset, u32 bytes, void *out) {
            got == bytes;
 }
 static void reader_close(Reader *r) {
+#if USE_REMOTE
+    if (r->remote) return;
+#endif
     File *f = r->handle;
     if (f) f->close(f);
     r->handle = 0;
 }
 static int reader_open(Reader *r, Text path) {
+#if USE_REMOTE
+    r->remote = 0;
+#endif
     if (!disk_open(r, path)) return 0;
 #if USE_MOVIE || USE_M4A
     r->part_bytes = 0;
@@ -243,6 +249,9 @@ static int reader_open(Reader *r, Text path) {
     return 1;
 }
 static int reader_read(Reader *r, u64 offset, u32 bytes, void *out) {
+#if USE_REMOTE
+    if (r->remote) return remote_read(r->remote, offset, bytes, out);
+#endif
 #if USE_MOVIE || USE_M4A
     if (r->part_bytes) {
         if (offset > r->size || bytes > r->size - offset) return 0;

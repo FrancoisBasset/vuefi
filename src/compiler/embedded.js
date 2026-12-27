@@ -1,3 +1,4 @@
+import { localGIF } from './remote.js'
 import fs from 'node:fs'
 import path from 'node:path'
 import { attributes } from './attributes.js'
@@ -15,8 +16,7 @@ const attr = (name, value, loc) => ({
 })
 const visual = (tag, props, loc) => ({ type: 1, tag, loc, children: [], props })
 export function animatedImage(el) {
-  if (el.tag !== 'img' || !el.props.some((p) => p.name === 'src' && /\.gif$/i.test(p.value?.content)))
-    return el
+  if (el.tag !== 'img' || !el.props.some((p) => p.name === 'src' && localGIF(p.value?.content))) return el
   const props = el.props.map((p) => {
     if (p.name === 'on' && p.arg?.content === 'load')
       return { ...p, arg: { ...p.arg, content: 'loadedmetadata' } }

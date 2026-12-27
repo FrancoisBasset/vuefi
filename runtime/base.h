@@ -303,9 +303,15 @@ static Text concat(Text left, Text right) {
     memcpy(s + a, right, (b + 1) * sizeof(u16));
     return s;
 }
+#if USE_REMOTE
+typedef struct NetSource NetSource;
+#endif
 typedef struct {
     void *handle;
     u64 size;
+#if USE_REMOTE
+    NetSource *remote;
+#endif
 #if (USE_MOVIE || USE_M4A) && !defined(PREVIEW)
     u16 part_name[TEXT_CAP];
     u32 part_bytes, current_part;
@@ -314,6 +320,14 @@ typedef struct {
     int range_id;
 #endif
 } Reader;
+#if USE_REMOTE
+static NetSource *remote_acquire(Text url);
+static void remote_release(NetSource *s);
+static int remote_read(NetSource *s, u64 offset, u32 count, void *target);
+static int remote_prepare(NetSource *s, Reader *r, u32 resident_limit);
+static Text remote_error(NetSource *s);
+static int remote_waiting(NetSource *s);
+#endif
 static int reader_open(Reader *r, Text path);
 static int reader_read(Reader *r, u64 offset, u32 bytes, void *out);
 static void reader_close(Reader *r);

@@ -1,3 +1,4 @@
+import { onlineSource } from './remote.js'
 import fs from 'node:fs'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
@@ -157,7 +158,14 @@ export function imageNode(ctx, el, a, node, fonts, depth, siblings) {
     set = a.take('srcset'),
     alt = a.get('alt')
   if (!set && !src && !file) source.fail(el, 'Use a local image src or srcset.')
-  let image = src ? imageValue(ctx, src) : null
+  const remote = onlineSource(ctx, src)
+  if (remote && (set || file || el.alternatives?.length))
+    source.fail(
+      el,
+      'Use one remote src with an optional local fallback. Keep srcset, picture and :file for local images.'
+    )
+  const placeholder = remote ? a.take('fallback') : null
+  let image = placeholder ? imageValue(ctx, placeholder) : !remote && src ? imageValue(ctx, src) : null
   if (set) image = srcset(ctx, set, null)
   for (const c of (el.alternatives || []).slice().reverse()) {
     const args = attributes(ctx, c)
@@ -170,7 +178,12 @@ export function imageNode(ctx, el, a, node, fonts, depth, siblings) {
     args.finish()
   }
   if (alt) build.view.push(`${node}->aria=${alt};`)
-  bindImage(ctx, el, a, node, image, file)
+  if (remote) {
+    if (ctx.loop && el.props.some((p) => p.name === 'ref'))
+      source.fail(el, 'Use an image ref outside v-for or listen to @load and @error on each image.')
+    build.onlineImages += ctx.loop ? 4 : 1
+    build.view.push(`if(action<0)picture_queue(${node},${a.value(src, 'string')},${image || 0});`)
+  } else bindImage(ctx, el, a, node, image, file)
   dimensions(a, node, build)
   if (el.children.length) source.fail(el, 'This element cannot have children.')
   const map = a.literal('usemap')

@@ -34,7 +34,8 @@ const apps = [
   { name: 'Network', note: 'DHCP, IPv6 and DNS', tint: '#92cafd' },
   { name: 'Wi-Fi', note: 'Networks and USB profile', tint: '#92cafd' },
   { name: 'HTTP client', note: 'Requests & JSON', tint: '#92cafd' },
-  { name: 'Weather', note: 'Live HTTPS or demo', tint: '#92cafd' }
+  { name: 'Weather', note: 'Live HTTPS or demo', tint: '#92cafd' },
+  { name: 'Photo journal', note: 'Remote PNG collection', tint: '#92cafd' }
 ]
 
 function open(index) {
@@ -69,6 +70,7 @@ function open(index) {
   if (index === 28) uefi.launch('/EFI/wifi.efi')
   if (index === 29) uefi.launch('/EFI/http-client.efi')
   if (index === 30) uefi.launch('/EFI/weather.efi')
+  if (index === 31) uefi.launch('/EFI/remote-gallery.efi')
 }
 
 function shortcut(key) {

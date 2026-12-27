@@ -1,5 +1,7 @@
 # Images et fichiers locaux
 
+Pour les URL HTTP(S), consultez le guide des [ressources distantes](remote.md).
+
 Avec `npx vuefi new photos -t viewer`, ouvrez [Landscapes](../examples/viewer/App.vue). **←** et **→** parcourent les paysages. **Z** agrandit, **R** tourne et **S** lance le diaporama. Déplacez une image agrandie en maintenant le bouton gauche. **Open** ouvre les volumes que le firmware a montés. **G** lance le GIF de démonstration, le met en pause ou reprend la lecture. **Début** revient à la première image.
 
 ## Lire une image après le démarrage

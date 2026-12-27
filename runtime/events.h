@@ -228,7 +228,7 @@ static int cursor_kind(void) {
                                                                           : HAND;
 }
 static void render_tree(void) {
-#if HAS_DYNAMIC || USE_MEDIA || USE_VALIDITY
+#if HAS_DYNAMIC || USE_MEDIA || USE_VALIDITY || REMOTE_PICTURES || REMOTE_WALLS
     int rounds = 0;
     int dirty;
     do {
@@ -249,7 +249,13 @@ static void render_tree(void) {
         u32 language = caption_revision;
 #endif
 #endif
+#if REMOTE_PICTURES || REMOTE_WALLS
+        picture_changed = 0;
+#endif
         frame(-1);
+#if REMOTE_PICTURES || REMOTE_WALLS
+        dirty |= picture_changed;
+#endif
 #if USE_VALIDITY
         if (!fault) dirty |= capture_validity();
 #endif
@@ -263,7 +269,7 @@ static void render_tree(void) {
 #if HAS_DYNAMIC
         if (!fault) dirty |= app_sync();
 #endif
-#if HAS_DYNAMIC || USE_MEDIA || USE_VALIDITY
+#if HAS_DYNAMIC || USE_MEDIA || USE_VALIDITY || REMOTE_PICTURES || REMOTE_WALLS
     } while (!fault && dirty);
 #endif
 }

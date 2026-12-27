@@ -18,6 +18,9 @@ static u64 probe_size;
 #endif
 #endif
 static int reader_open(Reader *r, Text path) {
+#if USE_REMOTE
+    r->remote = 0;
+#endif
 #if USE_HOST_FILES && HOST_PROBE
     if (probe_id) {
         r->handle = 0;
@@ -41,6 +44,9 @@ static int reader_open(Reader *r, Text path) {
     return 0;
 }
 static int reader_read(Reader *r, u64 offset, u32 bytes, void *out) {
+#if USE_REMOTE
+    if (r->remote) return remote_read(r->remote, offset, bytes, out);
+#endif
     if (offset > r->size || bytes > r->size - offset) return 0;
 #if USE_HOST_FILES
     if (r->range_id) return host_file_read(r->range_id, offset, bytes, out);
@@ -49,6 +55,9 @@ static int reader_read(Reader *r, u64 offset, u32 bytes, void *out) {
     return 1;
 }
 static void reader_close(Reader *r) {
+#if USE_REMOTE
+    if (r->remote) return;
+#endif
     r->handle = 0;
 }
 #if USE_STREAM
@@ -194,7 +203,7 @@ static void read_dir(void) {
             FileEntry *e = sys.files + sys.file_count++;
             copy(e->name, f->path + 5, TEXT_CAP);
             e->size = f->size > 2147483647 ? -1 : (int)f->size;
-            e->size_mib=(int)(f->size>>20);
+            e->size_mib = (int)(f->size >> 20);
             e->directory = 0;
         }
 #endif

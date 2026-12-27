@@ -6,6 +6,8 @@ import { once } from 'node:events'
 const fixtures = new Map([
   ['/cove.mp4', ['library/cove.mp4', 'video/mp4']],
   ['/signal.mp4', ['testcard/card.mp4', 'video/mp4']],
+  ['/aurora.gif', ['viewer/aurora.gif', 'image/gif']],
+  ['/ember.png', ['viewer/ember.png', 'image/png']],
   ['/lagoon.png', ['viewer/lagoon.png', 'image/png']],
   ['/lunar.png', ['viewer/lunar.png', 'image/png']],
   ['/coast.ogg', ['audio/coast.ogg', 'audio/ogg']],
@@ -15,11 +17,14 @@ const fixtures = new Map([
 
 function sendFile(req, res, [file, type]) {
   const path = new URL('../../examples/' + file, import.meta.url)
-  const size = fs.statSync(path, { throwIfNoEntry: false })?.size
-  if (!size) return res.writeHead(404).end()
+  const stat = fs.statSync(path, { throwIfNoEntry: false })
+  if (!stat?.size) return res.writeHead(404).end()
+  const { size } = stat
+  const tag = '"' + size + '-' + Math.trunc(stat.mtimeMs) + '"'
+  res.setHeader('ETag', tag)
   let start = 0,
     end = size - 1
-  const range = req.headers.range
+  const range = (!req.headers['if-range'] || req.headers['if-range'] === tag) && req.headers.range
   res.setHeader('Accept-Ranges', 'bytes')
   if (range) {
     const match = /^bytes=(\d+)-(\d*)$/.exec(range)
@@ -43,7 +48,7 @@ export async function demoServer(port = 8181, report = () => {}) {
     res.setHeader('X-Content-Type-Options', 'nosniff')
     res.setHeader('Cache-Control', 'no-store')
     if (
-      !['GET', 'HEAD'].includes(req.method) ||
+      !['GET', 'HEAD', 'OPTIONS'].includes(req.method) ||
       !['127.0.0.1:' + port, '10.0.2.2:' + port].includes(host) ||
       (origin && !/^http:\/\/127\.0\.0\.1:\d+$/.test(origin))
     ) {
@@ -51,7 +56,16 @@ export async function demoServer(port = 8181, report = () => {}) {
       return
     }
     if (origin) res.setHeader('Access-Control-Allow-Origin', origin)
-    res.setHeader('Access-Control-Expose-Headers', 'Content-Range, Accept-Ranges, X-VueFI')
+    res.setHeader('Access-Control-Expose-Headers', 'Content-Range, Accept-Ranges, ETag, X-VueFI')
+    if (req.method === 'OPTIONS') {
+      if (!origin || !fixtures.has(req.url)) return res.writeHead(403).end()
+      return res
+        .writeHead(204, {
+          'Access-Control-Allow-Methods': 'GET, HEAD',
+          'Access-Control-Allow-Headers': 'Range, If-Range'
+        })
+        .end()
+    }
     res.setHeader('X-VueFI', 'demo')
     function send(data) {
       const body = JSON.stringify(data)
@@ -69,6 +83,17 @@ export async function demoServer(port = 8181, report = () => {}) {
       report(req.method + ' /weather')
       return send({
         current: { time: 'Sample', temperature_2m: 18.5, wind_speed_10m: 7.3, relative_humidity_2m: 64 }
+      })
+    }
+    if (req.url === '/photos') {
+      const base = 'http://' + host
+      report(req.method + ' /photos')
+      return send({
+        photos: [
+          { title: 'Lagoon', url: base + '/lagoon.png' },
+          { title: 'Ember', url: base + '/ember.png' },
+          { title: 'Lunar', url: base + '/lunar.png' }
+        ]
       })
     }
     if (req.url === '/videos') {

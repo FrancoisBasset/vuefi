@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.69.0 · Photo journal
+
+- Load PNG, GIF, JPEG and BMP from HTTP(S) with a reactive `:src`, optional local fallback, load/error events and CSS backgrounds.
+- Share in-flight requests and validate byte ranges and entity versions. Keep local files separate from URL bindings.
+- Exercise the new `remote-gallery` starter and an animated GIF over real HTTP in OVMF.
+
 ## 0.68.0 · Verified HTTPS from firmware
 
 - Ship the native Mbed TLS 4.1.2 client, UEFI clock and entropy adapters, a trust snapshot from Node.js and optional project CA files. No system SDK, extra package or download is required at build time.

@@ -1,3 +1,4 @@
+import { onlineURL, checkURL } from './remote.js'
 import { lengthCode, geometryCode } from './lengths.js'
 import { edgeIndex, resetEdges } from './borders.js'
 import { fieldNode } from './dynamic.js'
@@ -29,6 +30,13 @@ function asset(ctx, value, el, node) {
       ctx.source.fail(el, 'Use a cursor up to 60 × 60 with the hotspot inside the image.')
     ctx.build.features.add('CURSOR_IMAGES')
     return '&' + id
+  }
+  if (value.type === 'image' && onlineURL(value.path)) {
+    checkURL(ctx, el, value.path)
+    const walls = ctx.build.wallpapers
+    if (!walls.has(value.path)) walls.set(value.path, walls.size)
+    if (walls.size > 2) ctx.source.fail(el, 'Use at most two remote background URLs in a project.')
+    return `picture_wall(${walls.get(value.path)},${ctx.source.literal(value.path, el)}, action)`
   }
   if (value.type === 'image') return '&' + picture(ctx, { loc: el.loc, value: { content: value.path } })
   const build = ctx.build,

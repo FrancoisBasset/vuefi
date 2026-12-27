@@ -219,7 +219,7 @@ test('unsupported syntax and invalid types fail with source locations', async (t
     [sfc('', '<iframe/>'), /local src/],
     [sfc('', '<p>\u{10ffff}</p>'), /Unsupported character/],
     [sfc('', '<main><p v-else/></main>'), /after v-if/],
-    [sfc('', '<img src="https://example.com/image.png"/>'), /local/],
+    [sfc('', '<img src="ftp://example.com/image.png"/>'), /local/],
     [sfc('', '<p/>', 'p { padding: 20parsec }'), /pixels/],
     [sfc('', '<p/>', 'p { opacity: 1.1 }'), /opacity/],
     [sfc('', '<p/>', 'p:no-such-state {color:#333}'), /selector/],

@@ -197,6 +197,9 @@ static int network_update(int ms) {
 }
 #if USE_WEB
 #include "client.h"
+#if USE_REMOTE
+#include "remote.h"
+#endif
 #endif
 #if USE_ASYNC
 #include "task.h"
@@ -209,6 +212,9 @@ static int network_step(int ms) {
     changed |= network_update(ms);
 #if USE_WEB
     web_poll(ms);
+#if USE_REMOTE
+    changed |= remote_step();
+#endif
 #endif
 #if USE_ASYNC
     changed |= async_step();

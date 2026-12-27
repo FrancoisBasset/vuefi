@@ -18,7 +18,11 @@ function textCapacity(build, entry) {
   let limit = 255
   for (const file of files) {
     const source = build.load(file)
-    if (/\bfetch\s*\(/.test(source.script)) {
+    if (
+      /\bfetch\s*\(/.test(source.script) ||
+      /https?:\/\//i.test(source.style?.source ?? '') ||
+      /<(?:img|video|audio)\b[^>]*(?:(?:v-bind)?:src\s*=|https?:\/\/)/i.test(source.template.loc.source)
+    ) {
       build.networkText = true
       limit = Math.max(limit, 1023)
     }
@@ -92,6 +96,8 @@ export function compile(project, { check = false, mediaCache, editable = false, 
     mediaGroups: 0,
     movies: 0,
     pictureCount: 0,
+    onlineImages: 0,
+    wallpapers: new Map(),
     bitmapCount: 0,
     images: new Map(),
     imageShapes: new Map(),
@@ -138,6 +144,17 @@ export function compile(project, { check = false, mediaCache, editable = false, 
   const repeated = Math.min(16 - build.players, build.repeatedPlayers)
   if (build.repeatedPlayers && !repeated)
     throw new Error('Reserve at least one of the 16 media players for v-for.')
+  const onlinePictures = Math.min(4, build.onlineImages)
+  const remotePictures = onlinePictures + build.wallpapers.size
+  if (remotePictures) {
+    build.features.add('REMOTE')
+    build.features.add('ANIMATION')
+    build.features.add('VOLUMES')
+  }
+  if (build.features.has('REMOTE')) {
+    build.features.add('NETWORK')
+    build.features.add('WEB')
+  }
   if (build.features.has('WEB')) build.features.add('TLS')
   if (build.features.has('OUTPUTS')) build.features.add('MEDIA')
   if (build.features.has('VOLUMES')) build.features.add('STORAGE')
@@ -147,6 +164,8 @@ export function compile(project, { check = false, mediaCache, editable = false, 
     'NETWORK',
     'ASYNC',
     'WEB',
+    'REMOTE',
+    'REMOTE_MEDIA',
     'JSON',
     'TLS',
     'LOOPS',
@@ -265,8 +284,10 @@ export function compile(project, { check = false, mediaCache, editable = false, 
       '#define VIDEO_MAX_PIXELS ' + maxPixels,
       '#define VIDEO_MAX_FPS ' + maxFps,
       '#define MEDIA_SECONDS ' + timeLimit,
-      '#define PICTURE_COUNT ' + build.pictureCount,
-      '#define BITMAP_COUNT ' + build.bitmapCount,
+      '#define REMOTE_PICTURES ' + onlinePictures,
+      '#define REMOTE_WALLS ' + build.wallpapers.size,
+      '#define PICTURE_COUNT ' + (build.pictureCount + remotePictures),
+      '#define BITMAP_COUNT ' + (build.bitmapCount + remotePictures),
       '#include "base.h"',
       '#include "reactive.h"',
       '#include "media.h"',
@@ -362,7 +383,7 @@ export function compile(project, { check = false, mediaCache, editable = false, 
     checks,
     styleValues: build.styleValues,
     attachments: build.attachments,
-    wuffs: build.bitmapCount > 0 || build.features.has('MJPEG'),
+    wuffs: build.bitmapCount + remotePictures > 0 || build.features.has('MJPEG'),
     mp3: build.features.has('MP3'),
     vorbis: build.features.has('VORBIS'),
     aac: build.features.has('AAC'),

@@ -298,6 +298,9 @@ Status efi_main(Handle handle, System *system) {
     if (!fault) app_unmount();
 #if USE_NETWORK
 #if USE_WEB
+#if USE_REMOTE
+    remote_shutdown();
+#endif
     web_shutdown();
 #endif
     network_disconnect();

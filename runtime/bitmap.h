@@ -8,6 +8,10 @@ typedef struct {
     u64 key;
     u16 path[TEXT_CAP];
     Text error;
+#if REMOTE_PICTURES || REMOTE_WALLS
+    NetSource *remote;
+    int loading;
+#endif
     const Image *source, *current;
     Image bitmap;
 #if BITMAP_COUNT
@@ -67,26 +71,28 @@ static Text read_bitmap(Reader *r, Image *target, int id) {
     *target = (Image){w, height, pixels};
     return 0;
 }
+static Text open_gif(Text path, PictureSlot *p, int id, Reader *source) {
+    Gif *g = gif_alloc(id);
+    if (!g) return L"GIF decoder unavailable";
+    memset(g, 0, sizeof(*g));
+    if (source) g->reader = *source;
+    g->id = id;
+    Text error = gif_first(g, id, path);
+    if (error) {
+        if (g->data) bitmap_free(g->data);
+        gif_destroy(g);
+        return error;
+    }
+    p->bitmap = (Image){g->width, g->height, g->data};
+    if (g->animated)
+        p->motion = g;
+    else
+        gif_destroy(g);
+    return 0;
+}
 static Text open_bitmap(Text path, PictureSlot *p, int id) {
     Image *target = &p->bitmap;
-    if (valid_file(path, L"gif")) {
-        Gif *g = gif_alloc(id);
-        if (!g) return L"GIF decoder unavailable";
-        memset(g, 0, sizeof(*g));
-        g->id = id;
-        Text error = gif_first(g, id, path);
-        if (error) {
-            if (g->data) bitmap_free(g->data);
-            gif_destroy(g);
-            return error;
-        }
-        *target = (Image){g->width, g->height, g->data};
-        if (g->animated)
-            p->motion = g;
-        else
-            gif_destroy(g);
-        return 0;
-    }
+    if (valid_file(path, L"gif")) return open_gif(path, p, id, 0);
     int jpg = valid_file(path, L"jpg") || valid_file(path, L"jpeg"), png = valid_file(path, L"png");
     if (!jpg && !png && !valid_file(path, L"bmp")) return L"Use an absolute BMP, PNG, GIF or JPEG path";
     Reader r;
@@ -101,13 +107,25 @@ static void release_picture(PictureSlot *p) {
     gif_destroy(p->motion);
     if (p->bitmap.rgba) bitmap_free(p->bitmap.rgba);
 #endif
+#if REMOTE_PICTURES || REMOTE_WALLS
+    remote_release(p->remote);
+#endif
     memset(p, 0, sizeof(*p));
 }
+#if REMOTE_PICTURES || REMOTE_WALLS
+#include "net/picture.h"
+#endif
 static void picture_begin(void) {
+#if REMOTE_PICTURES
+    picture_queued = 0;
+#endif
     for (int i = 0; i < PICTURE_COUNT; i++)
         pictures[i].active = 0;
 }
 static void picture_end(void) {
+#if REMOTE_PICTURES
+    commit_pictures();
+#endif
     for (int i = 0; i < PICTURE_COUNT; i++)
         if (!pictures[i].active && pictures[i].key) release_picture(pictures + i);
 }
@@ -159,6 +177,9 @@ static const Image *picture_source(u64 key) {
 static int picture_info(u64 key, int field) {
     PictureSlot *p = picture_by_key(key);
     if (!p || !p->current || p->error) return 0;
+#if REMOTE_PICTURES
+    if (p->loading) return 0;
+#endif
     return field == 0 ? p->current->width : field == 1 ? p->current->height : 1;
 }
 #if BITMAP_COUNT

@@ -4,51 +4,20 @@ import https from 'node:https'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import http from 'node:http'
-import { once } from 'node:events'
+
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { machine } from '../src/qemu.js'
-import { build } from '../src/build.js'
+
 import { scratch, example } from './support.js'
 import { demoServer } from '../src/dev/demo.js'
 import { pollRequests, closeRequests } from '../src/dev/network.js'
 import { setTimeout as delay } from 'node:timers/promises'
-import { openVM } from './ovmf.js'
 
 if (process.argv.includes('--capture')) process.env.VUEFI_CAPTURE_DIR = path.resolve('dist', 'captures')
-const plain = process.argv.includes('--tls-only') ? test.skip : test
-async function listen(t, server) {
-  server.listen(0, '127.0.0.1')
-  await once(server, 'listening')
-  t.after(() => {
-    server.closeAllConnections()
-    server.close()
-  })
-  return 'http://10.0.2.2:' + server.address().port
-}
-async function boot(t, source, tag, network = {}, background = 0x101e29, ca) {
-  const project = await scratch(t, source)
-  if (ca) await fs.writeFile(path.join(project, 'trust.pem'), ca)
-  await fs.writeFile(
-    path.join(project, 'vuefi.config.json'),
-    JSON.stringify({
-      network: {
-        timeout: 12000,
-        dhcp: false,
-        ip: '10.0.2.42',
-        netmask: '255.255.255.0',
-        gateway: '10.0.2.2',
-        dns: '10.0.2.3',
-        ...network
-      }
-    })
-  )
-  const { iso } = await build(project)
-  const vm = machine(iso, ['-display', 'none', '-qmp', 'stdio', '-monitor', 'none'], 'usb', 'nat')
-  // Advancing the guest clock exercises expiry without changing the host.
-  if (ca) vm.args.push('-rtc', 'base=' + new Date(Date.now() + 36 * 3600000).toISOString().slice(0, 19))
-  return openVM(t, vm, { name: tag, background, media: 'usb', project })
-}
+import { listen, boot } from './net-fixture.js'
+const assets = process.argv.includes('--assets-only') || process.argv.includes('--stream-only')
+const tls = assets ? test.skip : test
+const plain = process.argv.includes('--tls-only') || assets ? test.skip : test
 const screen = `</script>
 <template><main><h1>VueFI · HTTP</h1>
 <p>{{ note }}</p>
@@ -358,7 +327,7 @@ async function issue(t) {
   return { ca: await read('test.pem'), main, rsa, wrong, unknown, expired }
 }
 
-test(
+tls(
   'OVMF · verified TLS 1.2 and 1.3, wrong host, unknown issuer, invalid dates and HTTPS downgrade',
   { timeout: 140000 },
   async (t) => {
@@ -456,7 +425,7 @@ if (process.argv.includes('--public'))
     await verify(vm, 'public-https')
   })
 
-test(
+tls(
   'OVMF · weather starter receives a local sample and can switch to public HTTPS',
   { timeout: 140000 },
   async (t) => {
@@ -491,3 +460,6 @@ test(
     if (process.argv.includes('--public')) await press('paris', 0xca7f7d)
   }
 )
+
+if (!process.argv.includes('--tls-only') && !process.argv.includes('--stream-only'))
+  await import('./remote.qemu.js')

@@ -93,6 +93,9 @@ EXPORT(unmount) void unmount(void) {
     if (!fault) app_unmount();
 #if USE_NETWORK
 #if USE_WEB
+#if USE_REMOTE
+    remote_shutdown();
+#endif
     web_shutdown();
 #endif
     network_disconnect();

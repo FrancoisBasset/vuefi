@@ -1,3 +1,4 @@
+import { localGIF, onlineSource } from './remote.js'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileFormats, directFormat, includeReader } from './formats.js'
@@ -81,7 +82,7 @@ export function templateRef(ctx, id, list = false) {
       : { clips: new Set(), requested: false }
   if (list) {
     const target = found[0]
-    const animated = target.tag === 'img' && /\.gif$/i.test(attr(target, 'src')?.value?.content)
+    const animated = target.tag === 'img' && localGIF(attr(target, 'src')?.value?.content)
     if (!isPlayer(target) && !animated)
       ctx.source.fail(
         id,
@@ -104,7 +105,7 @@ export function templateRef(ctx, id, list = false) {
       waveform,
       hasTracks: found[0].children.some((c) => c.tag === 'track')
     }
-  if (found[0].tag === 'img' && /\.gif$/i.test(attr(found[0], 'src')?.value?.content))
+  if (found[0].tag === 'img' && localGIF(attr(found[0], 'src')?.value?.content))
     return { ...player(ctx), tag: 'video', animated: true }
   const code = ctx.build.id('element')
   ctx.build.globals.push(`static u64 ${code};`)
@@ -115,7 +116,12 @@ export function templateRef(ctx, id, list = false) {
     (tag === 'input' &&
       !['submit', 'reset', 'button', 'image'].includes(attr(found[0], 'type')?.value?.content))
   const fileImage =
-    tag === 'img' && found[0].props.some((p) => p.name === 'bind' && p.arg?.content === 'file')
+    tag === 'img' &&
+    (found[0].props.some((p) => p.name === 'bind' && p.arg?.content === 'file') ||
+      onlineSource(
+        ctx,
+        found[0].props.find((p) => p.name === 'src' || (p.name === 'bind' && p.arg?.content === 'src'))
+      ))
   return { type: 'element', ref: true, code, tag, context, field, fileImage }
 }
 export function peakAt(ctx, call) {
