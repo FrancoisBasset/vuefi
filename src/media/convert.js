@@ -361,7 +361,15 @@ export async function embedMedia(clips, dir, stage, storage, preview, attachment
       try {
         const prepared = await encodeMovie(file, media, stage)
         file = prepared.file
-        media.prepared = { ...prepared, fail: media.fail, id, video: true, ext: 'mp4', ranged: true }
+        media.prepared = {
+          ...prepared,
+          fail: media.fail,
+          id,
+          video: true,
+          ext: 'mp4',
+          ranged: true,
+          converted: true
+        }
         media.size = prepared.size
         media.ranged = true
         media.ext = 'mp4'

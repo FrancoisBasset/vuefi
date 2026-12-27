@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.87.1 · Films dont le son commence avant la première image
+
+Lors de la conversion H.264, VueFI affiche la première image dès le début du son et conserve les horodatages des images suivantes. Les conversions de l’ancienne version sont régénérées au premier lancement. Si le lecteur refuse le MP4 converti, le diagnostic identifie ce fichier et ne conseille plus de retirer un attribut `direct` absent.
+
 ## 0.87.0 · Réveil des codecs HD Audio et connexions IPv4 et IPv6
 
 Le pilote vérifie l’état réel du codec après la dernière attente et distingue un refus de réveil d’un dépassement de délai. Un composant déjà actif continue immédiatement. Le [test de routage](test/routes.c) couvre les délais de 0, 10, 64 et 200 ms, le refus explicite et le retour aux réglages d’origine après un échec.

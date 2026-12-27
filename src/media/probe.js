@@ -148,6 +148,12 @@ export async function checkDirect(checks, data, input, ranges) {
         if (!(e instanceof WebAssembly.RuntimeError)) throw e
         error = 'The decoder could not read this source'
       }
+      if (entry.converted) {
+        entry.fail(
+          `The player could not open the converted MP4 (${error}). Check the source timestamps and retry with a fresh .vuefi/films cache.`
+        )
+        continue
+      }
       entry.fail(
         error +
           (entry.onMovie

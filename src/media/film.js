@@ -10,6 +10,9 @@ import { extent, writePayload } from './extent.js'
 import { videoLimit, partSize, partSuffix, manifest } from './parts.js'
 import { movieSeconds } from './profile.js'
 
+// Do not reuse movies encoded before both tracks were anchored at time zero.
+const conversionVersion = 2
+
 async function localFolder(dir) {
   try {
     await fs.mkdir(dir, { mode: 0o700 })
@@ -26,7 +29,10 @@ async function identity(file) {
 
 async function encode(input, file, media, stage) {
   const { fps, width, height, duration, audio } = media
-  const filter = `scale=${width}:${height}:flags=lanczos,setsar=1,fps=${fps},format=yuv420p`
+  // Match aresample:first_pts=0 below. If audio starts first, hold the
+  // first picture until its timestamp. A plain PTS reset would shift every
+  // following picture, and an empty MP4 edit is unsupported by the player.
+  const filter = `scale=${width}:${height}:flags=lanczos,setsar=1,fps=${fps}:start_time=0,format=yuv420p`
   const args = [
     '-nostdin',
     '-xerror',
@@ -121,7 +127,15 @@ export async function encodeMovie(source, media, stage = () => {}) {
   const before = await identity(source)
   const key = createHash('sha256')
     .update(
-      JSON.stringify([1, source, before, media.width, media.height, media.fps, process.env.VUEFI_FFMPEG])
+      JSON.stringify([
+        conversionVersion,
+        source,
+        before,
+        media.width,
+        media.height,
+        media.fps,
+        process.env.VUEFI_FFMPEG
+      ])
     )
     .digest('hex')
   const file = path.join(dir, key + '.mp4')
