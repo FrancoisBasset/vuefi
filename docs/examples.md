@@ -1,10 +1,10 @@
 # Applications pour apprendre
 
-## Les 24 applications sur une seule ISO
+## Les 25 applications sur une seule ISO
 
-Depuis le dépôt, exécutez `npm ci` puis `npm run showcase` avec FFmpeg et ffprobe installés. L’image hybride se trouve dans `tools/showcase/dist/vuefi.iso`. Pour la lancer sur une clé USB virtuelle dans QEMU avec OVMF, utilisez `npm run showcase -- --run`. Le dossier `tools/showcase/dist/EFI` peut aussi être copié **en entier** sur un volume FAT32 préparé pour [le démarrage UEFI](uefi.md). Il contient le menu, les 24 applications, quatre utilitaires et les ressources de la bibliothèque.
+Depuis le dépôt, exécutez `npm ci` puis `npm run showcase` avec FFmpeg et ffprobe installés. L’image hybride se trouve dans `tools/showcase/dist/vuefi.iso`. Pour la lancer sur une clé USB virtuelle dans QEMU avec OVMF, utilisez `npm run showcase -- --run`. Le dossier `tools/showcase/dist/EFI` peut aussi être copié **en entier** sur un volume FAT32 préparé pour [le démarrage UEFI](uefi.md). Il contient le menu, les 25 applications, quatre utilitaires et les ressources de la bibliothèque.
 
-Dans [le menu](../tools/showcase/App.vue), choisissez un onglet avec **F1**, **F2** ou **F3**, puis une application avec **1** à **8**. Les flèches changent de page. Tab et Entrée ou la souris fonctionnent aussi. **Échap** revient au menu quand aucun dialogue ni écran plein format n’est ouvert. Essayez **F1 puis 2** pour la vidéo, **F1 puis 3** pour le son et **F1 puis 7** pour le jeu.
+Dans [le menu](../tools/showcase/App.vue), choisissez un onglet avec **F1**, **F2** ou **F3**, puis une application avec **1** à **8**. Les flèches changent de page. **F4** ouvre directement [Cue Studio](studio.md) depuis les trois pages. Tab et Entrée ou la souris fonctionnent aussi. **Échap** revient au menu quand aucun dialogue ni écran plein format n’est ouvert. Essayez **F1 puis 2** pour la vidéo, **F1 puis 3** pour le son et **F1 puis 7** pour le jeu.
 
 ![La galerie principale sous OVMF, onglet des médias et jeux](images/showcase.png)
 
@@ -12,6 +12,7 @@ Dans [le menu](../tools/showcase/App.vue), choisissez un onglet avec **F1**, **F
 
 | Modèle | À essayer |
 | --- | --- |
+| [studio](../examples/studio/App.vue) | **F1** lit le film. Déplacez la tête de lecture sur la forme d’onde, appuyez sur **F2**, nommez un repère puis validez avec Entrée. [Guide du studio](studio.md). FFmpeg requis. |
 | [minimal](../examples/minimal/App.vue) | Un champ, un bouton, un titre réactif et aucun CSS. |
 | [departure](../examples/departure/App.vue) | **F4** passe ou rejoue l’introduction, **M** active le son si disponible. Choisissez ensuite un des deux utilitaires EFI. FFmpeg requis. |
 | [pulse](../examples/pulse/App.vue) | **Espace** fige la courbe des intervalles de rendu. Cliquez sur un point pour le mesurer. **R** remet les mesures à zéro. |

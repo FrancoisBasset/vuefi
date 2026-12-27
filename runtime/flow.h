@@ -354,7 +354,7 @@ static void size_flex(int i, int w, int h, int fixed) {
 // Resolve widths before vertical placement so wrapping can change row height.
 static void size_children(int i, int fixed) {
     Node *n = nodes + i;
-#if USE_INTRINSIC
+#if USE_INTRINSIC || USE_GRID
     n->reflow = 0;
 #endif
     Style *s = &n->s;
@@ -408,7 +408,7 @@ static void size_children(int i, int fixed) {
 // second pass inside place_line would double the work at each level.
 static void size_branch(int i, int fixed) {
     size_children(i, fixed);
-#if USE_INTRINSIC
+#if USE_INTRINSIC || USE_GRID
     for (int child = i + 1; child < nodes[i].end; child++) {
         if (nodes[child].reflow) size_children(child, 1);
     }

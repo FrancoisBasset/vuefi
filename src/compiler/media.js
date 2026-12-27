@@ -67,6 +67,11 @@ export function templateRef(ctx, id, list = false) {
   visit(ctx.source.template)
   if (list && !found.length) return null
   if (found.length !== 1) ctx.source.fail(id, `Use ref="${id.name}" on exactly one element.`)
+  // Expressions can precede or follow the media binding. Keep a shared
+  // request and link every source variant to it as the template is lowered.
+  const waveform = found[0].props.some((p) => p.name === 'bind' && p.arg?.content === 'file')
+    ? null
+    : { clips: new Set(), requested: false }
   if (list) {
     const target = found[0]
     const animated = target.tag === 'img' && /\.gif$/i.test(attr(target, 'src')?.value?.content)
@@ -80,12 +85,18 @@ export function templateRef(ctx, id, list = false) {
       group: ++ctx.build.mediaGroups,
       ref: true,
       tag: animated ? 'video' : target.tag,
+      waveform,
       animated,
       hasTracks: target.children.some((c) => c.tag === 'track')
     }
   }
   if (isPlayer(found[0]))
-    return { ...player(ctx), tag: found[0].tag, hasTracks: found[0].children.some((c) => c.tag === 'track') }
+    return {
+      ...player(ctx),
+      tag: found[0].tag,
+      waveform,
+      hasTracks: found[0].children.some((c) => c.tag === 'track')
+    }
   if (found[0].tag === 'img' && /\.gif$/i.test(attr(found[0], 'src')?.value?.content))
     return { ...player(ctx), tag: 'video', animated: true }
   const code = ctx.build.id('element')
@@ -97,6 +108,31 @@ export function templateRef(ctx, id, list = false) {
     (tag === 'input' &&
       !['submit', 'reset', 'button', 'image'].includes(attr(found[0], 'type')?.value?.content))
   return { type: 'element', ref: true, code, tag, context, field }
+}
+export function peakAt(ctx, call) {
+  const player = expr(ctx, call.callee.object)
+  const args = call.arguments
+  if (player.type !== 'player' || player.animated || !player.waveform)
+    ctx.source.fail(
+      call,
+      'Use peakAt() on an audio or video ref with a project src. Files chosen at runtime have no peak index.'
+    )
+  const channel =
+    args.length === 2
+      ? 0
+      : ['both', 'left', 'right'].indexOf(args[2]?.type === 'StringLiteral' ? args[2].value : '')
+  if (args.length < 2 || args.length > 3 || channel < 0)
+    ctx.source.fail(
+      call,
+      "Use peakAt(column, columns) or peakAt(column, columns, 'left' | 'right' | 'both')."
+    )
+  const [col, count] = args.slice(0, 2).map((a) => expect(ctx, a, expr(ctx, a), 'number'))
+  if (args[1].type === 'NumericLiteral' && (args[1].value < 1 || args[1].value > 4096))
+    ctx.source.fail(args[1], 'Use 1 to 4096 waveform columns.')
+  player.waveform.requested = true
+  for (const clip of player.waveform.clips) clip.peaks = true
+  ctx.build.features.add('WAVEFORM')
+  return num(`media_peak_at(&${player.code},${col},${count},${channel})`)
 }
 const captionFields = ['captionTrack', 'captionCount', 'captionLanguage', 'captionLabel', 'cueText']
 export function mediaValue(code, p, video = false) {
@@ -168,7 +204,7 @@ export function mediaAssignment(ctx, object, n) {
   return mediaAction(ctx, object, { property: { type: 'Identifier', name: method } }, [n.right], n)
 }
 
-function clip(ctx, src, video, storage, options) {
+function clip(ctx, src, video, storage, options, waveform) {
   const { source, build } = ctx
   if (!src?.value) source.fail(src, 'Provide a local src="./media.mp4" or a <source> element.')
   if (!src.value.content.startsWith('.'))
@@ -179,7 +215,14 @@ function clip(ctx, src, video, storage, options) {
     ':' +
     (video ? `video:${options.quality}:${options.fps}:${options.compression}:` : 'audio:') +
     file
-  if (build.clips.has(key)) return build.clips.get(key).id
+  function use(entry) {
+    if (waveform) {
+      waveform.clips.add(entry)
+      if (waveform.requested) entry.peaks = true
+    }
+    return entry.id
+  }
+  if (build.clips.has(key)) return use(build.clips.get(key))
   const fail = (message) => source.fail(src, message)
   try {
     const info = identify(file, video, options)
@@ -189,7 +232,7 @@ function clip(ctx, src, video, storage, options) {
     if (info.compression === 'jpeg') build.features.add('MJPEG')
     build.clips.set(key, { file, id, fail, storage, ...info })
     build.dependencies.add(file)
-    return id
+    return use(build.clips.get(key))
   } catch (e) {
     fail(e.message)
   }
@@ -199,6 +242,7 @@ export function compileMedia(ctx, el, node, picture) {
     video = el.tag === 'video'
   if (video) build.features.add('VIDEO')
   const ref = attr(el, 'ref')
+  const waveform = ref && ctx.vars.get(ref.value?.content)?.waveform
   let v,
     group = 0
   if (ctx.loop) {
@@ -287,7 +331,10 @@ export function compileMedia(ctx, el, node, picture) {
   } else if (dynamicSrc) {
     const choose = (n) => {
       if (n.type === 'StringLiteral')
-        return '&' + clip(ctx, { value: { content: n.value }, loc: dynamicSrc.loc }, video, storage, options)
+        return (
+          '&' +
+          clip(ctx, { value: { content: n.value }, loc: dynamicSrc.loc }, video, storage, options, waveform)
+        )
       if (n.type !== 'ConditionalExpression')
         source.fail(dynamicSrc, "Use :src=\"active ? './a.mp4' : './b.mp4'\".")
       return `(${expect(ctx, n.test, expr(ctx, n.test), 'boolean')}?${choose(n.consequent)}:${choose(n.alternate)})`
@@ -297,7 +344,7 @@ export function compileMedia(ctx, el, node, picture) {
     let id, reason
     for (const src of staticSrc ? [staticSrc] : sources) {
       try {
-        id = clip(ctx, src, video, storage, options)
+        id = clip(ctx, src, video, storage, options, waveform)
         break
       } catch (e) {
         reason = e

@@ -150,7 +150,7 @@ button {
 aside button { width: 100%; }
 .row button { width: 86px; }
 button:hover { background: #e2eee7; }
-button:disabled { color: #828981; background: #eeeee7; }
+button:disabled { color: #636b63; background: #eeeee7; opacity: 1; }
 .primary { background: #185948; color: white; border-width: 0; font-weight: bold; }
 .primary:hover { background: #297462; }
 .clip { text-align: left; cursor: grab; }

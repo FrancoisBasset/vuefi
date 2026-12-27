@@ -90,18 +90,40 @@ function imageValue(ctx, p) {
   return '&' + picture(ctx, p)
 }
 export function mediaQuery(query, fail) {
-  return query
-    .split(/\s+and\s+/i)
+  function feature(term) {
+    if (['screen', 'all'].includes(term)) return '1'
+    const orientation = /^\(\s*orientation\s*:\s*(portrait|landscape)\s*\)$/.exec(term)
+    if (orientation)
+      return orientation[1] === 'portrait' ? '(sys.height>=sys.width)' : '(sys.width>sys.height)'
+    const match =
+      /^\(\s*(?:(min|max)-)?(width|height|aspect-ratio)\s*:\s*(\d{1,5})(px|\s*\/\s*(\d{1,5}))\s*\)$/.exec(
+        term
+      )
+    if (!match)
+      fail('Use a screen width, height, aspect ratio or orientation, for example (min-width: 800px).')
+    const [, bound, dimension, a, unit, b] = match
+    const op = bound === 'min' ? '>=' : bound === 'max' ? '<=' : '=='
+    if (dimension === 'aspect-ratio') {
+      if (!Number(a) || !Number(b)) fail('Use two positive numbers, for example (min-aspect-ratio: 16/9).')
+      return `((u64)sys.width*${Number(b)}${op}(u64)sys.height*${Number(a)})`
+    }
+    if (unit !== 'px') fail('Use px for screen dimensions.')
+    return `(sys.${dimension}${op}${Number(a)})`
+  }
+  // Commas separate alternatives. A "not" inverts the entire conjunction.
+  const tests = query
+    .toLowerCase()
+    .split(',')
     .map((raw) => {
-      const term = raw.trim()
-      if (['screen', 'all'].includes(term)) return '1'
-      if (term === '(orientation: portrait)') return '(sys.height>=sys.width)'
-      if (term === '(orientation: landscape)') return '(sys.width>sys.height)'
-      const match = /^\(\s*(min|max)-(width|height)\s*:\s*(\d{1,5})px\s*\)$/.exec(term)
-      if (!match) fail('Use a screen width, height or orientation, for example (min-width: 800px).')
-      return `(sys.${match[2]}${match[1] === 'min' ? '>=' : '<='}${Number(match[3])})`
+      const q = raw.trim()
+      const expr = q
+        .replace(/^(not|only)\s+/, '')
+        .split(/\s+and\s+/)
+        .map((term) => feature(term.trim()))
+        .join('&&')
+      return /^not\s/.test(q) ? `(!(${expr}))` : `(${expr})`
     })
-    .join('&&')
+  return '(' + tests.join('||') + ')'
 }
 function srcset(ctx, p, fallback) {
   if (p?.type !== 6 || !p.value) ctx.source.fail(p, 'Use a static srcset.')

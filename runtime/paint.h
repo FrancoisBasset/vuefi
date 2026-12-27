@@ -416,10 +416,6 @@ static void paint(void) {
 #endif
                 if (n->image)
                 draw_picture(n);
-            if (n->disabled)
-                for (int j = max_i(0, y); j < min_i(sys.height, y + n->h); j++)
-                    for (int k = max_i(0, n->x); k < min_i(sys.width, n->x + n->w); k++)
-                        dot(k, j, 0xffffff, 115);
             if (i == focus && n->interactive) draw_focus(n, y);
         }
 #if USE_COMPOSITE

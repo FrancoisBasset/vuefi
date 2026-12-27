@@ -142,3 +142,27 @@ test('invalid grids fail with a source diagnostic and out-of-range placement sto
   const ui = await preview(dir)
   assert.match(ui.fault(), /32 columns/)
 })
+
+test('auto rows relay their final height to stretched columns and nested grids', async (t) => {
+  const dir = await scratch(
+    t,
+    `<script setup>const tall=ref(false)</script>
+  <template><main @keydown.f1="tall=!tall"><section>
+    <div id="size" :style="{height:tall?230:150}"/>
+    <article><p id="top">Top</p><div class="space"/><p id="bottom">Bottom</p></article>
+    <aside><div/><div id="half"/></aside>
+  </section></main></template>
+  <style>main{padding:0}section{display:grid;grid-template-columns:repeat(3,1fr)}
+    .space{flex:1}article{padding:5px}aside{display:grid;grid-template-rows:1fr 1fr}
+  </style>`
+  )
+  const ui = await preview(dir, 480, 320)
+  for (const height of [150, 230, 150]) {
+    const bottom = ui.id('bottom'),
+      half = ui.id('half')
+    assert.equal(bottom.y + bottom.h, height - 5)
+    assert.equal(half.y, height / 2)
+    assert.equal(half.h, height / 2)
+    ui.app.key(65547)
+  }
+})

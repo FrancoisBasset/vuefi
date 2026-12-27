@@ -59,7 +59,7 @@ Les balises de structure créent des boîtes dans l’arbre de rendu. D’autres
 | `svg` | 🟡 | [Formes, groupes et tracés réactifs](#svg). |
 | `math` | 🟡 | [MathML de présentation](#mathml). |
 | `video` | 🟡 | [Lecture native](media.md) d’un média préparé pendant la compilation ou [d’un AVI Motion JPEG](avi.md) sur disque. |
-| `audio` | ⚠️ | [Lecteurs et mixage](audio.md). La sortie dépend d’un contrôleur compatible. |
+| `audio` | ⚠️ | [Lecteurs et mixage](audio.md), [crêtes des pistes préparées avec `peakAt`](studio.md). La sortie dépend d’un contrôleur compatible. |
 | `track` | 🟡 | Jusqu’à 8 pistes WebVTT locales, sélection, langue et libellé. Texte simple sans chevauchement. |
 | `iframe` | 🟡 | [Vue locale compilée](documents.md#fichiers-et-métadonnées) avec événements isolés. Mémoire partagée avec l’application. |
 | `embed`, `object`, `param` | 🟡 | Texte, image, vue ou média local, repli sans `data` et paramètres de composant. Aucun greffon. |
@@ -148,7 +148,7 @@ Les règles restent locales à chaque composant. [Guide avec un thème interacti
 | `:enabled`, `:disabled`, `:checked`, `:valid`, `:invalid`, `:required`, `:optional`, `:read-only`, `:read-write`, `:open` | ✅ | États des contrôles. |
 | `:is`, `:not`, `:where` | 🟡 | Listes sans combinateur interne. |
 | `--nom`, `var()`, `!important` | 🟡 | Cascade, héritage, repli et variantes connues du compilateur. |
-| `@media`, `@font-face`, `@keyframes` | 🟡 | Dimensions et orientation de la surface, polices locales et animations. |
+| `@media`, `@font-face`, `@keyframes` | 🟡 | Dimensions, rapport largeur/hauteur et orientation de la surface, alternatives séparées par une virgule, polices locales et animations. |
 | `:has` | 🟡 | [Relations entre éléments](relations.md), quatre combinateurs, 64 étapes par application, sans imbrication. |
 | `:in-range`, `:out-of-range`, `:placeholder-shown` | ✅ | [Bornes des champs et affichage de l’aide](relations.md#états-utiles). |
 | `::before`, `::after` | 🔴 | Pas de pseudo-éléments. |

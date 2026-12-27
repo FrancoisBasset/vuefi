@@ -157,6 +157,7 @@ Dans le script, utilisez `film.value.play()`. Dans le template, `film.play()` es
 - `volume`, `muted`, `loop`, `playbackRate`, `currentTime` et `currentTimeMs` sont modifiables. Les quatre premiers disposent aussi de `setVolume(n)`, `setMuted(bool)`, `setLoop(bool)` et `setPlaybackRate(n)`.
 - `videoWidth`, `videoHeight`, `frameRate` et `frameCount` décrivent les images du lecteur. `frameRateNumerator` et `frameRateDenominator` permettent de retrouver la cadence exacte des AVI. `currentFrame` est l’indice courant, à partir de zéro. Ces propriétés en lecture seule renvoient zéro en l’absence de vidéo chargée.
 - `playing`, `paused`, `ended`, `fullscreen`, `duration`, `durationMs`, `audioAvailable` et `error` sont en lecture seule.
+- `peakAt(i, colonnes, 'left')` lit la crête d’une portion de la piste préparée à la compilation. Contrairement aux indicateurs instantanés `peakLeft` et `peakRight`, cette valeur sert à dessiner la piste entière même à l’arrêt. [Forme d’onde et repères dans Cue Studio](studio.md).
 - Événements disponibles `@loadedmetadata`, `@play`, `@pause`, `@ended`, `@timeupdate`, `@seeking`, `@seeked`, `@volumechange`, `@ratechange` et `@error`. Par exemple, `@timeupdate="ms = $event.currentTimeMs"` met à jour une ref environ quatre fois par seconde. Les événements identiques sont regroupés par rendu. En boucle, la lecture repart sans événement de fin.
 
 ## Lecteurs dans une boucle

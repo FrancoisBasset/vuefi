@@ -7,7 +7,7 @@ const apps = [
   { name: 'Field kit', note: 'Forms, graphics and tables', tint: '#90e3c4' },
   { name: 'First light', note: 'Video, sound and captions', tint: '#9ac6ef' },
   { name: 'Field radio', note: 'Stereo ambience and levels', tint: '#e9c688' },
-  { name: 'Media library', note: 'VFM, WAV and BMP files', tint: '#c4b8ff' },
+  { name: 'Media library', note: 'Films, photos and sound', tint: '#c4b8ff' },
   { name: 'Landscapes', note: 'Zoom, rotate and pan', tint: '#e8a299' },
   { name: 'Ink & paper', note: 'Brushes and shapes', tint: '#90e3c4' },
   { name: 'Firefly ferry', note: 'A game on a Canvas', tint: '#e9c688' },
@@ -68,6 +68,7 @@ function shortcut(key) {
     @keydown.f1="page = 0"
     @keydown.f2="page = 1"
     @keydown.f3="page = 2"
+    @keydown.f4="uefi.launch('/EFI/studio.efi')"
     @keydown.left.prevent="page = (page + 2) % 3"
     @keydown.right.prevent="page = (page + 1) % 3"
   >
@@ -80,7 +81,8 @@ function shortcut(key) {
         <h1>VueFI</h1>
         <p>App gallery</p>
         <div class="space" />
-        <p class="badge">24 APPS / UEFI x64</p>
+        <p class="badge">25 APPS / UEFI x64</p>
+        <button class="studio" @click="uefi.launch('/EFI/studio.efi')">F4 · Cue Studio</button>
       </header>
       <nav>
         <button
@@ -171,6 +173,11 @@ button {
 nav button {
   flex: 1;
   font-weight: bold;
+}
+.studio {
+  font-weight: bold;
+  background: #373133;
+  color: #ffba89;
 }
 button:hover {
   background: #314059;

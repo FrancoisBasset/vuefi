@@ -266,6 +266,10 @@ export function cascade(ctx, el, a, node, kind, inherited, root, type) {
   const entries = []
   const tag = el.styleTag || el.tag
   const base = defaults(kind, root, tag, type)
+  // Dim controls on their actual surface. A CSS opacity overrides this
+  // default, and nested labels and icons inherit the same alpha once.
+  // A rich option is part of the select and has its own popup renderer.
+  if (['button', 'input', 'select', 'textarea'].includes(tag)) base.opacity = `(${node}->disabled?145:255)`
   if (el.formula) Object.assign(base, el.formula.styles)
   if (kind === 'BUTTON') base.hover_bg = 0xe4e4e4
   if ('px' in base) base.pr = base.px

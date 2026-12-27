@@ -556,3 +556,44 @@ test('inherited accent colors paint choice marks, ranges and gauges, with a per-
   ui.click('Change')
   assert.ok(has('bound', 0xf06e4c))
 })
+
+test('screen queries combine exact dimensions, orientation, aspect ratios and alternative breakpoints', async (t) => {
+  const ui = await sheet(
+    t,
+    '<div id="a"/><div id="b"/><div id="c"/>',
+    `
+    div { width:5px; height:10px }
+    @media (max-width: 100px), only screen and (HEIGHT: 320px) and (orientation:landscape) { #a{width:63px} }
+    @media not screen and (min-aspect-ratio: 16 / 9) {
+      @media (aspect-ratio: 3/2) and (min-aspect-ratio: 1/1) { #b{width:84px} }
+    }
+    @media (max-aspect-ratio: 1/1), (width: 479px) { #c{width:91px} }
+  `
+  )
+  assert.deepEqual(
+    ['a', 'b', 'c'].map((n) => ui.id(n).w),
+    [63, 84, 5]
+  )
+  for (const [query, message] of [
+    ['(aspect-ratio: 3/0)', /positive/],
+    ['(height: 1/2)', /Use px/],
+    ['screen,', /screen width/]
+  ]) {
+    const dir = await scratch(
+      t,
+      `<template><main/></template><style>@media ${query}{main{width:1px}}</style>`
+    )
+    assert.throws(() => compile(dir), message)
+  }
+})
+
+test('disabled controls respect opacity, exact theme colors and rounded outlines', async (t) => {
+  const ui = await sheet(
+    t,
+    '<button id="a" disabled>Save</button><input id="b" value="Hello" disabled/><button id="c" disabled>Wait</button>',
+    'main{background:#121212}button,input{width:128px;height:40px;border:0;border-radius:12px;background:#aabbcc}#a:disabled,#b:disabled{background:#224455;opacity:1;color:#cceeff}'
+  )
+  assert.equal(ui.at('a', 0, 0), 0x121212)
+  for (const id of ['a', 'b']) assert.equal(ui.at(id, 20, 5), 0x224455)
+  assert.ok(ui.at('c', 20, 5) < 0xaabbcc)
+})

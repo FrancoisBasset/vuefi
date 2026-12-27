@@ -1530,3 +1530,70 @@ test(
     await waitForFrame(shot, ui, { x, y })
   }
 )
+
+test(
+  'OVMF · Cue Studio plays the movie, scrubs the waveform and adds a named cue on USB',
+  { timeout: 150000 },
+  async (t) => {
+    const { ui, shot, keys, input, move, capture, until, sound } = await boot(
+      t,
+      'studio',
+      0x10181b,
+      'usb',
+      'hda'
+    )
+    const first = await waitForFrame(shot, ui)
+    await capture('studio-start', first)
+    const film = ui.id('film')
+    function changed(frame) {
+      let different = 0
+      for (let y = film.y; y < film.y + film.h; y += 2)
+        for (let x = film.x; x < film.x + film.w; x += 2) {
+          const offset = y * frame.w + x
+          if (first.rgb[offset] !== frame.rgb[offset]) different++
+        }
+      return different > (film.w * film.h) / 100
+    }
+    await keys('f1')
+    await until(changed, 'moving boat')
+    await delay(1100)
+    await keys('f1', 'f6', 'f4')
+    ui.app.key(65552)
+    ui.app.key(65550)
+    assert.ok(ui.find('00:01'))
+    await waitForFrame(shot, ui)
+    await keys('f2', 'r', 'e', 'd', 'ret')
+    ui.app.key(65548)
+    ui.type('red')
+    ui.app.key(13)
+    assert.ok(ui.find('4 / 6') && ui.find('red'))
+    await capture('studio-mark', await waitForFrame(shot, ui))
+    const ruler = ui.id('ruler')
+    const y = ruler.y + 38
+    let x = ruler.x + (ruler.w >> 1)
+    await move(x, y)
+    ui.app.pointer(x, y, 0)
+    await input('mouse_button 1')
+    ui.app.pointer(x, y, 1)
+    assert.equal(ui.id('time').text, '06:00')
+    await waitForFrame(shot, ui, { x, y })
+    x = ruler.x + Math.floor(ruler.w / 4)
+    await move(x, y)
+    ui.app.pointer(x, y, 1)
+    await input('mouse_button 0')
+    ui.app.pointer(x, y, 0)
+    assert.equal(ui.id('time').text, '03:00')
+    await capture('studio-scrub', await waitForFrame(shot, ui, { x, y }))
+    const wav = await sound()
+    const at = wav.indexOf('data') + 8
+    let loud = 0,
+      stereo = 0
+    for (let i = at; i + 3 < wav.length; i += 4) {
+      const l = wav.readInt16LE(i),
+        r = wav.readInt16LE(i + 2)
+      if (Math.abs(l) > 100) loud++
+      if (Math.abs(l - r) > 100) stereo++
+    }
+    assert.ok(loud > 12000 && stereo > 12000, 'stereo surf on the HDA device')
+  }
+)

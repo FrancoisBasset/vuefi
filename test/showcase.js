@@ -7,7 +7,7 @@ import { inspectEFI } from '../src/build.js'
 import { machine } from '../src/qemu.js'
 import { templates } from '../src/scaffold.js'
 import { showcase } from '../tools/gallery.js'
-import { openVM, sameFrame } from './ovmf.js'
+import { openVM, waitForFrame } from './ovmf.js'
 
 const apps = [
   ['widgets', 0xe4e9e9],
@@ -33,7 +33,8 @@ const apps = [
   ['explorer', 0x0b1518],
   ['diagnostics', 0x101520],
   ['game', 0x19172a],
-  ['boot', 0x101725]
+  ['boot', 0x101725],
+  ['studio', 0x10181b]
 ]
 const dist = path.join(showcase, 'dist')
 const efi = path.join(dist, 'EFI')
@@ -67,16 +68,19 @@ test('OVMF · start and return from every app on the same USB image', { timeout:
     ],
     'usb'
   )
-  const { ui, keys, until, capture, screen } = await openVM(t, vm, {
+  const { ui, keys, until, capture, shot } = await openVM(t, vm, {
     name: 'showcase',
     background,
     media: 'usb',
     project: showcase
   })
-  sameFrame(screen, ui)
+  await capture('showcase-usb', await waitForFrame(shot, ui))
   for (const [index, [name, color]] of apps.entries()) {
-    if (index % 8 === 0) await keys('f' + (1 + Math.floor(index / 8)))
-    await keys(String(1 + (index % 8)))
+    if (name === 'studio') await keys('f4')
+    else {
+      if (index % 8 === 0) await keys('f' + (1 + Math.floor(index / 8)))
+      await keys(String(1 + (index % 8)))
+    }
     const frame = await until((f) => f.rgb[0] === color, 'startup of ' + name)
     await capture('app-' + name, frame)
     await keys('esc')

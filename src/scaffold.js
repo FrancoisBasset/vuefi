@@ -32,7 +32,8 @@ export const templates = new Map([
   ['orbits', 'Orbit lab · Canvas, SVG and MathML'],
   ['fieldbook', 'Shoreline trail · slots and a live table'],
   ['forms', 'Flight plan · controls, validation and modal review'],
-  ['cinema', 'First light · video and sound (requires FFmpeg)']
+  ['cinema', 'First light · video and sound (requires FFmpeg)'],
+  ['studio', 'Cue Studio · scrub a waveform and mark video frames (requires FFmpeg)']
 ])
 const examples = fileURLToPath(new URL('../examples/', import.meta.url))
 const names = [...templates.keys()]

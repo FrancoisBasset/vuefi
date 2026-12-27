@@ -215,7 +215,10 @@ typedef struct {
 #endif
     int flow_at, flow_count, limit_h, frozen, basis, natural_width, natural_height;
 #if USE_INTRINSIC
-    int min_content, max_content, block_content, reflow;
+    int min_content, max_content, block_content;
+#endif
+#if USE_INTRINSIC || USE_GRID
+    int reflow;
 #endif
     int viewport, fixed, client_y;
 #if USE_SCROLLING

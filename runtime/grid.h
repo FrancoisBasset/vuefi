@@ -130,8 +130,12 @@ static int grid_size_axis(Node *p, int axis, int n, int available, int prelimina
             Style *child = &a->s;
             int align = align_of(p, a);
             int stretch = !child->height && !ratio_box(a) && (align == STRETCH || align == AUTO_ALIGN);
+            int before = a->h;
             if (stretch || child->height)
                 a->h = height_of(a, size, stretch ? max_i(0, size - margin_y(child)) : a->h);
+            // Auto tracks are resolved after measuring the descendants.
+            // Their final height can make free space or percentages definite.
+            if (!preliminary && a->flow_count && before != a->h) a->reflow = 1;
             a->fy = first->pos + aligned(align, size - a->h, child->mt, child->mb);
         } else {
             int justify = a->s.justify_self == AUTO_ALIGN ? s->justify_items : a->s.justify_self;

@@ -489,3 +489,96 @@ test('departures lets the intro finish, silences, skips, replays and requests on
   cabin.app.key(13)
   assert.equal(cabin.app.exited(), 1)
 })
+
+test('Cue Studio steps by frames, edits cues, mixes sound and scrubs at both layout widths', async () => {
+  const { data } = await build(example('studio'), { preview: true })
+  for (const [w, h] of [
+    [800, 600],
+    [1280, 800]
+  ]) {
+    const ui = await simulate(data, w, h)
+    const { app, id, tap, find, type } = ui
+    const time = () => id('time').text
+    const levels = () => {
+      const { x, y, w: width, h: height } = id('meters')
+      let lit = 0
+      for (let j = 0; j < height; j++)
+        for (let i = 0; i < width; i++) if (ui.rgb[(y + j) * w + x + i] === 0x82ecc6) lit++
+      return lit
+    }
+    const film = () => {
+      const { x, y, w: width, h: height } = id('film')
+      return ui.rgb.filter((_, i) => i >= y * w && i < (y + height) * w && i % w >= x && i % w < x + width)
+    }
+    assert.equal(time(), '00:00')
+    assert.ok(id('add').disabled)
+    assert.equal(levels(), 0)
+    const first = film()
+    tap('play')
+    app.advance(1620)
+    assert.equal(time(), '01:14')
+    assert.ok(levels() > 0)
+    assert.ok(app.pcm(64, 0))
+    tap('sound')
+    assert.equal(levels(), 0)
+    assert.equal(app.pcm(64, 0), 0)
+    tap('sound')
+    app.key(65548)
+    assert.ok(id('note').focused)
+    assert.equal(app.pcm(64, 0), 0)
+    type('  ')
+    assert.ok(id('add').disabled)
+    type('Light ')
+    app.key(13)
+    assert.ok(find('Light') && find('4 / 6'))
+    const snap = app.pcm(256, 0)
+    assert.ok(snap && new Int16Array(app.memory.buffer, snap, 512).some((v) => v > 300))
+    app.advance(200)
+    assert.equal(app.pcm(64, 0), 0)
+    const mark = film()
+    assert.ok(first.some((color, i) => color !== mark[i]))
+    tap('cue2')
+    assert.equal(time(), '03:13')
+    tap('back')
+    assert.equal(time(), '03:12')
+    tap('forward')
+    assert.equal(time(), '03:13')
+    tap('cue4')
+    assert.deepEqual(film(), mark)
+    tap('ruler', 0.5)
+    assert.equal(time(), '06:00')
+    app.key(65549)
+    assert.equal(time(), '05:23')
+    tap('sound')
+    for (const text of ['Test', 'WWWWWWWWWWWWWW']) {
+      app.key(65548)
+      type(text)
+      app.key(13)
+    }
+    assert.equal(app.pcm(64, 0), 0)
+    tap('sound')
+    assert.ok(find('6 / 6') && id('add').disabled && id('note').disabled)
+    for (const n of ui.nodes())
+      assert.ok(n.x >= 0 && n.y >= 0 && n.x + n.w <= w && n.y + n.h <= h, JSON.stringify(n))
+    tap('del4')
+    assert.ok(!find('Light') && find('5 / 6') && !id('note').disabled)
+    tap('ruler', 0.999)
+    assert.equal(time(), '11:23')
+    app.key(65550)
+    assert.equal(time(), '11:23')
+    app.key(65547)
+    app.advance(100)
+    assert.equal(time(), '00:01')
+    app.key(65552)
+    tap('back')
+    assert.deepEqual(film(), first)
+    const header = ui.find('Cue Studio')
+    const sample = header.y * w + header.x
+    const top = ui.rgb.slice(sample, sample + 40 * w)
+    tap('full')
+    assert.ok(top.some((color, i) => color !== ui.rgb[sample + i]))
+    app.key(65540)
+    assert.equal(app.exited(), 0)
+    assert.deepEqual(ui.rgb.slice(sample, sample + 40 * w), top)
+  }
+})

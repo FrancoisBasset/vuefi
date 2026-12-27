@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.40.0 · Cue Studio
+
+- Open [Cue Studio](docs/studio.md) with F4 in the gallery or create a project with `vuefi new desk -t studio`. Annotate a twelve-second stereo film, drag its waveform, step one frame at a time and jump between named cues. The default build embeds the film and sound effect in a single EFI.
+- Read per-channel peaks with `peakAt(column, columns)`. Only referenced sources carry the index. Draw the full track without touching disk, even if a converted movie is external.
+- Combine screen queries with commas, exact dimensions, aspect ratios and negation. Reflow nested columns and grids when automatic rows stretch them. Disabled controls now respect rounded corners and CSS opacity.
+- Exercise the studio in the two preview sizes, QEMU, VirtualBox and an isolated npm installation. Boot all 25 templates from one hybrid image.
+
 ## 0.39.0 · Tables with shared borders
 
 - Keep vertical spans inside their row group. Use `rowspan="0"` to follow the remaining rows of a dynamic group. Choose `table-layout: fixed` to size tracks from columns and the first visible row or leave automatic sizing to account for long words.

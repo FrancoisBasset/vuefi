@@ -279,6 +279,26 @@ function assetName(file, data) {
   return base + '_' + hash + '.VFM'
 }
 
+// A pair of percentages per time bin, before player gain. Include silent
+// portions of longer pictures so a waveform and playhead share one axis.
+export function peakIndex({ data, samples, offsets }, fps) {
+  const span = Math.max(samples, offsets.length ? Math.ceil((offsets.length * 48000) / fps) : 0)
+  const bins = Math.min(4096, span)
+  const pairs = Buffer.alloc(bins * 2)
+  for (let bin = 0, pos = 0; bin < bins; bin++) {
+    const end = Math.min(samples, Math.ceil(((bin + 1) * span) / bins))
+    let l = 0,
+      r = 0
+    for (; pos < end; pos++) {
+      l = Math.max(l, Math.abs(data.readInt16LE(pos * 4)))
+      r = Math.max(r, Math.abs(data.readInt16LE(pos * 4 + 2)))
+    }
+    pairs[bin * 2] = Math.round((l * 100) / 32768)
+    pairs[bin * 2 + 1] = Math.round((r * 100) / 32768)
+  }
+  return pairs
+}
+
 export async function embedMedia(clips, dir, stage, storage, preview, attachments) {
   let header = '',
     embedded = 0,
@@ -313,6 +333,13 @@ export async function embedMedia(clips, dir, stage, storage, preview, attachment
       media.fail(e.message)
     }
     const { data, offsets, samples, duration } = clip
+    let index = ''
+    if (media.peaks && samples) {
+      const peaks = peakIndex(clip, fps)
+      await fs.promises.writeFile(path.join(dir, id + '.peaks'), peaks)
+      header += `static const u8 ${id}_peaks[] = {\n#embed "${id}.peaks"\n};\n`
+      index = `, .peaks=${id}_peaks, .bins=${peaks.length / 2}`
+    }
     remaining -= data.length
     if (placement === 'external' || (placement === 'auto' && embedded + data.length > autoLimit)) {
       const packed = packMedia(media, clip)
@@ -325,7 +352,7 @@ export async function embedMedia(clips, dir, stage, storage, preview, attachment
         if (preview) await fs.promises.writeFile(path.join(dir, id + '.bin'), packed)
       }
       external.get(name).media = true
-      header += `static const Clip ${id} = { .path=${location} };\n`
+      header += `static const Clip ${id} = { .path=${location}${index} };\n`
       continue
     }
     embedded += data.length
@@ -335,7 +362,7 @@ _Alignas(4) static const u8 ${id}_data[] = {
 #embed "${id}.bin"
 };
 static const u32 ${id}_offsets[] = { ${offsets.join(',') || 0} };
-static const Clip ${id} = { ${id}_data, sizeof(${id}_data), ${id}_offsets, ${width}, ${height}, ${fps}, ${offsets.length}, ${samples}, ${duration}, 0, ${clip.jpeg ? 'VFM_JPEG' : clip.extended ? 'VFM_ADAPTIVE' : 'VFM_PLAIN'} };
+static const Clip ${id} = { ${id}_data, sizeof(${id}_data), ${id}_offsets, ${width}, ${height}, ${fps}, ${offsets.length}, ${samples}, ${duration}, 0, ${clip.jpeg ? 'VFM_JPEG' : clip.extended ? 'VFM_ADAPTIVE' : 'VFM_PLAIN'}${index} };
 `
   }
   if (preview) {

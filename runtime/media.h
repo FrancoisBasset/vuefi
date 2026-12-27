@@ -12,6 +12,10 @@ typedef struct {
     int width, height, fps, frames, samples, duration;
     Text path;
     int encoding;
+#if USE_WAVEFORM
+    const u8 *peaks;
+    int bins;
+#endif
 } Clip;
 #if USE_STREAM
 typedef struct Stream Stream;
@@ -51,6 +55,28 @@ static Player players[PLAYER_COUNT];
 static Player *fullscreen;
 static int audio_revision;
 static u32 audio_clock;
+#if USE_WAVEFORM
+// The original descriptor carries the index even when its VFM is on a USB
+// drive. A seek or zoom in the UI never evicts the PCM or MP3 read window.
+static int media_peak_at(const Player *p, int col, int columns, int channel) {
+    if (columns < 1 || columns > 4096 || (u32)col >= (u32)columns) {
+        check(0, L"peakAt needs 1 to 4096 columns and a zero-based column inside that range");
+        return 0;
+    }
+#if USE_STREAM
+    const Clip *c = p->source;
+#else
+    const Clip *c = p->clip;
+#endif
+    if (!p->duration || !c || !c->peaks) return 0;
+    int start = col * c->bins / columns, end = max_i(start + 1, (col + 1) * c->bins / columns), peak = 0;
+    for (int i = start; i < end; i++) {
+        if (channel != 2) peak = max_i(peak, c->peaks[i * 2]);
+        if (channel != 1) peak = max_i(peak, c->peaks[i * 2 + 1]);
+    }
+    return peak;
+}
+#endif
 
 enum {
     MEDIA_PLAY,

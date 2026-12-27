@@ -183,7 +183,7 @@ button {
   padding: 11px 20px; font-size: 16px; outline-color: #235a99;
 }
 button:hover { background: white; }
-button:disabled { background: #deddd5; color: #737474; }
+button:disabled { background: #deddd5; color: #535454; opacity: 1; }
 aside button { width: 128px; text-align: left; }
 .active { background: #1b2b47; color: white; }
 .active:hover { background: #304466; }

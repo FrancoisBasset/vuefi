@@ -2,6 +2,8 @@
 
 Créez un projet `npx vuefi new radio -t audio`. Après `cd radio`, exécutez `npx vuefi dev` et cliquez sur un paysage sonore. Dans [Field radio](../examples/audio/App.vue), **Espace** lit ou suspend la piste, **N** change de piste, **M** coupe le son et **L** bascule la répétition. Quand la répétition est désactivée, l’événement de fin lance la piste suivante.
 
+Pour tracer la forme d’onde d’un morceau sur un Canvas, consultez [Cue Studio et `peakAt`](studio.md). Les niveaux instantanés `peakLeft` et `peakRight` dépendent du volume, de la balance et de la lecture en cours.
+
 ## Un lecteur de fichiers WAV et MP3
 
 Cette application lit directement depuis le disque, sans étape de conversion et sans FFmpeg. Pour l’essayer dans l’aperçu, copiez un WAV ou un MP3 dans le projet et [ajoutez-le en pièce jointe](images.md#fournir-les-fichiers-de-départ). Choisissez ensuite le répertoire EFI dans le sélecteur. Dans le firmware, le sélecteur accède aussi aux autres volumes montés.

@@ -4,7 +4,7 @@ import { pureCall } from './script.js'
 import { builtin, templateString, stringify } from './strings.js'
 import { arrayItem } from './state.js'
 import { vectorReturn } from './canvas.js'
-import { mediaValue } from './media.js'
+import { mediaValue, peakAt } from './media.js'
 // Typed expression lowering. All identifiers in emitted C come from the compiler.
 // A value carries a native representation, never a JS value evaluated at build time.
 export const num = (code) => ({ type: 'number', code })
@@ -290,6 +290,7 @@ function lower(ctx, n) {
       return { type: a.type, code: `(${condition} ? ${a.code} : ${b.code})` }
     }
     case 'CallExpression': {
+      if (n.callee.type === 'MemberExpression' && property(n.callee) === 'peakAt') return peakAt(ctx, n)
       if (
         n.callee.type === 'MemberExpression' &&
         named(n.callee.object, 'uefi') &&

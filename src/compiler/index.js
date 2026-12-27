@@ -150,6 +150,7 @@ export function compile(project, { check = false } = {}) {
     'PARAGRAPHS',
     'DIRECTION',
     'AUDIO',
+    'WAVEFORM',
     'MP3',
     'ANIMATION',
     'ELAPSED',

@@ -16,7 +16,7 @@ import { makePlaylist } from './playlist.js'
 import { makeLoop } from './loops.js'
 import { makeMP3 } from './mp3.js'
 import { makeHD, measuredTone } from './film.js'
-import { scratch, preview, makeRecipe } from './support.js'
+import { scratch, preview, makeRecipe, example } from './support.js'
 
 const exec = promisify(execFile)
 
@@ -433,6 +433,33 @@ test('VirtualBox · media, paths and stereo capture', { timeout: 240000 }, async
       ui.app.key(13)
       assert.equal(ui.id('caption').y, ui.id('board').y)
       await vm.waitFor(comparePanels(ui, ['plan']), 'separate borders and caption above')
+    } finally {
+      await vm.close()
+    }
+  })
+  await t.test('Cue Studio uses the same indexed waveform, video frame and cue table', async (t) => {
+    const project = path.join(dir, 'studio')
+    await fs.cp(example('studio'), project, { recursive: true, filter: (f) => path.basename(f) !== 'dist' })
+    const { iso } = await build(project)
+    const vm = await virtualMachine(path.join(dir, 'studio-vm'), iso, 'hda', profile)
+    try {
+      const first = await vm.waitFor((f) => pixel(f, 0, 0) === 0x10181b, 'Cue Studio', 30000)
+      const ui = await preview(project, first.width, first.height)
+      const matches = comparePanels(ui, ['desk'])
+      await vm.waitFor(matches, 'first frame')
+      await vm.key('3b', 'bb')
+      const film = comparePanels(ui, ['film'])
+      await vm.waitFor((f) => !film(f), 'boat motion')
+      await vm.key('40', 'c0', '3e', 'be')
+      ui.app.key(65552)
+      ui.app.key(65550)
+      await vm.waitFor(matches, 'step one frame')
+      await vm.key('3c', 'bc', '13', '93', '12', '92', '20', 'a0', '1c', '9c')
+      ui.app.key(65548)
+      ui.type('red')
+      ui.app.key(13)
+      assert.ok(ui.find('4 / 6') && ui.find('red'))
+      await vm.waitFor(matches, 'new cue')
     } finally {
       await vm.close()
     }
