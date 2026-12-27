@@ -66,6 +66,8 @@ static void report_build(void) {
     report_number(sys.height);
     report_text(L"\r\nAudio output: ");
     report_text(sys.audio_device);
+    report_text(L"\r\nAudio status: ");
+    report_text(audio_status());
     if (sys.usb_audio) {
         report_text(L"\r\nUSB audio: ");
         report_text(sys.usb_audio);

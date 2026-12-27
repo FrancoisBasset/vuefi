@@ -1,6 +1,7 @@
 // Register replay for a controller whose firmware has retained a command
 // ring and stream zero. Never touch any physical device from the host.
 #include <assert.h>
+#define USE_DEVICES 1
 #include "base.h"
 #include "efi.h"
 #include "hda.h"
@@ -51,20 +52,33 @@ int main(void) {
     bs = &boot;
     PciIo device = {.mem_read = read_reg, .mem_write = write_reg};
     hd.io = &device;
+    hd.handle = &device;
+    assert(equal(audio_status(), L"No PCI audio controller"));
+    hw_add((void *)1, 0x123410de, 0x040300, L"HD Audio");
+    hw_stage((void *)1, L"HD Audio", L"Unsupported controller");
+    assert(equal(audio_status(), L"No compatible PCI audio driver"));
+    hw_add(hd.handle, 0xa3488086, 0x040300, L"HD Audio");
     regs[HD_CAP] = 2 << 12;
     regs[HD_SD + SD_LOW] = 0x32000;
     regs[HD_SD + HD_STRIDE] = 0xc0000;
     assert(hd_idle() && hd.stream == HD_SD + HD_STRIDE && hd.stream_flags == 12);
     regs[HD_SD + HD_STRIDE + SD_LENGTH] = 128;
-    assert(!hd_idle());
+    assert(!hd_idle() && equal(audio_status(), L"No free output stream"));
     regs[HD_SD + HD_STRIDE + SD_LENGTH] = 0;
     regs[HD_SD] = 2;
-    assert(!hd_idle());
+    assert(!hd_idle() && equal(audio_status(), L"Stream already running"));
     regs[HD_SD] = 0;
+    regs[HD_POS] = 1;
+    assert(!hd_idle() && equal(audio_status(), L"DMA position buffer in use"));
+    regs[HD_POS] = 0;
+    regs[HD_INT] = 0x80000000u;
+    assert(!hd_idle() && equal(audio_status(), L"Controller interrupts enabled"));
+    regs[HD_INT] = 0;
 
     regs[HD_CMD_BASE] = 0x30000;
     assert(!hd_commands());
     regs[HD_CORB] = 2;
+    assert(!hd_idle() && equal(audio_status(), L"Command rings in use"));
     assert(!hd_pio_start());
     regs[HD_CORB] = 0;
     regs[HD_RIRB] = 2;

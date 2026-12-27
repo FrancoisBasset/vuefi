@@ -227,8 +227,11 @@ static Status run(void) {
         }
         if (!fault && audio_active()) pump_audio();
         if (uac.error || firmware_audio.error || dac.error || hd.error) {
-            if (uac.error) sys.status = sys.usb_audio;
-            if (firmware_audio.error) sys.status = L"UEFI Audio I/O playback failed";
+            sys.audio_failure = uac.error              ? sys.usb_audio
+                                : firmware_audio.error ? L"UEFI Audio I/O playback failed"
+                                : hd.error             ? L"HD Audio setup or DMA stalled"
+                                                       : L"AC97 DMA stalled";
+            sys.status = sys.audio_failure;
 #if USE_DEVICES
             if (hd.error) hw_stage(hd.handle, L"HD Audio", L"Output setup or DMA stalled");
             if (dac.error) hw_stage(dac.handle, L"AC97", L"Output DMA stalled");

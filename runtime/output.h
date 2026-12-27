@@ -4,6 +4,7 @@
 #include "audioio.h"
 #include "usbaudio.h"
 static void open_audio(void) {
+    sys.audio_failure = 0;
     sys.audio = firmware_open() || dac_open() || hd_open();
     sys.audio_device = firmware_audio.driver ? L"UEFI Audio I/O"
                        : dac.owned           ? L"AC97"
@@ -11,6 +12,7 @@ static void open_audio(void) {
                                              : L"Unavailable";
 #if USE_OUTPUTS
     init_outputs();
+    test_transfer_ms = -1;
     if (firmware_audio.driver) {
         for (int i = 0; i < firmware_audio.count; i++) {
             FirmwarePort port = firmware_audio.ports[i];
@@ -77,6 +79,7 @@ static void select_output(int index) {
     for (int i = 0; i < output_count; ++i)
         outputs[i].active = i == index;
     current_output = index;
+    test_transfer_ms = -1;
     test_frames = 0;
     ++audio_revision;
 }
@@ -105,9 +108,17 @@ static int device_elapsed(int wall) {
     if (uac.selected) {
         int elapsed = uac.delivered;
         uac.delivered = 0;
+#if USE_OUTPUTS
+        if (!uac.error) test_progress(elapsed);
+#endif
         return elapsed && wall < 100 ? elapsed : wall;
     }
-    return firmware_audio.driver ? wall : hd.prepared ? hd_elapsed(wall) : dac_elapsed(wall);
+    if (firmware_audio.driver) return wall;
+    int elapsed = hd.prepared ? hd_elapsed(wall) : dac_elapsed(wall);
+#if USE_OUTPUTS
+    if (hd.prepared ? hd.running && !hd.error : dac.running && !dac.error) test_progress(elapsed);
+#endif
+    return elapsed;
 }
 static void pump_audio(void) {
     if (uac.selected)

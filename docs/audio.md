@@ -130,6 +130,8 @@ Le [composant complet](../examples/audio-test/App.vue) utilise `const sound = ue
 
 | API | Utilisation |
 | --- | --- |
+| `sound.status` | `Ready` si une sortie a été ouverte, `Simulated output` dans l’aperçu ou la raison de l’indisponibilité. Consultez aussi `sound.usbStatus`. |
+| `sound.testTransferMs` | Avancée mesurée sur le contrôleur pendant le dernier test, de 1 à 600 ms. −1 si aucune mesure n’est disponible. Réinitialisée par un nouveau test, un changement de sortie ou **F5**. |
 | `sound.usbStatus` | Résultat de la détection USB, y compris si aucun transfert audio n’est possible. |
 | `sound.available`, `sound.devices`, `sound.selected` | Disponibilité, sorties du contrôleur choisi et indice actif, ou −1 en l’absence de sortie. |
 | `sound.devices[i]` | `name`, `driver`, `rate` (Hz), `pin` (nœud HDA), `active`, `present` (détection positive de prise lorsque disponible). Les haut-parleurs fixes peuvent ne pas déclarer de présence. |
@@ -154,6 +156,22 @@ Branchez le périphérique, lancez le modèle `audio-test` et appuyez sur **F5**
 - `USB audio ready` n’apparaît qu’après l’envoi réussi d’un paquet silencieux. Le lecteur transmet ensuite le PCM au rythme des attentes de l’interface. Une opération de dessin ou de lecture lente peut créer des coupures. Débranchez le casque après l’arrêt du son. Relancez la détection avec **F5** en cas de changement.
 
 Le test [sous OVMF](../test/devices.qemu.js) vérifie la détection, le refus et le retrait. Le chemin de lecture positive a été testé avec un [double de protocole](../test/usbaudio.c) qui vérifie les échantillons stéréo, l’ordre des changements d’interface et la déconnexion. Aucune sortie USB physique n’a été validée.
+
+### Comprendre le résultat de Sound check
+
+Les boutons **L**, **R** et **B** déclenchent un essai à gauche, à droite ou sur les deux canaux. Le message `Controller advanced 600 ms during the test` signifie que le compteur matériel HD Audio ou AC97 a avancé pendant les 600 ms du signal. Pour l’USB, la mesure porte sur les paquets acceptés. En cas d’attente prolongée, une partie de la durée peut échapper à la mesure. L’aperçu et le protocole Audio I/O n’exposent pas de compteur matériel.
+
+La progression peut être positive même si la sourdine, une mauvaise sortie ou un amplificateur éteint empêchent d’entendre le signal. Elle sert à distinguer un flux actif d’un contrôleur bloqué. Si plusieurs cartes sont présentes, ouvrez le [rapport complet](devices.md) pour lire chaque état.
+
+| Message | Interprétation et vérification |
+| --- | --- |
+| `No PCI audio controller` | Aucune carte audio reconnue dans l’inventaire PCI de l’EFI. Examinez le diagnostic USB en bas de l’écran. |
+| `No compatible PCI audio driver` | Une carte est visible, sans pilote compatible dans cette application. Une fonction HDMI peut être distincte du codec analogique. |
+| `PCI handle in use` | Le firmware n’accorde pas l’accès au contrôleur. Vérifiez la présence d’un pilote Audio I/O compatible. |
+| `Command rings in use`, `Controller interrupts enabled`, `DMA position buffer in use`, `Stream already running` | Le contrôleur a déjà une configuration active. Attendez la fin d’un éventuel son de démarrage avant de réessayer avec **F5**. |
+| `No free output stream` | Toutes les sorties matérielles sont réservées. Le pilote conserve les réglages existants. |
+| `No compatible analog path` | Le pilote n’a pu relier une broche analogique à un convertisseur PCM pris en charge. Notez le codec du rapport. |
+| `HD Audio setup or DMA stalled` | La configuration du signal ou le mouvement du tampon audio a échoué. Utilisez **F5** pour relancer la détection. |
 
 ### Si le PC reste silencieux
 

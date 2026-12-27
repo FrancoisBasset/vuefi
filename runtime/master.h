@@ -8,7 +8,12 @@ typedef struct {
 enum { OUTPUT_LIMIT = 16, TEST_LENGTH = 28800 };
 static AudioOutput outputs[OUTPUT_LIMIT];
 static int output_count, current_output = -1, master_volume = 100, master_muted;
-static int test_frames, test_channel;
+static int test_frames, test_channel, test_transfer_ms = -1;
+static void test_progress(int ms) {
+    // Only positive progress reported by a real device counts. A synthetic
+    // clock, a muted mix or a moving progress bar cannot confirm audibility.
+    if (test_frames && ms > 0) test_transfer_ms = min_i(TEST_LENGTH / 48, max_i(0, test_transfer_ms) + ms);
+}
 static void select_output(int index);
 static void refresh_outputs(void);
 static void audio_volume(int value) {
@@ -22,6 +27,7 @@ static void audio_mute(int muted) {
 static void audio_test(int channel) {
     check((u32)channel < 3, L"Choose 0 (stereo), 1 (left) or 2 (right)");
     if (!sys.audio || fault) return;
+    test_transfer_ms = -1;
     test_channel = channel;
     test_frames = TEST_LENGTH;
     ++audio_revision;

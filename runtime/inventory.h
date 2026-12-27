@@ -45,3 +45,22 @@ static Hardware *hw_add(void *handle, u32 id, u32 class_id, Text type) {
     d->driver = L"None";
     return d;
 }
+
+// Preserve a failed digital or analog path even if a later PCI function
+// is an unrelated GPU audio controller. USB has its own diagnostic field.
+static Text audio_status(void) {
+    if (sys.audio_failure) return sys.audio_failure;
+#ifdef PREVIEW
+    return L"Simulated output";
+#else
+    if (sys.audio) return L"Ready";
+    Text fallback = L"No PCI audio controller";
+    for (int i = 0; i < num_pci_devices; ++i) {
+        Hardware *d = pci_inventory + i;
+        if (d->class_id[0] != '0' || d->class_id[1] != '4') continue;
+        fallback = L"No compatible PCI audio driver";
+        if (!equal(d->driver, L"None") && !equal(d->status, L"Unsupported controller")) return d->status;
+    }
+    return fallback;
+#endif
+}

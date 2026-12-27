@@ -71,11 +71,16 @@ static int hd_idle(void) {
     hd.wide_dma = cap & 1;
     int in = (cap >> 8) & 15, out = cap >> 12, both = (cap >> 3) & 31;
     if (!out || in + out + both > 30 || hd.error) return 0;
-    if ((hd_read(HD_CORB, 0) & 2) || (hd_read(HD_RIRB, 0) & 2) || hd_read(HD_INT, 2) ||
-        (hd_read(HD_POS, 2) & 1))
-        return 0;
+    AUDIO_STAGE(hd.handle, L"HD Audio", L"Command rings in use");
+    if ((hd_read(HD_CORB, 0) & 2) || (hd_read(HD_RIRB, 0) & 2)) return 0;
+    AUDIO_STAGE(hd.handle, L"HD Audio", L"Controller interrupts enabled");
+    if (hd_read(HD_INT, 2)) return 0;
+    AUDIO_STAGE(hd.handle, L"HD Audio", L"DMA position buffer in use");
+    if (hd_read(HD_POS, 2) & 1) return 0;
+    AUDIO_STAGE(hd.handle, L"HD Audio", L"Stream already running");
     for (int i = 0; i < in + out + both; i++)
         if (hd_read(HD_SD + i * HD_STRIDE, 0) & 2) return 0;
+    AUDIO_STAGE(hd.handle, L"HD Audio", L"No free output stream");
     // Firmware can leave a boot chime assigned to the first stream.
     // Only borrow a dedicated, unassigned output. DIR and TP can be
     // hardwired on dedicated streams (HDA 3.3.35), so preserve them.
@@ -189,7 +194,7 @@ static int hd_claim(Handle handle) {
         if (!hd_wait(HD_GCTL, 2, 1, 1)) return 0;
         bs->stall(1000);
     }
-    AUDIO_STAGE(handle, L"HD Audio", L"Controller busy or no output stream");
+    AUDIO_STAGE(handle, L"HD Audio", L"No dedicated output stream");
     if (!hd_idle()) return 0;
     u32 present = hd_read(HD_STATE, 1);
     AUDIO_STAGE(handle, L"HD Audio", L"No codec presence bits");

@@ -43,7 +43,7 @@ function mute() {
               {{ uefi.audioDevice }} · {{ ports[sound.selected].rate }} Hz · Pin
               {{ ports[sound.selected].pin }}
             </p>
-            <p v-else>{{ sound.usbStatus }}</p>
+            <p v-else class="problem" id="reason">{{ sound.status }}</p>
           </div>
           <p>{{ sound.selected + 1 }} / {{ ports.length }}</p>
           <button id="next" @click="next" :disabled="ports.length < 2">N Next</button>
@@ -94,7 +94,11 @@ function mute() {
         </nav>
       </section>
       <footer>
-        <p>600 Hz · 0.6 s · Start at low volume</p>
+        <p v-if="!sound.available" id="usb">{{ sound.usbStatus }} · F5 to rescan</p>
+        <p v-else-if="!sound.testing && sound.testTransferMs > 0" id="progress" class="progress">
+          Controller advanced {{ sound.testTransferMs }} ms during the test
+        </p>
+        <p v-else>600 Hz · 0.6 s · Start at low volume</p>
         <p>Esc Exit</p>
       </footer>
     </article>
@@ -150,6 +154,12 @@ p {
 .label {
   color: #9de5d1;
   font-weight: bold;
+}
+.problem {
+  color: #ffba82;
+}
+.progress {
+  color: #7ee0c1;
 }
 .level {
   width: 68px;

@@ -37,6 +37,7 @@ test('OVMF · hardware report is written only on confirmation and never replaces
   const start = disk.indexOf('VueFI hardware report')
   assert.ok(start !== -1)
   const report = disk.toString('ascii', start, disk.indexOf(0, start))
+  assert.match(report, /Audio status: Ready/)
   assert.match(report, /HD Audio 8086:2668 class=040300/)
   assert.match(report, /PCM stereo 16-bit Hz=48000/)
   assert.ok(disk.includes(report, start + report.length))
@@ -64,7 +65,9 @@ for (const pointing of ['hda', 'audio'])
       await keys(key)
       const frame = await until(highlighted, 'test starts')
       if (key === 'l') await capture('test-left-' + pointing, frame)
-      await until((f) => !highlighted(f), 'test ends')
+      const finished = await until((f) => !highlighted(f), 'test ends')
+      assert.ok(finished.rgb.includes(0x7ee0c1), 'controller reported real progress')
+      if (key === 'b') await capture('test-transfer-' + pointing, finished)
       if (key === 'r') await keys('f5')
     }
     const wav = await sound()
@@ -82,7 +85,7 @@ test('OVMF · a USB speaker is detected but never advertised when isochronous I/
   const source = (await fs.readFile(path.join(example('audio-test'), 'App.vue'), 'utf8')).replace(
     '</article>',
     `
- <div v-if="!sound.available && sound.usbStatus === 'USB audio needs isochronous I/O'" style="width:60px;height:7px;background:#b87e21" />
+ <div v-if="!sound.available && sound.status === 'No PCI audio controller' && sound.testTransferMs === -1 && sound.usbStatus === 'USB audio needs isochronous I/O'" style="width:60px;height:7px;background:#b87e21" />
  </article>`
   )
   const project = await scratch(t, source)

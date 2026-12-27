@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.80.0 · Show why a physical audio output could not start
+
+- Report the failed HD Audio controller stage directly in Sound check, alongside the USB result. Keep the per-device inventory and add a summary to the optional hardware report.
+- Expose `uefi.audio.status` and `uefi.audio.testTransferMs`. Count observed progress on HD Audio, AC97 and supported USB devices during the 600 ms signal. Firmware time alone cannot establish that the controller moved or that a speaker produced sound.
+- Check reserved and active controller configurations by register replay. Verify the diagnostic, channel separation and recorded output with QEMU and OVMF.
+
 ## 0.79.0 · Check Internet access from Wi-Fi and USB
 
 - Add the `usb-network` starter with on-demand DHCP and an explicit HTTPS check. Expose the same check in the Wi-Fi starter once an address is available.

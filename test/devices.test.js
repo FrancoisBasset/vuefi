@@ -81,6 +81,10 @@ test('audio bus exposes outputs, gain, mute, channel isolation, and a timed tone
     app.advance(600)
     assert.equal(app.pcm(32, 0), 0)
     assert.equal(ui.id('state').text, 'Ready')
+    assert.ok(
+      !ui.texts().some((s) => s.includes('Controller advanced')),
+      'a simulated device never reports a hardware transfer'
+    )
   }
   ui.tap('mute')
   ui.tap('both')
