@@ -22,7 +22,15 @@ typedef struct Stream Stream;
 #endif
 typedef struct {
     int start, end;
+    Text text, id, voice;
+    const u8 *styles;
+    int snap, line, vertical, position, anchor, size, align;
+} CaptionPanel;
+typedef struct {
+    int start, end;
     Text text;
+    int count;
+    const CaptionPanel *panels[4];
 } Cue;
 typedef struct {
     Text lang, label;

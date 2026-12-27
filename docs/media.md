@@ -1,6 +1,6 @@
 # Vidéo et son dans une application EFI
 
-[Lecteur audio](audio.md) · [Lecteur AVI](avi.md) · [Images du disque](images.md) · [Médiathèque](../examples/library/App.vue)
+[Sous-titres](captions.md) · [Lecteur audio](audio.md) · [Lecteur AVI](avi.md) · [Images du disque](images.md) · [Médiathèque](../examples/library/App.vue)
 
 Le modèle [cinema](../examples/cinema/App.vue) lit un court métrage original avec une piste sonore, des sous-titres WebVTT et un effet sonore WAV indépendant. L’animation, le poster et les sons sont reproductibles avec [le générateur](../tools/make-film.js).
 
@@ -143,9 +143,9 @@ vent
 Au-dessus des collines
 ```
 
-Le début de chaque intervalle est inclus, sa fin est exclue. VueFI accepte les horodatages `mm:ss.mmm` et `hh:mm:ss.mmm`, les blocs `NOTE` et les entités `&amp;`, `&lt;`, `&gt;` et `&nbsp;`. Une vidéo accepte 8 pistes de 64 Kio chacune et jusqu’à 512 intervalles ordonnés sans chevauchement par piste. Le texte simple est limité à 160 unités UTF-16 et trois lignes par entrée. Le lecteur tient compte des sauts de ligne et de la largeur. Préférez des textes courts, les lignes au-delà de la troisième ou de la place disponible sont coupées. Le balisage et le positionnement WebVTT ne sont pas pris en charge.
+Le début de chaque intervalle est inclus, sa fin est exclue. VueFI accepte les horodatages `mm:ss.mmm` et `hh:mm:ss.mmm`, les blocs `NOTE` et les entités `&amp;`, `&lt;`, `&gt;` et `&nbsp;`. Une vidéo accepte 8 pistes de 64 Kio chacune et jusqu’à 512 entrées par piste, classées par début. Utilisez jusqu’à quatre répliques en même temps. Le texte de chaque réplique est limité à 160 unités UTF-16 et trois lignes. Le lecteur tient compte des sauts de ligne et de la largeur. Préférez des textes courts, les lignes au-delà de la troisième ou de la place disponible sont coupées. Le [guide WebVTT](captions.md) explique le placement, les couleurs, la mise en forme et l’identification des voix.
 
-Sur une référence vidéo, `captionCount` donne le nombre de pistes et `captionTrack` l’indice courant. Utilisez `film.value.captionTrack = 1`, `film.value.setCaptionTrack(1)` ou `film.value.nextCaptionTrack()`. Une valeur dynamique hors limites désactive les sous-titres. `captionLanguage` correspond à `srclang`, `captionLabel` à `label` ou à la langue si le libellé manque. `cueText` contient le texte courant, ou une chaîne vide entre deux interventions. Les événements `@trackchange` et `@cuechange` se déclarent sur `video` et exposent ces propriétés sur `$event`.
+Sur une référence vidéo, `captionCount` donne le nombre de pistes et `captionTrack` l’indice courant. Utilisez `film.value.captionTrack = 1`, `film.value.setCaptionTrack(1)` ou `film.value.nextCaptionTrack()`. Une valeur dynamique hors limites désactive les sous-titres. `captionLanguage` correspond à `srclang`, `captionLabel` à `label` ou à la langue si le libellé manque. `cueText` contient le texte courant, ou une chaîne vide entre deux interventions. `cueCount` indique le nombre de répliques actives. `cueVoice`, `cueId`, `cueStartMs` et `cueEndMs` décrivent la première. Les événements `@trackchange` et `@cuechange` se déclarent sur `video` et exposent ces propriétés sur `$event`.
 
 ### Programmer les commandes
 

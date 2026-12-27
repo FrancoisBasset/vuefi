@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.45.0 · WebVTT conversations
+
+- Position up to four concurrent cues above the player controls. Support percentages, line numbers, independent alignment, voice labels, emphasis, underlines and named text colors.
+- Compile overlapping intervals to a searchable timeline. Read the joined text, active count, first speaker, identifier and timestamps in Vue or `@cuechange` without disturbing the audio clock.
+- Try [Radio du matin](docs/captions.md). The same example exercises a backward seek and caption switching in the preview, QEMU and VirtualBox.
+
 ## 0.44.0 · Faster live previews
 
 - Relink compatible scalar CSS edits with the existing preview code. Reuse unchanged media conversions across component edits. Both caches are local to the running server and bounded in memory.

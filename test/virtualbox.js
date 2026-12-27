@@ -389,6 +389,24 @@ test('VirtualBox · media, paths and stereo capture', { timeout: 420000 }, async
     })
   }
   await recipe(
+    'position and switch two WebVTT speakers while paused',
+    'captions',
+    'film',
+    async (vm, ui, match) => {
+      for (const [key, down, up, label] of [
+        ['k', '25', 'a5', 'Delta'],
+        ['c', '2e', 'ae', 'Silence'],
+        ['c', '2e', 'ae', 'Delta'],
+        ['j', '24', 'a4', 'Tour']
+      ]) {
+        await vm.key(down, up)
+        ui.type(key)
+        assert.ok(ui.find(label))
+        await match(label)
+      }
+    }
+  )
+  await recipe(
     'compare the flexible departure board before and after wrapping',
     'flex',
     'station',

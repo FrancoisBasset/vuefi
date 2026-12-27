@@ -37,7 +37,7 @@ async function boot(t, name, background, media = 'folder', pointing = 'tablet') 
     await makeAvi(project, 'detail.avi', { audio: false })
   } else if (name === 'playlist') await makePlaylist(project)
   else if (name === 'mp3') await makeMP3(project)
-  else if (['flex', 'relations', 'timetable', 'generated', 'opacity'].includes(name))
+  else if (['flex', 'relations', 'timetable', 'generated', 'opacity', 'captions'].includes(name))
     await makeRecipe(project, name)
   else if (name === 'photos') await makePhotos(project)
   else if (name === 'gif') await makeGif(project, 7)
@@ -1514,6 +1514,27 @@ test(
     assert.ok(ui.find('Départ autorisé') && ui.rgb.includes(0x126045) && ui.rgb.includes(0xdaf6e7))
     await sync(['tab', 9], ['ret', 13])
     assert.ok(ui.find('Contrôles en attente') && ui.rgb.includes(0x87460a) && !ui.rgb.includes(0xdaf6e7))
+  }
+)
+
+test(
+  'OVMF · positioned WebVTT speakers, styled text and reverse seek on a USB drive',
+  { timeout: 90000 },
+  async (t) => {
+    const { ui, keys, shot, capture } = await boot(t, 'captions', 0xe8eef4, 'usb', 'hda')
+    assert.ok(ui.find('2 / 2') && ui.rgb.includes(0x00ffff) && ui.rgb.includes(0xffff00))
+    await capture('radio-both', await waitForFrame(shot, ui))
+    for (const [key, label] of [
+      ['k', 'Delta'],
+      ['c', 'Silence'],
+      ['c', 'Delta'],
+      ['j', 'Tour']
+    ]) {
+      await keys(key)
+      ui.type(key)
+      assert.ok(ui.find(label))
+      await capture('radio-' + label, await waitForFrame(shot, ui))
+    }
   }
 )
 

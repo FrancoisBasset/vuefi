@@ -60,7 +60,7 @@ Les balises de structure créent des boîtes dans l’arbre de rendu. D’autres
 | `math` | 🟡 | [MathML de présentation](#mathml). |
 | `video` | 🟡 | [Lecture native](media.md) d’un média préparé pendant la compilation ou [d’un AVI Motion JPEG](avi.md) sur disque. |
 | `audio` | ⚠️ | [Lecteurs et mixage](audio.md), [crêtes des pistes préparées avec `peakAt`](studio.md). La sortie dépend d’un contrôleur compatible. |
-| `track` | 🟡 | Jusqu’à 8 pistes WebVTT locales, sélection, langue et libellé. Texte simple sans chevauchement. |
+| `track` | 🟡 | Jusqu’à 8 pistes WebVTT locales, sélection, langue et libellé. [Quatre répliques simultanées, styles, position et voix](captions.md). |
 | `iframe` | 🟡 | [Vue locale compilée](documents.md#fichiers-et-métadonnées) avec événements isolés. Mémoire partagée avec l’application. |
 | `embed`, `object`, `param` | 🟡 | Texte, image, vue ou média local, repli sans `data` et paramètres de composant. Aucun greffon. |
 
@@ -214,7 +214,7 @@ Ajoutez le préfixe `@`. Les [gestes et raccourcis](input.md) dépendent du pilo
 | `.wav` | ✅ | Conversion par `src` ou lecture native de PCM mono ou stéréo 8 ou 16 bits par `:file`. |
 | `.avi` | 🟡 | Conversion par `src` ou [lecture directe](avi.md) des AVI Motion JPEG avec piste PCM facultative. |
 | `.vfm` | ✅ | Lecture indexée VFM1, VFM2 et [VFM3 avec images JPEG](media.md#réduire-la-taille-dun-film) par `:file` ou distribution externe sur l’ISO. |
-| `.vtt` | 🟡 | Jusqu’à 512 intervalles et 3 lignes par entrée. [Détails et commandes](media.md#sous-titres). |
+| `.vtt` | 🟡 | Jusqu’à 512 intervalles et 3 lignes par entrée. [Placement et styles horizontaux](captions.md). |
 | `.png` | ✅ | [PNG avec transparence](images.md) par `src` ou `:file`. |
 | `.jpg`, `.jpeg` | ✅ | Conversion par `src` ou [lecture native sur un volume](images.md) par `:file`. |
 | `.webp` | ✅ | Image fixe locale convertie avec FFmpeg. |

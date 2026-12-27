@@ -257,31 +257,7 @@ static void player_caption(Text text, int x, int y, int width) {
     draw_text(&label, 0);
 }
 #if USE_CAPTIONS
-static void draw_cue(const Cue *cue, int x, int y, int bottom, int width) {
-    if (!cue || width < 32) return;
-    Node label = {.font = fonts};
-    label.s.size = fonts->size;
-    int rows = min_i(3, (bottom - y - 4) / 26);
-    Text text = cue->text, lines[3];
-    int lengths[3], used_rows = 0;
-    while (*text && used_rows < rows) {
-        int n = next_line(&label, text, width - 16);
-        lines[used_rows] = text;
-        lengths[used_rows++] = n;
-        text += n;
-        if (*text == '\n') text++;
-        while (*text == ' ')
-            text++;
-    }
-    for (int i = 0; i < used_rows; i++) {
-        u16 line[161];
-        int n = min_i(COUNT(line) - 1, lengths[i]);
-        for (int j = 0; j < n; j++)
-            line[j] = lines[i][j];
-        line[n] = 0;
-        player_caption(line, x, bottom - 4 - 26 * (used_rows - i), width);
-    }
-}
+#include "subtitles.h"
 #endif
 typedef struct {
     int x, y, w, h, track, end, volume, full, clock, cc;
@@ -389,8 +365,8 @@ static void draw_media(Node *n) {
     if (!p->duration || p->error > NO_AUDIO) {
         rect(x, y, w, h, 0, 0x151515, 0, 0);
         player_caption(p->error   ? media_error(p)
-                       : p->video ? L"Select a .vfm file"
-                                  : L"Select a .wav or .vfm file",
+                       : p->video ? L"Select a .vfm or .avi file"
+                                  : L"Select a .wav, .mp3 or .vfm file",
                        x, y + max_i(0, (h - 26) / 2), w);
         return;
     }

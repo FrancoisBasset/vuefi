@@ -4,11 +4,18 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { makeAvi } from './avi.js'
 import { build } from '../src/build.js'
-import { root, scratch, preview } from './support.js'
+import { root, scratch, preview, makeRecipe } from './support.js'
 
 // Interact with the source as published. An example can compile yet
 // still be unusable if focus, scrolling or value propagation regresses.
 const recipes = {
+  captions(ui) {
+    assert.ok(ui.find('Tour') && ui.find('2 / 2') && ui.rgb.includes(0x00ffff) && ui.rgb.includes(0xffff00))
+    ui.click('K · Une voix')
+    assert.ok(ui.find('Delta') && ui.find('1 / 2') && !ui.rgb.includes(0x00ffff))
+    ui.click('J · Deux voix')
+    assert.ok(ui.find('Tour') && ui.rgb.includes(0x00ffff))
+  },
   opacity(ui) {
     assert.ok(ui.id('fade').focused && ui.find('50 %'))
     ui.app.key(65539)
@@ -217,6 +224,7 @@ test('all documented Vue components compile, including the two-file example', as
   for (const file of ['README.md', ...docs]) {
     const md = await fs.readFile(path.join(root, file), 'utf8')
     const dir = await scratch(t)
+    if (file === 'docs/captions.md') await makeRecipe(dir, 'captions')
     if (file === 'docs/avi.md') await makeAvi(dir, 'detail.avi', { audio: false })
     if (file === 'docs/media.md')
       await fs.cp(path.join(root, 'examples/cinema'), dir, {

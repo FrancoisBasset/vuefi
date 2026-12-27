@@ -136,7 +136,18 @@ export function peakAt(ctx, call) {
   ctx.build.features.add('WAVEFORM')
   return num(`media_peak_at(&${player.code},${col},${count},${channel})`)
 }
-const captionFields = ['captionTrack', 'captionCount', 'captionLanguage', 'captionLabel', 'cueText']
+const captionFields = [
+  'captionTrack',
+  'captionCount',
+  'captionLanguage',
+  'captionLabel',
+  'cueText',
+  'cueCount',
+  'cueId',
+  'cueVoice',
+  'cueStartMs',
+  'cueEndMs'
+]
 export function mediaValue(code, p, video = false) {
   if (video) {
     if (p === 'captionTrack') return num(`(${code}.tracks ? ${code}.track : -1)`)
@@ -145,6 +156,11 @@ export function mediaValue(code, p, video = false) {
       return str(
         `(${code}.tracks && ${code}.track>=0 ? ${code}.tracks->items[${code}.track].${p === 'captionLabel' ? 'label' : 'lang'} : L"")`
       )
+    if (p === 'cueCount') return num(`(${code}.cue ? ${code}.cue->count : 0)`)
+    if (p === 'cueId' || p === 'cueVoice')
+      return str(`(${code}.cue ? ${code}.cue->panels[0]->${p === 'cueId' ? 'id' : 'voice'} : L"")`)
+    if (p === 'cueStartMs' || p === 'cueEndMs')
+      return num(`(${code}.cue ? ${code}.cue->panels[0]->${p === 'cueStartMs' ? 'start' : 'end'} : 0)`)
     if (p === 'cueText') return str(`(${code}.cue ? ${code}.cue->text : L"")`)
   }
   if (p === 'currentTime') return num(`(${code}.ms/1000)`)

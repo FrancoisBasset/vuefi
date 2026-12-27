@@ -36,7 +36,7 @@ cd my-first-app
 npx vuefi dev
 ```
 
-Without Git, use `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master` or `npm install ./vuefi-0.44.0.tgz` at the installation step. For an existing app, run `npm install -D FrancoisBasset/vuefi` inside the project and check `npx vuefi --version`.
+Without Git, use `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master` or `npm install ./vuefi-0.45.0.tgz` at the installation step. For an existing app, run `npm install -D FrancoisBasset/vuefi` inside the project and check `npx vuefi --version`.
 
 Open the URL printed in your terminal. Type your name and watch the heading change. The default [minimal starter](examples/minimal/App.vue) has no CSS. Try adding `<style>h1 { color: #234567; }</style>` and save. Compatible style edits keep the name you typed. Stop the server with Ctrl+C, or open a second terminal in the app directory.
 
@@ -133,7 +133,7 @@ Use `npx vuefi new my-app -t counter` for the styled counter. Every gallery star
 
 All eight images are firmware captures. Try `npx vuefi new arcade -t game` or `npx vuefi new launcher -t boot`. The launcher includes two separately compiled child applications.
 
-**Play a short film in firmware.** Install FFmpeg with ffprobe on the development machine. Run `npx vuefi new projection -t cinema`, then `cd projection` and `npx vuefi run`. The [cinema starter](examples/cinema/App.vue) includes MP4 video, English and French captions and WAV audio. Focus the player and press **C** or click **CC** to switch captions. The EFI can output stereo through Intel AC97 and supported Intel HD Audio controllers. Try `npx vuefi run --audio hda` in QEMU. Playback also works without sound. The drivers were tested in QEMU and VirtualBox. Physical hardware remains unverified. See [media controls, formats and limits](docs/media.md). Try [Field radio](examples/audio/App.vue) for stereo balance, live channel levels and short loops.
+**Play a short film in firmware.** Install FFmpeg with ffprobe on the development machine. Run `npx vuefi new projection -t cinema`, then `cd projection` and `npx vuefi run`. The [cinema starter](examples/cinema/App.vue) includes MP4 video, English and French captions and WAV audio. Focus the player and press **C** or click **CC** to switch captions. [Position two speakers](docs/captions.md) with WebVTT and read their active text from a video ref. The EFI can output stereo through Intel AC97 and supported Intel HD Audio controllers. Try `npx vuefi run --audio hda` in QEMU. Playback also works without sound. The drivers were tested in QEMU and VirtualBox. Physical hardware remains unverified. See [media controls, formats and limits](docs/media.md). Try [Field radio](examples/audio/App.vue) for stereo balance, live channel levels and short loops.
 
 **Mark a frame in [Cue Studio](docs/studio.md).** Run `npx vuefi new desk -t studio` with FFmpeg installed. Inside `desk`, run `npx vuefi run --audio hda`. Press F1 to play, drag the waveform to seek, then press F2, name a cue and hit Enter. [One Vue file](examples/studio/App.vue) ties together a stereo film, SVG meters, a Canvas timeline, CSS animation, a form and an editable cue table.
 

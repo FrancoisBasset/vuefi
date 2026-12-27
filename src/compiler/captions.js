@@ -2,45 +2,40 @@
 // language, with immutable text that remains valid through event dispatch.
 import fs from 'node:fs'
 import { defaultFont } from './styles.js'
+import { parseWebVTT, intervals } from './vtt.js'
+export { parseWebVTT }
 
 const attr = (el, name) => el.props.find((p) => p.type === 6 && p.name === name)
-const entities = { amp: '&', lt: '<', gt: '>', nbsp: '\u00a0' }
 
-export function parseWebVTT(input, fail) {
-  const blocks = input
-    .replace(/^\uFEFF/, '')
-    .replace(/\r\n?/g, '\n')
-    .trimEnd()
-    .split(/\n(?:[ \t]*\n)+/)
-  const header = blocks.shift()
-  if (!/^WEBVTT(?:[ \t][^\n]*)?$/.test(header) || header.includes('-->'))
-    fail('Use a WEBVTT header followed by a blank line and timed captions.')
-  const cues = []
-  function clock(text) {
-    const m = /^(?:(\d{2}):)?([0-5]\d):([0-5]\d)\.(\d{3})$/.exec(text)
-    if (!m) fail('Use hh:mm:ss.mmm timestamps without positioning options.')
-    return ((Number(m[1] || 0) * 60 + Number(m[2])) * 60 + Number(m[3])) * 1000 + Number(m[4])
-  }
-  for (const block of blocks) {
-    if (/^NOTE(?:[ \t\n]|$)/.test(block)) continue
-    const lines = block.split('\n')
-    if (!lines[0].includes('-->')) lines.shift()
-    const time = lines
-      .shift()
-      ?.trim()
-      .split(/\s+-->\s+/)
-    if (time?.length !== 2) fail('Expected a WebVTT timestamp range for cue ' + (cues.length + 1) + '.')
-    const start = clock(time[0]),
-      end = clock(time[1])
-    const raw = lines.map((line) => line.trim()).join('\n')
-    if (start < (cues.at(-1)?.end || 0) || start >= end || !raw || lines.length > 3 || /[<>]/.test(raw))
-      fail('Use ordered, non-overlapping WebVTT cues with one to three plain text lines.')
-    const text = raw.replace(/&(amp|lt|gt|nbsp);/g, (_, name) => entities[name])
-    if (text.length > 160) fail('Use up to 160 characters per WebVTT cue.')
-    cues.push({ start, end, text })
-  }
-  if (!cues.length || cues.length > 512) fail('Use 1..512 WebVTT cues per track.')
-  return cues
+function compileTrack(ctx, src, cues, fail) {
+  const { build, source } = ctx
+  const literal = (text) => source.literal(text, src)
+  const rows = intervals(cues, fail)
+  const id = build.id('cues')
+  const panels = cues.map((cue, i) => {
+    const { start, end, text, id: name = '', voice = '', styles, layout = {} } = cue
+    const { snap = 0, line = 0, vertical = 0, position = 5000, anchor = 1, size = 10000, align = 1 } = layout
+    let mask = '0'
+    if (styles) {
+      mask = `${id}_style_${i}`
+      build.assets.push(`static const u8 ${mask}[]={${styles.join(',')}};`)
+    }
+    const boldFont = defaultFont.replace('/0', '/1')
+    for (let k = 0; k < text.length; k++) {
+      if (text[k] === '\n') continue
+      const font = styles && styles[k] & 1 ? boldFont : defaultFont
+      if (!build.fonts.has(font)) build.fonts.set(font, new Set())
+      build.fonts.get(font).add(text[k])
+    }
+    return `{${start},${end},${literal(text)},${literal(name)},${literal(voice)},${mask},${snap},${line},${vertical},${position},${anchor},${size},${align}}`
+  })
+  const items = rows.map(({ start, end, text, active }) => {
+    const refs = active.map((i) => `&${id}_panels[${i}]`)
+    return `{${start},${end},${literal(text)},${active.length},{${refs.join(',')}}}`
+  })
+  build.assets.push(`static const CaptionPanel ${id}_panels[]={${panels.join(',')}};`)
+  build.assets.push(`static const Cue ${id}[] = {${items.join(',')}};`)
+  return `${id},${rows.length}`
 }
 
 export function captions(ctx, tracks) {
@@ -72,17 +67,11 @@ export function captions(ctx, tracks) {
     }
     const file = source.resolve(src.value.content, src, '.vtt')
     if (fs.statSync(file).size > 65536) source.fail(src, 'Keep WebVTT tracks under 64 KiB.')
-    const cues = parseWebVTT(fs.readFileSync(file, 'utf8'), (message) =>
-      source.fail(src, src.value.content + ' · ' + message)
-    )
+    const fail = (message) => source.fail(src, src.value.content + ' · ' + message)
+    const cues = parseWebVTT(fs.readFileSync(file, 'utf8'), fail)
     build.dependencies.add(file)
-    const id = build.id('cues')
-    const items = cues.map(({ start, end, text }) => {
-      for (const char of text) if (char !== '\n') build.fonts.get(defaultFont).add(char)
-      return `{${start},${end},${source.literal(text, src)}}`
-    })
-    build.assets.push(`static const Cue ${id}[] = {${items.join(',')}};`)
-    return `{${source.literal(lang, el)},${source.literal(label, el)},${id},${cues.length}}`
+    const track = compileTrack(ctx, src, cues, fail)
+    return `{${source.literal(lang, el)},${source.literal(label, el)},${track}}`
   })
   const id = build.id('tracks')
   build.features.add('CAPTIONS')
