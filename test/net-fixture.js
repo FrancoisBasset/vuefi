@@ -6,14 +6,14 @@ import { build } from '../src/build.js'
 import { scratch } from './support.js'
 import { openVM } from './ovmf.js'
 
-export async function listen(t, server) {
-  server.listen(0, '127.0.0.1')
+export async function listen(t, server, { ipv6 = false } = {}) {
+  server.listen(0, ipv6 ? '::1' : '127.0.0.1')
   await once(server, 'listening')
   t.after(() => {
     server.closeAllConnections()
     server.close()
   })
-  return 'http://10.0.2.2:' + server.address().port
+  return (ipv6 ? 'http://[fec0::2]:' : 'http://10.0.2.2:') + server.address().port
 }
 export async function boot(t, source, tag, network = {}, background = 0x101e29, ca, pointing) {
   const project = await scratch(t, source)

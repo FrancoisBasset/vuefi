@@ -44,6 +44,7 @@ static struct {
     u64 address, attributes;
     u32 original, undo[180], scheduled, stream_tags, converter_tags;
     int tag;
+    Text power_error;
     u8 stream_flags;
     int commands, immediate, slot, response_count, format, period, activated, old_format, old_last;
     int changed, mapped, awake, prepared, running, stream, codec, undo_count, next, stalled, error;

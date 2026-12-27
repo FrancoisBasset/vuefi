@@ -258,7 +258,9 @@ static int network_update(int ms) {
     net_text(net.dns, address.dns, COUNT(net.dns));
     net_text(net.ipv6, address.ipv6, COUNT(net.ipv6));
 #endif
-    net.pending |= NET_CONNECTED;
+    // A new address or resolver refreshes the UI. Do not retrigger
+    // onOnline handlers (which can submit data) on the same connection.
+    if (!net.connected) net.pending |= NET_CONNECTED;
     net.connected = 1;
     net.connecting = 0;
     net.status = L"connected";

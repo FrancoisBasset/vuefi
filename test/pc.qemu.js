@@ -12,7 +12,7 @@ import { buildFixture } from './firmware-fixture.js'
 import { machine } from '../src/qemu.js'
 import { openVM } from './ovmf.js'
 import { listen, press } from './net-fixture.js'
-import { makeLargeFilm } from './large-film.js'
+import { wideMovie } from './https-fixture.js'
 
 function cli(cwd, ...args) {
   return promisify(execFile)(process.execPath, [path.join(root, 'bin/vuefi.js'), ...args], {
@@ -90,33 +90,10 @@ export function checkProjects(issue) {
     { timeout: 230000 },
     async (t) => {
       const certs = await issue(t)
-      const size = 2 ** 32 + 425000
-      const source = await fs.open(await makeLargeFilm(await scratch(t), size), 'r')
-      t.after(() => source.close())
-      const log = []
-      const base = await listen(
-        t,
-        https.createServer(certs.main, async (req, res) => {
-          const range = /^bytes=(\d+)-(\d+)$/.exec(req.headers.range)
-          if (!range || req.method !== 'GET' || req.url !== '/wide.mp4') return res.writeHead(400).end()
-          const start = Number(range[1]),
-            end = Math.min(size - 1, Number(range[2]))
-          if (start > end || end - start >= 4 * 1024 ** 2) return res.writeHead(416).end()
-          log.push([start, end, req.headers['if-range'], req.socket.getProtocol()])
-          const data = Buffer.alloc(end - start + 1)
-          await source.read(data, 0, data.length, start)
-          res.writeHead(206, {
-            'Content-Type': 'video/mp4',
-            'Content-Range': `bytes ${start}-${end}/${size}`,
-            'Content-Length': data.length,
-            ETag: '"original"'
-          })
-          res.end(data)
-        })
-      )
+      const { url, log } = await wideMovie(t, certs)
       const project = await create(t, 'usb', 'streaming', certs.ca, (app) =>
         app
-          .replace('http://10.0.2.2:8181/videos', base.replace('http:', 'https:') + '/wide.mp4')
+          .replace('http://10.0.2.2:8181/videos', url)
           .replace('<main>', '<main @keydown.e="film.value.seekMs(9000)">')
           .replace(
             '</article>',

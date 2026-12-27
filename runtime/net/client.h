@@ -165,6 +165,28 @@ static Text web_socket_message(int state) {
         return L"TCP connection lost";
     }
 }
+// Advertisements and DHCP can complete in either order. The resolver
+// itself can be announced before address conflict detection finishes.
+// Hold just the request which needs that route, without resetting its
+// deadline or opening a socket. Recheck after redirects as well.
+static Text web_wait_address(const WebUrl *url) {
+    int numeric = 1, ipv6 = 0;
+    for (const char *p = url->host; *p; ++p) {
+        if (*p == ':') {
+            ipv6 = 1;
+            break;
+        }
+        if (*p != '.' && !web_digit(*p)) numeric = 0;
+    }
+    if (!numeric && !ipv6) {
+        if (!*net.dns) return L"No DNS server configured";
+        for (Text p = net.dns; *p; ++p)
+            if (*p == ':') ipv6 = 1;
+    }
+    if (ipv6 && !*net.ipv6) return L"Timed out waiting for IPv6";
+    if (!ipv6 && !*net.ip) return L"Timed out waiting for IPv4";
+    return 0;
+}
 static void web_close(WebRequest *r) {
     if (!r->client) return;
 #if USE_TLS
@@ -277,10 +299,16 @@ static void web_poll(int ms) {
                 web_fail(r, L"Request aborted");
             else if (r->generation != net.generation || (!net.connected && !net.connecting))
                 web_fail(r, *net.error ? net.error : L"Network disconnected");
-            else if (r->ms >= r->timeout)
-                web_fail(r, L"Request timed out");
-            else if (net.connected)
-                web_transfer(r);
+            else {
+                Text waiting = 0;
+#ifndef PREVIEW
+                if (net.connected && r->state == HTTP_QUEUE) waiting = web_wait_address(&r->url);
+#endif
+                if (r->ms >= r->timeout)
+                    web_fail(r, waiting ? waiting : L"Request timed out");
+                else if (net.connected && !waiting)
+                    web_transfer(r);
+            }
         }
 #if RECORD_TRAFFIC
         web_account(r, 0);

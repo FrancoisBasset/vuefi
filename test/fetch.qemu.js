@@ -14,6 +14,7 @@ import { pollRequests, closeRequests } from '../src/dev/network.js'
 import { setTimeout as delay } from 'node:timers/promises'
 
 if (process.argv.includes('--capture')) process.env.VUEFI_CAPTURE_DIR = path.resolve('dist', 'captures')
+import { issue } from './https-fixture.js'
 import { listen, boot, press } from './net-fixture.js'
 const filters = process.argv.filter((arg) => arg.endsWith('-only'))
 const suite = (name) => !filters.length || filters.includes('--' + name + '-only')
@@ -289,82 +290,6 @@ plain('demo server · fixed catalog, binary ranges, CORS and no directory servin
   assert.equal((await fetch(url + '/package.json')).status, 404)
 })
 
-async function issue(t, host = false) {
-  const dir = await scratch(t)
-  const run = (...args) => promisify(execFile)('openssl', args, { cwd: dir })
-  const read = (name) => fs.readFile(path.join(dir, name))
-  for (const name of ['test', 'other']) {
-    await run(
-      'req',
-      '-x509',
-      '-newkey',
-      'rsa:2048',
-      '-sha256',
-      '-nodes',
-      '-days',
-      '4',
-      '-subj',
-      '/CN=VueFI ' + name,
-      '-addext',
-      'basicConstraints=critical,CA:TRUE',
-      '-addext',
-      'keyUsage=critical,keyCertSign,cRLSign',
-      '-keyout',
-      name + '.key',
-      '-out',
-      name + '.pem'
-    )
-  }
-  async function leaf(name, ip, authority, days, ec) {
-    const type = ec ? ['ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1'] : ['rsa:2048']
-    await run(
-      'req',
-      '-new',
-      '-newkey',
-      ...type,
-      '-nodes',
-      '-subj',
-      '/CN=VueFI test endpoint',
-      '-keyout',
-      name + '.key',
-      '-out',
-      name + '.csr'
-    )
-    await fs.writeFile(
-      path.join(dir, name + '.cnf'),
-      'basicConstraints=critical,CA:FALSE\nkeyUsage=digitalSignature\nextendedKeyUsage=serverAuth\nsubjectAltName=IP:' +
-        ip +
-        '\n'
-    )
-    await run(
-      'x509',
-      '-req',
-      '-in',
-      name + '.csr',
-      '-CA',
-      authority + '.pem',
-      '-CAkey',
-      authority + '.key',
-      '-CAcreateserial',
-      '-days',
-      String(days),
-      '-sha256',
-      '-out',
-      name + '.pem',
-      '-extfile',
-      name + '.cnf'
-    )
-    return { key: await read(name + '.key'), cert: await read(name + '.pem') }
-  }
-  if (host) return { ca: path.join(dir, 'test.pem'), host: await leaf('host', '127.0.0.1', 'test', 2, true) }
-  const main = await leaf('actual', '10.0.2.2', 'test', 2, true)
-  const rsa = await leaf('rsa', '10.0.2.2', 'test', 2, false)
-  const wrong = await leaf('wrong', '10.0.2.9', 'test', 2, true)
-  const unknown = await leaf('unknown', '10.0.2.2', 'other', 2, true)
-  const expired = await leaf('expired', '10.0.2.2', 'test', 1, true)
-  return { ca: await read('test.pem'), main, rsa, wrong, unknown, expired }
-}
-
 tls(
   'OVMF · verified TLS 1.2 and 1.3, wrong host, unknown issuer, invalid dates and HTTPS downgrade',
   { timeout: 140000 },
@@ -437,6 +362,51 @@ tls(
       )
   }
 )
+
+if (suite('ipv6'))
+  test('OVMF · an IPv6 HTTPS request waits for SLAAC on a dual-stack link', { timeout: 95000 }, async (t) => {
+    const certs = await issue(t, { ipv6: true })
+    const calls = []
+    const server = https.createServer(certs.main, (request, response) => {
+      calls.push([
+        request.url,
+        request.headers.host,
+        request.socket.remoteFamily,
+        request.socket.getProtocol()
+      ])
+      response.writeHead(200, { 'Content-Type': 'text/plain' }).end('hello via IPv6')
+    })
+    const endpoint = (await listen(t, server, { ipv6: true })).replace('http:', 'https:')
+    const vm = await boot(
+      t,
+      `<script setup>
+    const net=useNetwork()
+    const note=ref('Waiting for IPv6')
+    const notifications=ref(0)
+    const failed=ref(false)
+    onOnline(()=>{ notifications.value++ })
+    onMounted(async()=>{
+      try{
+        const result=await fetch('${endpoint}/dual',{timeout:24000})
+        const message=await result.text()
+        if(!result.ok || message!=='hello via IPv6')throw new Error('Bad IPv6 response')
+        if(net.ip==='' || net.ipv6==='' || notifications.value!==1)throw new Error('Online events or address mismatch')
+        note.value='All checks passed'
+      }catch(e){note.value=e.message;failed.value=true}
+    })
+  ` +
+        screen.replace(
+          '<p>{{ note }}',
+          '<p>{{ net.ip }} · {{ net.ipv6 }} · {{ notifications }}</p><p>{{ note }}'
+        ),
+      'dual-stack',
+      { ca: 'trust.pem' },
+      0x101e29,
+      certs.ca
+    )
+    await verify(vm, 'https-v6')
+    assert.deepEqual(calls, [['/dual', new URL(endpoint).host, 'IPv6', 'TLSv1.3']])
+  })
 
 if (process.argv.includes('--public'))
   for (const [suiteName, driver] of [
@@ -516,7 +486,7 @@ if (suite('pins'))
       const { createHash } = await import('node:crypto')
       const { machine } = await import('../src/qemu.js')
       const { openVM } = await import('./ovmf.js')
-      const certs = await issue(t, true)
+      const certs = await issue(t, { host: true })
       const art = Buffer.from(
         '<svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="20" fill="#ca344f"/></svg>'
       )

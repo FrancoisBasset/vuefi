@@ -8,6 +8,7 @@
 
 static struct {
     int codec, routes, undo_count, error, tag;
+    Text power_error;
     u32 stream_tags, converter_tags;
     Route paths[HD_MAX_ROUTES];
     u32 undo[180];
@@ -20,6 +21,11 @@ typedef struct {
 } State;
 static State bank[128], before[128];
 static int plugged, no_mute, occupied, loop, selector, calls, fail, test_list;
+static int wake_delay, power_refused, elapsed_us;
+static Status delay_power(u64 us) {
+    elapsed_us += (int)us;
+    return 0;
+}
 static u32 get_parameter(int node, int param_id) {
     if (!node) {
         if (!param_id) return 0x10ec0255;
@@ -84,6 +90,10 @@ static u32 hd_command(u32 verb) {
         if (node == 15) return 0x0c0f;
         return loop ? 0x0c0d : node == 12 ? 0x0b02 : 0x0b03;
     case 0xf0500:
+        if (node == 1 && !s->power) {
+            if (power_refused) return 0x100;
+            if (elapsed_us < wake_delay) return 0x30;
+        }
         return s->power | (s->power << 4);
     case 0xf0600:
         return occupied ? 0x20 : s->stream;
@@ -162,6 +172,33 @@ int main(void) {
         assert(bank[33].amp[i] == 128);
     }
     check_restore();
+    // A sleeping group can take longer than a normal EPSS transition.
+    // Wait for PS-Act, without delaying a controller that is already awake.
+    static Boot boot;
+    boot.stall = delay_power;
+    bs = &boot;
+    for (int i = 0; i < 4; ++i) {
+        const int times[] = {0, 10000, 64000, 200000};
+        wake_delay = times[i];
+        elapsed_us = 0;
+        hd_connect(r);
+        assert(!hd.error && elapsed_us == wake_delay && bank[2].stream == 16);
+        check_restore();
+    }
+    wake_delay = 201000;
+    elapsed_us = 0;
+    hd_connect(r);
+    assert(hd.error && !bank[2].stream && elapsed_us == 200000);
+    assert(equal(hd.power_error, L"HD Audio codec wake timeout"));
+    check_restore();
+    hd.error = 0;
+    wake_delay = elapsed_us = 0;
+    power_refused = 1;
+    hd_connect(r);
+    assert(hd.error && !bank[2].stream && !elapsed_us);
+    assert(equal(hd.power_error, L"HD Audio codec refused power state D0"));
+    check_restore();
+    power_refused = hd.error = 0;
     // Firmware reserved #2 on another stream descriptor. Even with
     // DMA stopped, a digital DAC is still listening on stream #1.
     hd.stream_tags = 1u << 2;

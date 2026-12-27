@@ -81,9 +81,17 @@ Les compteurs de `useNetwork()` couvrent aussi les images distantes, les requêt
 
 Les compteurs restent en mémoire pendant la session. Ces chiffres ne mesurent ni le débit de la carte réseau ni les en-têtes TCP ou TLS.
 
+### Vérifier une connexion IPv6
+
+Le [test sous OVMF](../test/network.qemu.js) suit l’arrivée d’une adresse IPv6 après une configuration IPv4 statique. Le [test HTTPS](../test/fetch.qemu.js) demande un fichier à `https://[fec0::2]:port/dual` pendant cette transition. Cette adresse désigne l’hôte dans le [réseau utilisateur par défaut de QEMU](https://www.qemu.org/docs/master/system/invocation.html). Les crochets font partie de l’URL. Le serveur du test écoute sur la boucle locale IPv6 `::1`. Son certificat temporaire porte l’adresse IPv6 de destination.
+
+Depuis le dépôt, `npm run test:fetch -- --ipv6-only --capture` refait cette vérification sans connexion à un site public. Le système hôte doit accepter la boucle locale IPv6 et QEMU doit prendre en charge le réseau utilisateur.
+
 ## VirtualBox
 
 Dans les paramètres de la machine virtuelle, activez EFI et choisissez **NAT**, câble branché. Le test [VirtualBox](../test/virtualbox.js) a obtenu une adresse et un DNS par DHCP puis lu du JSON sur les adaptateurs **Intel PRO/1000 MT Desktop (82540EM)** et **Paravirtualized Network (virtio-net)** avec VirtualBox 7.2.24.
+
+Sur la carte Intel émulée, VueFI a aussi affiché la vidéo et restitué du PCM stéréo en HD Audio après un déplacement dans un film servi en TLS 1.3. Ce test utilise un fichier à allocation partielle avec des échantillons au-delà de 4 Gio. Le lecteur ne télécharge que les plages utiles. Pour refaire ces vérifications, exécutez `npm run test:virtualbox -- --network-only --capture` depuis le dépôt avec OpenSSL et FFmpeg installés. Le certificat de test est limité à la durée de l’essai. Les VM réseau utilisent une horloge matérielle en UTC pour la [validation des certificats](https.md).
 
 Pour joindre le serveur local de démonstration depuis cette VM, l’option [`--nat-localhostreachable1`](https://docs.oracle.com/en/virtualization/virtualbox/7.2/user/vboxmanage.html) permet l’accès aux services locaux de l’hôte à travers `10.0.2.2`. Réservez cet accès à une machine de test de confiance. Les requêtes vers un service public n’en dépendent pas. Les tests VueFI créent leur propre VM temporaire sans modifier une machine existante.
 
@@ -180,6 +188,8 @@ Le compilateur active le module réseau à la demande. Un composant qui utilise 
 | `interface`, `ip`, `ipv6`, `netmask`, `gateway`, `dns` | Chaînes vides quand l’information est indisponible |
 | `connect()`, `disconnect()`, `reconnect()`, `refresh()` | Connexion, fermeture, redémarrage ou nouvelle lecture de l’état |
 | `onConnecting(fn)`, `onOnline(fn)`, `onOffline(fn)`, `onNetworkError(fn)` | Callbacks sur la boucle de l’application. Les alias `onConnected` et `onDisconnected` sont aussi acceptés. |
+
+Le premier passage à l’état connecté déclenche `onOnline`. L’arrivée d’une adresse supplémentaire et les modifications ultérieures du DNS mettent les propriétés à jour sans redéclencher le gestionnaire. [Les requêtes HTTP](fetch.md) peuvent attendre l’autre famille d’adresses dans leur délai initial.
 
 Avec `vuefi dev`, l’interface s’appelle `preview`. Elle reflète l’indication en ligne du navigateur, sans inventer d’adresse IP ni de signal radio. Démarrez le binaire pour essayer une vraie attribution d’adresse.
 

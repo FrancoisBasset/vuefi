@@ -191,11 +191,32 @@ static void hd_restore(void) {
 }
 static void hd_wake(int node) {
     hd_setting(node, 0xf0500, 0x70500, 15, 0);
-    for (int i = 0; !hd.error && i < 20; i++) {
-        if (!(codec(node, 0xf0500) & 0xf0)) return;
-        bs->stall(500);
+    // HDA 1.0a, Power State control. Check PS-Error separately from
+    // PS-Act. D3 on an EPSS device has a 10 ms exit budget. A function
+    // group leaving D3cold can take 200 ms. Always sample after the
+    // last wait and return immediately on an already active node.
+    int elapsed = 0;
+    while (!hd.error) {
+        u32 state = codec(node, 0xf0500);
+        if (hd.error) return;
+        if (state & 0x100) {
+            hd.power_error = L"HD Audio codec refused power state D0";
+            hd.error = 1;
+            return;
+        }
+        if (!(state & 0xf0)) return;
+        if (elapsed >= 200000) {
+            hd.power_error = L"HD Audio codec wake timeout";
+            hd.error = 1;
+            return;
+        }
+        int delay = elapsed < 10000 ? 500 : 2000;
+        if (bs->stall(delay)) {
+            hd.error = 1;
+            return;
+        }
+        elapsed += delay;
     }
-    hd.error = 1;
 }
 static void hd_unmute(int group, int node, u32 widget, int attenuate) {
     if (!(widget & 4)) return;
@@ -232,6 +253,7 @@ static void hd_select_path(int group, HdStep s) {
     hd_unmute(group, s.node, s.caps, 0);
 }
 static void hd_connect(Route route) {
+    hd.power_error = 0;
     hd.codec = route.codec;
     hd_wake(route.group);
     if (route.dac_caps & 1024) hd_wake(route.dac);

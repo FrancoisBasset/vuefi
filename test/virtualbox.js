@@ -12,6 +12,7 @@ import test from 'node:test'
 import { PNG } from 'pngjs'
 import { build } from '../src/build.js'
 import { demoServer } from '../src/dev/demo.js'
+import { issue, wideMovie } from './https-fixture.js'
 import { checkSpeakers } from './speakers.js'
 import { makePhotos } from './photos.js'
 import { makeGif, hues } from './gif.js'
@@ -53,11 +54,26 @@ async function virtualMachine(dir, iso, adapter, home, nic) {
   async function close() {
     if (!owned) return
     if (running) {
-      await control('poweroff')
+      try {
+        await control('poweroff')
+      } catch (error) {
+        const info = await run('showvminfo', name, '--machinereadable')
+        if (!info.includes('VMState="poweroff"')) throw error
+      }
       running = false
       await delay(500)
     }
-    await run('unregistervm', name)
+    // VBoxHeadless can briefly retain the session lock after poweroff.
+    // Retry only that specific failure, only on this owned temporary VM.
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await run('unregistervm', name)
+        break
+      } catch (error) {
+        if (attempt === 12 || !/while it is locked/i.test(error.stderr || '')) throw error
+        await delay(250)
+      }
+    }
     owned = false
   }
   try {
@@ -89,7 +105,7 @@ async function virtualMachine(dir, iso, adapter, home, nic) {
       'vmsvga',
       '--nic1',
       nic ? 'nat' : 'none',
-      ...(nic ? ['--nic-type1', nic, '--nat-localhostreachable1', 'on'] : []),
+      ...(nic ? ['--nic-type1', nic, '--nat-localhostreachable1', 'on', '--rtc-use-utc=on'] : []),
       '--usb-xhci',
       'on',
       '--mouse',
@@ -141,6 +157,12 @@ async function virtualMachine(dir, iso, adapter, home, nic) {
           '--user',
           '--collect',
           '--service-type=exec',
+          // Keep the isolated headless VM bounded if the test process
+          // is interrupted before its finally block gets to poweroff.
+          '--property=RuntimeMaxSec=240',
+          '--property=MemoryMax=960M',
+          '--property=MemorySwapMax=64M',
+          '--property=CPUQuota=150%',
           '--setenv=VBOX_USER_HOME=' + home,
           '--description=VueFI temporary EFI test',
           'VBoxHeadless',
@@ -264,6 +286,73 @@ if (networkOnly)
       })
     }
   })
+if (networkOnly)
+  test(
+    'VirtualBox · authenticated ranges across 4 GiB, AVC seek and HD Audio',
+    { timeout: 160000 },
+    async (t) => {
+      const certs = await issue(t)
+      const { url, log } = await wideMovie(t, certs)
+      const dir = await scratch(
+        t,
+        `<script setup>
+    const net=useNetwork()
+    const film=ref(null)
+  </script>
+  <template><main @keydown.e="film.value.seekMs(9000)">
+    <h1>VueFI · VirtualBox · HTTPS</h1>
+    <video src="${url}" ref="film" width="640" height="360" autoplay/>
+    <p>{{ net.status }} · {{ net.ip }} · {{ uefi.audioDevice }}</p>
+    <p>{{ film.sizeMiB }} MiB · frame {{ film.currentFrame }} / {{ film.frameCount }} · {{ net.requests }} requests</p>
+    <p>{{ net.error }} {{ film.error }}</p>
+    <div v-if="film.playing && !film.buffering && film.sizeMiB===4096 && film.currentTimeMs>800 && film.currentTimeMs<7000" class="first"/>
+    <div v-if="!film.buffering && film.currentTimeMs>=9000 && film.currentFrame>=216" class="seek"/>
+    <div v-if="film.error!=='' || net.error!==''" class="bad"/>
+  </main></template>
+  <style>main{background:#152732;color:white;align-items:center;justify-content:center;gap:12px}
+  div{width:63px;height:9px}
+  .first{background:#a2e8ff}.seek{background:#89b169}.bad{background:#decade}</style>`
+      )
+      await fs.writeFile(path.join(dir, 'ca.pem'), certs.ca)
+      await fs.writeFile(path.join(dir, 'vuefi.config.json'), JSON.stringify({ network: { ca: 'ca.pem' } }))
+      const profile = path.join(dir, 'profile')
+      await fs.mkdir(profile)
+      const { iso } = await build(dir)
+      const vm = await virtualMachine(path.join(dir, 'stream'), iso, 'hda', profile, '82540EM')
+      async function mark(name, code) {
+        const success = Buffer.from(code + 'ff', 'hex'),
+          error = Buffer.from('decadeff', 'hex')
+        const frame = await vm.waitFor((f) => f.data.includes(success) || f.data.includes(error), name, 55000)
+        if (process.argv.includes('--capture')) {
+          await fs.mkdir('dist/captures', { recursive: true })
+          await fs.writeFile('dist/captures/vbox-' + name + '.png', PNG.sync.write(frame))
+        }
+        assert.ok(frame.data.includes(success), name + ' failed')
+      }
+      try {
+        await mark('https-start', 'a2e8ff')
+        await vm.key('12', '92')
+        await mark('https-seek', '89b169')
+        await delay(800)
+      } finally {
+        await vm.close()
+      }
+      assert.ok(log.some(([, end]) => end >= 2 ** 32))
+      assert.ok(
+        log.every(
+          ([, , tag, protocol], i) => protocol === 'TLSv1.3' && tag === (i ? '"original"' : undefined)
+        )
+      )
+      assert.ok(log.length < 10)
+      const wave = await recordedWave(vm)
+      let stereo = 0
+      for (let i = wave.indexOf('data') + 8; i + 3 < wave.length; i += 4)
+        if (Math.abs(wave.readInt16LE(i)) > 50 && Math.abs(wave.readInt16LE(i + 2)) > 50) stereo++
+      t.diagnostic(log.length + ' authenticated ranges · ' + stereo + ' non-silent stereo frames')
+      assert.ok(stereo > 16000)
+    }
+  )
+
 const mediaTest = networkOnly ? test.skip : test
 mediaTest('VirtualBox · media, paths and stereo capture', { timeout: 540000 }, async (t) => {
   // A single profile must outlive both guests. VBoxSVC may remain alive

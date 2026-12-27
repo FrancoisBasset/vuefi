@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.87.0 · Réveil des codecs HD Audio et connexions IPv4 et IPv6
+
+Le pilote vérifie l’état réel du codec après la dernière attente et distingue un refus de réveil d’un dépassement de délai. Un composant déjà actif continue immédiatement. Le [test de routage](test/routes.c) couvre les délais de 0, 10, 64 et 200 ms, le refus explicite et le retour aux réglages d’origine après un échec.
+
+Quand les adresses IPv4 et IPv6 arrivent à des moments différents, chaque requête attend la bonne adresse sans bloquer les autres. Le délai et l’annulation restent actifs. L’arrivée de la seconde adresse ne relance plus les gestionnaires `onOnline`. Un test OVMF vérifie HTTPS sur IPv6 avec un certificat dédié. Le [test VirtualBox](test/virtualbox.js) vérifie aussi la lecture HTTPS avec déplacement au-delà de 4 Gio et la présence du son stéréo.
+
 ## 0.86.0 · Une clé pour tester le PC
 
 Le modèle `pc-kit` assemble quinze programmes et un menu natif. Lancez `vuefi new ma-cle -t pc-kit` puis compilez ce projet. Une même image propose les diagnostics matériels, le test audio, le lecteur de films et quatre outils réseau déclinés pour Ethernet, Wi-Fi et USB RNDIS. Le [guide PC Kit](docs/pc-kit.md) explique la sélection des interfaces et l’ajout facultatif d’un profil Wi-Fi privé.

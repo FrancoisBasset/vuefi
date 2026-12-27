@@ -39,6 +39,8 @@ async function runNative(t, name) {
   await run(exe, [], { cwd: dir })
 }
 test('HTTP framing, URL resolution, redirects and 64-bit ranges', (t) => runNative(t, 'http'))
+test('HTTP waits for the required address family without blocking other requests', (t) =>
+  runNative(t, 'network-queue'))
 test('HD Audio borrows only a free output and leaves inherited command rings alone', (t) =>
   runNative(t, 'hda'))
 

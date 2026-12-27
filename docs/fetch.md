@@ -39,6 +39,8 @@ onMounted(async () => {
 
 Une requête demande la connexion si elle est nécessaire. Si `needsAction` est vrai après un [échec Wi-Fi](wifi.md#reprendre-après-un-refus), rétablissez explicitement la connexion avant de recommencer. L’appel explicite à `connect()` permet de traiter une erreur de liaison avant le premier envoi. `network.enabled: false` dans `vuefi.config.json` interdit les connexions. Les délais incluent la configuration du réseau si elle est encore en cours.
 
+Dans le programme EFI, une interface peut obtenir son adresse IPv6 avant son adresse IPv4 ou inversement. Chaque requête attend l’adresse nécessaire à son serveur ou à son résolveur DNS, dans le délai d’origine. Les autres requêtes peuvent démarrer entre-temps. En cas de message `Timed out waiting for IPv4` ou `Timed out waiting for IPv6`, vérifiez les deux adresses dans [Network](network.md). Pour un nom de domaine, contrôlez aussi le DNS. L’annulation reste disponible pendant cette attente.
+
 ## Options et réponse
 
 ```js

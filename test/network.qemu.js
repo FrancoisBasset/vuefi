@@ -51,16 +51,23 @@ test('OVMF · no NIC, DHCP on Virtio, disconnect and obtain a fresh lease', { ti
   })
 })
 
-test('OVMF · static IPv4 and explicit DNS instead of a DHCP lease', async (t) => {
+test('OVMF · SLAAC after static IPv4 keeps explicit DNS and emits one online event', async (t) => {
   const project = await scratch(
     t,
-    `<script setup>const link=useNetwork()</script>
+    `<script setup>
+    const link=useNetwork()
+    const notifications=ref(0)
+    onOnline(()=>{notifications.value++})
+  </script>
   <template><main><h1>Static IPv4</h1>
    <div v-if="link.connected && link.ip === '10.0.2.42' && link.dns === '10.0.2.3'" class="ok"/>
-   <p>{{ link.ip }} · {{ link.dns }} · {{ link.error }}</p>
+   <p>{{ link.ip }} · {{ link.ipv6 }} · {{ link.dns }} · {{ link.error }}</p>
+   <p>Online events · {{ notifications }}</p>
+   <div v-if="link.ipv6!=='' && link.dns==='10.0.2.3' && notifications===1" class="dual"/>
   </main></template><style>
   main{background:#101e29;color:#ffffff;padding:40px}
   .ok{background:#1acafe;width:56px;height:20px}
+  .dual{background:#32ed4e;width:56px;height:20px}
   </style>`
   )
   await fs.writeFile(
@@ -76,6 +83,7 @@ test('OVMF · static IPv4 and explicit DNS instead of a DHCP lease', async (t) =
     })
   )
   const { iso } = await build(project)
-  const { until } = await start(t, project, iso, 'nat', 'net-manual')
+  const { until, capture } = await start(t, project, iso, 'nat', 'net-manual')
   await until((f) => f.rgb.includes(0x1acafe), 'static IP and DNS')
+  await capture('net-dual', await until((f) => f.rgb.includes(0x32ed4e), 'IPv6 and one onOnline'))
 })
