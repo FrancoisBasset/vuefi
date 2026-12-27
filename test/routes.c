@@ -7,7 +7,8 @@
 #include "hdapath.h"
 
 static struct {
-    int codec, routes, undo_count, error;
+    int codec, routes, undo_count, error, tag;
+    u32 stream_tags, converter_tags;
     Route paths[HD_MAX_ROUTES];
     u32 undo[180];
 } hd;
@@ -33,6 +34,8 @@ static u32 get_parameter(int node, int param_id) {
         case 2:
         case 3:
             return 0x41d;
+        case 6:
+            return 0x611; // Digital output can still receive a stream tag.
         case 12:
         case 13:
             return 0x20010b;
@@ -159,6 +162,27 @@ int main(void) {
         assert(bank[33].amp[i] == 128);
     }
     check_restore();
+    // Firmware reserved #2 on another stream descriptor. Even with
+    // DMA stopped, a digital DAC is still listening on stream #1.
+    hd.stream_tags = 1u << 2;
+    before[6].stream = bank[6].stream = 16;
+    r = hd_route(1);
+    assert(r.pin == 20 && !hd.error);
+    hd_connect(r);
+    assert(bank[2].stream == 48 && bank[6].stream == 16);
+    check_restore();
+    hd.stream_tags = 0xfffc;
+    assert(!hd_route(1).pin && !hd.routes && !hd.error);
+    hd.stream_tags = 0;
+    before[6].stream = bank[6].stream = 0;
+    // A channel number with stream zero is an unassigned converter.
+    before[2].stream = bank[2].stream = 2;
+    r = hd_route(1);
+    assert(r.pin == 20);
+    hd_connect(r);
+    assert(bank[2].stream == 16);
+    check_restore();
+    before[2].stream = bank[2].stream = 0;
     plugged = 1;
     r = hd_route(1);
     assert(r.pin == 33 && r.dac == 3 && r.path[0].node == 13 && r.index == 1);

@@ -60,8 +60,10 @@ int main(void) {
     hw_add(hd.handle, 0xa3488086, 0x040300, L"HD Audio");
     regs[HD_CAP] = 2 << 12;
     regs[HD_SD + SD_LOW] = 0x32000;
+    regs[HD_SD] = 0x100000;
     regs[HD_SD + HD_STRIDE] = 0xc0000;
     assert(hd_idle() && hd.stream == HD_SD + HD_STRIDE && hd.stream_flags == 12);
+    assert((hd.stream_tags & 2) && !(hd.stream_tags & 4));
     regs[HD_SD + HD_STRIDE + SD_LENGTH] = 128;
     assert(!hd_idle() && equal(audio_status(), L"No free output stream"));
     regs[HD_SD + HD_STRIDE + SD_LENGTH] = 0;

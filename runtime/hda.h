@@ -42,7 +42,8 @@ static struct {
     HdRing *ring;
     void *mapping;
     u64 address, attributes;
-    u32 original, undo[180], scheduled;
+    u32 original, undo[180], scheduled, stream_tags, converter_tags;
+    int tag;
     u8 stream_flags;
     int commands, immediate, slot, response_count, format, period, activated, old_format, old_last;
     int changed, mapped, awake, prepared, running, stream, codec, undo_count, next, stalled, error;
@@ -78,8 +79,14 @@ static int hd_idle(void) {
     AUDIO_STAGE(hd.handle, L"HD Audio", L"DMA position buffer in use");
     if (hd_read(HD_POS, 2) & 1) return 0;
     AUDIO_STAGE(hd.handle, L"HD Audio", L"Stream already running");
-    for (int i = 0; i < in + out + both; i++)
-        if (hd_read(HD_SD + i * HD_STRIDE, 0) & 2) return 0;
+    hd.stream_tags = 0;
+    for (int i = 0; i < in + out + both; i++) {
+        u32 control = hd_read(HD_SD + i * HD_STRIDE, 2);
+        if (hd.error || (control & 2)) return 0;
+        // A stopped controller can still have other output or
+        // bidirectional streams reserved by firmware (HDA 3.3.35).
+        if (i >= in) hd.stream_tags |= 1u << ((control >> 20) & 15);
+    }
     AUDIO_STAGE(hd.handle, L"HD Audio", L"No free output stream");
     // Firmware can leave a boot chime assigned to the first stream.
     // Only borrow a dedicated, unassigned output. DIR and TP can be
@@ -222,7 +229,8 @@ static int hd_claim(Handle handle) {
     if (!hd_commands() && !hd_pio_start()) return 0;
     AUDIO_STAGE(handle, L"HD Audio", L"Codec command timeout");
     Route route = hd_route(present);
-    if (!hd.error) AUDIO_STAGE(handle, L"HD Audio", L"No compatible analog path");
+    if (!hd.error)
+        AUDIO_STAGE(handle, L"HD Audio", hd.tag ? L"No compatible analog path" : L"No free output tag");
     if (!route.pin || hd.error) return 0;
     hd_select(0);
     AUDIO_STAGE(handle, L"HD Audio", L"Cannot read output registers");
@@ -288,7 +296,7 @@ static void hd_pump(void) {
         hd_write(sd + SD_LENGTH, 2, hd.period * HD_SLOTS * 4);
         hd_write(sd + SD_LAST, 1, HD_SLOTS - 1);
         hd_write(sd + SD_FORMAT, 1, hd.format);
-        hd_write(sd + 2, 0, (HD_TAG << 4) | hd.stream_flags);
+        hd_write(sd + 2, 0, (hd.tag << 4) | hd.stream_flags);
         hd.scheduled = audio_clock;
         hd.next = 0;
         if (hd.error) return;

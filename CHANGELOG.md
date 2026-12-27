@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.82.0 · Avoid collisions with firmware audio streams
+
+- Select a free HD Audio stream number shared by the chosen controller output and DAC. Exclude stream numbers already assigned to other outputs, including digital converters, even on an idle controller.
+- Keep inherited routes intact. Test the reserved, exhausted and unassigned cases, the selected descriptor at both sample rates, and the analog paths on the ALC255 replay.
+
 ## 0.81.0 · Play an existing movie from the host
 
 - Share one explicitly chosen MP4, M4V or MOV with the local demo catalogue using `vuefi network --demo --video ./film.mp4`. Serve byte ranges from disk on loopback. Reject changed files and unrecognised routes.

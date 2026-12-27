@@ -12,8 +12,7 @@ enum {
     HD_AMP_IN = 13,
     HD_CONNECTIONS = 14,
     HD_AMP_OUT = 18,
-    HD_FORMAT = 0x11,
-    HD_TAG = 1
+    HD_FORMAT = 0x11
 };
 
 static u32 codec(int node, u32 command) {
@@ -71,7 +70,7 @@ static int hd_trace(Route *r, int node, int first, int end, int depth, u8 *seen)
     if (!(caps & 1) || (caps & 512)) return 0;
     if (!kind) {
         int format = pcm_converter(r->group, node, caps);
-        if (!format || (codec(node, 0xf0600) & 255) || hd.error) return 0;
+        if (!format || (codec(node, 0xf0600) & 0xf0) || hd.error) return 0;
         r->dac = node;
         r->dac_caps = caps;
         r->format = format;
@@ -98,8 +97,16 @@ static int hd_trace(Route *r, int node, int first, int end, int depth, u8 *seen)
 
 static void hd_find_pins(int group, u32 vendor) {
     int first, n = children(group, &first);
-    for (int pin = first; pin < first + n && !hd.error && hd.routes < HD_MAX_ROUTES; pin++) {
+    for (int pin = first; pin < first + n && !hd.error; pin++) {
         u32 widget = param(pin, HD_WIDGET);
+        // All converters with a matching tag can listen to the same
+        // outbound data, even an unselected digital output. Include
+        // every advertised DAC, even after the route table fills.
+        if (widget && !(widget & 0xf00000)) {
+            hd.converter_tags |= 1u << ((codec(pin, 0xf0600) >> 4) & 15);
+            continue;
+        }
+        if (hd.routes == HD_MAX_ROUTES) continue;
         if ((widget >> 20 & 15) != 4 || (widget & 512) || !(widget & 256)) continue;
         u32 cap = param(pin, HD_PIN_CAP);
         if (!(cap & 16)) continue;
@@ -138,7 +145,8 @@ static void hd_find_pins(int group, u32 vendor) {
     }
 }
 static Route hd_route(u32 present) {
-    hd.routes = 0;
+    hd.tag = hd.routes = 0;
+    hd.converter_tags = 0;
     for (int address = 0; address < 15 && !hd.error; address++) {
         if (!(present & (1u << address))) continue;
         hd.codec = address;
@@ -152,6 +160,12 @@ static Route hd_route(u32 present) {
         for (int group = first; group < first + groups && !hd.error; group++)
             if ((param(group, HD_GROUP) & 255) == 1) hd_find_pins(group, vendor);
     }
+    for (int tag = 1; tag < 16; ++tag) {
+        if ((hd.stream_tags | hd.converter_tags) & (1u << tag)) continue;
+        hd.tag = tag;
+        break;
+    }
+    if (!hd.tag || hd.error) hd.routes = 0;
     return hd.routes ? hd.paths[0] : (Route){0};
 }
 // Store inverse verbs before changing any setting on a live codec.
@@ -228,7 +242,7 @@ static void hd_connect(Route route) {
     for (int i = route.count - 1; i >= 0; --i)
         hd_select_path(route.group, route.path[i]);
     hd_setting(route.dac, 0xa0000, 0x20000, 65535, route.format);
-    hd_setting(route.dac, 0xf0600, 0x70600, 255, HD_TAG << 4);
+    hd_setting(route.dac, 0xf0600, 0x70600, 255, hd.tag << 4);
     hd_unmute(route.group, route.dac, route.dac_caps, route.count > 0);
     hd_unmute(route.group, route.pin, route.widget_caps, 0);
     int headphone = route.kind == 2 && (route.pin_caps & 8);

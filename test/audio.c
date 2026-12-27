@@ -98,6 +98,7 @@ static void commands(void) {
 }
 static void stream(int period) {
     hd.ring = &ring;
+    hd.tag = period == 882 ? 15 : 3;
     hd.period = period;
     hd.format = period == 882 ? 0x4011 : 0x11;
     hd.activated = hd.prepared = 1;
@@ -105,6 +106,7 @@ static void stream(int period) {
     audio_clock = 0;
     hd_pump();
     assert(hd.running && !hd.error && hd.next == 16);
+    assert((hd_read(hd.stream + 2, 0) >> 4) == hd.tag);
     assert(hd_read(hd.stream + SD_LENGTH, 2) == period * HD_SLOTS * 4);
     for (int i = 0; i < 96; i++) {
         short *p = ring.samples[i % HD_SLOTS];
