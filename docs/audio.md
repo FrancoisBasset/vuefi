@@ -4,9 +4,9 @@ Créez un projet `npx vuefi new radio -t audio`. Après `cd radio`, exécutez `n
 
 Pour tracer la forme d’onde d’un morceau sur un Canvas, consultez [Cue Studio et `peakAt`](studio.md). Les niveaux instantanés `peakLeft` et `peakRight` dépendent du volume, de la balance et de la lecture en cours.
 
-## Un lecteur de fichiers WAV, MP3 et Ogg Vorbis
+## Un lecteur de fichiers WAV, MP3, AAC et Ogg Vorbis
 
-Cette application lit directement depuis le disque, sans étape de conversion et sans FFmpeg. Pour l’essayer dans l’aperçu, copiez un WAV, un MP3 ou un Ogg Vorbis dans le projet et [ajoutez-le en pièce jointe](images.md#fournir-les-fichiers-de-départ). Choisissez ensuite le répertoire EFI dans le sélecteur. Dans le firmware, le sélecteur accède aussi aux autres volumes montés.
+Cette application lit directement depuis le disque, sans étape de conversion et sans FFmpeg. Pour l’essayer dans l’aperçu, copiez un WAV, un MP3, un AAC ou un Ogg Vorbis dans le projet et [ajoutez-le en pièce jointe](images.md#fournir-les-fichiers-de-départ). Choisissez ensuite le répertoire EFI dans le sélecteur. Dans le firmware, le sélecteur accède aussi aux autres volumes montés.
 
 ```vue
 <script setup>
@@ -17,7 +17,7 @@ const balance = ref(0)
 <template>
   <main>
     <h1>Écoute</h1>
-    <input type="file" accept=".wav,.mp3,.ogg,.oga" v-model="file" />
+    <input type="file" accept=".wav,.mp3,.aac,.ogg,.oga" v-model="file" />
     <audio ref="sound" :file="file" :balance="balance" autoplay controls />
     <label for="pan">Balance {{ balance }}</label>
     <input id="pan" type="range" min="-100" max="100" step="5" v-model="balance" />
@@ -35,7 +35,7 @@ audio { width: 460px; }
 </style>
 ```
 
-- `:file` accepte les chemins absolus vers un WAV RIFF, un MP3, un Ogg Vorbis ou un VFM contenant du son. Pour les WAV, choisissez un ou deux canaux, entre 8 et 96 kHz et une durée maximale de 240 secondes. Le lecteur ignore les blocs de métadonnées inconnus dans la limite de 256 blocs examinés.
+- `:file` accepte les chemins absolus vers un WAV RIFF, un MP3, un AAC-LC, un Ogg Vorbis ou un VFM contenant du son. Pour les WAV, choisissez un ou deux canaux, entre 8 et 96 kHz et une durée maximale de 240 secondes. Le lecteur ignore les blocs de métadonnées inconnus dans la limite de 256 blocs examinés.
 - Le lecteur lit par blocs, rééchantillonne à 48 kHz par interpolation linéaire et duplique un canal mono sur les deux sorties. Pour de la musique ou un taux non entier, privilégiez la conversion au build pour bénéficier du rééchantillonneur de FFmpeg.
 - `peakLeft` et `peakRight` renvoient le pic de chaque canal sur 10 ms autour de la position de lecture, en pourcentage après application du volume et de la balance. Ce sont les données décodées du lecteur. Une absence de sortie matérielle reste signalée par `uefi.audio` et `@error`.
 - `play()`, `stop()`, `pause()`, `seekMs()`, `setVolume()`, la vitesse, les raccourcis et les événements sont identiques à ceux du [lecteur vidéo](media.md#programmer-les-commandes). Le volume est un entier entre 0 et 100.
@@ -70,6 +70,15 @@ Copiez un fichier `.ogg` ou `.oga` sur un volume monté et choisissez-le dans le
 - À l’ouverture, VueFI lit le fichier compressé en entier, vérifie les pages et leurs sommes de contrôle puis décode le son à la demande. L’attente initiale dépend donc de la taille du fichier et de la vitesse du support. Utilisez des médias de confiance.
 - Chaque piste Vorbis ouverte dans le firmware ajoute environ 2,52 Mio pour le décodeur et le cache, en plus du fichier compressé. Changer de piste ou démonter le lecteur libère les deux réserves. Dans l’aperçu, les réserves sont statiques.
 - Un flux incompatible ou incomplet déclenche `@error` et renseigne `sound.error`. Pour valider le codec réel d’un fichier, exécutez `ffprobe vagues.ogg` sur la machine de développement et cherchez `Audio: vorbis`.
+
+## Ouvrir un AAC depuis une clé
+
+Copiez un fichier `.aac` sur la clé et ouvrez-le depuis la bibliothèque. Pour joindre le fichier à une application, ajoutez `<link rel="attachment" href="./bip.aac" />` dans le template. La copie du projet se trouve alors dans `\\EFI\\BIP.AAC` (chaîne JavaScript). Le lecteur utilise les octets d’origine.
+
+- Le chemin `:file` accepte les flux [ADTS](https://ffmpeg.org/doxygen/trunk/adts__header_8c_source.html) avec un bloc AAC-LC par trame, sans CRC, en mono ou stéréo, aux fréquences indexées de 7 350 à 96 000 Hz. Limites de 16 Mio et 240 secondes. Le lecteur accepte une étiquette ID3v2 au début et une étiquette ID3v1 à la fin.
+- Chaque bloc contient 1 024 échantillons par canal. ADTS conserve le délai de l’encodeur et le bourrage final. Une tonalité de cinq secondes à 44,1 kHz peut ainsi durer 5 039 ms. Pour une boucle à l’échantillon près, préférez un WAV.
+- Le lecteur indexe les trames à l’ouverture. Lors d’un saut, le [décodeur](../runtime/aac.h) reconstitue la fin de la trame précédente puis la trame visée. Chaque lecteur actif ajoute environ 670 Kio à la mémoire de lecture dans le firmware. L’application continue à répondre si le fichier est rejeté.
+- Pour HE-AAC, une autre configuration de canaux ou un fichier `.m4a`, utilisez le chemin `src` pour convertir le son sur le poste de développement. Un fichier incompatible sur disque est signalé par `@error` et `sound.error`. Voir aussi la [bibliothèque et sa licence](../runtime/vendor/README.md#miniaac).
 
 ## Balance et boucles
 

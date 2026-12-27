@@ -315,7 +315,7 @@ test('media library browses packaged images, WAV and VFM, switches drives and se
   assert.ok(ui.find('0 / 4 seconds'))
   ui.click('Video')
   ui.click('DEMO.EFI')
-  assert.ok(ui.find('Use VFM, AVI, WAV, MP3, Ogg Vorbis, BMP, PNG, GIF or JPEG'))
+  assert.ok(ui.find('Use VFM, AVI, WAV, MP3, AAC, Ogg Vorbis, BMP, PNG, GIF or JPEG'))
   key(65552)
   assert.ok(ui.find('FS1: EXTRAS'))
   key(65549)

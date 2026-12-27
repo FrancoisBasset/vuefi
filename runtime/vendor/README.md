@@ -41,3 +41,13 @@ The [port](../vorbis_port.h) supplies the required declarations, in-place sortin
 1. Review the license and source at a pinned upstream revision. The original SHA-256 digest for `21866938dc8288aec83f31bb02e655a0d3847cd7` is `97a8febc738e6a29fafc8d8bc557c7f17ad3db7ba6544485f59395cc6008b764`.
 2. Apply [the two port hooks](vorbis.patch) from inside this directory with `patch -p0 < vorbis.patch` to a fresh upstream file. The result has SHA-256 digest `3aae9bda3648501b885e84e7c46754a0edf1d2405cd31c4ee2280774f5457a92`. Review new calls to C library functions, allocations and seek logic. Update the digest test with the reviewed source.
 3. Run `node test/vorbis.test.js` and `node test/mp3.test.js` to compare decoded channels and loops with FFmpeg. Use `npm run test:package` for the installed CLI, and `npm run test:uefi` and `npm run test:virtualbox` for the stereo output of the physical driver code in virtual machines.
+
+## Miniaac
+
+The [AAC reader](../aac.h) uses John Regan’s [Miniaac 1.0.1](https://buffering.party/software/miniaac/) under the [0BSD license](LICENSE-maac). The generated C header is usable without a system math library, heap, filesystem, threads or startup routine. Both targets build the same compact codebooks. VueFI keeps decoder state per stream and passes a single AAC-LC access unit to the low-level API. Only a mono element or one stereo pair, fill data and an end marker are accepted. ADTS packet boundaries follow the [ADTS header syntax](https://ffmpeg.org/doxygen/trunk/adts__header_8c_source.html). Unsupported extensions and incomplete input produce a player error.
+
+### Updating Miniaac
+
+1. Review the [upstream release archive](https://buffering.party/software/miniaac/miniaac-1.0.1.tar.gz) and its license. Version 1.0.1 has SHA-256 `a1e3e5bc6c6c66961b332431c955528577163113535831483ac285e6602d07a8`. The original `maac.h` has SHA-256 `a3b9f2bff81a1c4a3393dbf94d842ef73fdb5f336f8abbe8c54d522bd72bc1cf`.
+2. Keep `LICENSE` as `LICENSE-maac`. Drop just the unused `#include <stdio.h>` line from the release header. Verify the resulting digest in `test/aac.test.js`. No generated table or decoding code was changed.
+3. Run `node test/aac.test.js`, `npm run test:package`, `npm run test:uefi` and `npm run test:virtualbox`. The comparisons use separate FFmpeg decoding. For deterministic PCM comparisons, the test encoder disables synthesized noise. The sound-card tests use the default encoder settings. Confirm the notice is in the EFI for the file reader and absent from a simple app.

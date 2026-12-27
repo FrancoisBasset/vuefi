@@ -70,6 +70,8 @@ try {
     'wuffs-v0.4.c',
     'minimp3.h',
     'stb_vorbis.c',
+    'maac.h',
+    'LICENSE-maac',
     'vorbis.patch',
     'LICENSE-stb',
     'LICENSE-MIT',
@@ -140,7 +142,7 @@ try {
   assert.deepEqual(await fs.readFile(path.join(viewer, 'dist/EFI/AURORA.GIF')), gif)
   assert.ok((await fs.readFile(path.join(viewer, 'dist/vuefi.iso'))).includes(gif))
   console.log('✓ Installed CLI built the GIF viewer without a converter')
-  for (const format of ['mp3', 'ogg']) {
+  for (const format of ['mp3', 'ogg', 'aac']) {
     await makeTrack(music, format)
     await exec(process.execPath, [cli, 'build'], {
       cwd: music,

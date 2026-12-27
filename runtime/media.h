@@ -1,6 +1,6 @@
 #pragma once
 // Shared timeline. All durations exposed to the clock are integer milliseconds.
-// External inputs are indexed VFM, MJPEG AVI, WAV, MP3 or Ogg Vorbis.
+// External inputs are indexed VFM, MJPEG AVI, WAV, MP3, AAC or Ogg Vorbis.
 #if USE_MEDIA
 _Static_assert(EV_CUECHANGE < 32, "media event mask capacity");
 #define VFM_MAX_PATCHES 8
@@ -120,7 +120,8 @@ enum {
     BAD_WAVE,
     BAD_MP3,
     BAD_AVI,
-    BAD_OGG
+    BAD_OGG,
+    BAD_AAC
 };
 static Text media_error(Player *p) {
     switch (p->error) {
@@ -139,7 +140,9 @@ static Text media_error(Player *p) {
 #endif
     case BAD_PATH:
 #if USE_MP3
-        return p->video ? L"Use an absolute .vfm or .avi path" : L"Use WAV, MP3, Ogg Vorbis or VFM";
+        return p->video ? L"Use an absolute .vfm or .avi path" : L"Use WAV, MP3, AAC, Ogg Vorbis or VFM";
+    case BAD_AAC:
+        return L"Use mono or stereo AAC-LC in ADTS";
     case BAD_OGG:
         return L"Use mono or stereo Ogg Vorbis up to 16 MiB";
     case BAD_MP3:

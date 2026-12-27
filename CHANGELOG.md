@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.51.0 · AAC-LC from a volume
+
+- Open an ADTS `.aac` file in the media library or through `<audio :file="path">`. The firmware reads original packets from a 64 KiB window and mixes one or two channels with the other players. The `src` conversion path remains available.
+- Read optional ID3 tags and build a packet index. Reconstruct the preceding transform on seek, with separate state per track. Compare six sampling rates, two simultaneous tracks, errors and recovery with [the AAC tests](test/aac.test.js).
+- Ship the 0BSD [Miniaac](runtime/vendor/README.md#miniaac) source in the package and include its notice in the native reader.
+
 ## 0.50.0 · Responsive edges and CSS comparisons
 
 - Compile `min()`, `max()` and `clamp()` with nested arithmetic. Resolve parent percentages, font sizes and viewport units in native code.

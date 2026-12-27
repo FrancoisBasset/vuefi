@@ -36,7 +36,7 @@ async function boot(t, name, background, media = 'folder', pointing = 'tablet') 
     await makeRecipe(project, 'avi')
     await makeAvi(project, 'detail.avi', { audio: false })
   } else if (name === 'playlist') await makePlaylist(project)
-  else if (name === 'mp3' || name === 'ogg') await makeTrack(project, name)
+  else if (['mp3', 'ogg', 'aac'].includes(name)) await makeTrack(project, name)
   else if (
     [
       'flex',
@@ -1403,7 +1403,8 @@ test(
 
 for (const [format, kind] of [
   ['mp3', 'MP3'],
-  ['ogg', 'Ogg Vorbis']
+  ['ogg', 'Ogg Vorbis'],
+  ['aac', 'AAC-LC']
 ])
   test(
     'OVMF · raw ' + kind + ' from FAT, HD Audio, pause, seek and resume',
@@ -1414,14 +1415,16 @@ for (const [format, kind] of [
         assert.ok(ui.find(text), ui.texts().join(' '))
         await waitForFrame(shot, ui)
       }
-      await check('Playing / 5000 ms / 0 seeks')
+      // ADTS keeps the initial 1024 samples of encoder delay and final padding.
+      const duration = format === 'aac' ? Math.ceil((217 * 1024 * 1000) / 44100) : 5000
+      await check('Playing / ' + duration + ' ms / 0 seeks')
       await delay(1100)
       await keys('ret', 'tab', 'ret')
       for (const key of [13, 9, 13]) ui.app.key(key)
-      await check('Paused / 5000 ms / 1 seeks')
+      await check('Paused / ' + duration + ' ms / 1 seeks')
       await keys('tab', 'ret', 'tab', 'ret')
       for (const key of [9, 13, 9, 13]) ui.app.key(key)
-      await check('Playing / 5000 ms / 2 seeks')
+      await check('Playing / ' + duration + ' ms / 2 seeks')
       await delay(900)
       const pcm = await sound()
       for (const channel of [0, 1]) {

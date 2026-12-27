@@ -111,16 +111,8 @@ static int mp3_header(Stream *s) {
     m->skip = m->count = m->current = m->oldest = m->next = 0;
     for (int i = 0; i < MP3_SLOTS; i++)
         m->frame[i] = -1;
-    // Ignore ID3v2 (one leading tag) and ID3v1 (one trailing tag).
-    const u8 *tag = audio_window(s, 0, 10);
-    if (!tag) return 0;
-    u32 pos = 0;
-    if (!memcmp(tag, "ID3", 3)) {
-        if (tag[3] < 2 || tag[3] > 4 || tag[4] == 255 || ((tag[6] | tag[7] | tag[8] | tag[9]) & 128))
-            return 0;
-        pos = 10 + (tag[6] << 21) + (tag[7] << 14) + (tag[8] << 7) + tag[9];
-        if (tag[3] == 4 && (tag[5] & 16)) pos += 10;
-    }
+    u32 pos = id3_start(s);
+    if (pos >= end) return 0;
     u32 declared = 0;
     int padding = 0, first = 1;
     while (pos < end) {

@@ -232,6 +232,9 @@ static int vorbis_read(Stream *s) {
 static Stream *file_open(Player *p, Text path, int format, int *error) {
     void *buffer = 0;
     usize bytes = sizeof(Stream);
+#if USE_AAC
+    if (format == STREAM_AAC) bytes += sizeof(AacStream);
+#endif
 #if USE_MP3
     if (format == STREAM_MP3) bytes += sizeof(struct Mp3Stream);
 #endif
@@ -252,6 +255,9 @@ static Stream *file_open(Player *p, Text path, int format, int *error) {
     }
 #if USE_MP3
     s->mp3 = format == STREAM_MP3 ? (struct Mp3Stream *)(s + 1) : 0;
+#endif
+#if USE_AAC
+    s->aac = format == STREAM_AAC ? (AacStream *)(s + 1) : 0;
 #endif
 #if USE_VORBIS
     s->vorbis = format == STREAM_VORBIS ? (VorbisStream *)(s + 1) : 0;
