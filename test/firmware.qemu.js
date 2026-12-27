@@ -12,6 +12,7 @@ import { build, inspectEFI } from '../src/build.js'
 import { example, scratch, simpleCounter, makeRecipe } from './support.js'
 import { gallery, buildGallery } from '../tools/gallery.js'
 import { makeFilm, makeHD, film, measuredTone } from './film.js'
+import { makePlaylist } from './playlist.js'
 import { makeLoop } from './loops.js'
 import { makeMP3 } from './mp3.js'
 import { makePhotos } from './photos.js'
@@ -29,6 +30,7 @@ async function boot(t, name, background, media = 'folder', pointing = 'tablet') 
   else if (name === 'jpeg') await makeHD(project, 'jpeg')
   else if (name === 'phrases') await makePhrases(project)
   else if (name === 'loop') await makeLoop(project)
+  else if (name === 'playlist') await makePlaylist(project)
   else if (name === 'mp3') await makeMP3(project)
   else if (name === 'flex') await makeRecipe(project, name)
   else if (name === 'photos') await makePhotos(project)
@@ -1410,5 +1412,32 @@ test(
     for (const key of [99, 9, 13]) ui.app.key(key)
     assert.ok(ui.find('Trajet Cap'))
     await waitForFrame(shot, ui, { x, y })
+  }
+)
+
+test(
+  'OVMF · keyed players retain audio controls, focus and a paused frame when reordered on ISO',
+  { timeout: 90000 },
+  async (t) => {
+    const { ui, keys, shot, capture } = await boot(t, 'playlist', 0xffffff, 'cdrom', 'hda')
+    const sync = async (key, code) => {
+      await keys(key)
+      ui.app.key(code)
+      return waitForFrame(shot, ui)
+    }
+    await waitForFrame(shot, ui)
+    await sync('f1', 65547)
+    assert.ok(ui.find('First · 80 · 31'))
+    await sync('f2', 65548)
+    assert.ok(ui.id('North').focused)
+    await sync('up', 65536)
+    assert.ok(ui.find('North · Ready 1300 ms · 85'))
+    await capture('playlist-take', await sync('f3', 65549))
+    assert.ok(ui.find('Mix · 3 loaded · 2 decks'))
+    assert.ok(ui.find('First · 50 · 0'))
+    await sync('f1', 65547)
+    assert.ok(ui.find('East · Ready 1300 ms · 50'))
+    await sync('f4', 65550)
+    assert.ok(ui.find('Mix · 3 loaded · 1 decks'))
   }
 )

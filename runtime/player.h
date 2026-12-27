@@ -4,11 +4,29 @@
 // primitives as the application. No per-frame allocations.
 static Player *cached_player;
 static u32 cached_offset;
-static void media_bind(Node *n, Player *p, const Clip *clip, Text file, int video, const Image *poster,
-                       const CaptionList *tracks, int controls, int autoplay, int loop, int muted, int volume,
-                       int rate, int seconds, int track, int balance, int mask) {
+// All inputs are resolved while evaluating the row. They remain valid
+// until the end of this render pass, including temporary path strings.
+typedef struct {
+    Node *node;
+    const Clip *clip;
+    Text file;
+    int video;
+    const Image *poster;
+    const CaptionList *tracks;
+    int controls, autoplay, loop, muted, volume, rate, seconds, track, balance, mask;
+    u32 listeners;
+} MediaBinding;
+static void media_bind(Player *p, MediaBinding b) {
+    Node *n = b.node;
+    const Clip *clip = b.clip;
+    int video = b.video, controls = b.controls, mask = b.mask;
+    int loop = b.loop, muted = b.muted, volume = b.volume, rate = b.rate;
+    int seconds = b.seconds, track = b.track, balance = b.balance;
+#if USE_CAPTIONS
+    const CaptionList *tracks = b.tracks;
+#endif
 #if USE_STREAM
-    Text path = clip ? clip->path : file;
+    Text path = clip ? clip->path : b.file;
     if (path && length(path) >= TEXT_CAP) path = L"?";
     int fresh = !p->clip || p->reload || p->source != clip || (!clip && !equal(p->file, path ? path : L""));
 #else
@@ -27,7 +45,7 @@ static void media_bind(Node *n, Player *p, const Clip *clip, Text file, int vide
         p->clip = clip;
         p->duration = clip->duration;
         p->video = video;
-        p->poster = poster;
+        p->poster = b.poster;
 #if USE_CAPTIONS
         p->tracks = tracks;
         p->track = caption_index(p, tracks && !(mask & 32) ? tracks->initial : track);
@@ -39,12 +57,12 @@ static void media_bind(Node *n, Player *p, const Clip *clip, Text file, int vide
         p->rate = clamp(rate, 25, 400);
         p->period = media_period(p);
         media_position(p, clamp(seconds, 0, 241) * 1000);
-        p->autoplay = autoplay;
+        p->autoplay = b.autoplay;
         if (p->ms) p->started = 1;
         p->bounds = (Image){video ? clip->width : 320, video ? clip->height : 36, 0};
         ++audio_revision;
         if (p->duration) media_event(p, EV_LOADEDMETADATA);
-        if (autoplay) media_command(p, MEDIA_PLAY, 0);
+        if (b.autoplay) media_command(p, MEDIA_PLAY, 0);
 #if USE_CAPTIONS
         caption_update(p);
 #endif
@@ -57,13 +75,14 @@ static void media_bind(Node *n, Player *p, const Clip *clip, Text file, int vide
         p->bound[i] = values[i];
     }
     p->visible = 1;
-    p->node = count - 1;
+    p->node = (int)(n - nodes);
     p->controls = controls;
     if (!p->error && clip->samples && !sys.audio) {
         p->error = 1;
         media_event(p, EV_ERROR);
     }
     if (sys.audio && p->error == NO_AUDIO) p->error = 0;
+    p->pending &= b.listeners;
     n->player = p;
     n->interactive = controls || p->fullscreen;
     n->image = &p->bounds;
@@ -76,6 +95,9 @@ static void media_bind(Node *n, Player *p, const Clip *clip, Text file, int vide
         if (!n->s.height) n->s.height = 36;
     }
 }
+#if REPEATED_PLAYERS
+#include "playlist.h"
+#endif
 #if USE_VIDEO
 static u16 video_frame[VIDEO_CAPACITY];
 #include "frames.h"

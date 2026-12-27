@@ -2,6 +2,7 @@
 // Shared timeline. All durations exposed to the clock are integer milliseconds.
 // External inputs are indexed VFM files, PCM WAV or MPEG Layer III streams.
 #if USE_MEDIA
+_Static_assert(EV_CUECHANGE < 32, "media event mask capacity");
 #define VFM_MAX_PATCHES 8
 enum { VFM_PLAIN, VFM_ADAPTIVE, VFM_JPEG };
 typedef struct {
@@ -260,18 +261,18 @@ static int media_step(int delta) {
     }
     return dirty;
 }
-static void media_detach(void) {
-    for (int i = 0; i < PLAYER_COUNT; ++i) {
-        Player *p = players + i;
-        if (!p->visible && p->clip) {
-            if (fullscreen == p) fullscreen = 0;
+static void media_release(Player *p) {
+    if (!p->clip) return;
+    if (fullscreen == p) fullscreen = 0;
 #if USE_STREAM
-            stream_close(p);
+    stream_close(p);
 #endif
-            *p = (Player){0};
-            ++audio_revision;
-        }
-    }
+    *p = (Player){0};
+    ++audio_revision;
+}
+static void media_detach(void) {
+    for (int i = 0; i < PLAYER_COUNT; ++i)
+        if (!players[i].visible) media_release(players + i);
 }
 static int media_signal(int *id, int *kind) {
     for (int i = 0; i < PLAYER_COUNT; ++i) {

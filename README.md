@@ -36,7 +36,7 @@ cd my-first-app
 npx vuefi dev
 ```
 
-Without Git, use `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master` or `npm install ./vuefi-0.35.0.tgz` at the installation step. For an existing app, run `npm install -D FrancoisBasset/vuefi` inside the project and check `npx vuefi --version`.
+Without Git, use `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master` or `npm install ./vuefi-0.36.0.tgz` at the installation step. For an existing app, run `npm install -D FrancoisBasset/vuefi` inside the project and check `npx vuefi --version`.
 
 Open the URL printed in your terminal. Type your name and watch the heading change. The default [minimal starter](examples/minimal/App.vue) has no CSS. Try adding `<style>h1 { color: #234567; }</style>` and save. Compatible style edits keep the name you typed. Stop the server with Ctrl+C, or open a second terminal in the app directory.
 
@@ -52,7 +52,9 @@ Each build produces two ways to boot the same app.
 | `dist/EFI/BOOT/BOOTX64.EFI` | Native x86-64 UEFI executable. Companion apps live alongside the `BOOT` directory. |
 | `dist/vuefi.iso` | Hybrid UEFI image containing this build’s executables and any external media. Boot it as a virtual CD or write it as a disk image to a test USB drive. |
 
-Large clips automatically go to `dist/EFI/*.VFM`. Copy the whole `dist/EFI` directory if the CLI lists media files. Use `vuefi build --media-storage embedded` to require a single binary per app or `--media-storage external` to stream every clip from disk. [How media works](docs/media.md). Adaptive compression keeps the same RGB565 pixels. For detailed movies, try [`compression="jpeg"`](docs/media.md#réduire-la-taille-dun-film) to trade some image precision for smaller files. Use `vuefi media intro.mp4 --vfm1` when exporting to a [player built before 0.25](docs/media.md#compatibilité-des-fichiers-vfm). For higher resolution, add `quality="high" fps="30"` to a video or select [an HD conversion profile](docs/media.md#choisir-la-qualité).
+Large clips automatically go to `dist/EFI/*.VFM`. Copy the whole `dist/EFI` directory if the CLI lists media files. Use `vuefi build --media-storage embedded` to require a single binary per app or `--media-storage external` to stream every clip from disk. [How media works](docs/media.md). To control a [list of audio or video players](docs/media.md#lecteurs-dans-une-boucle), give each row a `:key` and use `ref([])` to address the current order. Reordering the list preserves the playhead.
+
+Adaptive compression keeps the same RGB565 pixels. For detailed movies, try [`compression="jpeg"`](docs/media.md#réduire-la-taille-dun-film) to trade some image precision for smaller files. Use `vuefi media intro.mp4 --vfm1` when exporting to a [player built before 0.25](docs/media.md#compatibilité-des-fichiers-vfm). For higher resolution, add `quality="high" fps="30"` to a video or select [an HD conversion profile](docs/media.md#choisir-la-qualité).
 
 `run` rebuilds and boots the ISO as a read-only USB drive in a networkless QEMU VM. Try `npx vuefi run --media cdrom` for optical boot. Only emulation needs `qemu-system-x86_64` and x64 OVMF. On Ubuntu, install them with `sudo apt install qemu-system-x86 ovmf`.
 

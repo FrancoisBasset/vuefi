@@ -109,6 +109,10 @@ function initial(ctx, init, id) {
   const record = named(callee, 'reactive')
   const mutable = named(callee, 'ref')
   const at = mutable || record ? arg : init
+  if (mutable && arg.type === 'ArrayExpression' && !arg.elements.length) {
+    const group = templateRef(ctx, id, true)
+    if (group) return group
+  }
   if (
     at.type === 'ObjectExpression' ||
     (at.type === 'ArrayExpression' && (mutable || record || at.elements[0]?.type === 'ObjectExpression'))

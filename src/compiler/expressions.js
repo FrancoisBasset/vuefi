@@ -105,6 +105,14 @@ function member(ctx, n) {
     }
   }
   if (p === 'value' && (object.ref || object.computed)) return { ...object, computed: false, ref: false }
+  if (object.type === 'player-list') {
+    if (p === 'length') return num(`row_media_length(${object.group})`)
+    if (n.computed) {
+      const index = expect(ctx, n.property, expr(ctx, n.property), 'number')
+      return { ...object, type: 'player', ref: false, code: `(*row_media_at(${object.group},${index}))` }
+    }
+    ctx.source.fail(n, 'Read .length or index the player list with an integer.')
+  }
   if (object.type === 'player') {
     if (object.animated && p === 'complete') return bool(`(${object.code}.duration > 0)`)
     if (object.animated && (p === 'naturalWidth' || p === 'naturalHeight'))

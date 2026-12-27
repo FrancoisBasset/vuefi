@@ -12,6 +12,7 @@ import test from 'node:test'
 import { PNG } from 'pngjs'
 import { build } from '../src/build.js'
 import { makePhotos } from './photos.js'
+import { makePlaylist } from './playlist.js'
 import { makeLoop } from './loops.js'
 import { makeMP3 } from './mp3.js'
 import { makeHD, measuredTone } from './film.js'
@@ -315,6 +316,32 @@ test('VirtualBox · media, paths and stereo capture', { timeout: 180000 }, async
       )
       await vm.key('19', '99')
       await vm.waitFor(png, 'load again after a read error')
+    } finally {
+      await vm.close()
+    }
+  })
+  await t.test('reorder two streaming videos, keep the focus and replace one row', async (t) => {
+    const project = path.join(dir, 'playlist')
+    await fs.mkdir(project)
+    await makePlaylist(project)
+    const { iso } = await build(project)
+    const vm = await virtualMachine(path.join(dir, 'playlist-vm'), iso, 'hda', profile)
+    try {
+      const first = await vm.waitFor(
+        (f) => pixel(f, 60, 98) === 0xff0000 && pixel(f, 60, 330) === 0xff0000,
+        'two clips',
+        30000
+      )
+      const ui = await preview(project, first.width, first.height)
+      await vm.waitFor(comparePanels(ui, ['North', 'South']), 'both players')
+      await vm.key('3b', 'bb', '3c', 'bc')
+      ui.app.key(65547)
+      ui.app.key(65548)
+      await vm.waitFor(comparePanels(ui, ['South', 'North']), 'reversed players')
+      await vm.key('3d', 'bd', '3b', 'bb')
+      ui.app.key(65549)
+      ui.app.key(65547)
+      await vm.waitFor(comparePanels(ui, ['East', 'North']), 'seek new player')
     } finally {
       await vm.close()
     }

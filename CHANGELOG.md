@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.36.0 · Keyed audio and video players
+
+- Use `v-for` with video, audio and animated GIFs. Reordering a keyed list keeps each decoder, playhead, focus and volume with the same item. Recycle removed players before opening new files.
+- Get the rendered order with a [template ref list](docs/media.md#lecteurs-dans-une-boucle). Use `pads.value[i].play()` or the corresponding controls and events in each row. Reject ambiguous refs and duplicate keys.
+- Test simultaneous mixing, full replacement of 16 players and nested lists. Compare the same ISO with the preview while seeking and reordering in both QEMU and VirtualBox.
+
+
 ## 0.35.0 · Indexed JPEG video
 
 - Add [`compression="jpeg"`](docs/media.md#réduire-la-taille-dun-film) and `vuefi media --compression jpeg` for detailed films. Keep RGB565 adaptive compression as the default. Use the same audio track and timing in both modes.

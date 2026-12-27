@@ -58,14 +58,32 @@ function player(ctx) {
   ctx.build.features.add('MEDIA')
   return { type: 'player', ref: true, code: `players[${i}]` }
 }
-export function templateRef(ctx, id) {
+export function templateRef(ctx, id, list = false) {
   const found = []
   function visit(el) {
     if (attr(el, 'ref')?.value?.content === id.name) found.push(el)
     for (const c of el.children) if (c.type === 1) visit(c)
   }
   visit(ctx.source.template)
+  if (list && !found.length) return null
   if (found.length !== 1) ctx.source.fail(id, `Use ref="${id.name}" on exactly one element.`)
+  if (list) {
+    const target = found[0]
+    const animated = target.tag === 'img' && /\.gif$/i.test(attr(target, 'src')?.value?.content)
+    if (!isPlayer(target) && !animated)
+      ctx.source.fail(
+        id,
+        'Use ref([]) for a repeated video or audio player. Use ref(null) for a single element.'
+      )
+    return {
+      type: 'player-list',
+      group: ++ctx.build.mediaGroups,
+      ref: true,
+      tag: animated ? 'video' : target.tag,
+      animated,
+      hasTracks: target.children.some((c) => c.tag === 'track')
+    }
+  }
   if (isPlayer(found[0]))
     return { ...player(ctx), tag: found[0].tag, hasTracks: found[0].children.some((c) => c.tag === 'track') }
   if (found[0].tag === 'img' && /\.gif$/i.test(attr(found[0], 'src')?.value?.content))
@@ -180,12 +198,30 @@ export function compileMedia(ctx, el, node, picture) {
   const { build, source } = ctx,
     video = el.tag === 'video'
   if (video) build.features.add('VIDEO')
-  if (ctx.loop) source.fail(el, 'Place each media player outside v-for. Use a bound source to switch clips.')
   const ref = attr(el, 'ref')
-  const binding = ref ? ctx.vars.get(ref.value?.content) : player(ctx)
-  if (binding?.type !== 'player')
-    source.fail(ref, 'Declare const player = ref(null) for the corresponding ref="player".')
-  const v = binding.code
+  let v,
+    group = 0
+  if (ctx.loop) {
+    if (ref) {
+      const binding = ctx.vars.get(ref.value?.content)
+      if (binding?.type !== 'player-list')
+        source.fail(
+          ref,
+          'A scalar ref cannot refer to a list. Declare const ' +
+            (ref.value?.content || 'players') +
+            ' = ref([]) for a player in v-for.'
+        )
+      group = binding.group
+    }
+    build.features.add('MEDIA')
+    build.repeatedPlayers += build.occurrences(ctx.loop)
+    v = '(*row_player)'
+  } else {
+    const binding = ref ? ctx.vars.get(ref.value?.content) : player(ctx)
+    if (binding?.type !== 'player')
+      source.fail(ref, 'Declare const player = ref(null) for the corresponding ref="player".')
+    v = binding.code
+  }
   const sources = [],
     tracks = []
   for (const c of el.children) {
@@ -309,8 +345,11 @@ export function compileMedia(ctx, el, node, picture) {
         ].map((k) => [k, mediaValue(v, k, video)])
       )
       const vars = new Map(ctx.vars).set('$event', { type: 'props', fields })
+      const locate = ctx.loop
+        ? `Player *row_player=row_media_lookup(${node}->key);if(!row_player)return;`
+        : ''
       events.push(
-        `if(action==count-1&&event_kind==EV_${name.toUpperCase()}) { ${handler({ ...ctx, vars }, source.expr(p.exp))} return; }`
+        `if(action==count-1&&event_kind==EV_${name.toUpperCase()}) { ${locate}${handler({ ...ctx, vars }, source.expr(p.exp))} return; }`
       )
       continue
     }
@@ -362,9 +401,27 @@ export function compileMedia(ctx, el, node, picture) {
     'caption-track',
     'balance'
   ].reduce((mask, k, i) => mask | (bound.has(k) ? 1 << i : 0), 0)
-  build.view.push(
-    ...events,
-    `if (action<0) { media_bind(${node}, &${v}, ${clipCode}, ${fileCode}, ${video ? 1 : 0}, ${image}, ${cues}, ${values.controls}, ${values.autoplay}, ${values.loop}, ${values.muted}, ${values.volume}, ${values['playback-rate']}, ${values['current-time']}, ${values['caption-track']}, ${values.balance}, ${flagsCode});`,
-    `${v}.pending &= (${listeners.join('|') || 0}); }`
-  )
+  const args = [
+    node,
+    clipCode,
+    fileCode,
+    video ? 1 : 0,
+    image,
+    cues,
+    values.controls,
+    values.autoplay,
+    values.loop,
+    values.muted,
+    values.volume,
+    values['playback-rate'],
+    values['current-time'],
+    values['caption-track'],
+    values.balance,
+    flagsCode,
+    listeners.join('|') || 0
+  ].join(',')
+  const bind = ctx.loop
+    ? `queue_row_media(${group},(MediaBinding){${args}});`
+    : `media_bind(&${v},(MediaBinding){${args}});`
+  build.view.push(...events, `if(action<0){${bind}}`)
 }

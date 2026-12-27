@@ -163,7 +163,7 @@ VueFI vérifie les expressions avant d’appeler le compilateur natif. Consultez
 | `v-on` | 🟡 | Noms statiques, objet de gestionnaires et modificateurs documentés. Raccourci `@`. |
 | `v-model` | 🟡 | [Contrôles](forms.md) et modèles de composants nommés. `.trim`, `.number`, `.lazy` selon le champ. |
 | `v-slot` | 🟡 | Défaut, noms statiques et valeurs scalaires. Raccourci `#`. |
-| `ref`, `reactive`, `computed` | 🟡 | Valeurs typées, objets et tableaux bornés, références d’éléments et expressions calculées. |
+| `ref`, `reactive`, `computed` | 🟡 | Valeurs typées, objets et tableaux bornés, références d’éléments, [listes de lecteurs](media.md#lecteurs-dans-une-boucle) et expressions calculées. |
 | `watch`, `watchEffect` | 🟡 | Références, dépendances lues et effets synchrones. |
 | `onMounted`, `onUnmounted`, `onTick`, `onFrame`, `requestAnimationFrame` | 🟡 | [Cycle de vie](graphics.md#cycle-de-vie), horloge et rappels de dessin. |
 | `defineProps`, `defineEmits` | 🟡 | Déclarations statiques, propriétés et charge utile scalaires. |

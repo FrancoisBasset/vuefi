@@ -73,6 +73,8 @@ export function compile(project, { check = false } = {}) {
     attachments: new Map(),
     dependencies: new Set(),
     players: 0,
+    repeatedPlayers: 0,
+    mediaGroups: 0,
     pictureCount: 0,
     bitmapCount: 0,
     images: new Map(),
@@ -114,6 +116,11 @@ export function compile(project, { check = false } = {}) {
   const entry = projectFile(root, filename)
   build.textCap = textCapacity(build, entry)
   instantiate(build, entry)
+  // Template refs have fixed slots. The remaining players are shared
+  // by live v-for rows and keep their identities across permutations.
+  const repeated = Math.min(16 - build.players, build.repeatedPlayers)
+  if (build.repeatedPlayers && !repeated)
+    throw new Error('Reserve at least one of the 16 media players for v-for.')
   if (build.features.has('VOLUMES')) build.features.add('STORAGE')
   if (build.features.has('FILES')) build.features.add('STORAGE')
   if (build.fonts.size > 24) throw new Error('Use at most 24 combinations of font size and weight.')
@@ -186,7 +193,8 @@ export function compile(project, { check = false } = {}) {
       '#define HAS_WATCHERS ' + Number(build.watch.length > 0),
       '#define HAS_MOUNT ' + Number(build.mount.length > 0),
       '#define HAS_DYNAMIC ' + Number(build.arrive.length > 0),
-      '#define PLAYER_COUNT ' + build.players,
+      '#define PLAYER_COUNT ' + (build.players + repeated),
+      '#define REPEATED_PLAYERS ' + repeated,
       '#define VIDEO_CAPACITY ' + capacity,
       '#define VIDEO_MAX_EDGE ' + maxEdge,
       '#define VIDEO_MAX_PIXELS ' + maxPixels,

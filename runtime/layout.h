@@ -370,7 +370,7 @@ static void end_node(Node *node) {
     // Images, video, audio and their pointer regions already apply
     // individual border widths. Other elements resolve their inner edge
     // once, after all CSS states and transitions have been evaluated.
-    if (node->s.box_mode && !node->image) {
+    if (node->s.box_mode && !node->image && node->kind != MEDIA) {
         Style *s = &node->s;
         s->px += border_at(s, 3);
         s->py += border_at(s, 0);

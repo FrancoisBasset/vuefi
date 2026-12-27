@@ -110,7 +110,7 @@ const level = ref(70)
 </template>
 ```
 
-Utilisez un `src` direct ou une liste de `<source>`. Si vous proposez plusieurs fichiers, le compilateur utilise la première source locale reconnue par ffprobe. `:src="intro ? './intro.mp4' : './loop.mp4'"` prépare les deux. Un lecteur est lié à un seul emplacement du template. Placez-le hors d’une boucle `v-for`. Un `v-if` qui le retire arrête la lecture et libère son état.
+Utilisez un `src` direct ou une liste de `<source>`. Si vous proposez plusieurs fichiers, le compilateur utilise la première source locale reconnue par ffprobe. `:src="intro ? './intro.mp4' : './loop.mp4'"` prépare les deux. Un `v-if` qui retire un lecteur arrête la lecture et libère son état. Pour une liste, donnez à chaque ligne une [clé stable](#lecteurs-dans-une-boucle).
 
 | Attribut | Comportement |
 | --- | --- |
@@ -158,6 +158,44 @@ Dans le script, utilisez `film.value.play()`. Dans le template, `film.play()` es
 - `videoWidth`, `videoHeight`, `frameRate` et `frameCount` décrivent les images du média converti. `currentFrame` est l’indice courant, à partir de zéro. Ces propriétés en lecture seule renvoient zéro en l’absence de vidéo chargée.
 - `playing`, `paused`, `ended`, `fullscreen`, `duration`, `durationMs`, `audioAvailable` et `error` sont en lecture seule.
 - Événements disponibles `@loadedmetadata`, `@play`, `@pause`, `@ended`, `@timeupdate`, `@seeking`, `@seeked`, `@volumechange`, `@ratechange` et `@error`. Par exemple, `@timeupdate="ms = $event.currentTimeMs"` met à jour une ref environ quatre fois par seconde. Les événements identiques sont regroupés par rendu. En boucle, la lecture repart sans événement de fin.
+
+## Lecteurs dans une boucle
+
+Utilisez `ref([])` pour obtenir les lecteurs d'une boucle `v-for` et `ref(null)` pour une référence individuelle. Voici une petite boîte à sons à essayer dans le modèle `cinema`. Les deux boutons jouent le même échantillon à des vitesses et sur des canaux différents. Cliquez sur **Inverser** pour changer l'ordre.
+
+```vue
+<script setup>
+const pads = ref([])
+const sounds = reactive([
+  { name: 'Gauche', side: -100, rate: 75 },
+  { name: 'Droite', side: 100, rate: 125 }
+])
+const last = ref('Aucun')
+
+function trigger(i) {
+  pads.value[i].stop()
+  pads.value[i].play()
+}
+</script>
+<template>
+  <main>
+    <p>{{ pads.length }} sons · Dernier bouton · {{ last }}</p>
+    <div v-for="(sound, i) in sounds" :key="sound.name">
+      <audio ref="pads" src="./switch.wav"
+        :balance="sound.side" :playback-rate="sound.rate"
+        @play="last = sound.name" />
+      <button @click="trigger(i)">{{ sound.name }}</button>
+    </div>
+    <button @click="sounds.reverse()">Inverser</button>
+    <p v-if="pads.length">Premier canal · {{ pads[0].balance }}</p>
+    <p v-if="!uefi.audio">Pas de sortie audio compatible.</p>
+  </main>
+</template>
+```
+
+- La référence expose `.length` et les indices entiers. Elle suit l'ordre du dernier rendu, à partir de `onMounted`. Après une modification de la liste, attendez le rendu suivant avant de lire les nouveaux indices. Testez la longueur avant une lecture dans le template. La liste des lecteurs est en lecture seule. Modifiez le tableau de données pour ajouter, déplacer ou retirer des éléments.
+- La clé `:key` identifie la piste, indépendamment de sa position. En conservant la clé et la source, un tri garde la position, le volume, la lecture en cours et le focus. Sans clé, l'indice sert d'identité. Une clé en double produit une erreur.
+- Les lecteurs individuels ont chacun un emplacement réservé. Les boucles se partagent les emplacements restants sur les 16 disponibles, audio, vidéo et GIF compris. Un lecteur retiré pendant le rendu libère sa place et son fichier. `v-show` conserve le lecteur. Pour parcourir une longue collection, utilisez un lecteur commun et des boutons de sélection.
 
 ## Compatibilité et limites
 

@@ -135,6 +135,16 @@ const recipes = {
     ui.click('Inverser')
   },
   media(ui) {
+    if (ui.find('Inverser')) {
+      assert.ok(ui.find('Premier canal · -100'))
+      ui.click('Gauche')
+      assert.ok(ui.find('2 sons · Dernier bouton · Gauche'), ui.texts())
+      ui.click('Inverser')
+      assert.ok(ui.find('Premier canal · 100'))
+      ui.click('Droite')
+      assert.ok(ui.find('2 sons · Dernier bouton · Droite'), ui.texts())
+      return
+    }
     ui.click('Aller à 1,5 s')
     assert.ok(ui.find('Piste English'))
     ui.click('Sous-titres')
@@ -186,7 +196,7 @@ test('all documented Vue components compile, including the two-file example', as
     }
   }
   assert.deepEqual(tested, new Set(Object.keys(recipes)))
-  assert.ok(total >= 40, 'Documentation unexpectedly lost a component example')
+  assert.ok(total >= 41, 'Documentation unexpectedly lost a component example')
 })
 
 test('repository documentation has no missing relative links', async () => {

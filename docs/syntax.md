@@ -122,7 +122,7 @@ Chaque emplacement statique crée une instance distincte. Un composant masqué p
 | `v-if`, `v-else-if`, `v-else` | Branches adjacentes. Placez les boucles et les conditions sur des éléments distincts. |
 | `<p v-pre>{{ brut }}</p>` | Affiche les accolades et leur contenu comme du texte littéral. Les balises restent limitées aux éléments natifs pris en charge. |
 | `v-for="n in 4"` | Valeurs de 1 à 4. Le second alias facultatif donne l’indice à partir de zéro. |
-| `v-for="(item, i) in items"` | Tableau ou `uefi.files`. Une clé scalaire `:key` unique et stable conserve le focus quand les éléments changent de position. Sans clé, le focus suit l’indice. Le rendu reconstruit la liste dans l’ordre. |
+| `v-for="(item, i) in items"` | Tableau ou `uefi.files`. Une clé scalaire `:key` unique et stable conserve le focus quand les éléments changent de position. Sans clé, le focus suit l’indice. Les [lecteurs audio et vidéo répétés](media.md#lecteurs-dans-une-boucle) exposent une liste de références par `ref([])`. Le rendu reconstruit la liste dans l’ordre. |
 | `class="panel"` et `:class="ok ? 'on' : 'off'"` | Classes statiques, chaînes, objets, conditions et tableaux. Voir aussi [`:style`](styles.md). |
 
 Les [événements natifs](forms.md#événements) utilisent la forme courte `@nom`. Les raccourcis comme `@keydown.left` et `@keydown.enter` prennent la priorité sur la navigation intégrée. La [calculatrice](../examples/calculator/App.vue) utilise `@keydown="typeKey($event.key)"`.

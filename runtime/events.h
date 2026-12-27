@@ -126,9 +126,15 @@ static void frame(int action) {
 #endif
 #if USE_MEDIA
         media_begin();
+#if REPEATED_PLAYERS
+        row_media_count = 0;
+#endif
 #endif
     }
     app_view(action);
+#if REPEATED_PLAYERS
+    if (action < 0 && !fault) commit_row_media();
+#endif
 #if PICTURE_COUNT
     if (action < 0) picture_end();
 #endif
