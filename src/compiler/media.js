@@ -1,4 +1,6 @@
-import { fileFormats } from './formats.js'
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileFormats, directFormat } from './formats.js'
 import { captions } from './captions.js'
 import { canvasContext } from './canvas.js'
 import { identify } from '../media/convert.js'
@@ -25,6 +27,7 @@ export const isPlayer = (el) => ['video', 'audio'].includes(el.tag)
 const attr = (el, name) => el.props.find((p) => p.type === 6 && p.name === name)
 const options = new Set([
   'src',
+  'direct',
   'poster',
   'quality',
   'compression',
@@ -71,9 +74,10 @@ export function templateRef(ctx, id, list = false) {
   if (found.length !== 1) ctx.source.fail(id, `Use ref="${id.name}" on exactly one element.`)
   // Expressions can precede or follow the media binding. Keep a shared
   // request and link every source variant to it as the template is lowered.
-  const waveform = found[0].props.some((p) => p.name === 'bind' && p.arg?.content === 'file')
-    ? null
-    : { clips: new Set(), requested: false }
+  const waveform =
+    attr(found[0], 'direct') || found[0].props.some((p) => p.name === 'bind' && p.arg?.content === 'file')
+      ? null
+      : { clips: new Set(), requested: false }
   if (list) {
     const target = found[0]
     const animated = target.tag === 'img' && /\.gif$/i.test(attr(target, 'src')?.value?.content)
@@ -119,7 +123,7 @@ export function peakAt(ctx, call) {
   if (player.type !== 'player' || player.animated || !player.waveform)
     ctx.source.fail(
       call,
-      'Use peakAt() on an audio or video ref with a project src. Files chosen at runtime have no peak index.'
+      'Use peakAt() on an audio or video ref with a project src. Direct sources and files chosen at runtime have no peak index.'
     )
   const channel =
     args.length === 2
@@ -224,12 +228,30 @@ export function mediaAssignment(ctx, object, n) {
   return mediaAction(ctx, object, { property: { type: 'Identifier', name: method } }, [n.right], n)
 }
 
-function clip(ctx, src, video, storage, options, waveform) {
+function clip(ctx, src, video, storage, options, waveform, direct) {
   const { source, build } = ctx
   if (!src?.value) source.fail(src, 'Provide a local src="./media.mp4" or a <source> element.')
   if (!src.value.content.startsWith('.'))
     source.fail(src, 'Use a local relative media path inside the project.')
   const file = source.resolve(src.value.content, src, '')
+  if (direct) {
+    const ext = directFormat(ctx, src, video, path.extname(file).slice(1).toLowerCase())
+
+    const key = storage + ':direct:' + file
+    if (!build.clips.has(key)) {
+      const stat = fs.statSync(file)
+      if (!stat.isFile() || !stat.size || stat.size > 256 * 1024 * 1024)
+        source.fail(src, 'Use a nonempty local file up to 256 MiB.')
+      const id = build.id('direct')
+      const fail = (message) => source.fail(src, message)
+      build.clips.set(key, { file, id, fail, storage, direct: true, size: stat.size, ext, checks: new Map() })
+      build.dependencies.add(file)
+    }
+    const item = build.clips.get(key)
+    direct.add(item)
+    item.checks.set(video, { fail: (message) => source.fail(src, message) })
+    return item.id
+  }
   const key =
     storage +
     ':' +
@@ -313,11 +335,27 @@ export function compileMedia(ctx, el, node, picture) {
       el,
       'Provide one src or nested <source> alternatives. Use :file for VFM, MJPEG AVI, H.264 Baseline in MP4, M4V or MOV, PCM WAV, MP3, AAC-LC (ADTS, M4A, MP4, M4V, MOV) or Ogg Vorbis.'
     )
+  const directAttr = attr(el, 'direct')
+  const direct = directAttr ? new Set() : null
+  if (direct) {
+    if (directAttr.value && !['', 'direct'].includes(directAttr.value.content))
+      source.fail(directAttr, 'Use the boolean attribute direct to keep the original file.')
+    if (file)
+      source.fail(directAttr, ':file already opens the original. Use direct only on a project source.')
+    build.features.add('DIRECT')
+    build.features.add('STREAM')
+    build.features.add('AUDIO')
+  }
   const quality = attr(el, 'quality'),
     compression = attr(el, 'compression'),
     rate = attr(el, 'fps')
   let options
   if (quality || rate || compression) {
+    if (direct)
+      source.fail(
+        quality || rate || compression,
+        'Remove direct to change quality, fps or compression at build time.'
+      )
     if (!video || file)
       source.fail(
         quality || rate || compression,
@@ -338,7 +376,8 @@ export function compileMedia(ctx, el, node, picture) {
     }
   }
   const formats = attr(el, 'formats')
-  if (formats && !file) source.fail(formats, 'Use formats only with :file. A src is converted at build time.')
+  if (formats && !file)
+    source.fail(formats, 'Use formats only with :file. A project source already determines the decoder.')
   let clipCode,
     policy = '0',
     fileCode = '0'
@@ -355,7 +394,15 @@ export function compileMedia(ctx, el, node, picture) {
       if (n.type === 'StringLiteral')
         return (
           '&' +
-          clip(ctx, { value: { content: n.value }, loc: dynamicSrc.loc }, video, storage, options, waveform)
+          clip(
+            ctx,
+            { value: { content: n.value }, loc: dynamicSrc.loc },
+            video,
+            storage,
+            options,
+            waveform,
+            direct
+          )
         )
       if (n.type !== 'ConditionalExpression')
         source.fail(dynamicSrc, "Use :src=\"active ? './a.mp4' : './b.mp4'\".")
@@ -366,7 +413,7 @@ export function compileMedia(ctx, el, node, picture) {
     let id, reason
     for (const src of staticSrc ? [staticSrc] : sources) {
       try {
-        id = clip(ctx, src, video, storage, options, waveform)
+        id = clip(ctx, src, video, storage, options, waveform, direct)
         break
       } catch (e) {
         reason = e
@@ -374,6 +421,10 @@ export function compileMedia(ctx, el, node, picture) {
     }
     if (!id) throw reason
     clipCode = '&' + id
+  }
+  if (direct) {
+    policy = fileFormats(ctx, null, video, new Set([...direct].map((item) => item.ext)))
+    for (const item of direct) item.checks.get(video).policy = policy
   }
   const values = {
     autoplay: '0',

@@ -16,6 +16,7 @@ import { makeAvi } from './avi.js'
 import { makePlaylist } from './playlist.js'
 import { makeFloatLoop } from './loops.js'
 import { makeTrack } from './compressed.js'
+import { checkSpeakers } from './speakers.js'
 import { makePhotos } from './photos.js'
 import { makeGif, hues } from './gif.js'
 import { makeFraming } from './framing.js'
@@ -1906,5 +1907,67 @@ test(
     }
     assert.equal(ui.id('water').y, low)
     await waitForFrame(shot, ui, { x, y })
+  }
+)
+
+function samePanel(ui, id) {
+  const { x, y, w, h } = ui.id(id)
+  return (f) => {
+    for (let j = y; j < y + h; j++)
+      for (let i = x; i < x + w; i++) if (f.rgb[j * f.w + i] !== ui.rgb[j * f.w + i]) return false
+    return true
+  }
+}
+
+test(
+  'OVMF · signal check isolates left and right on HD Audio, then plays its embedded movie over USB',
+  { timeout: 120000 },
+  async (t) => {
+    const { screen, ui, keys, until, capture, sound } = await boot(t, 'testcard', 0xe6e5dc, 'usb', 'hda')
+    const still = samePanel(ui, 'card')
+    assert.ok(still(screen))
+    for (const [k, id] of [
+      ['l', 'left'],
+      ['r', 'right'],
+      ['b', 'both']
+    ]) {
+      ui.app.key(k.charCodeAt(0))
+      await keys(k)
+      const active = samePanel(ui, id)
+      const label = samePanel(ui, 'keys')
+      await until((f) => active(f) && label(f), 'selected output and shortcut ' + id)
+      await delay(1550)
+      ui.app.advance(1600)
+    }
+    await keys('v')
+    await until((f) => !still(f), 'moving hand')
+    await delay(1200)
+    await capture('testcard-hda')
+    checkSpeakers(t, await sound())
+  }
+)
+
+test(
+  'OVMF · signal check without a sound card keeps video and pointer diagnostics available',
+  { timeout: 120000 },
+  async (t) => {
+    const { screen, ui, keys, move, input, until, capture } = await boot(t, 'testcard', 0xe6e5dc, 'cdrom')
+    const still = samePanel(ui, 'card')
+    assert.ok(still(screen))
+    assert.ok(screen.rgb.includes(0xa33324), 'missing output warning')
+    assert.ok(screen.rgb.includes(0xf3f2ef), 'disabled channels')
+    await keys('l')
+    await move(125, 215)
+    ui.app.pointer(125, 215, 0)
+    await input('mouse_button 1')
+    await input('mouse_button 0')
+    ui.app.pointer(125, 215, 1)
+    ui.app.pointer(125, 215, 0)
+    const coords = samePanel(ui, 'coordinates'),
+      buttons = samePanel(ui, 'buttons')
+    await until((f) => coords(f) && buttons(f), 'tablet coordinates and click')
+    await keys('v')
+    const motion = await until((f) => !still(f) && f.rgb.includes(0xa33324), 'movie without sound')
+    await capture('testcard-silent', motion)
   }
 )

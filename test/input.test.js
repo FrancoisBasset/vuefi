@@ -327,3 +327,58 @@ test('graphical time, week, date-time and RGB editor commit or discard a private
   key(13)
   assert.ok(ui.find('#00ff33'))
 })
+
+test('observers and matching shortcuts run in template order and .stop only blocks ancestors', async (t) => {
+  const ui = await page(
+    t,
+    `const log=ref('')
+     const text=ref('')`,
+    `<section @keydown="log+='p'">
+       <input id="entry" v-model="text" @keydown="log+='a'" @keydown.s.ctrl.stop="log+='b'"
+         @keydown.ctrl.s.exact="log+='c'" @keydown.exact.s="log+='d'" @keydown.s="log+='e'"/>
+       <p id="log">{{log}}</p>
+     </section>`
+  )
+  stroke(ui, 's', 2)
+  assert.equal(ui.id('log').text, 'abce')
+  stroke(ui, 's', 3)
+  assert.equal(ui.id('log').text, 'abceabe')
+  stroke(ui, 's')
+  assert.equal(ui.id('log').text, 'abceabeadep')
+  stroke(ui, 'j')
+  assert.equal(ui.id('log').text, 'abceabeadepap')
+  assert.equal(ui.id('entry').text, 'j')
+})
+
+test('.once is private to each listener and resets only on a fresh mount', async (t) => {
+  const ui = await page(
+    t,
+    `const log=ref('')
+     const open=ref(true)
+     const visible=ref(true)`,
+    `<button id="listener" v-if="open" v-show="visible"
+        @keydown.x.once="log+='x'" @keydown.y.once="log+='y'"
+        @click.once="log+='c'" @click.self.once="log+='s'">Test</button>
+     <button id="display" @click="visible=!visible">Show</button>
+     <button id="mount" @click="open=!open">Mount</button>
+     <p id="log">{{log}}</p>`
+  )
+  const check = () => {
+    ui.tap('listener')
+    stroke(ui, 'x')
+    stroke(ui, 'y')
+    stroke(ui, 'x')
+    ui.tap('listener')
+  }
+  check()
+  assert.equal(ui.id('log').text, 'csxy')
+  ui.tap('display')
+  ui.tap('display')
+  check()
+  assert.equal(ui.id('log').text, 'csxy')
+  ui.tap('mount')
+  ui.tap('mount')
+  check()
+  assert.equal(ui.id('log').text, 'csxycsxy')
+  assert.equal(ui.fault(), '')
+})

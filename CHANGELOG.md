@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.55.0 · One file to check a machine
+
+- Use `<video direct src="./card.mp4" controls />` or `<audio direct src="./tone.wav" />` to keep compatible compressed media in one EFI. Validate the original with the native decoder at build time. Storage options also work with the original data. The default conversion path is unchanged.
+- Create a [Signal check](docs/testcard.md) project with `vuefi new signal -t testcard`. Check the picture, pointer, keyboard, left channel and right channel without a converter. F5 opens this app in the [26-app showcase](docs/examples.md).
+- Run matching event listeners in template order. Keep `.once` independent per listener across rerenders. Remounting the element restores those listeners.
+- Check original bytes in the installed package, mixed output and frame advance in the preview, and isolated 600 Hz signals through the guest audio device. Test the fallback display without a sound card.
+
 ## 0.54.0 · Open a movie from disk
 
 - Press **F7** in the [library](examples/library/App.vue) to play the supplied [Cove MP4](docs/mp4.md) directly on a bootable volume. Switch between film and soundtrack with the same file.

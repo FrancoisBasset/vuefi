@@ -64,9 +64,28 @@ export function inspectEFI(data) {
   return { bytes: data.length, entry: data.readUInt32LE(opt + 16) }
 }
 
+async function checkDirect(checks, data) {
+  const { instance } = await WebAssembly.instantiate(data)
+  const { memory, check_media } = instance.exports
+  for (const [index, entry] of checks.entries()) {
+    let error
+    try {
+      const ptr = check_media(index)
+      if (!ptr) continue
+      const msg = new Uint16Array(memory.buffer, ptr)
+      let n = 0
+      while (n < msg.length && n < 256 && msg[n]) n++
+      error = String.fromCharCode(...msg.subarray(0, n))
+    } catch (e) {
+      if (!(e instanceof WebAssembly.RuntimeError)) throw e
+      error = 'The decoder could not read this source'
+    }
+    entry.fail(error + '. Check the file or remove direct to use automatic conversion.')
+  }
+}
+
 async function linkProject(project, preview, onStage, storage, previewCache) {
   const mediaCache = previewCache?.media
-  const target = preview ? 'wasm' : 'efi'
   onStage('Compiling components')
   const program = compile(project, { mediaCache, editable: !!previewCache })
   const tools = toolchain()
@@ -104,99 +123,119 @@ async function linkProject(project, preview, onStage, storage, previewCache) {
     )
     const header = program.assets + '\n' + media + (preview ? '' : metadata)
     await fs.writeFile(path.join(cwd, 'assets.h'), header)
-    onStage(preview ? 'Rendering preview' : 'Compiling x86-64 code')
-    const flags = [
-      program.clips.size || (preview && external.size) ? '-std=c23' : '-std=c11',
-      '-DUSE_PACKAGED=' + Number(preview && (external.size > 0 || program.stream)),
-      '-DUSE_STREAM=' +
-        Number(
-          program.stream || (program.clips.size > 0 && [...external.values()].some((item) => item.media))
-        ),
-      '-ffreestanding',
-      '-fshort-wchar',
-      '-fno-builtin',
-      '-fno-stack-protector',
-      '-fwrapv',
-      '-fno-math-errno',
-      '-ffp-contract=off',
-      '-Oz',
-      '-g0',
-      '-I',
-      runtime,
-      ...(program.wuffs || program.mp3 ? ['-I', path.join(runtime, 'vendor', 'freestanding')] : []),
-      '-Werror',
-      '-Wno-parentheses-equality',
-      '-Wno-unused-function',
-      '-Wno-unused-variable',
-      '-Wno-unused-parameter'
-    ]
-    const machine = preview
-      ? ['-target', tools.cc.length > 1 ? 'wasm32-freestanding' : 'wasm32-unknown-unknown', '-DPREVIEW=1']
-      : ['-target', 'x86_64-windows-msvc', '-mno-red-zone', '-mno-stack-arg-probe']
-    const signature = previewCache?.signature(program, header, [...tools.cc, ...machine, ...flags], external)
-    const previous = await previewCache?.reuse(signature, cwd)
-    if (!previous) await native(tools.cc, [...machine, ...flags, '-c', 'app.c', '-o', 'app.o'], opts)
-    if (program.movies) {
-      // A separate translation unit keeps codec macros local and allows
-      // the hot prediction/deblocking loops to optimize for throughput.
-      const decoder = path.join(runtime, 'avc.c')
-      const args = [
-        ...machine,
-        ...flags,
-        '-O2',
-        '-fno-strict-aliasing',
-        '-ffunction-sections',
-        '-fdata-sections',
-        '-c',
-        decoder,
-        '-o',
-        'avc.o'
+    // Validate the actual decoders, including sources hidden behind
+    // v-if. The probe never initializes the application or its scripts.
+    const hostCheck = program.checks.length > 0
+    if (!preview && hostCheck) {
+      onStage('Checking original media')
+      const module = await targetBuild(true, true)
+      await checkDirect(program.checks, module.data)
+    }
+    const result = await targetBuild(preview, false)
+    return result
+
+    async function targetBuild(preview, probe) {
+      const target = preview ? 'wasm' : 'efi'
+      if (!probe) onStage(preview ? 'Rendering preview' : 'Compiling x86-64 code')
+      const flags = [
+        program.clips.size || (preview && external.size) ? '-std=c23' : '-std=c11',
+        '-DUSE_PACKAGED=' + Number(preview && !probe && (external.size > 0 || program.stream)),
+        '-DUSE_STREAM=' +
+          Number(
+            program.stream || (program.clips.size > 0 && [...external.values()].some((item) => item.media))
+          ),
+        '-ffreestanding',
+        '-fshort-wchar',
+        '-fno-builtin',
+        '-fno-stack-protector',
+        '-fwrapv',
+        '-fno-math-errno',
+        '-ffp-contract=off',
+        '-Oz',
+        '-g0',
+        '-I',
+        runtime,
+        ...(program.wuffs || program.mp3 ? ['-I', path.join(runtime, 'vendor', 'freestanding')] : []),
+        '-Werror',
+        '-Wno-parentheses-equality',
+        '-Wno-unused-function',
+        '-Wno-unused-variable',
+        '-Wno-unused-parameter'
       ]
-      const key = previewCache && JSON.stringify([...tools.cc, ...args])
-      if (key && previewCache.decoder?.key === key) {
-        await fs.writeFile(path.join(cwd, 'avc.o'), previewCache.decoder.data)
-      } else {
-        await native(tools.cc, args, opts)
-        if (key) previewCache.decoder = { key, data: await fs.readFile(path.join(cwd, 'avc.o')) }
-      }
-    }
-    const styles = program.styleValues
-    if (styles?.length) {
-      await fs.writeFile(path.join(cwd, 'values.c'), `int vuefi_css[]={${styles.join(',')}};\n`)
-      await native(
-        tools.cc,
-        [...machine, '-ffreestanding', '-g0', '-O0', '-c', 'values.c', '-o', 'values.o'],
-        opts
+      const machine = preview
+        ? ['-target', tools.cc.length > 1 ? 'wasm32-freestanding' : 'wasm32-unknown-unknown', '-DPREVIEW=1']
+        : ['-target', 'x86_64-windows-msvc', '-mno-red-zone', '-mno-stack-arg-probe']
+      const signature = previewCache?.signature(
+        program,
+        header,
+        [...tools.cc, ...machine, ...flags],
+        external
       )
-    }
-    onStage(preview ? 'Linking preview' : 'Linking EFI Application')
-    const link = preview
-      ? ['--no-entry', '--export-memory', '--strip-all', '-o', 'app.wasm', 'app.o']
-      : [
-          '/entry:efi_main',
-          '/subsystem:efi_application',
-          '/nodefaultlib',
-          '/machine:x64',
-          '/timestamp:0',
-          '/opt:ref',
-          '/out:app.efi',
-          'app.o'
+      const previous = await previewCache?.reuse(signature, cwd)
+      if (!previous) await native(tools.cc, [...machine, ...flags, '-c', 'app.c', '-o', 'app.o'], opts)
+      if (program.movies) {
+        // A separate translation unit keeps codec macros local and allows
+        // the hot prediction/deblocking loops to optimize for throughput.
+        const decoder = path.join(runtime, 'avc.c')
+        const args = [
+          ...machine,
+          ...flags,
+          '-O2',
+          '-fno-strict-aliasing',
+          '-ffunction-sections',
+          '-fdata-sections',
+          '-c',
+          decoder,
+          '-o',
+          'avc.o'
         ]
-    if (styles?.length) link.push('values.o')
-    if (program.movies) link.push('avc.o')
-    await native(tools[target], link, opts)
-    const data = await fs.readFile(path.join(cwd, 'app.' + target))
-    if (preview) {
-      if (!WebAssembly.validate(data)) throw new Error('Invalid WebAssembly preview.')
-    } else inspectEFI(data)
-    if (previewCache && !previous) await previewCache.remember(signature, cwd)
-    return {
-      data,
-      ...(previewCache ? { styleCode: signature, styleValues: styles, relinked: !!previous } : {}),
-      files: program.files,
-      stateLayout: program.stateLayout,
-      audio: program.audio,
-      external
+        const key = previewCache && JSON.stringify([...tools.cc, ...args])
+        if (key && previewCache.decoder?.key === key) {
+          await fs.writeFile(path.join(cwd, 'avc.o'), previewCache.decoder.data)
+        } else {
+          await native(tools.cc, args, opts)
+          if (key) previewCache.decoder = { key, data: await fs.readFile(path.join(cwd, 'avc.o')) }
+        }
+      }
+      const styles = program.styleValues
+      if (styles?.length) {
+        await fs.writeFile(path.join(cwd, 'values.c'), `int vuefi_css[]={${styles.join(',')}};\n`)
+        await native(
+          tools.cc,
+          [...machine, '-ffreestanding', '-g0', '-O0', '-c', 'values.c', '-o', 'values.o'],
+          opts
+        )
+      }
+      if (!probe) onStage(preview ? 'Linking preview' : 'Linking EFI Application')
+      const link = preview
+        ? ['--no-entry', '--export-memory', '--strip-all', '-o', 'app.wasm', 'app.o']
+        : [
+            '/entry:efi_main',
+            '/subsystem:efi_application',
+            '/nodefaultlib',
+            '/machine:x64',
+            '/timestamp:0',
+            '/opt:ref',
+            '/out:app.efi',
+            'app.o'
+          ]
+      if (styles?.length) link.push('values.o')
+      if (program.movies) link.push('avc.o')
+      await native(tools[target], link, opts)
+      const data = await fs.readFile(path.join(cwd, 'app.' + target))
+      if (preview) {
+        if (!WebAssembly.validate(data)) throw new Error('Invalid WebAssembly preview.')
+      } else inspectEFI(data)
+      if (preview && !previous && hostCheck && !probe) await checkDirect(program.checks, data)
+      if (previewCache && !previous) await previewCache.remember(signature, cwd)
+      return {
+        data,
+        ...(previewCache ? { styleCode: signature, styleValues: styles, relinked: !!previous } : {}),
+        files: program.files,
+        stateLayout: program.stateLayout,
+        audio: program.audio,
+        external
+      }
     }
   } finally {
     await fs.rm(cwd, { force: true, recursive: true })

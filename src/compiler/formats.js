@@ -24,19 +24,31 @@ function names(list) {
   return list.length === 1 ? list[0] : list.slice(0, -1).join(', ') + ' or ' + list.at(-1)
 }
 
-export function fileFormats({ build, source, loop }, attr, video) {
+export function directFormat({ source }, src, video, extension) {
+  const options = video ? movies : audio
+  if (!options.has(extension))
+    source.fail(
+      src,
+      `The direct reader accepts ${names([...options.keys()])}. Remove direct for automatic conversion.`
+    )
+  return extension
+}
+
+export function fileFormats({ build, source, loop }, attr, video, direct) {
   const options = video ? movies : audio
   if (video) {
     build.features.add('FILE_VIDEO')
     build.features.add('MJPEG')
   }
   const allowed = [...options.keys()]
-  const list = attr
-    ? (attr.value?.content ?? '')
-        .toLowerCase()
-        .split(',')
-        .map((ext) => ext.trim().replace(/^\./, ''))
-    : allowed
+  const list = direct
+    ? [...direct]
+    : attr
+      ? (attr.value?.content ?? '')
+          .toLowerCase()
+          .split(',')
+          .map((ext) => ext.trim().replace(/^\./, ''))
+      : allowed
   if (list.some((ext) => !options.has(ext))) {
     source.fail(
       attr,

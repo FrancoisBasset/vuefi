@@ -11,6 +11,7 @@ import { promisify } from 'node:util'
 import test from 'node:test'
 import { PNG } from 'pngjs'
 import { build } from '../src/build.js'
+import { checkSpeakers } from './speakers.js'
 import { makePhotos } from './photos.js'
 import { makeGif, hues } from './gif.js'
 import { makePlaylist } from './playlist.js'
@@ -182,11 +183,14 @@ function comparePanels(ui, ids) {
   }
 }
 
-async function verifySignal(t, vm, adapter) {
+async function recordedWave(vm) {
   const tracks = (await fs.readdir(vm.audio)).filter((name) => /^DrvAudioPlay.*\.wav$/.test(name))
   assert.ok(tracks.length, 'no audio driver capture')
   const recordings = await Promise.all(tracks.map((name) => fs.readFile(path.join(vm.audio, name))))
-  const wav = recordings.sort((a, b) => b.length - a.length)[0]
+  return recordings.sort((a, b) => b.length - a.length)[0]
+}
+async function verifySignal(t, vm, adapter) {
+  const wav = await recordedWave(vm)
   for (const channel of [0, 1]) {
     const hz = measuredTone(wav, channel)
     assert.ok(Math.abs(hz - 600) < 4, 'frequency was ' + hz)
@@ -571,6 +575,42 @@ test('VirtualBox · media, paths and stereo capture', { timeout: 420000 }, async
       ui.app.key(13)
       assert.equal(ui.id('caption').y, ui.id('board').y)
       await match('separate borders and caption above')
+    }
+  )
+  await t.test(
+    'Signal check plays a standalone movie and routes the 600 Hz tone to each output',
+    async (t) => {
+      const project = path.join(dir, 'testcard')
+      await fs.cp(example('testcard'), project, {
+        recursive: true,
+        filter: (f) => path.basename(f) !== 'dist'
+      })
+      const { iso, assets } = await build(project)
+      assert.equal(assets.length, 0)
+      const vm = await virtualMachine(path.join(dir, 'check-vm'), iso, 'hda', profile)
+      try {
+        const first = await vm.waitFor((f) => pixel(f, 0, 0) === 0xe6e5dc, 'Signal check', 30000)
+        const ui = await preview(project, first.width, first.height)
+        const card = comparePanels(ui, ['card'])
+        await vm.waitFor(card, 'test pattern')
+        for (const [key, scan, up, id] of [
+          ['l', '26', 'a6', 'left'],
+          ['r', '13', '93', 'right'],
+          ['b', '30', 'b0', 'both']
+        ]) {
+          ui.app.key(key.charCodeAt(0))
+          await vm.key(scan, up)
+          await vm.waitFor(comparePanels(ui, [id, 'keys']), 'active ' + id)
+          await delay(1550)
+          ui.app.advance(1600)
+        }
+        await vm.key('2f', 'af')
+        await vm.waitFor((f) => !card(f), 'sweep hand')
+        await delay(1200)
+      } finally {
+        await vm.close()
+      }
+      checkSpeakers(t, await recordedWave(vm))
     }
   )
   await t.test('Cue Studio uses the same indexed waveform, video frame and cue table', async (t) => {

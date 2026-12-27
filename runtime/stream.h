@@ -18,6 +18,9 @@ static int stream_uses_aac(int format) {
 }
 struct Stream {
     Reader source;
+#if USE_DIRECT
+    const u8 *memory;
+#endif
     u32 base, window_offset, window_bytes;
     u32 source_bytes, source_rate, channels, byte_width;
     u16 pcm_mask, pcm_float;
@@ -41,7 +44,32 @@ struct Stream {
 #endif
 };
 static Stream *file_open(Player *p, Text path, int format, int *error);
+// A direct source may be stored in .rdata or on a volume. The decoder
+// receives identical, bounded reads without exposing a synthetic volume.
+static int stream_reader(Stream *s, Player *p, Text path) {
+#if USE_DIRECT
+    s->memory = p->source ? p->source->data : 0;
+    if (s->memory) {
+        s->source = (Reader){(void *)s->memory, p->source->bytes};
+        return 1;
+    }
+#endif
+    return reader_open(&s->source, path);
+}
+static void close_reader(Stream *s) {
+#if USE_DIRECT
+    if (s->memory) return;
+#endif
+    reader_close(&s->source);
+}
 static int file_read(Stream *s, u32 offset, u32 bytes, void *out) {
+#if USE_DIRECT
+    if (s->memory) {
+        if (offset > s->source.size || bytes > s->source.size - offset) return 0;
+        memcpy(out, s->memory + offset, bytes);
+        return 1;
+    }
+#endif
     return reader_read(&s->source, offset, bytes, out);
 }
 // Keep the preceding samples on a miss, so interpolation across a page

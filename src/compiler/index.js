@@ -142,6 +142,7 @@ export function compile(project, { check = false, mediaCache, editable = false }
     'STORAGE',
     'MEMORY',
     'MEDIA',
+    'DIRECT',
     'VIDEO',
     'MJPEG',
     'AVI',
@@ -195,9 +196,12 @@ export function compile(project, { check = false, mediaCache, editable = false }
   // A file picker can open any supported resolution. Otherwise size the
   // shared frame to the largest decoded asset, including conditional sources.
   const clips = [...build.clips.values()]
+  const checks = clips
+    .filter((c) => c.direct)
+    .flatMap((c) => [...c.checks].map(([video, binding]) => ({ ...binding, id: c.id, video })))
   const capacity = build.features.has('FILE_VIDEO')
     ? maxPixels
-    : Math.max(1, ...clips.map((c) => c.width * c.height))
+    : Math.max(1, ...clips.map((c) => (c.direct ? 0 : c.width * c.height)))
   const body =
     [
       ...flags,
@@ -247,6 +251,17 @@ export function compile(project, { check = false, mediaCache, editable = false }
         : []),
       ...build.globals,
       '#ifdef PREVIEW',
+      ...(checks.length
+        ? [
+            '#include "direct.h"',
+            'EXPORT(check_media) Text check_media(int i) { switch(i){',
+            ...checks.map(
+              ({ video, policy, id }, i) =>
+                `case ${i}:return direct_check(&${id},${policy},${Number(video)});`
+            ),
+            'default:return L"Unknown project source";}}'
+          ]
+        : []),
       'static const Binding bindings[] = {',
       ...build.refs.map(({ code }) => `{ &${code}, sizeof(${code}) },`),
       '{0,0}};',
@@ -285,6 +300,7 @@ export function compile(project, { check = false, mediaCache, editable = false }
     body,
     assets: check ? null : fonts(build.fonts, build) + build.assets.join('\n'),
     clips: build.clips,
+    checks,
     styleValues: build.styleValues,
     attachments: build.attachments,
     wuffs: build.bitmapCount > 0 || build.features.has('MJPEG'),

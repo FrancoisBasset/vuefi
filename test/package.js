@@ -183,6 +183,19 @@ try {
   assert.ok(mp4.includes('Sam Leitch'))
   assert.ok((await fs.readFile(path.join(reel, 'dist/vuefi.iso'))).includes(cove))
   console.log('✓ Installed CLI built an H.264 and AAC player without a converter')
+  await npm(cwd, 'exec', '--offline', '--', 'vuefi', 'new', 'signal', '-t', 'testcard', '-y')
+  const signal = path.join(cwd, 'signal')
+  await exec(process.execPath, [cli, 'build'], {
+    cwd: signal,
+    env: { ...process.env, VUEFI_FFMPEG: absent, VUEFI_FFPROBE: absent }
+  })
+  const check = await fs.readFile(path.join(signal, 'dist/EFI/BOOT/BOOTX64.EFI'))
+  inspectEFI(check)
+  for (const name of ['card.mp4', 'tone.wav'])
+    assert.ok(check.includes(await fs.readFile(path.join(signal, name))))
+  assert.deepEqual(await fs.readdir(path.join(signal, 'dist/EFI')), ['BOOT'])
+  assert.ok((await fs.readFile(path.join(signal, 'dist/vuefi.iso'))).includes(check))
+  console.log('✓ Installed CLI embedded a test movie and stereo signal without a converter')
   const journal = path.join(cwd, 'flight-log')
   await fs.mkdir(journal)
   await makeRecipe(journal, 'unicode')

@@ -6,7 +6,7 @@ Le modèle [cinema](../examples/cinema/App.vue) lit un court métrage original a
 
 ## Premier essai
 
-Installez FFmpeg et ffprobe **sur le poste de développement** pour la conversion par `src` ou `vuefi media`. Les lecteurs utilisant exclusivement `:file` n'ont pas besoin de ces outils. Sous Debian ou Ubuntu, les deux sont fournis par `sudo apt install ffmpeg`. Sous Arch Linux, utilisez `sudo pacman -S ffmpeg`. La CLI recherche les exécutables dans le PATH. On peut aussi définir `VUEFI_FFMPEG` et `VUEFI_FFPROBE` avec leurs chemins absolus.
+Installez FFmpeg et ffprobe **sur le poste de développement** pour la conversion par `src` ou `vuefi media`. Avec `direct` ou `:file`, le lecteur embarqué se charge du décodage. Essayez la [mire prête à compiler](testcard.md) si vous n’avez pas FFmpeg. Sous Debian ou Ubuntu, les deux sont fournis par `sudo apt install ffmpeg`. Sous Arch Linux, utilisez `sudo pacman -S ffmpeg`. La CLI recherche les exécutables dans le PATH. On peut aussi définir `VUEFI_FFMPEG` et `VUEFI_FFPROBE` avec leurs chemins absolus.
 
 ```sh
 npx vuefi doctor
@@ -16,6 +16,21 @@ npx vuefi dev
 ```
 
 Cliquez sur **Play film** dans l’aperçu. Le navigateur a besoin d’une interaction pour autoriser le son. Testez ensuite avec `npx vuefi run` ou créez l’ISO et l’EFI avec `npx vuefi build`. Dans ce modèle, les fichiers vidéo, audio et les sous-titres sont intégrés dans l’EFI. Il suffit de déplacer cet exécutable. Aucune installation de codec sur la machine cible.
+
+## Conserver le fichier original
+
+| Votre objectif | Exemple | Préparation |
+| --- | --- | --- |
+| Lire une vidéo locale sans choisir de codec | `<video src="./intro.webm" controls />` | Conversion automatique sur le poste de développement. |
+| Livrer un MP4 tel quel, y compris dans un seul EFI | `<video direct src="./intro.mp4" controls />` | Vérification du lecteur natif. Aucune conversion. |
+| Jouer un son court tel quel | `<audio direct src="./clic.wav" controls />` | Le lecteur WAV est compilé avec l’application. |
+| Choisir un fichier pendant l’exécution | `<video :file="path" formats="mp4" controls />` | Le sélecteur ou votre propre interface fournit le chemin UEFI. |
+
+L’attribut booléen `direct` accepte un `src` local, un `:src` conditionnel avec des chemins littéraux et les enfants `<source>`. La première source de format reconnu est retenue. Un fichier reconnu mais endommagé provoque une erreur. Pour des sources conditionnelles, le build vérifie aussi les deux branches. Il ouvre les index et lit le début et la fin avec le même code C que le firmware, dans une instance WebAssembly temporaire qui n’exécute pas votre composant. Cette vérification ne parcourt pas chaque image. Utilisez `@error` pour signaler une erreur de lecture en cours de projection.
+
+Les [formats natifs](compatibility.md#formats) sont les mêmes qu’avec `:file`. Vérifiez le codec interne. Un MP4 en H.264 High demande la conversion normale, un [MP4 Baseline](mp4.md) compatible peut garder ses octets d’origine. Retirez `direct` pour utiliser `fps`, `quality`, `compression` ou `peakAt`. Les niveaux instantanés, les commandes, les références et les sous-titres restent disponibles avec `direct`. Réservez `formats` au lecteur `:file`.
+
+Le choix `storage` s’applique aussi aux originaux. Par défaut, les premiers 16 Mio de médias peuvent être intégrés. Un fichier qui ne tient pas dans le budget restant passe en entier sur le volume. `embedded` limite l’ensemble intégré à 48 Mio. `external` ajoute les originaux dans `dist/EFI` avec une empreinte et leur extension. Copiez le dossier complet ou utilisez l’ISO. Le budget de 256 Mio inclut les pièces jointes et les médias convertis. Les autres limites dépendent du [lecteur vidéo](mp4.md) ou du [lecteur audio](audio.md). Un même original utilisé comme film et comme piste sonore avec le même réglage de stockage tient en un seul exemplaire.
 
 ## Choisir la qualité
 
@@ -234,7 +249,7 @@ function trigger(i) {
 - **VirtualBox** demande d’activer la sortie dans les paramètres audio de la machine. Les deux contrôleurs **Intel HD Audio** et **ICH AC97** ont été vérifiés sous VirtualBox 7.2. Le test lit les échantillons stéréo produits par la carte virtuelle et contrôle une tonalité de 600 Hz sur les deux canaux. Aucun micro ni haut-parleur physique n’est utilisé.
 - **PC physique** reste à valider. Le pilote accepte Intel AC’97 `8086:2415` ou un contrôleur Intel HD Audio libre doté d’une sortie analogique compatible. Les chemins nécessitant un DSP, un mélangeur intermédiaire ou une configuration propriétaire, les sorties HDMI et les casques USB restent hors périmètre. Sans périphérique compatible, la vidéo avance, l’icône du son est barrée et `@error` permet d’afficher un message. `uefi.audio` signale la disponibilité du périphérique et `uefi.audioDevice` son nom. [Tester et diagnostiquer le son](audio.md).
 - **Aperçu**. Le même décodeur et le même mixeur sont compilés en WebAssembly. Web Audio transmet les échantillons au navigateur après interaction. Le matériel du poste de développement est indépendant du contrôleur disponible au démarrage.
-- Avec `src`, les conteneurs MP4, MOV, WebM, MKV, AVI, GIF, Ogg, WAV, FLAC, AAC, M4A, Opus et MP3 passent par les codecs installés sur le poste de développement. Première piste vidéo et première piste audio, sans flux réseau, listes de lecture, DRM ou capture micro. Chaque fichier source est limité à 256 Mio et 240 secondes, avec un maximum de 16 lecteurs. Le poids total des médias convertis par application est limité à 256 Mio, dont 48 Mio maximum intégrés. Une scène photographique détaillée peut occuper environ 6 Mio par seconde au profil standard. Essayez `compression="jpeg"` ou réduisez sa résolution ou sa durée. Les projets sans médias restent indépendants de FFmpeg.
+- Avec `src` sans `direct`, les conteneurs MP4, MOV, WebM, MKV, AVI, GIF, Ogg, WAV, FLAC, AAC, M4A, Opus et MP3 passent par les codecs installés sur le poste de développement. Première piste vidéo et première piste audio, sans flux réseau, listes de lecture, DRM ou capture micro. Chaque fichier source est limité à 256 Mio et 240 secondes, avec un maximum de 16 lecteurs. Le poids total des médias convertis par application est limité à 256 Mio, dont 48 Mio maximum intégrés. Une scène photographique détaillée peut occuper environ 6 Mio par seconde au profil standard. Essayez `compression="jpeg"` ou réduisez sa résolution ou sa durée. Les projets sans médias restent indépendants de FFmpeg.
 - Le compilateur prépare des [images à la résolution choisie](#choisir-la-qualité) et du PCM stéréo 16 bits à 48 kHz. Un index localise chaque image RGB565. Lors d’un saut, le décodeur lit au plus une image complète puis huit mises à jour. La fluidité réelle dépend de la vitesse du GOP et du processeur. En cas de cadence insuffisante, réduisez les dimensions affichées ou le profil de conversion.
 
 ## Pourquoi cette architecture

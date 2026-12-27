@@ -271,7 +271,7 @@ export function packMedia(media, clip) {
   values.forEach((value, i) => head.writeUInt32LE(value, 4 + 4 * i))
   return Buffer.concat([head, data])
 }
-function assetName(file, data) {
+function assetName(file, data, extension = 'vfm') {
   const base =
     path
       .parse(file)
@@ -279,7 +279,7 @@ function assetName(file, data) {
       .toUpperCase()
       .slice(0, 8) || 'MEDIA'
   const hash = createHash('sha256').update(data).digest('hex').slice(0, 16).toUpperCase()
-  return base + '_' + hash + '.VFM'
+  return base + '_' + hash + '.' + extension.toUpperCase()
 }
 
 // A pair of percentages per time bin, before player gain. Include silent
@@ -316,15 +316,47 @@ export async function embedMedia(clips, dir, stage, storage, preview, attachment
     if (preview) await fs.promises.writeFile(path.join(dir, id + '.bin'), data)
   }
   // Explicitly embedded resources take precedence over automatic placements.
-  const mode = (item) => storage || item.storage
+  const placementFor = (item) => storage || item.storage
   const order = [...clips.values()].sort(
-    (a, b) => Number(mode(b) === 'embedded') - Number(mode(a) === 'embedded')
+    (a, b) => Number(placementFor(b) === 'embedded') - Number(placementFor(a) === 'embedded')
   )
   for (const media of order) {
     const { id, file, width, height, fps } = media
+    if (media.direct) {
+      stage('Keeping ' + path.basename(file))
+      const mode = placementFor(media)
+      if (media.size > remaining) media.fail('Attachments and media exceed 256 MiB per application.')
+      const data = await fs.promises.readFile(file)
+      if (data.length !== media.size) media.fail('Media changed during the build. Retry after saving.')
+      remaining -= data.length
+      const deliver = mode === 'external' || (mode === 'auto' && embedded + data.length > autoLimit)
+      const name = assetName(file, data, media.ext)
+      const location = `L"\\\\EFI\\\\${name}"`
+      if (cache) media.digest = createHash('sha256').update(data).digest('hex')
+      if (deliver) {
+        const previous = external.get(name)
+        if (previous && !previous.data.equals(data)) media.fail('Another attachment already uses ' + name)
+        if (!previous) external.set(name, { name, data, id, location, media: true })
+      } else {
+        embedded += data.length
+        if (embedded > limit) media.fail('Embedded media exceed 48 MiB. Use storage="external".')
+      }
+      // A file selected for disk is still compiled into the temporary
+      // host-side decoder check. Only the preview has a packaged volume.
+      await fs.promises.writeFile(path.join(dir, id + '.bin'), data)
+      const onDisk = `static const Clip ${id} = { .path=${location} };\n`
+      if (deliver && preview) header += onDisk
+      else {
+        if (deliver) header += '#ifndef PREVIEW\n' + onDisk + '#else\n'
+        header += `static const u8 ${id}_data[]={\n#embed "${id}.bin"\n};\n`
+        header += `static const Clip ${id}={.data=${id}_data,.bytes=sizeof(${id}_data),.path=${location}};\n`
+        if (deliver) header += '#endif\n'
+      }
+      continue
+    }
     let clip = cache?.lookup(media.previewAsset)
     stage((clip ? 'Reusing ' : 'Preparing ') + path.basename(file))
-    const placement = mode(media)
+    const placement = placementFor(media)
     const required = placement === 'embedded'
     try {
       const available = required ? Math.min(remaining, limit - embedded) : remaining

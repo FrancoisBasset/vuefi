@@ -65,7 +65,7 @@ static int movie_reserve(MovieStream *m, u32 bytes) {
 static Stream *file_open(Player *p, Text path, int format, int *error) {
     static Stream streams[PLAYER_COUNT];
     Stream *s = &streams[p - players];
-    if (!reader_open(&s->source, path)) return 0;
+    if (!stream_reader(s, p, path)) return 0;
 #if USE_MOVIE
     s->movie = 0;
     if (format == STREAM_MOVIE) {
@@ -77,7 +77,7 @@ static Stream *file_open(Player *p, Text path, int format, int *error) {
             }
         }
         if (!s->movie) {
-            reader_close(&s->source);
+            close_reader(s);
             *error = NO_SPACE;
             return 0;
         }
@@ -121,7 +121,7 @@ static void file_close(Stream *s) {
 #if USE_MOVIE
     if (s->movie) s->movie->active = 0;
 #endif
-    reader_close(&s->source);
+    close_reader(s);
 }
 #endif
 static void scan_volumes(void) {

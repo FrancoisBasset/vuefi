@@ -204,7 +204,7 @@ Ajoutez le préfixe `@`. Les [gestes et raccourcis](input.md) dépendent du pilo
 
 ## Formats
 
-**`src`** désigne un fichier du projet à compiler. **`:file`** lit un chemin pendant l’exécution. Pour un codec non pris en charge par le [lecteur direct](mp4.md), utilisez [`vuefi media`](media.md) pour préparer un fichier VFM à ajouter plus tard. Ni FFmpeg ni un système d’exploitation ne sont nécessaires au démarrage.
+**`src`** désigne un fichier du projet à compiler. **`direct src`** conserve [le fichier du projet dans son format original](media.md#conserver-le-fichier-original) et utilise le lecteur natif. **`:file`** lit un chemin pendant l’exécution. Pour un codec non pris en charge par le [lecteur direct](mp4.md), utilisez [`vuefi media`](media.md) pour préparer un fichier VFM à ajouter plus tard. Ni FFmpeg ni un système d’exploitation ne sont nécessaires au démarrage.
 
 | Extensions | État | Chemin de lecture |
 | --- | --- | --- |

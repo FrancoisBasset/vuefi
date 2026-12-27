@@ -9,6 +9,20 @@ import { root, scratch, preview, makeRecipe } from './support.js'
 // Interact with the source as published. An example can compile yet
 // still be unusable if focus, scrolling or value propagation regresses.
 const recipes = {
+  testcard(ui) {
+    assert.ok(ui.find('Image 1 sur 144'))
+    ui.click('Lecture / pause')
+    ui.app.advance(500)
+    assert.ok(ui.find('Image 13 sur 144'))
+    ui.click('Test gauche')
+    ui.app.advance(500)
+    assert.ok(ui.find('Image 13 sur 144'))
+    const at = ui.app.pcm(4096, 0)
+    assert.ok(at)
+    const data = new Int16Array(ui.app.memory.buffer, at, 8192)
+    assert.ok(data.some((sample, i) => !(i % 2) && sample !== 0))
+    assert.ok(data.every((sample, i) => !(i % 2) || sample === 0))
+  },
   responsive(ui) {
     assert.ok(ui.find('1,20 m'))
     const low = ui.id('water').y
@@ -274,6 +288,7 @@ test('all documented Vue components compile, including the two-file example', as
   for (const file of ['README.md', ...docs]) {
     const md = await fs.readFile(path.join(root, file), 'utf8')
     const dir = await scratch(t)
+    if (file === 'docs/testcard.md') await makeRecipe(dir, 'testcard')
     if (file === 'docs/mp4.md') await makeRecipe(dir, 'mp4')
     if (file === 'docs/captions.md') await makeRecipe(dir, 'captions')
     if (file === 'docs/avi.md') await makeAvi(dir, 'detail.avi', { audio: false })

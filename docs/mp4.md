@@ -7,6 +7,8 @@ La [médiathèque](../examples/library/App.vue) propose deux films pour comparer
 
 ![Cove à la sixième seconde, lu depuis le volume USB dans QEMU](images/cove.png)
 
+Pour intégrer ce même film dans l’EFI, utilisez `<video direct src="./cove.mp4" controls />`. Le lecteur prend alors son entrée directement en mémoire. L’exemple [Signal check](testcard.md) utilise cette méthode. Consultez [les choix de stockage](media.md#conserver-le-fichier-original) pour les fichiers volumineux.
+
 ## Un lecteur sans outil vidéo à installer
 
 Créez un projet avec `npx vuefi new phare -t library`. Conservez `cove.mp4` et remplacez `phare/App.vue` par le composant ci-dessous. Cette variante utilise uniquement le lecteur de fichiers. Le build fonctionne donc aussi sur un poste sans FFmpeg.

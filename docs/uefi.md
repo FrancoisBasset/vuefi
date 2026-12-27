@@ -52,6 +52,8 @@ Chaque mode recompile le projet et présente un seul support en lecture seule à
 | `npx vuefi run --media cdrom` | La même image comme disque optique. Le firmware utilise le catalogue El Torito. |
 | `npx vuefi run --media folder` | Tout le dossier `dist` comme volume FAT, y compris les fichiers ajoutés à la main. Ce mode ne régénère pas l’ISO. |
 
+Pour tester d’un coup l’image, la sortie sonore et les événements d’entrée en mode UEFI, construisez la [mire autonome](testcard.md). Cette application indique le contrôleur détecté et les coordonnées remontées par le pilote.
+
 ## Souris et pavé tactile
 
 Le pointeur apparaît au premier mouvement ou clic. La flèche devient une main au-dessus d’une commande et un curseur de texte dans un champ. L’appui gauche déclenche une seule activation, même si vous déplacez ensuite la souris sans relâcher le bouton. La molette fait défiler les vues plus hautes que l’écran quand le périphérique fournit cet axe.

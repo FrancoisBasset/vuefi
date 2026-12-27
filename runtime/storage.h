@@ -228,6 +228,12 @@ static int movie_reserve(MovieStream *m, u32 bytes) {
 static int vorbis_read(Stream *s) {
     void *input = 0;
     if (s->source.size > OGG_MAX_BYTES || s->source.size < 58) return BAD_OGG;
+#if USE_DIRECT
+    if (s->memory) {
+        s->vorbis->input = s->memory;
+        return 0;
+    }
+#endif
     if (bs->alloc(2, s->source.size, &input)) return NO_SPACE;
     if (!reader_read(&s->source, 0, s->source.size, input)) {
         bs->free(input);
@@ -260,7 +266,7 @@ static Stream *file_open(Player *p, Text path, int format, int *error) {
         return 0;
     }
     Stream *s = buffer;
-    if (!reader_open(&s->source, path)) {
+    if (!stream_reader(s, p, path)) {
         bs->free(buffer);
         return 0;
     }
@@ -276,7 +282,7 @@ static Stream *file_open(Player *p, Text path, int format, int *error) {
         int failure = vorbis_read(s);
         if (failure) {
             *error = failure;
-            reader_close(&s->source);
+            close_reader(s);
             bs->free(s);
             return 0;
         }
@@ -299,9 +305,9 @@ static void file_close(Stream *s) {
     if (s->movie && s->movie->state) bs->free(s->movie->state);
 #endif
 #if USE_VORBIS
-    if (s->vorbis) bs->free((void *)s->vorbis->input);
+    if (s->vorbis && s->vorbis->input != s->source.handle) bs->free((void *)s->vorbis->input);
 #endif
-    reader_close(&s->source);
+    close_reader(s);
     bs->free(s);
 }
 #endif

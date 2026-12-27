@@ -46,6 +46,8 @@ La capacité courante est de 255 unités par défaut. Un `maxlength` **littéral
 
 ## Touches et raccourcis
 
+- Plusieurs gestionnaires du même événement sur un élément s’exécutent dans l’ordre du template si leurs filtres correspondent. Ainsi `@keydown` observe aussi un appui qui active `@keydown.v`. Avec Ctrl+S, les filtres `.s` et `.ctrl.s` correspondent tous les deux. Utilisez `.s.exact` pour réserver le premier à S sans modificateur.
+- `.stop` empêche la remontée aux parents. `.once` s’applique à chaque gestionnaire séparément, jusqu’au démontage de l’élément. Masquer avec `v-show` conserve cet état. La limite est de 64 gestionnaires `.once` par élément.
 - `@keydown.ctrl.s.exact.prevent="save"` exige Ctrl+S seul. `.shift`, `.ctrl`, `.alt` et `.meta` se combinent avec les filtres de touches. `.exact` écarte les modificateurs supplémentaires.
 - `$event.key`, `keyCode`, `shiftKey`, `ctrlKey`, `altKey`, `metaKey` et `repeat` décrivent la frappe. `@keydown.repeat` filtre les répétitions. Les touches F1 à F12 portent les codes 65547 à 65558. Les flèches Haut, Bas, Gauche et Droite vont de 65536 à 65539.
 - `uefi.isKeyDown('ArrowLeft')`, `uefi.isKeyDown('w')` ou `uefi.isKeyDown(code)` permettent de consulter les touches maintenues dans une boucle `onFrame`. Le moteur conserve jusqu’à 24 touches.

@@ -69,6 +69,7 @@ function shortcut(key) {
     @keydown.f2="page = 1"
     @keydown.f3="page = 2"
     @keydown.f4="uefi.launch('/EFI/studio.efi')"
+    @keydown.f5="uefi.launch('/EFI/testcard.efi')"
     @keydown.left.prevent="page = (page + 2) % 3"
     @keydown.right.prevent="page = (page + 1) % 3"
   >
@@ -81,8 +82,9 @@ function shortcut(key) {
         <h1>VueFI</h1>
         <p>App gallery</p>
         <div class="space" />
-        <p class="badge">25 APPS / UEFI x64</p>
+        <p class="badge">26 APPS / UEFI x64</p>
         <button class="studio" @click="uefi.launch('/EFI/studio.efi')">F4 · Cue Studio</button>
+        <button class="check" @click="uefi.launch('/EFI/testcard.efi')">F5 · Signal</button>
       </header>
       <nav>
         <button
@@ -178,6 +180,11 @@ nav button {
   font-weight: bold;
   background: #373133;
   color: #ffba89;
+}
+.check {
+  font-weight: bold;
+  color: #90e3c4;
+  background: #193530;
 }
 button:hover {
   background: #314059;

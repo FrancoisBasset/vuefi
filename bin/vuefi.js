@@ -92,7 +92,11 @@ async function doctor() {
     ['ffprobe', process.env.VUEFI_FFPROBE || 'ffprobe']
   ]) {
     const available = spawnSync(bin, ['-version'], { stdio: 'ignore', timeout: 4000 }).status === 0
-    log('  ' + name.padEnd(11) + (available ? 'available' : 'optional · install FFmpeg for video and audio'))
+    log(
+      '  ' +
+        name.padEnd(11) +
+        (available ? 'available' : 'optional · install FFmpeg for automatic conversion')
+    )
   }
 }
 async function main() {

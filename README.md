@@ -36,7 +36,7 @@ cd my-first-app
 npx vuefi dev
 ```
 
-Without Git, use `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master` or `npm install ./vuefi-0.54.0.tgz` at the installation step. For an existing app, run `npm install -D FrancoisBasset/vuefi` inside the project and check `npx vuefi --version`.
+Without Git, use `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master` or `npm install ./vuefi-0.55.0.tgz` at the installation step. For an existing app, run `npm install -D FrancoisBasset/vuefi` inside the project and check `npx vuefi --version`.
 
 Open the URL printed in your terminal. Type your name and watch the heading change. The default [minimal starter](examples/minimal/App.vue) has no CSS. Try adding `<style>h1 { color: #234567; }</style>` and save. Compatible style edits keep the name you typed. Stop the server with Ctrl+C, or open a second terminal in the app directory.
 
@@ -52,7 +52,7 @@ Each build produces two ways to boot the same app.
 | `dist/EFI/BOOT/BOOTX64.EFI` | Native x86-64 UEFI executable. Companion apps live alongside the `BOOT` directory. |
 | `dist/vuefi.iso` | Hybrid UEFI image containing this build’s executables and any external media. Boot it as a virtual CD or write it as a disk image to a test USB drive. |
 
-Large clips automatically go to `dist/EFI/*.VFM`. Copy the whole `dist/EFI` directory if the CLI lists media files. Use `vuefi build --media-storage embedded` to require a single binary per app or `--media-storage external` to stream every clip from disk. [How media works](docs/media.md). To control a [list of audio or video players](docs/media.md#lecteurs-dans-une-boucle), give each row a `:key` and use `ref([])` to address the current order. Reordering the list preserves the playhead.
+Large converted clips automatically go to `dist/EFI/*.VFM`. [Original files](docs/media.md#conserver-le-fichier-original) keep their extension. Copy the whole `dist/EFI` directory if the CLI lists media files. Use `vuefi build --media-storage embedded` to require a single binary per app or `--media-storage external` to stream every clip from disk. [How media works](docs/media.md). To control a [list of audio or video players](docs/media.md#lecteurs-dans-une-boucle), give each row a `:key` and use `ref([])` to address the current order. Reordering the list preserves the playhead.
 
 Adaptive compression keeps the same RGB565 pixels. For detailed movies, try [`compression="jpeg"`](docs/media.md#réduire-la-taille-dun-film) to trade some image precision for smaller files. Use `vuefi media intro.mp4 --vfm1` when exporting to a [player built before 0.25](docs/media.md#compatibilité-des-fichiers-vfm). For higher resolution, add `quality="high" fps="30"` to a video or select [an HD conversion profile](docs/media.md#choisir-la-qualité).
 
@@ -137,13 +137,15 @@ Use `npx vuefi new my-app -t counter` for the styled counter. Every gallery star
 
 All eight images are firmware captures. Try `npx vuefi new arcade -t game` or `npx vuefi new launcher -t boot`. The launcher includes two separately compiled child applications.
 
+**Check your hardware.** Run `npx vuefi new signal -t testcard`, then `cd signal` and `npx vuefi build`. Boot the resulting EFI or ISO. Press V to play a [test pattern](docs/testcard.md) with alternating left and right clicks. Press L, R or B for an isolated tone. The app includes the original MP4 and WAV in one executable. Try `<video direct src="./card.mp4" controls />` to keep a compatible file in its original format without installing FFmpeg.
+
 **Play a short film in firmware.** Install FFmpeg with ffprobe on the development machine. Run `npx vuefi new projection -t cinema`, then `cd projection` and `npx vuefi run`. The [cinema starter](examples/cinema/App.vue) includes MP4 video, English and French captions and WAV audio. Focus the player and press **C** or click **CC** to switch captions. [Position two speakers](docs/captions.md) with WebVTT and read their active text from a video ref. The EFI can output stereo through Intel AC97 and supported Intel HD Audio controllers. Try `npx vuefi run --audio hda` in QEMU. Playback also works without sound. The drivers were tested in QEMU and VirtualBox. Physical hardware remains unverified. See [media controls, formats and limits](docs/media.md). Try [Field radio](examples/audio/App.vue) for stereo balance, live channel levels and short loops.
 
 **Mark a frame in [Cue Studio](docs/studio.md).** Run `npx vuefi new desk -t studio` with FFmpeg installed. Inside `desk`, run `npx vuefi run --audio hda`. Press F1 to play, drag the waveform to seek, then press F2, name a cue and hit Enter. [One Vue file](examples/studio/App.vue) ties together a stereo film, SVG meters, a Canvas timeline, CSS animation, a form and an editable cue table.
 
 ![Cue Studio editing the Windward short film under QEMU with OVMF](docs/images/studio.png)
 
-**Boot all [25 apps](docs/examples.md) together.** With FFmpeg and ffprobe installed, run `npm ci` and `npm run showcase` from a checkout. Boot `tools/showcase/dist/vuefi.iso` in x64 UEFI mode. F1–F3 switch pages, 1–8 launch an app, F4 opens Cue Studio and Esc returns to the menu. Try [Firefly ferry](examples/lantern/App.vue), [Frame monitor](examples/pulse/App.vue) and [Departures](examples/departure/App.vue) with its opening film and two EFI utilities.
+**Boot all [26 apps](docs/examples.md) together.** With FFmpeg and ffprobe installed, run `npm ci` and `npm run showcase` from a checkout. Boot `tools/showcase/dist/vuefi.iso` in x64 UEFI mode. F1–F3 switch pages, 1–8 launch an app, F4 opens Cue Studio, F5 opens Signal check and Esc returns to the menu. Try [Firefly ferry](examples/lantern/App.vue), [Frame monitor](examples/pulse/App.vue) and [Departures](examples/departure/App.vue) with its opening film and two EFI utilities.
 
 ![The VueFI application launcher running on OVMF](docs/images/showcase.png)
 

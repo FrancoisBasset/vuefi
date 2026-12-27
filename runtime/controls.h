@@ -20,6 +20,9 @@ static Control *state_for(u64 key) {
     for (int k = 0; k < MAX_NODES; k++) {
         int i = (int)((key + k) & (MAX_NODES - 1));
         if (controls[i].key == key) {
+            // Once listeners survive rerenders and reordering, but a new
+            // mount of the same key gets a fresh set of listeners.
+            if (generation - seen[i] > 1) controls[i].fired = 0;
             seen[i] = generation;
             return &controls[i];
         }
@@ -35,10 +38,10 @@ static Control *state_for(u64 key) {
     seen[free_slot] = generation;
     return s;
 }
-static int event_once(u64 key, int event) {
+static int event_once(u64 key, int listener) {
     Control *s = state_for(key);
-    if (s->fired & LISTEN(event)) return 0;
-    s->fired |= LISTEN(event);
+    if (s->fired & LISTEN(listener)) return 0;
+    s->fired |= LISTEN(listener);
     return 1;
 }
 static int element_open(u64 key) {

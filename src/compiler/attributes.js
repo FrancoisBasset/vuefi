@@ -165,7 +165,7 @@ export function eventObject() {
   }
 }
 
-function listen(ctx, el, p, node) {
+function listen(ctx, el, p, node, listeners) {
   const { build, source } = ctx,
     name = p.arg?.content
   if (
@@ -177,7 +177,7 @@ function listen(ctx, el, p, node) {
     build.features.add('SELECTION')
   if (name === 'scroll') build.features.add('SCROLLING')
   const code = 'EV_' + name.toUpperCase()
-  const conditions = [`action>=0&&${node}->key==event_receiver`, `event_kind==${code}`],
+  const conditions = [],
     effects = ['ev.handled=1;']
   const modifiers = ['shift', 'ctrl', 'alt', 'meta']
   let mask = 0
@@ -206,7 +206,10 @@ function listen(ctx, el, p, node) {
   }
   if (p.modifiers.some((m) => m.content === 'exact')) conditions.push(`ev.modifiers==${mask}`)
   else if (mask) conditions.push(`(ev.modifiers&${mask})==${mask}`)
-  if (p.modifiers.some((m) => m.content === 'once')) conditions.push(`event_once(${node}->key,${code})`)
+  if (p.modifiers.some((m) => m.content === 'once')) {
+    if (listeners.once >= 64) source.fail(p, 'Use up to 64 .once listeners on an element.')
+    conditions.push(`event_once(${node}->key,${listeners.once++})`)
+  }
   const event = eventObject()
   if ((el.styleTag || el.tag) === 'img' && ['load', 'error'].includes(name))
     event.fields.set('error', str(`picture_error(${node}->key)`))
@@ -217,10 +220,9 @@ function listen(ctx, el, p, node) {
       : source.expr(p.exp)
     effects.push(handler({ ...ctx, vars }, expression))
   } else if (effects.length === 1) source.fail(p, 'Provide a handler for @' + name + '.')
-  build.view.push(
-    `${node}->listeners|=LISTEN(${code});`,
-    `if(${conditions.join(' && ')}){ ${effects.join(' ')} return; }`
-  )
+  if (!listeners.groups.has(code)) listeners.groups.set(code, [])
+  const guard = conditions.length ? `if(${conditions.join(' && ')})` : ''
+  listeners.groups.get(code).push(`${guard}{ ${effects.join(' ')} }`)
 }
 export function common(ctx, el, node, kind, a) {
   const { source, build } = ctx
@@ -275,19 +277,29 @@ export function common(ctx, el, node, kind, a) {
       source.fail(el, 'Declare a matching const ' + name + ' = ref(null) outside any loop.')
     build.view.push(`if(action<0) ${ref.code}=${node}->key;`)
   }
-  for (const p of [...a.rest].sort((a, b) => (b.modifiers?.length || 0) - (a.modifiers?.length || 0))) {
+  const listeners = { groups: new Map(), once: 0 }
+  for (const p of a.rest) {
     if (kind === 'MEDIA' && mediaProp(p)) {
       a.rest.delete(p)
       continue
     }
     if (p.type === 7 && p.name === 'on') {
-      listen(ctx, el, p, node)
+      listen(ctx, el, p, node, listeners)
       a.rest.delete(p)
     }
     if (p.rawName === 'v-show') {
       build.view.push(`${node}->hidden|=!(${truth(ctx, source.expr(p.exp))});`)
       a.rest.delete(p)
     }
+  }
+  // One dispatch may match a general observer and several shortcuts.
+  // .stop affects ancestors, never the remaining handlers on this node.
+  if (listeners.once) build.view.push(`if(action<0) state_for(${node}->key);`)
+  for (const [code, handlers] of listeners.groups) {
+    build.view.push(
+      `${node}->listeners|=LISTEN(${code});`,
+      `if(action>=0&&${node}->key==event_receiver&&event_kind==${code}){ ${handlers.join(' ')} return; }`
+    )
   }
 }
 export function elementAction(ctx, object, member, args, at) {

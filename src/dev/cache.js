@@ -23,7 +23,7 @@ export class PreviewCache {
     feed(header)
     // The header can also #embed files. Identify the source bytes and
     // conversion profile even if the resulting frame offsets are unchanged.
-    for (const media of program.clips.values()) feed(media.previewAsset.key)
+    for (const media of program.clips.values()) feed(media.direct ? media.digest : media.previewAsset.key)
     for (const name of program.attachments.keys()) feed(external.get(name).data)
     return hash.digest('hex')
   }

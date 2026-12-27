@@ -101,7 +101,9 @@ Le mixeur suit la durée en centièmes d’échantillon à 48 kHz. Un son de 80 
 
 Utilisez `<audio ref="effect" src="./switch.wav" />` avec `const effect = ref(null)`. Un gestionnaire appelant `effect.value.stop()` puis `effect.value.play()` relance l’effet depuis le début. Un élément sans `controls` peut rester invisible. Plusieurs éléments peuvent jouer simultanément. Le mixeur additionne les valeurs des pistes puis limite les valeurs extrêmes. Laissez de la marge sur le volume pour éviter la saturation.
 
-Pour WAV, MP3, AAC, M4A, Ogg, Opus ou FLAC fournis via `src`, VueFI lance FFmpeg à la compilation. `:src` accepte des alternatives littérales. Les sons courts restent dans le fichier EFI avec le réglage automatique. Voir les [formats et limites](media.md#compatibilité-et-limites) et la [médiathèque](../examples/library/App.vue).
+Avec `<audio direct src="./tone.wav" controls />`, VueFI peut intégrer le fichier audio d’origine dans l’EFI. Le [modèle testcard](testcard.md) inclut une application complète avec les deux canaux. Les [limites du lecteur](media.md#conserver-le-fichier-original) sont identiques à celles du lecteur `:file` pour le même format.
+
+Pour WAV, MP3, AAC, M4A, Ogg, Opus ou FLAC fournis via `src` sans `direct`, VueFI lance FFmpeg à la compilation. `:src` accepte des alternatives littérales. Les sons courts restent dans le fichier EFI avec le réglage automatique. Voir les [formats et limites](media.md#compatibilité-et-limites) et la [médiathèque](../examples/library/App.vue).
 
 ## Écouter en UEFI
 
