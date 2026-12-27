@@ -15,6 +15,9 @@ static int edge_space(Node *n, int horizontal) {
     return 0;
 }
 static int content_keyword(int v) {
+#if USE_FIT_LENGTH
+    if (fit_length(v)) return 1;
+#endif
     return v <= DIM_MIN_CONTENT && v >= BASIS_CONTENT;
 }
 static int declared_size(Node *n, int horizontal, int value, int available, int natural) {
@@ -25,6 +28,18 @@ static int declared_size(Node *n, int horizontal, int value, int available, int 
     if (content_keyword(value)) {
         if (!horizontal) return n->block_content;
         if (value == DIM_MIN_CONTENT) return n->min_content;
+#if USE_FIT_LENGTH
+        if (fit_length(value)) {
+            int relative = value <= CSS_FIT_RELATIVE;
+            if (relative && available < 0) return n->max_content;
+            int formula = value + (CSS_FORMULA - (relative ? CSS_FIT_RELATIVE : CSS_FIT));
+            int limit = max_i(0, css_pixels(formula, available));
+#if USE_BOX_MODEL
+            if (n->s.box_mode == 2) limit += edge_space(n, 1);
+#endif
+            return clamp(limit, n->min_content, n->max_content);
+        }
+#endif
         if (value == DIM_FIT_CONTENT && available >= 0)
             return clamp(available - margin_x(&n->s), n->min_content, n->max_content);
         return n->max_content;

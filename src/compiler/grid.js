@@ -43,6 +43,8 @@ function trackList(value, fail, parts, fit) {
   // lengths use unit-specific ranges so the same list works at all sizes.
   function length(s) {
     if (s === 'auto') return automatic
+    if (s === 'min-content') return 'TRACK_MIN'
+    if (s === 'max-content') return 'TRACK_MAX'
     if (s === '0') return 0
     const m = /^(\d+(?:\.\d+)?|\.\d+)(px|%|rem|em|vw|vh)$/.exec(s)
     if (m) {
@@ -63,9 +65,16 @@ function trackList(value, fail, parts, fit) {
           if (n <= 100) return (m[2] === '%' ? 0 : m[2] === 'vw' ? -20000 : -40000) - Math.round(n * 100)
       }
     }
-    fail(`Invalid grid length "${s}". Use px, rem, em, %, vw, vh, auto or fr.`)
+    fail(`Invalid grid length "${s}". Use px, rem, em, %, vw, vh, auto, min-content, max-content or fr.`)
   }
   function track(s) {
+    const fit = /^fit-content\(\s*([^,\s]+)\s*\)$/.exec(s)
+    if (fit) {
+      const limit = length(fit[1])
+      if (typeof limit !== 'number' || limit === automatic)
+        fail('Expected a non-negative length or percentage in a grid fit-content().')
+      return ['TRACK_FIT', limit, 0]
+    }
     const range = /^minmax\(\s*([^,\s]+)\s*,\s*([^,\s]+)\s*\)$/.exec(s)
     const max = range ? range[2] : s
     if (/^(?:\d+(?:\.\d+)?|\.\d+)fr$/.test(max)) {
@@ -82,7 +91,7 @@ function trackList(value, fail, parts, fit) {
     const repeat = /^repeat\(\s*(\d+|auto-fit|auto-fill)\s*,\s*(.*?)\s*\)$/s.exec(spec)
     if (repeat && repeat[1].startsWith('auto-')) {
       const [min, , weight] = track(repeat[2])
-      if (!fit || value !== spec || min <= 0 || !weight)
+      if (!fit || value !== spec || typeof min !== 'number' || min <= 0 || !weight)
         fail('Use repeat(auto-fit, minmax(100px, 1fr)) as the column list, with a positive pixel minimum.')
       return { type: 'grid', auto: repeat[1] === 'auto-fit' ? 1 : 2, tracks: [[min, automatic, weight]] }
     }

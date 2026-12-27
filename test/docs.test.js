@@ -9,6 +9,23 @@ import { root, scratch, preview, makeRecipe } from './support.js'
 // Interact with the source as published. An example can compile yet
 // still be unusable if focus, scrolling or value propagation regresses.
 const recipes = {
+  sizing(ui) {
+    const delta = () => ui.id('distance').y - ui.id('name').y
+    assert.equal(ui.id('name').w, 132)
+    assert.equal(ui.id('name').h, 48)
+    const w = ui.id('distance').w,
+      unit = ui.id('unit').x,
+      rise = delta()
+    ui.tap('lines')
+    assert.equal(delta(), rise + 24)
+    assert.ok(ui.id('lines').focused)
+    ui.tap('names')
+    assert.ok(ui.id('name').w < 60 && ui.id('distance').w > w)
+    assert.equal(ui.id('name').h, 24)
+    assert.equal(ui.id('unit').x, unit)
+    ui.app.key(110)
+    assert.equal(ui.id('distance').w, w)
+  },
   position(ui) {
     const { x, y, w, h } = ui.id('movie')
     const button = ui.id('toggle')

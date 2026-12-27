@@ -98,8 +98,8 @@ La référence des [styles](styles.md) donne les valeurs admises, les unités et
 | `flex-direction`, `flex-wrap`, `flex-flow` | ✅ | Deux axes, sens inversés, retour à la ligne et ordre inversé des lignes. |
 | `flex`, `flex-grow`, `flex-shrink`, `flex-basis`, `order` | 🟡 | [Base numérique ou liée au contenu](flex.md), minimum automatique, redistribution des tailles et ordre visuel. Axes horizontaux et verticaux fixes. |
 | `justify-content`, `align-content`, `place-content` | ✅ | Placement des groupes de boîtes ou des pistes, [`safe` et `unsafe`](alignment.md). |
-| `align-items`, `align-self`, `justify-items`, `justify-self`, `place-items`, `place-self` | 🟡 | Alignement des cellules et éléments, `self-start` et `self-end`. Première ou dernière ligne de base pour les rangées flex. |
-| `grid-template`, `grid-template-columns`, `grid-template-rows` | 🟡 | [Grilles](grid.md) à pistes fixes, relatives et fractionnaires, `repeat` et `minmax`. |
+| `align-items`, `align-self`, `justify-items`, `justify-self`, `place-items`, `place-self` | 🟡 | Alignement des cellules et éléments, `self-start` et `self-end`. [Première ou dernière ligne de base en flex et grille](sizing.md). |
+| `grid-template`, `grid-template-columns`, `grid-template-rows` | 🟡 | [Grilles](grid.md) à pistes fixes, relatives et fractionnaires, `repeat`, `minmax`, `min-content`, `max-content` et `fit-content()`. |
 | `grid-auto-columns`, `grid-auto-rows`, `grid-auto-flow` | ✅ | Placement implicite ou dense par ligne ou colonne. |
 | `grid-template-areas`, `grid-area` | ✅ | Rectangles nommés ou placement numérique. |
 | `grid-column`, `grid-column-start`, `grid-column-end`, `grid-row`, `grid-row-start`, `grid-row-end` | ✅ | Départs, fins, indices négatifs et étendues. |

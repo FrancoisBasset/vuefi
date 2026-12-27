@@ -25,6 +25,8 @@ typedef struct {
     double x, y;
     int move, closed;
 } Vertex;
+// Grid length codes use different units and ranges from element dimensions.
+enum { TRACK_AUTO = -10001, TRACK_MIN = -10002, TRACK_MAX = -10003, TRACK_FIT = -10004 };
 typedef struct {
     int from, to, weight;
 } GridTrack;

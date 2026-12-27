@@ -38,23 +38,8 @@ async function boot(t, name, background, media = 'folder', pointing = 'tablet') 
     await makeAvi(project, 'detail.avi', { audio: false })
   } else if (name === 'playlist') await makePlaylist(project)
   else if (['mp3', 'ogg', 'aac', 'm4a'].includes(name)) await makeTrack(project, name)
-  else if (
-    [
-      'flex',
-      'alignment',
-      'position',
-      'navigation',
-      'relations',
-      'timetable',
-      'generated',
-      'opacity',
-      'captions',
-      'unicode',
-      'selection',
-      'responsive'
-    ].includes(name)
-  )
-    await makeRecipe(project, name)
+  // A guide and a fixture can share a name (e.g. sizing). Select the source explicitly.
+  else if (name.startsWith('guide-')) await makeRecipe(project, name.slice(6))
   else if (name === 'photos') await makePhotos(project)
   else if (name === 'gif') await makeGif(project, 7)
   else if (name === 'fill') await makeFraming(project)
@@ -1492,7 +1477,7 @@ test(
   'OVMF · intrinsic flex, line stretching and stable focus in the departure board guide',
   { timeout: 90000 },
   async (t) => {
-    const { ui, keys, shot, capture, move, input } = await boot(t, 'flex', 0xffffff, 'cdrom')
+    const { ui, keys, shot, capture, move, input } = await boot(t, 'guide-flex', 0xffffff, 'cdrom')
     assert.equal(ui.id('bay').w, 160)
     await capture('flex-wide', await waitForFrame(shot, ui))
     await keys('r', 'c')
@@ -1574,7 +1559,7 @@ test(
   'OVMF · relative selectors update a checklist after keyboard entry, checkbox and reset',
   { timeout: 90000 },
   async (t) => {
-    const { ui, keys, shot, capture } = await boot(t, 'relations', 0xe8eef4, 'cdrom')
+    const { ui, keys, shot, capture } = await boot(t, 'guide-relations', 0xe8eef4, 'cdrom')
     const sync = async (...steps) => {
       for (const [name, code] of steps) {
         await keys(name)
@@ -1597,7 +1582,7 @@ test(
   'OVMF · Unicode icons, reactive labels and whole-glyph editing agree with the preview',
   { timeout: 90000 },
   async (t) => {
-    const { ui, keys, shot, capture } = await boot(t, 'unicode', 0xe4e6eb, 'usb')
+    const { ui, keys, shot, capture } = await boot(t, 'guide-unicode', 0xe4e6eb, 'usb')
     assert.ok(ui.find('🔧') && ui.find('Ariane 🚀'))
     await capture('flight-start', await waitForFrame(shot, ui))
     for (const [name, icon] of [
@@ -1627,7 +1612,7 @@ test(
   'OVMF · positioned WebVTT speakers, styled text and reverse seek on a USB drive',
   { timeout: 90000 },
   async (t) => {
-    const { ui, keys, shot, capture } = await boot(t, 'captions', 0xe8eef4, 'usb', 'hda')
+    const { ui, keys, shot, capture } = await boot(t, 'guide-captions', 0xe8eef4, 'usb', 'hda')
     assert.ok(ui.find('2 / 2') && ui.rgb.includes(0x00ffff) && ui.rgb.includes(0xffff00))
     await capture('radio-both', await waitForFrame(shot, ui))
     for (const [key, label] of [
@@ -1648,7 +1633,7 @@ test(
   'OVMF · opacity groups fade a layered SVG without changing the route overprint',
   { timeout: 90000 },
   async (t) => {
-    const { ui, keys, shot, capture } = await boot(t, 'opacity', 0xe8eef4, 'cdrom')
+    const { ui, keys, shot, capture } = await boot(t, 'guide-opacity', 0xe8eef4, 'cdrom')
     assert.ok(ui.find('50 %') && ui.id('fade').focused)
     await capture('opacity-half', await waitForFrame(shot, ui))
     for (const [name, code, value] of [
@@ -1669,7 +1654,7 @@ test(
   'OVMF · generated content follows data and routes a click on the badge to its origin',
   { timeout: 90000 },
   async (t) => {
-    const { ui, keys, shot, capture, move, input } = await boot(t, 'generated', 0xe8eef4, 'usb')
+    const { ui, keys, shot, capture, move, input } = await boot(t, 'guide-generated', 0xe8eef4, 'usb')
     assert.ok(ui.find('Brest') && ui.id('sample').focused)
     await capture('station-before', await waitForFrame(shot, ui))
     await keys('ret', 'ret')
@@ -1701,7 +1686,7 @@ test(
   'OVMF · collapsed table borders, dynamic row groups and captions from the timetable guide',
   { timeout: 90000 },
   async (t) => {
-    const { ui, keys, shot, capture, move, input } = await boot(t, 'timetable', 0xe8eef4, 'usb')
+    const { ui, keys, shot, capture, move, input } = await boot(t, 'guide-timetable', 0xe8eef4, 'usb')
     const board = ui.id('board')
     assert.equal(ui.id('am').h, 84)
     assert.equal(ui.id('am').x, ui.id('pm').x)
@@ -1841,7 +1826,7 @@ test(
   'OVMF · document selection across a formatted paragraph, Ctrl+C and Ctrl+V on USB',
   { timeout: 90000 },
   async (t) => {
-    const { ui, keys, shot, capture, move, input } = await boot(t, 'selection', 0xe8eef4, 'usb')
+    const { ui, keys, shot, capture, move, input } = await boot(t, 'guide-selection', 0xe8eef4, 'usb')
     const ctrl = async (name) => {
       await keys('ctrl-' + name)
       ui.app.key_event(name.charCodeAt(0), 2, 1)
@@ -1889,7 +1874,7 @@ test(
   'OVMF · responsive tide card with nested clamp, relative edges and an SVG buoy on USB',
   { timeout: 90000 },
   async (t) => {
-    const { ui, keys, shot, capture, move, input } = await boot(t, 'responsive', 0xe8eef4, 'usb')
+    const { ui, keys, shot, capture, move, input } = await boot(t, 'guide-responsive', 0xe8eef4, 'usb')
     assert.ok(ui.id('switch').focused)
     const low = ui.id('water').y
     assert.equal(ui.id('buoy').y, low - 48)
@@ -1979,7 +1964,7 @@ test(
   'OVMF · safe and unsafe overflow, mirrored tracks and a folded flex item on ISO',
   { timeout: 90000 },
   async (t) => {
-    const { ui, keys, shot, capture } = await boot(t, 'alignment', 0xe7e5df, 'cdrom')
+    const { ui, keys, shot, capture } = await boot(t, 'guide-alignment', 0xe7e5df, 'cdrom')
     const y = ui.id('toggle').y,
       width = ui.id('crop').w
     const { x } = ui.id('strip')
@@ -2006,7 +1991,7 @@ test(
   'OVMF · named links replace an MP4 with a WAV and restore the picture on an ISO',
   { timeout: 110000 },
   async (t) => {
-    const { ui, shot, keys, capture } = await boot(t, 'navigation', 0xe8eef4, 'cdrom', 'hda')
+    const { ui, shot, keys, capture } = await boot(t, 'guide-navigation', 0xe8eef4, 'cdrom', 'hda')
     assert.ok(ui.find('Source 1') && ui.find('./card.mp4') && ui.id('image').focused)
     await capture('navigation-card', await waitForFrame(shot, ui))
     await keys('tab', 'ret', 'ret')
@@ -2027,7 +2012,7 @@ test(
   'OVMF · flex overlay follows a paused MP4 across three chapter positions on ISO',
   { timeout: 110000 },
   async (t) => {
-    const { ui, keys, shot, capture } = await boot(t, 'position', 0xe8eef4, 'cdrom')
+    const { ui, keys, shot, capture } = await boot(t, 'guide-position', 0xe8eef4, 'cdrom')
     const center = ui.id('toggle').x
     assert.ok(ui.id('toggle').focused)
     await capture('position-start', await waitForFrame(shot, ui))
@@ -2041,5 +2026,30 @@ test(
       if (key === 'c') await capture('position-end', frame)
     }
     assert.equal(ui.id('toggle').x, center)
+  }
+)
+
+test(
+  'OVMF · intrinsic grid shows first and last baselines for a changing itinerary on USB',
+  { timeout: 90000 },
+  async (t) => {
+    const { ui, keys, shot, capture } = await boot(t, 'guide-sizing', 0xe8eef4, 'usb')
+    const delta = () => ui.id('distance').y - ui.id('name').y
+    const w = ui.id('distance').w,
+      rise = delta()
+    assert.equal(ui.id('name').w, 132)
+    await capture('sizing-full', await waitForFrame(shot, ui))
+    await keys('l')
+    ui.app.key(108)
+    assert.equal(delta(), rise + 24)
+    await waitForFrame(shot, ui)
+    await keys('ret')
+    ui.app.key(13)
+    assert.ok(ui.id('names').focused && ui.id('distance').w > w && ui.id('name').h === 24)
+    await capture('sizing-short', await waitForFrame(shot, ui))
+    await keys('n', 'tab', 'ret')
+    for (const key of [110, 9, 13]) ui.app.key(key)
+    assert.ok(ui.id('lines').focused && ui.id('distance').w === w && delta() === rise)
+    await waitForFrame(shot, ui)
   }
 )

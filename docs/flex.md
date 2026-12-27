@@ -78,6 +78,6 @@ Pour maintenir la hauteur d’une barre quand un élément disparaît, essayez [
 
 ## Limites du modèle
 
-VueFI calcule les [tailles intrinsèques](https://www.w3.org/TR/css-sizing-3/#intrinsic-sizes) selon des axes horizontaux et verticaux fixes. Les mots sont délimités par les espaces et les sauts de ligne. Pour les contenus composés, la mesure minimale combine les mesures des enfants. Les tableaux et les grilles utilisent leurs propres étapes de placement. Les descendants qui dépendent par pourcentage d’une taille parentale elle-même indéfinie ne sont pas résolus par itérations jusqu’à convergence. Le mot-clé `fit-content` est pris en charge sans argument. Les changements entre tailles intrinsèques sont discrets.
+VueFI calcule les [tailles intrinsèques](https://www.w3.org/TR/css-sizing-3/#intrinsic-sizes) selon des axes horizontaux et verticaux fixes. Les mots sont délimités par les espaces et les sauts de ligne. Pour les contenus composés, la mesure minimale combine les mesures des enfants. Les tableaux et les grilles utilisent leurs propres étapes de placement. Les descendants qui dépendent par pourcentage d’une taille parentale elle-même indéfinie ne sont pas résolus par itérations jusqu’à convergence. Le mot-clé `fit-content` utilise la place disponible. [La fonction `fit-content(10em)`](sizing.md) remplace cet espace par une longueur. Les changements entre tailles intrinsèques sont discrets.
 
 [Guide CSS](styles.md) · [Grilles](grid.md) · [Tableaux](table.md)

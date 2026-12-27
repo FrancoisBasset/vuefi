@@ -426,6 +426,24 @@ test('VirtualBox · media, paths and stereo capture', { timeout: 540000 }, async
     })
   }
   await recipe(
+    'adjust baseline and track limits in a route card',
+    'sizing',
+    'walk',
+    async (vm, ui, match) => {
+      const delta = () => ui.id('distance').y - ui.id('name').y
+      const w = ui.id('distance').w,
+        rise = delta()
+      await vm.key('26', 'a6')
+      ui.app.key(108)
+      assert.equal(delta(), rise + 24)
+      await match('last baseline')
+      await vm.key('1c', '9c')
+      ui.app.key(13)
+      assert.ok(ui.id('distance').w > w && ui.id('name').h === 24)
+      await match('abbreviated route')
+    }
+  )
+  await recipe(
     'move a video control and seek to three grid markers',
     'position',
     'player',

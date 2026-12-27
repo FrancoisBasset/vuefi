@@ -19,7 +19,8 @@ function asset(ctx, value, el, node) {
   if (value.type === 'em') {
     return `clamp((${node}->s.size*${value.scale}+${value.scale < 0 ? -500 : 500})/1000,${value.min},${value.max})`
   }
-  if (value.type === 'comparison' || value.space || value.inset) return geometryCode(ctx, el, node, value)
+  if (value.type === 'comparison' || value.space || value.inset || value.fit)
+    return geometryCode(ctx, el, node, value)
   if (value.type === 'calc') return lengthCode(node, value)
   if (value.type === 'cursor') {
     const id = picture(ctx, { loc: el.loc, value: { content: value.path } })
@@ -41,6 +42,10 @@ function asset(ctx, value, el, node) {
   const id = build.id('css')
   if (value.type === 'grid') {
     const { auto, tracks } = value
+    if (tracks.some((track) => track.some((v) => typeof v === 'string'))) {
+      build.features.add('INTRINSIC')
+      build.features.add('TRACK_SIZING')
+    }
     const entries = tracks.map((t) => '{' + t.join(',') + '}').join(',')
     build.assets.push(
       `static const GridTrack ${id}_items[]={${entries}}; static const Grid ${id}={${auto},${tracks.length},${id}_items};`
@@ -478,6 +483,8 @@ function applyStyles(ctx, el, node, kind, inherited, base, declarations) {
         value >= 12
       )
         build.features.add('ALIGNMENT')
+      if ((key === 'self' || key === 'align') && (value === 8 || value === 11))
+        build.features.add('GRID_BASELINE')
       if (key === 'wrap' && value) build.features.add('WRAPPING')
       if (key === 'overflow' || key === 'overflow_x' || key === 'position') build.features.add('SCROLLING')
       if (

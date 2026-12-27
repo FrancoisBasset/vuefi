@@ -36,7 +36,7 @@ cd my-first-app
 npx vuefi dev
 ```
 
-Without Git, use `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master` or `npm install ./vuefi-0.59.0.tgz` at the installation step. For an existing app, run `npm install -D FrancoisBasset/vuefi` inside the project and check `npx vuefi --version`.
+Without Git, use `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master` or `npm install ./vuefi-0.60.0.tgz` at the installation step. For an existing app, run `npm install -D FrancoisBasset/vuefi` inside the project and check `npx vuefi --version`.
 
 To install the CLI globally, use `npm install --global --include=optional https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master`. Run `vuefi doctor` and `vuefi new --list`. With a global install, use `vuefi` directly for each command. See the [installation guide](docs/guide.md#1-installer-le-framework) for PATH and local version checks.
 
@@ -105,6 +105,8 @@ For [VirtualBox](docs/uefi.md#virtualbox), choose **EFI 64-bit**, **USB Tablet**
 **Edit text and drag a clip onto the page.** Try `npx vuefi new notes -t editor`. [Daybook](examples/editor/App.vue) keeps a scratchpad and undo history in RAM. See the [keyboard, clipboard, drag and pointer guide](docs/input.md). Try [selecting a flight code](docs/selection.md) with one click or copy styled paragraphs into a field.
 
 **Measure a real frame.** Try `npx vuefi new monitor -t pulse` or run `npm run benchmark` from a checkout. [Compare update rates and memory use](docs/performance.md) on the same component in OVMF and WebAssembly.
+
+**Size tracks to their labels.** [The route card](docs/sizing.md) aligns distances and units with the first or last line of each place name. Shorten the names to see the flexible column grow.
 
 **Make room on a small display.** Try [the interactive swatch strip](docs/alignment.md). Switch between protected and fixed centering, mirror grid tracks and collapse a flex item while keeping the other controls on the same line.
 

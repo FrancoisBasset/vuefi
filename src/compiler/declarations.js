@@ -112,6 +112,11 @@ export function declaration(prop, raw, fail) {
     if (text === 'min-content') return 'DIM_MIN_CONTENT'
     if (text === 'max-content') return 'DIM_MAX_CONTENT'
     if (text === 'fit-content') return 'DIM_FIT_CONTENT'
+    if (text.startsWith('fit-content(')) {
+      const arg = /^fit-content\((.+)\)$/s.exec(text)?.[1].trim()
+      if (!arg || arg.startsWith('-')) invalid('fit-content() with a non-negative length')
+      return { ...dimensionExpression(arg === '0' ? '0px' : arg, fail), fit: true }
+    }
     if (text === '0%') return 'DIM_ZERO'
     if (/^(?:[1-9]\d?|100)%$/.test(text)) return -parseInt(text)
     if (/^(?:calc|min|max|clamp)\(/.test(text) || /^(?:\d+(?:\.\d+)?|\.\d+)%$/.test(text))

@@ -124,7 +124,16 @@ test('invalid grids fail with a source diagnostic and out-of-range placement sto
     ['grid-row:0 / 2', /Invalid grid-row/],
     ['grid-auto-flow:column row', /row or column/],
     ['grid-template-rows:repeat(auto-fit,minmax(25px,1fr))', /column list/],
-    ['grid-template-columns:minmax(5fr,1fr)', /Invalid grid length/]
+    ['grid-template-columns:minmax(5fr,1fr)', /Invalid grid length/],
+    ['grid-template-columns:fit-content(2fr)', /Invalid grid length/],
+    ['grid-template-rows:fit-content(auto)', /non-negative length/],
+    ['grid-template-rows:fit-content(max-content)', /non-negative length/],
+    ['grid-template-columns:repeat(auto-fit,minmax(min-content,1fr))', /positive pixel minimum/],
+    ['grid-template-columns:minmax(0,fit-content(60px))', /Invalid grid length/],
+    ['width:fit-content(-4px)', /non-negative length/],
+    ['width:fit-content()', /non-negative length/],
+    ['flex-basis:fit-content(60px,120px)', /complete length expression/],
+    ['min-width:fit-content(10fr)', /length|unit/]
   ]) {
     await fs.writeFile(
       path.join(dir, 'App.vue'),

@@ -159,7 +159,13 @@ export function geometryCode(ctx, el, node, value) {
     build.geometry.set(body, build.geometry.size)
   }
   build.features.add('GEOMETRY')
-  const code = `(CSS_FORMULA-${build.geometry.get(body) * 128}-${node}->s.size)`
+  const offset = `-${build.geometry.get(body) * 128}-${node}->s.size`
+  if (value.fit) {
+    build.features.add('FIT_LENGTH')
+    build.features.add('INTRINSIC')
+    return `(${relative(value) ? 'CSS_FIT_RELATIVE' : 'CSS_FIT'}${offset})`
+  }
+  const code = `(CSS_FORMULA${offset})`
   if (relative(value)) {
     if (value.space) build.features.add('SPACING')
     return code

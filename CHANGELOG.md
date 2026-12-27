@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.60.0 · Fit a grid to its text
+
+- Support `min-content`, `max-content` and `fit-content()` on grid tracks, including implicit tracks and spanning items. Give capped tracks their space before sharing it with fractional tracks. Respect weights below one and treat a default implicit column as 1fr.
+- Share first and last text baselines across a grid row. Grow auto rows for the text above and below the shared line. See [the interactive route card](docs/sizing.md).
+- Accept `fit-content(length)` in element dimensions and flex bases. Resolve the length using the final parent, font size and box sizing, including percentages and calculations.
+
 ## 0.59.0 · Position controls over a picture
 
 - Align absolute and fixed children on either axis of a flex or grid container. Resolve explicit insets at the padding edge when box sizing is enabled. Distribute remaining space to auto margins and self alignment.
