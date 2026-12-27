@@ -35,13 +35,14 @@ Le paramètre `--network` de **new** prépare le fichier `vuefi.config.json` des
 
 | Commande | Utilisation |
 | --- | --- |
+| `vuefi new station --network intel9560` | [Pilote Intel 9560 expérimental](intel9560.md) et sélection interactive du réseau. |
 | `vuefi new salle -t streaming --network wifi` | [Vidéo sur le réseau](streaming.md) avec un profil Wi-Fi lu au démarrage. |
 | `vuefi new meteo -t weather --network usb` | [Météo HTTPS](https.md) avec le partage de connexion RNDIS d’un périphérique USB compatible. |
 | `vuefi new client -t http-client --network ethernet` | [Requête GET et JSON](fetch.md) sur une carte disposant d’un pilote SNP. |
 
-Sans `-t`, ces trois options sélectionnent respectivement les modèles de diagnostic `wifi`, `usb-network` et `network`. Les deux premiers sont propres à leur matériel. Pour un choix interactif, lancez `vuefi new` puis adaptez les [options du projet](#options-du-projet).
+Sans `-t`, `wifi` et `intel9560` sélectionnent le modèle `wifi`. Les options `usb` et `ethernet` choisissent respectivement `usb-network` et `network`. Pour un choix interactif, lancez `vuefi new` puis adaptez les [options du projet](#options-du-projet).
 
-**Sur le PC**. Avec `--network wifi`, copiez `.env.example` dans `.env` et renseignez les valeurs sur votre machine. Suivez le [guide du profil privé](wifi.md#profil-facultatif-sur-une-clé-privée) pour générer et placer `EFI/WIFI.CFG` sur la clé. Ce fichier contient le mot de passe en clair. Les applications ordinaires demandent la connexion au démarrage et évitent les nouvelles tentatives automatiques en cas d’erreur. Le modèle `wifi` attend votre action et permet également la saisie manuelle. La présence d’un pilote Wi-Fi 2 reste nécessaire.
+**Sur le PC**. Avec `--network wifi`, copiez `.env.example` dans `.env` et renseignez les valeurs sur votre machine. Suivez le [guide du profil privé](wifi.md#profil-facultatif-sur-une-clé-privée) pour générer et placer `EFI/WIFI.CFG` sur la clé. Ce fichier contient le mot de passe en clair. Les applications ordinaires demandent la connexion au démarrage et évitent les nouvelles tentatives automatiques en cas d’erreur. Le modèle `wifi` attend votre action et permet également la saisie manuelle. Le service Wi-Fi 2 vient du firmware ou, avec `--network intel9560`, du pilote chargé depuis la clé sur la variante compatible.
 
 **Dans QEMU**. Pour une connexion filaire ou USB, utilisez `vuefi run --network nat`. Cette option donne une carte à la VM. QEMU ne simule pas de radio Wi-Fi. Pour tester la logique d’une application Wi-Fi sans radio, utilisez `vuefi dev`. L’aperçu utilise la connexion du navigateur et ne lit pas le profil privé.
 
@@ -161,6 +162,7 @@ Le compilateur active le module réseau à la demande. Un composant qui utilise 
 
 - `enabled: false` garde la connexion fermée même sur demande. `autoConnect: false` attend un appel explicite.
 - `timeout` fixe le délai d’attribution en millisecondes, de 1 000 à 300 000. Après une erreur, `autoReconnect` programme une tentative après cinq secondes, sauf quand `needsAction` est vrai. Une déconnexion volontaire annule ce délai.
+- `driver` est facultatif. Seul `"intel9560"` est reconnu et requiert `"preferredInterface": "wifi"`. Le [guide Intel 9560](intel9560.md) précise les identifiants PCI et les limites.
 - `preferredInterface` accepte `auto`, `ethernet`, `wifi` et `usb`. Consultez les guides [Wi-Fi](wifi.md) et [USB RNDIS](#adaptateur-usb-rndis). Le mode automatique utilise les interfaces réseau fournies par le firmware.
 - Le serveur DNS provient normalement de DHCP ou d’une annonce de routeur IPv6. `dns` permet d’indiquer une adresse IPv4 ou IPv6.
 - Pour une adresse statique, fournissez `dhcp: false`, `ip`, `netmask` et `gateway`. Utilisez les paramètres de votre réseau. L’exemple ci-dessous concerne exclusivement le NAT par défaut de QEMU.
@@ -184,6 +186,7 @@ Le compilateur active le module réseau à la demande. Un composant qui utilise 
 | `status` | `disabled`, `idle`, `connecting`, `connected`, `disconnected` ou `error` |
 | `enabled`, `available` | Option de projet et présence de l’interface |
 | `connected`, `connecting`, `attempts`, `error` | État, nombre de tentatives et dernier diagnostic |
+| `wifiDriver` | Après la détection Wi-Fi, `firmware` indique le pilote existant, `intel9560` celui de VueFI. Chaîne vide tant qu’aucun pilote Wi-Fi n’est sélectionné. |
 | `needsAction` | Vrai après un [refus Wi-Fi ou la perte d’une liaison manuelle](wifi.md#reprendre-après-un-refus). Une nouvelle connexion doit être demandée explicitement. |
 | `interface`, `ip`, `ipv6`, `netmask`, `gateway`, `dns` | Chaînes vides quand l’information est indisponible |
 | `connect()`, `disconnect()`, `reconnect()`, `refresh()` | Connexion, fermeture, redémarrage ou nouvelle lecture de l’état |

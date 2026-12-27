@@ -150,6 +150,12 @@ try {
     'runtime/vendor/lwip/core/tcp.c',
     'runtime/net/port/arch/cc.h',
     'runtime/net/wifi.h',
+    'runtime/net/intel9560.h',
+    'drivers/iwm9560/port/pci.c',
+    'drivers/iwm9560/hostap/LICENSE',
+    'drivers/iwm9560/firmware/LICENCE.iwlwifi_firmware',
+    'drivers/iwm9560/firmware/iwlwifi-9000-pu-b0-jf-b0-46.ucode',
+    'drivers/iwm9560/COPYING',
     'examples/wifi/.env.example',
     'examples/wifi/vuefi.config.json'
   ])
@@ -171,7 +177,17 @@ try {
   await npm(radio, 'exec', '--offline', '--', 'vuefi', 'build')
   assert.match(await fs.readFile(path.join(radio, '.gitignore'), 'utf8'), /WIFI\.CFG/)
   inspectEFI(await fs.readFile(path.join(radio, 'dist/EFI/BOOT/BOOTX64.EFI')))
+  assert.ok(!(await fs.readdir(path.join(radio, 'dist/EFI'))).includes('IWM9560.EFI'))
   console.log('✓ Installed CLI built Wi-Fi and the native TCP/IP stack without credentials')
+  await npm(cwd, 'exec', '--offline', '--', 'vuefi', 'new', 'intel-lab', '--network', 'intel9560', '-y')
+  const intel = path.join(cwd, 'intel-lab')
+  await npm(intel, 'exec', '--offline', '--', 'vuefi', 'build')
+  const extra = path.join(intel, 'dist/EFI')
+  inspectEFI(await fs.readFile(path.join(extra, 'IWM9560.EFI')), 11)
+  assert.equal((await fs.stat(path.join(extra, 'IWM9.UC'))).size, 1519568)
+  assert.ok((await fs.stat(path.join(extra, 'IWMSRC.TGZ'))).size > 0)
+  assert.ok(!(await fs.readdir(extra)).includes('WIFI.CFG'))
+  console.log('✓ Installed CLI built the optional Intel driver from packaged source offline')
   await npm(cwd, 'exec', '--offline', '--', 'vuefi', 'new', 'weather-lab', '-t', 'weather', '-y')
   const weather = path.join(cwd, 'weather-lab')
   await npm(weather, 'exec', '--offline', '--', 'vuefi', 'build')

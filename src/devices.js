@@ -42,6 +42,15 @@ export async function inspectDevices(group, root = '/') {
     lines.push(
       `${kind.padEnd(12)} ${id}   class ${code}   ${/^[\w.-]+$/.test(driver) ? driver : 'no host driver'}`
     )
+    if (id === '8086:A370' && code === '028000') {
+      const sub = (await hex(dir, 'subsystem_vendor')) + ':' + (await hex(dir, 'subsystem_device'))
+      const rev = await hex(dir, 'revision', 2)
+      lines.push('             Subsystem ' + sub + ' · revision ' + rev)
+      if (sub === '8086:0034' && rev === '10')
+        lines.push(
+          '             Intel Wireless-AC 9560 · experimental · vuefi new station --network intel9560'
+        )
+    }
   }
   if (group !== 'network') {
     const alsa = path.join(root, 'proc/asound')

@@ -124,3 +124,26 @@ test('audio APIs check types and report invalid indices without accessing device
   )
   await assert.rejects(preview(dir), /boolean/)
 })
+
+test('network hints offer the Intel driver only on the exact subsystem and revision', async (t) => {
+  const dir = await scratch(t)
+  const pci = path.join(dir, 'sys/bus/pci/devices/test')
+  await fs.mkdir(pci, { recursive: true })
+  const change = (name, value) => fs.writeFile(path.join(pci, name), '0x' + value + '\n')
+  for (const [name, value] of Object.entries({
+    class: '028000',
+    vendor: '8086',
+    device: 'a370',
+    subsystem_vendor: '8086',
+    subsystem_device: '0034',
+    revision: '10'
+  }))
+    await change(name, value)
+  const hint = async () => (await inspectDevices('network', dir)).join('\n')
+  assert.match(await hint(), /8086:0034 · revision 10\s+Intel Wireless-AC 9560 .*--network intel9560/)
+  await change('subsystem_device', '4030')
+  assert.doesNotMatch(await hint(), /intel9560/)
+  await change('subsystem_device', '0034')
+  await change('revision', '11')
+  assert.doesNotMatch(await hint(), /intel9560/)
+})

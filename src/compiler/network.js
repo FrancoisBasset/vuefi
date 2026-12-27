@@ -50,6 +50,7 @@ export function validateNetwork(config) {
       'dns',
       'wifi',
       'ca',
+      'driver',
       'preferredInterface'
     ],
     'network'
@@ -60,6 +61,10 @@ export function validateNetwork(config) {
     configError('Choose a network.timeout from 1000 to 300000 ms.')
   if ('preferredInterface' in n && !['auto', 'ethernet', 'wifi', 'usb'].includes(n.preferredInterface))
     configError('Choose auto, wifi, usb or ethernet for preferredInterface.')
+  if ('driver' in n && n.driver !== 'intel9560')
+    configError('The only optional network.driver is intel9560. Omit driver for firmware networking.')
+  if (n.driver && (n.enabled === false || n.preferredInterface !== 'wifi'))
+    configError('The intel9560 driver needs networking enabled and preferredInterface set to "wifi".')
   for (const name of ['ip', 'netmask', 'gateway']) {
     if (n.dhcp === false) {
       if (isIP(n[name]) !== 4) configError('With dhcp disabled, set network.' + name + ' to an IPv4 address.')
@@ -81,6 +86,8 @@ export function validateNetwork(config) {
     if ('hidden' in w && typeof w.hidden !== 'boolean') configError('wifi.hidden must be true or false.')
     if ('security' in w && !['open', 'wpa2', 'wpa3'].includes(w.security))
       configError('Choose open, wpa2 or wpa3 for wifi.security.')
+    if (n.driver && (w.hidden || w.security === 'wpa3'))
+      configError('The intel9560 driver needs a visible open or WPA2-Personal network with AES-CCMP.')
     const variable = /^\$\{[A-Z_][A-Z_0-9]*\}$/
     if (
       typeof w.ssid !== 'string' ||
@@ -107,6 +114,7 @@ export function networkConfig(build) {
     build.anchors = bundle.certs
   }
   if (!build.features.has('NETWORK')) return []
+  build.intel9560 = n.driver === 'intel9560'
   build.usbNetwork = n.preferredInterface === 'usb'
   // Only booleans, integers and validated address literals reach native code.
   const flags = {
@@ -119,6 +127,7 @@ export function networkConfig(build) {
     PREFER_WIFI: n.preferredInterface === 'wifi',
     ETHERNET_ONLY: n.preferredInterface === 'ethernet' || build.usbNetwork,
     USB: build.usbNetwork,
+    INTEL9560: build.intel9560,
     PROFILE: !!n.wifi
   }
   const out = Object.entries(flags).map(([key, v]) => '#define NET_' + key + ' ' + Number(v))
@@ -136,13 +145,25 @@ export function networkField(ctx, n, key) {
     return str('net.' + (key === 'interface' ? 'interface_name' : key))
   if (key === 'needsAction') return bool('net.needs_action')
   if (['connected', 'connecting', 'available', 'enabled'].includes(key)) return bool('net.' + key)
-  if (['ssid', 'wifiError', 'security', 'wifiAvailable', 'scanning', 'networks', 'signal'].includes(key)) {
+  if (
+    [
+      'ssid',
+      'wifiError',
+      'wifiDriver',
+      'security',
+      'wifiAvailable',
+      'scanning',
+      'networks',
+      'signal'
+    ].includes(key)
+  ) {
     ctx.build.features.add('WIFI')
     if (key === 'networks')
       return { type: 'array', item: 'accessPoint', code: 'wifi_list', length: 'wifi_count', firmware: true }
     if (key === 'signal') return num('wifi_signal')
     if (key === 'wifiAvailable') return bool('wifi_available')
     if (key === 'scanning') return bool('wifi_scanning')
+    if (key === 'wifiDriver') return str('wifi_driver')
     return str('wifi_' + (key === 'wifiError' ? 'error' : key))
   }
   if (

@@ -109,6 +109,16 @@ function dedicatedInterface(template) {
   return template === 'wifi' ? 'wifi' : template === 'usb-network' ? 'usb' : undefined
 }
 
+const privateWifiGuide = [
+  '',
+  '1. Copy .env.example to .env and fill in the two variables on your own computer.',
+  '2. Run `npx vuefi network --prepare`. The resulting `.vuefi/WIFI.CFG` contains the password **in plain text**.',
+  '3. Build the project. Copy the whole `dist/EFI` directory to a private FAT32 test drive and add the profile at `EFI/WIFI.CFG`.',
+  '',
+  'Never share the profile or commit it to source control. See the [Wi-Fi guide](https://github.com/FrancoisBasset/vuefi/blob/master/docs/wifi.md).',
+  ''
+]
+
 function networkGuide(kind, template) {
   if (template === 'pc-kit')
     return [
@@ -120,7 +130,18 @@ function networkGuide(kind, template) {
       'For Wi-Fi, manual input stays in tool 4. Tools 5–7 need a private profile on the USB drive. Each tool starts its own connection.',
       'Use `npx vuefi dev apps/usb-video` to preview a single tool. Use `npx vuefi run --network nat --audio hda` for the whole kit with virtual Ethernet and USB.',
       '',
-      ...networkGuide('wifi', 'wifi')
+      ...networkGuide(kind ?? 'wifi', 'wifi')
+    ]
+  if (kind === 'intel9560')
+    return [
+      '## Intel Wireless-AC 9560 · experimental',
+      '',
+      'Build for PCI 8086:A370, subsystem 8086:0034, revision 10. Keep the whole dist/EFI directory together on a FAT32 drive.',
+      'Use a visible WPA2-Personal (AES) or open network. The browser and QEMU cannot test a physical radio.',
+      template === 'wifi'
+        ? 'Select your network on the PC. The following file is optional for F5.'
+        : 'Prepare a private network profile on the USB drive.',
+      ...privateWifiGuide
     ]
   if (kind === 'wifi')
     return [
@@ -130,13 +151,7 @@ function networkGuide(kind, template) {
       template === 'wifi'
         ? 'You can choose an access point and enter the password in the app.'
         : 'The firmware app reads the profile from the boot drive at startup.',
-      '',
-      '1. Copy .env.example to .env and fill in the two variables on your own computer.',
-      '2. Run `npx vuefi network --prepare`. The resulting `.vuefi/WIFI.CFG` contains the password **in plain text**.',
-      '3. Build the project. Copy the whole `dist/EFI` directory to a private FAT32 test drive and add the profile at `EFI/WIFI.CFG`.',
-      '',
-      'Never share the profile or commit it to source control. See the [Wi-Fi guide](https://github.com/FrancoisBasset/vuefi/blob/master/docs/wifi.md).',
-      ''
+      ...privateWifiGuide
     ]
   if (kind === 'usb' || kind === 'ethernet')
     return [
@@ -163,11 +178,18 @@ async function copyStarter(dir, template, adapter) {
     recursive: true,
     filter: starterFile
   })
+  const intel = adapter === 'intel9560'
+  if (intel && template === 'wifi') {
+    const file = path.join(dir, 'vuefi.config.json')
+    const config = JSON.parse(await fs.readFile(file, 'utf8'))
+    config.network.driver = adapter
+    await fs.writeFile(file, JSON.stringify(config, null, 2) + '\n')
+  }
   if (adapter && !dedicatedInterface(template)) {
     // Do not resolve credentials at creation time. The only operation
     // allowed to read the user's variables is network --prepare.
-    const options = { preferredInterface: adapter }
-    if (adapter === 'wifi') {
+    const options = intel ? { preferredInterface: 'wifi', driver: adapter } : { preferredInterface: adapter }
+    if (options.preferredInterface === 'wifi') {
       options.autoReconnect = false
       options.wifi = { ssid: '${WIFI_SSID}', password: '${WIFI_PASSWORD}', security: 'wpa2', hidden: false }
       await fs.copyFile(path.join(examples, 'wifi', '.env.example'), path.join(dir, '.env.example'))
@@ -180,19 +202,23 @@ async function copyStarter(dir, template, adapter) {
   }
 }
 
-async function copyPcKit(dir) {
+async function copyPcKit(dir, wifiDriver) {
   await fs.copyFile(new URL('../tools/pc/App.vue', import.meta.url), path.join(dir, 'App.vue'))
   const apps = path.join(dir, 'apps')
   await fs.mkdir(apps)
   for (const name of ['devices', 'audio-test', 'large-video', 'network', 'wifi', 'usb-network'])
-    await copyStarter(path.join(apps, name), name)
+    await copyStarter(path.join(apps, name), name, name === 'wifi' ? wifiDriver : undefined)
   for (const adapter of networkTemplates.keys()) {
     for (const [suffix, template] of [
       ['http', 'http-client'],
       ['video', 'streaming'],
       ['radio', 'radio']
     ])
-      await copyStarter(path.join(apps, adapter + '-' + suffix), template, adapter)
+      await copyStarter(
+        path.join(apps, adapter + '-' + suffix),
+        template,
+        adapter === 'wifi' && wifiDriver ? wifiDriver : adapter
+      )
   }
   // Prepare one optional boot profile at the kit root. The menu itself
   // has no network calls. Every tool is a separate native application.
@@ -202,9 +228,11 @@ async function copyPcKit(dir) {
 
 export async function scaffold(name, template, { yes = false, log = console.log, network } = {}) {
   if (network !== undefined) {
-    if (!networkTemplates.has(network))
-      throw new Error('Choose wifi, usb or ethernet with vuefi new --network.')
-    template ??= networkTemplates.get(network)
+    if (network !== 'intel9560' && !networkTemplates.has(network))
+      throw new Error(
+        'Choose wifi, usb or ethernet, or the experimental intel9560 driver with vuefi new --network.'
+      )
+    template ??= network === 'intel9560' ? 'wifi' : networkTemplates.get(network)
   }
   const invalid = name !== undefined && nameError(name)
   if (invalid) throw new Error(invalid)
@@ -238,9 +266,11 @@ export async function scaffold(name, template, { yes = false, log = console.log,
     throw new Error(`Unknown template "${template}". Run vuefi new --list to see all starters.`)
   const dedicated = dedicatedInterface(template)
   if (network !== undefined) {
-    if (!connected.includes(template))
+    // The kit retains all three interfaces. Only its Wi-Fi tools may opt in.
+    const intelKit = template === 'pc-kit' && network === 'intel9560'
+    if (!intelKit && !connected.includes(template))
       throw new Error('Choose a Connected template with --network. Try -t streaming or -t http-client.')
-    if (dedicated && network !== dedicated)
+    if (dedicated && network !== dedicated && !(network === 'intel9560' && dedicated === 'wifi'))
       throw new Error('The ' + template + ' starter requires --network ' + dedicated + '.')
   }
   const adapter = network ?? dedicated
@@ -259,7 +289,7 @@ export async function scaffold(name, template, { yes = false, log = console.log,
     scripts: { dev: 'vuefi dev', build: 'vuefi build', check: 'vuefi check', qemu: 'vuefi run' },
     devDependencies: { vuefi: 'https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master' }
   }
-  if (template === 'pc-kit') await copyPcKit(dir)
+  if (template === 'pc-kit') await copyPcKit(dir, network)
   else await copyStarter(dir, template, adapter)
   await fs.writeFile(path.join(dir, 'package.json'), JSON.stringify(manifest, null, 2) + '\n')
   await fs.writeFile(

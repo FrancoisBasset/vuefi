@@ -11,3 +11,9 @@ runtime/vendor/maac.h -text linguist-vendored=true -diff
 runtime/vendor/avc/** -text linguist-vendored=true -diff
 runtime/vendor/lwip/** -text linguist-vendored=true -diff
 runtime/vendor/mbedtls/** -text linguist-vendored=true -diff
+# Preserve byte-exact upstream files, notices and the separate Intel microcode.
+drivers/iwm9560/hostap/** -text linguist-vendored=true -diff
+drivers/iwm9560/intel/** -text linguist-vendored=true whitespace=-blank-at-eol,-blank-at-eof
+drivers/iwm9560/firmware/** -text linguist-vendored=true -diff
+drivers/iwm9560/OPENBSD -text whitespace=-blank-at-eol
+drivers/iwm9560/COPYING -text whitespace=-blank-at-eol,-blank-at-eof

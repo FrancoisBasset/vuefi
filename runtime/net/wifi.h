@@ -8,7 +8,7 @@ typedef struct {
 } WifiEntry;
 static WifiEntry wifi_list[32];
 static int wifi_count, wifi_available, wifi_scanning, wifi_signal;
-static Text wifi_error = L"", wifi_security = L"";
+static Text wifi_error = L"", wifi_security = L"", wifi_driver = L"";
 static u16 wifi_ssid[33];
 static void network_disconnect(void);
 static void network_connect(void);
@@ -25,6 +25,12 @@ static void network_join(int index, u16 *password) {
 }
 #else
 #include "wlan.h"
+#if NET_INTEL9560
+#include "intel9560.h"
+#define WIFI_REASON(fallback) intel_detail(fallback)
+#else
+#define WIFI_REASON(fallback) (fallback)
+#endif
 
 enum { WLAN_IDLE, WLAN_SURVEY, WLAN_ASSOCIATE, WLAN_LEAVE };
 static struct {
@@ -44,6 +50,9 @@ static struct {
     JoinToken join;
     WirelessToken leave;
     int active, phase, join_after_scan, manual, ready, cancelled, failed, rejected, age, signal;
+#if NET_INTEL9560
+    int scan_age;
+#endif
     volatile int done;
 } radio;
 
@@ -71,10 +80,7 @@ static void wifi_release_supplicant(void) {
     radio.binding = 0;
     radio.supplicant = 0;
 }
-static int wifi_find(void) {
-    if (!NET_ENABLED || NET_ETHERNET_ONLY) return 0;
-    if (radio.driver) return 1;
-    network_drivers(1);
+static int wifi_discover(void) {
     Handle *list = 0;
     u64 n = 0;
     if (bs->handles(2, &wifi_id, 0, &n, &list)) return 0;
@@ -83,6 +89,10 @@ static int wifi_find(void) {
         if (!w || !w->scan || !w->join || !w->leave) continue;
         radio.driver = w;
         radio.controller = list[i];
+        wifi_driver = L"firmware";
+#if NET_INTEL9560
+        if (intel_image == radio.controller) wifi_driver = L"intel9560";
+#endif
         radio.binding = protocol(list[i], &supplicant_binding_id);
         if (radio.binding && radio.binding->create && radio.binding->destroy &&
             !radio.binding->create(radio.binding, &radio.child))
@@ -92,7 +102,19 @@ static int wifi_find(void) {
         break;
     }
     bs->free(list);
-    return wifi_available;
+    return radio.driver != 0;
+}
+
+static int wifi_find(void) {
+    if (!NET_ENABLED || NET_ETHERNET_ONLY) return 0;
+    if (radio.driver) return 1;
+    network_drivers(1);
+    if (wifi_discover()) return 1;
+#if NET_INTEL9560
+    return intel_load() && wifi_discover();
+#else
+    return 0;
+#endif
 }
 
 static int wifi_supports(int mode) {
@@ -152,7 +174,7 @@ static void wifi_collect(const ScanResult *scan, int joining) {
 }
 
 static Text wifi_search(int profile) {
-    if (!wifi_find()) return L"No UEFI Wi-Fi 2 driver";
+    if (!wifi_find()) return WIFI_REASON(L"No UEFI Wi-Fi 2 driver");
     if (radio.phase != WLAN_IDLE) return L"Wi-Fi operation in progress";
     radio.query = (ScanOptions){0};
     if (profile && radio.profile.hidden) {
@@ -240,6 +262,9 @@ static void wifi_failed(Text error) {
     net_clear(radio.profile.password, sizeof radio.profile.password);
 }
 static int wifi_poll(int ms) {
+#if NET_INTEL9560
+    if (intel_image && radio.scan_age < 30000) radio.scan_age += min_i(ms, 30000);
+#endif
     if (radio.phase == WLAN_IDLE) return 0;
     if (!radio.done) {
         radio.age += min_i(ms, NET_TIMEOUT);
@@ -262,9 +287,12 @@ static int wifi_poll(int ms) {
         ScanResult *result = radio.survey.result;
         if (!cancelled) {
             if (radio.survey.token.status)
-                wifi_failed(L"Wi-Fi survey failed");
+                wifi_failed(WIFI_REASON(L"Wi-Fi survey failed"));
             else {
                 wifi_collect(result, joining);
+#if NET_INTEL9560
+                radio.scan_age = 0;
+#endif
                 wifi_error = L"";
             }
         }
@@ -284,9 +312,9 @@ static int wifi_poll(int ms) {
                 // EFI_80211_CONNECT_NETWORK_RESULT_CODE. A rejection can
                 // also mean access policy, not necessarily a wrong key.
                 radio.rejected = radio.join.result == 1;
-                wifi_failed(radio.rejected           ? L"Wi-Fi connection refused"
-                            : radio.join.result == 3 ? L"Wi-Fi association timed out"
-                                                     : L"Wi-Fi association failed");
+                wifi_failed(WIFI_REASON(radio.rejected           ? L"Wi-Fi connection refused"
+                                        : radio.join.result == 3 ? L"Wi-Fi association timed out"
+                                                                 : L"Wi-Fi association failed"));
             }
         } else {
             radio.active = 1;
@@ -319,16 +347,30 @@ static void wifi_shutdown(void) {
         wifi_poll(0);
     }
     wifi_release_supplicant();
+#if NET_INTEL9560
+    radio.driver = 0;
+    radio.controller = 0;
+    intel_unload();
+#endif
 }
 static int wifi_open(void) {
     if (radio.failed) return -1;
     if (radio.ready) return 1;
     if (radio.phase) return 0;
     if (!wifi_find()) {
-        wifi_failed(L"No UEFI Wi-Fi 2 driver");
+        wifi_failed(WIFI_REASON(L"No UEFI Wi-Fi 2 driver"));
         return -1;
     }
     if (radio.manual) {
+#if NET_INTEL9560
+        // The native driver expires old beacons. A user may need a minute
+        // to type a passphrase. Re-scan by exact SSID and mode, never by row.
+        if (intel_image && radio.scan_age >= 18000) {
+            Text error = wifi_search(1);
+            if (error) wifi_failed(error);
+            return error ? -1 : 0;
+        }
+#endif
         Text error = wifi_start_join();
         net_clear(radio.profile.password, sizeof radio.profile.password);
         if (error) {

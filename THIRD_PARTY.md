@@ -2,13 +2,26 @@
 
 VueFI rasterizes glyphs from [Inter](https://github.com/rsms/inter), [Noto Emoji](https://github.com/googlefonts/noto-emoji) and [Noto Sans Symbols 2](https://github.com/notofonts/symbols) at build time.
 The resulting glyph data is distributed under the SIL Open Font License 1.1.
-Each EFI includes the VueFI and font license texts in its read-only
+Each VueFI application includes the VueFI and font license texts in its read-only
 `.vuefi` section. Read them with `strings BOOTX64.EFI` or any PE section viewer.
 
 The host uses Vue's template parser, Babel's JavaScript parser, PostCSS,
 opentype.js, pngjs and a Zig toolchain distributed by zigc. These packages
 run on the development machine. Their respective licenses are supplied
 in the installed packages. VueFI is an independent project.
+
+## Optional Intel Wireless-AC 9560 boot driver
+
+The package includes the source of a separate GPL-2.0-only boot service driver,
+[its license](drivers/iwm9560/COPYING) and [origins](drivers/iwm9560/ORIGINS.md).
+The port uses parts of psmedley/iwlwifi, OpenBSD iwm and the BSD-licensed
+wpa_supplicant 2.12.2. The [Intel microcode](drivers/iwm9560/firmware/LICENCE.iwlwifi_firmware)
+is distributed unmodified under its own terms. All of these files are optional
+at application build time. An Intel-enabled build puts the independent
+`IWM9560.EFI` image and the microcode `IWM9.UC` on the boot volume.
+Keep `INTEL.TXT`, `IWMINFO.TXT` and the complete corresponding source
+`IWMSRC.TGZ` with that volume. The [standalone build instructions](drivers/iwm9560/README.md)
+are also included in the archive. No driver object is linked into a VueFI application.
 
 ## Inter, Noto Emoji and Noto Sans Symbols 2
 

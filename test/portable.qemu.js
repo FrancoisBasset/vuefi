@@ -21,7 +21,13 @@ test('PC Kit · all launcher targets are native, with the selected adapter and n
   const targets = [...text.matchAll(/uefi\.launch\('\/EFI\/([\w-]+\.efi)'\)/g)].map((m) => m[1]).sort()
   const files = await fs.readdir(efi)
   assert.equal(targets.length, 15)
-  assert.deepEqual(files.filter((f) => f.endsWith('.efi')).sort(), targets)
+  const { network: defaults } = JSON.parse(await fs.readFile(path.join(project, 'vuefi.config.json')))
+  const intel = defaults.driver === 'intel9560'
+  const applications = files.filter((f) => /\.efi$/i.test(f) && f !== 'IWM9560.EFI')
+  assert.deepEqual(applications.sort(), targets)
+  assert.equal(files.includes('IWM9560.EFI'), intel)
+  assert.equal(files.includes('IWM9.UC'), intel)
+  if (intel) inspectEFI(await fs.readFile(path.join(efi, 'IWM9560.EFI')), 11)
   assert.ok(!files.some((f) => /^wifi\.cfg$/i.test(f)))
   for (const name of [...targets, 'BOOT/BOOTX64.EFI']) inspectEFI(await fs.readFile(path.join(efi, name)))
   for (const mode of modes) {
@@ -29,6 +35,7 @@ test('PC Kit · all launcher targets are native, with the selected adapter and n
       const config = path.join(project, 'apps', mode + '-' + tool, 'vuefi.config.json')
       const { network } = JSON.parse(await fs.readFile(config, 'utf8'))
       assert.equal(network.preferredInterface, mode)
+      assert.equal(network.driver, mode === 'wifi' && intel ? 'intel9560' : undefined)
       if (mode === 'wifi') assert.equal(network.wifi.password, '${WIFI_PASSWORD}')
       else assert.equal(network.wifi, undefined)
     }

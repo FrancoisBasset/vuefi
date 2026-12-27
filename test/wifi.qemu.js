@@ -39,7 +39,7 @@ test('OVMF · scripted Wi-Fi 2 and supplicant tokens, real events, boot-side pro
     <h1>Radio test</h1>
     <p>{{ wifi.status }} · {{ wifi.ssid }} · {{ wifi.security }} · {{ wifi.signal }}</p>
     <p>{{ wifi.error }} {{ wifi.wifiError }}</p>
-    <div v-if="wifi.connected && wifi.ip === '10.0.2.42' && wifi.ssid === 'Beacon' && wifi.signal === 65 && wifi.security === 'WPA2'" class="first"/>
+    <div v-if="wifi.wifiDriver === 'firmware' && wifi.connected && wifi.ip === '10.0.2.42' && wifi.ssid === 'Beacon' && wifi.signal === 65 && wifi.security === 'WPA2'" class="first"/>
     <div v-if="wifi.connected && wifi.ssid === 'Beacon' && wifi.signal === 72 && wifi.wifiError === '' && wifi.attempts === 1 && wifi.networks.length === 32 && wifi.networks[31].ssid === 'Beacon'" class="updated"/>
     <div v-if="wifi.connected && wifi.ssid === 'Wave' && wifi.security === 'WPA3' && password === ''" class="second"/>
     <div v-if="wifi.connected && wifi.ssid === 'Cafe' && wifi.security === 'Open'" class="third"/>
@@ -91,7 +91,7 @@ test('OVMF · scripted Wi-Fi 2 and supplicant tokens, real events, boot-side pro
   await marker('d', 0xff689a, 'gone')
 })
 
-test('OVMF · a rejected Wi-Fi profile stops automatic retries and fetch until an explicit join', async (t) => {
+test('OVMF · Wi-Fi 2 takes priority over the Intel fallback, rejected profiles stop retries and fetch', async (t) => {
   const project = await scratch(
     t,
     `<script setup>
@@ -119,7 +119,7 @@ test('OVMF · a rejected Wi-Fi profile stops automatic retries and fetch until a
     <h1>Wi-Fi recovery</h1>
     <p>{{ net.status }} · {{ net.attempts }} · {{ net.error }}</p>
     <p>{{ result }}</p>
-    <div v-if="net.needsAction && net.error==='Wi-Fi connection refused' && net.attempts===1" class="denied"/>
+    <div v-if="net.wifiDriver==='firmware' && net.needsAction && net.error==='Wi-Fi connection refused' && net.attempts===1" class="denied"/>
     <div v-if="net.needsAction && result==='Reconnect Wi-Fi explicitly' && net.attempts===1" class="blocked"/>
     <div v-if="net.connected && !net.needsAction && net.attempts===2 && net.ssid==='Beacon'" class="joined"/>
     <div v-if="net.needsAction && password==='' && net.attempts===3 && net.error==='Firmware refused Wi-Fi credentials'" class="failed"/>
@@ -134,6 +134,7 @@ test('OVMF · a rejected Wi-Fi profile stops automatic retries and fetch until a
     JSON.stringify({
       network: {
         preferredInterface: 'wifi',
+        driver: 'intel9560',
         autoReconnect: true,
         dhcp: false,
         ip: '10.0.2.42',

@@ -13,6 +13,8 @@
 | Lanceur | Message d’information | Chargement des EFI enfants | Selon la politique du firmware |
 | Validation | Testé | Testé avec QEMU et OVMF | À valider sur chaque machine |
 
+Le Wi-Fi de la machine hôte ne passe pas dans la VM. Avec `--network nat`, QEMU expose une liaison Ethernet. Le banc de test du [pilote Intel 9560](intel9560.md) simule séparément une fonction PCI et les réponses de la carte. Une image destinée au PC ne contient pas ce matériel de test.
+
 ## Démarrer en machine virtuelle
 
 **QEMU** émule le matériel. **OVMF** est le firmware UEFI qui le démarre. Seule la commande `run` et la suite de tests firmware nécessitent ces deux outils. VueFI utilise l’émulation logicielle TCG, sans KVM obligatoire ni disque du poste de travail.

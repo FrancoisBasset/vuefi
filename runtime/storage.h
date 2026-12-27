@@ -126,40 +126,12 @@ static void parent_dir(void) {
     read_dir();
 }
 
-// Append one MEDIA_FILEPATH_DEVICE_PATH node. Firmware performs path resolution,
-// image verification and loading. Never read or map executable bytes ourselves.
+#include "local-image.h"
 static void launch(Text path) {
-    u8 *base = device ? protocol(device, &path_id) : 0;
-    sys.status = L"No device path";
-    if (!base) return;
-    static u8 full[4096];
-    int n = 0;
-    while (base[n] != 0x7f) {
-        int step = base[n + 2] | (base[n + 3] << 8);
-        if (step < 4 || n + step > (int)sizeof(full) - 8) return;
-        n += step;
-    }
-    int len = 4 + 2 * (length(path) + 1);
-    if (n + len + 4 > (int)sizeof(full)) {
-        sys.status = L"Path too long";
-        return;
-    }
-    memcpy(full, base, n);
-    full[n] = 4;
-    full[n + 1] = 4;
-    full[n + 2] = (u8)len;
-    full[n + 3] = (u8)(len >> 8);
-    memcpy(full + n + 4, path, len - 4);
-    n += len;
-    full[n] = 0x7f;
-    full[n + 1] = 0xff;
-    full[n + 2] = 4;
-    full[n + 3] = 0;
-    Handle child = 0;
-    Status status = bs->load(0, image_handle, full, 0, 0, &child);
+    Handle child;
+    Status status = load_local_image(device, path, &child);
     if (status) {
-        if (child) bs->unload(child);
-        sys.status = L"Image missing or refused by firmware";
+        sys.status = status == 0x8000000000000004ULL ? L"Path too long" : L"Image missing or refused by firmware";
         return;
     }
     u32 mode = display->mode->index;

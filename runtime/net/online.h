@@ -138,7 +138,13 @@ static void network_init(void) {
     net.available = NET_ENABLED && protocol(0, &snp_id) != 0;
     net.interface_name = L"ethernet";
 #if NET_WIFI
+#if NET_INTEL9560
+    wifi_available = wifi_find();
+    if (!wifi_available) wifi_error = WIFI_REASON(L"No UEFI Wi-Fi 2 driver");
+#else
     wifi_available = NET_ENABLED && !NET_ETHERNET_ONLY && protocol(0, &wifi_id) != 0;
+    if (wifi_available) wifi_driver = L"firmware";
+#endif
     if (!NET_ETHERNET_ONLY && (NET_PREFER_WIFI || NET_PROFILE)) {
         net.interface_name = L"wifi";
         net.available = wifi_available;

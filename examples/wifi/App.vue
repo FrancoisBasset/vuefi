@@ -35,7 +35,7 @@ function selectNetwork(i) {
 <template>
   <main @keydown.f5="wifi.reconnect()" @keydown.f6="checkInternet">
     <article>
-      <header><h1>Wi-Fi</h1><p class="label">{{ wifi.status }}</p></header>
+      <header><h1>{{ wifi.wifiDriver === 'intel9560' ? 'Wi-Fi · Intel 9560' : 'Wi-Fi' }}</h1><p class="label">{{ wifi.status }}</p></header>
       <p v-if="wifi.wifiError" class="warn" id="diagnostic">{{ wifi.wifiError }}</p>
       <p v-else-if="wifi.connected" id="link">{{ wifi.ssid }} · {{ wifi.security }} · {{ wifi.signal }}% · {{ wifi.ip }}</p>
       <p v-else-if="wifi.scanning">Scanning nearby networks…</p>
@@ -43,7 +43,7 @@ function selectNetwork(i) {
       <p v-else>{{ wifi.networks.length }} networks · choose one below or use your USB profile.</p>
 
       <section :class="{ compact: wifi.connected }">
-        <p v-if="!wifi.wifiAvailable">This application requires a Wi-Fi 2 driver in the firmware.</p>
+        <p v-if="!wifi.wifiAvailable">No compatible Wi-Fi driver. Check the controller and boot files.</p>
         <p v-else-if="!wifi.networks.length && !wifi.scanning">No networks found. Check your radio and scan again.</p>
         <button v-for="(ap, i) in wifi.networks" :key="i" :disabled="!ap.supported"
           :class="{ active: choice === i }" @click="selectNetwork(i)">

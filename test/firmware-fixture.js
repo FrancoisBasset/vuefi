@@ -9,7 +9,18 @@ import { root } from './support.js'
 // This deliberately uses a separate build, so the double can never be
 // selected in the compiler or included in the release binary.
 export async function buildFixture(project, fixture) {
-  const { body, assets, network, stream, tls, anchors } = compile(project)
+  const app = compile(project)
+  await fs.writeFile(path.join(project, 'assets.h'), app.assets)
+  await fs.writeFile(
+    path.join(project, 'app.c'),
+    '#define efi_main ' + fixture + '_test_entry\n' + app.body + '\n#include "' + fixture + '-firmware.h"\n'
+  )
+  return buildLauncher(project, 'app.c', app)
+}
+
+// A standalone launcher can register a test device before starting an
+// unchanged application under the firmware's own boot services.
+export async function buildLauncher(project, source, { network, stream = false, tls, anchors } = {}) {
   const { cc, efi, env } = toolchain()
   const src = path.join(root, 'runtime')
   const lwip = path.join(src, 'vendor', 'lwip')
@@ -46,12 +57,7 @@ export async function buildFixture(project, fixture) {
         ZIG_LOCAL_CACHE_DIR: path.join(project, 'local')
       }
     })
-  await fs.writeFile(path.join(project, 'assets.h'), assets)
-  await fs.writeFile(
-    path.join(project, 'app.c'),
-    '#define efi_main ' + fixture + '_test_entry\n' + body + '\n#include "' + fixture + '-firmware.h"\n'
-  )
-  await run(cc, [...args, 'app.c', '-o', 'app.o'])
+  await run(cc, [...args, source, '-o', 'app.o'])
   if (network)
     await run(cc, [
       ...args,

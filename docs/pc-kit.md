@@ -12,6 +12,8 @@ cd ma-cle
 npx vuefi build
 ```
 
+Pour la variante [Intel Wireless-AC 9560](intel9560.md), utilisez `npx vuefi new ma-cle -t pc-kit --network intel9560` à la première étape. Les quatre outils Wi-Fi partagent un seul pilote expérimental sur la clé. Les applications Ethernet et USB restent inchangées. Le kit standard des artefacts GitHub conserve son fonctionnement avec les pilotes du firmware.
+
 Le premier build compile les pilotes et les décodeurs de chaque programme. Comptez plusieurs minutes selon la machine. Les programmes se trouvent dans `dist/EFI`. Utilisez l’image `dist/vuefi.iso` pour une machine virtuelle. Pour un PC x86-64, copiez le dossier **EFI entier** à la racine d’une clé de test FAT32 vide. Vérifiez la présence de `EFI/BOOT/BOOTX64.EFI` et de `EFI/CARD.MP4`. Les exécutables sont non signés. Consultez les [instructions de démarrage](uefi.md#démarrer-sur-une-clé-usb) si la clé est invisible ou si le firmware refuse l’image.
 
 Dans les artefacts d’un [build GitHub réussi](https://github.com/FrancoisBasset/vuefi/actions/workflows/ci.yml?query=branch%3Amaster+is%3Asuccess), `vuefi-pc-kit-x64` contient ce dossier et l’ISO. Le kit ne contient aucun identifiant réseau.
@@ -33,7 +35,7 @@ Sélectionnez le mode dans le menu, puis appuyez sur **4**. Le mode change aussi
 | Mode | Dans l’outil 4 |
 | --- | --- |
 | **F1** Ethernet | Branchez le câble. Vérifiez l’adresse, la passerelle et le DNS dans [Network](network.md). **R** relance la connexion. |
-| **F2** Wi-Fi | Sélectionnez un point d’accès puis **Join**, ou appuyez sur **F5** pour le profil de la clé. **F6** teste HTTPS. La radio doit exposer [Wi-Fi 2](wifi.md). |
+| **F2** Wi-Fi | Sélectionnez un point d’accès puis **Join**, ou appuyez sur **F5** pour le profil de la clé. **F6** teste HTTPS. Le service [Wi-Fi 2](wifi.md) vient du firmware ou du pilote Intel optionnel. |
 | **F3** USB | Activez le partage [RNDIS](network.md#adaptateur-usb-rndis) d’un appareil de confiance. **C** demande une adresse et **T** teste HTTPS. Le forfait de données de l’appareil peut être utilisé. |
 
 Chaque programme initialise et ferme sa propre connexion. Un mot de passe tapé dans l’outil **4** ne passe à aucun autre programme. Pour les outils **5 à 7** en Wi-Fi, copiez `.env.example` dans `.env` **à la racine du projet**, renseignez les valeurs et lancez `npx vuefi network --prepare`. Placez le fichier produit `.vuefi/WIFI.CFG` dans `EFI/WIFI.CFG` sur la clé privée. **Le mot de passe est en clair sur ce support.** Ne partagez pas le profil et ne le mettez pas dans une ISO. Consultez le [guide Wi-Fi](wifi.md) pour le choix du mode de sécurité et les réseaux invisibles.

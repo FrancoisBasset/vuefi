@@ -12,6 +12,10 @@ static Status finish_test(WirelessToken *t, int status) {
     return ((Status (*)(Handle))bs->signal)(t->event);
 }
 static Status test_survey(WifiProtocol *w, ScanToken *s) {
+#if NET_INTEL9560
+    // A prior attempt to load the (absent) fallback would set intel_problem.
+    if (intel_problem || intel_image) return 1;
+#endif
     if (!s->options) return 1;
     if (s->options->count && (s->options->count != 1 || !same_ssid(s->options->hidden, &test_names[0])))
         return 2;

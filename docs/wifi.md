@@ -2,6 +2,10 @@
 
 Le modèle `wifi` utilise le protocole UEFI **Wireless MAC Connection II**. La carte et ses pilotes doivent être utilisables *avant* le lancement du système. Un PC peut disposer du Wi-Fi sous Linux ou Windows tout en n’exposant aucune radio à une application EFI.
 
+**Intel Wireless-AC 9560**. Si `vuefi network` affiche `8086:A370`, sous-système `8086:0034`, révision `10`, vous pouvez essayer le [pilote natif expérimental de VueFI](intel9560.md) avec `vuefi new station --network intel9560`. Il prend le relais quand le firmware ne fournit pas Wi-Fi 2. Sa validation sur la puce physique reste à faire.
+
+Pour le pilote fourni par le firmware, utilisez le modèle standard.
+
 ```sh
 npx vuefi new wireless -t wifi
 cd wireless
@@ -58,6 +62,8 @@ Les projets générés ignorent `.env`, `.vuefi/` et `WIFI.CFG` dans Git. Dans u
 
 ## Réseaux et API
 
+Les possibilités ci-dessous dépendent du pilote du firmware. Avec `driver: "intel9560"`, limitez les profils aux réseaux visibles, ouverts ou WPA2-Personal avec AES-CCMP.
+
 - `ssid` peut aussi être le nom du réseau, sur 1 à 32 octets UTF-8. Conservez une référence de variable pour garder le nom privé. Utilisez `hidden: true` pour demander explicitement sa recherche.
 - `security` accepte `open` (sans propriété `password`), `wpa2` et `wpa3`. Les profils protégés demandent une phrase secrète de 8 à 63 caractères ASCII imprimables. VueFI délègue l’authentification au firmware. Il exige CCMP et refuse une association ouverte si un profil protégé a été demandé.
 - `wpa3` sélectionne SAE uniquement si le supplicant annonce cette capacité. Le protocole du firmware peut encore refuser l’opération. Les réseaux d’entreprise 802.1X, les portails captifs et WEP ne sont pas pris en charge.
@@ -66,6 +72,7 @@ Les projets générés ignorent `.env`, `.vuefi/` et `WIFI.CFG` dans Git. Dans u
 | Membre de `useNetwork()` | Utilisation |
 | --- | --- |
 | `scan()`, `scanning`, `wifiAvailable`, `wifiError` | Lancer un relevé, suivre sa progression et obtenir un diagnostic |
+| `wifiDriver` | Après détection, `firmware` désigne le service UEFI existant et `intel9560` le pilote chargé par VueFI. La chaîne est vide si aucun pilote n’est sélectionné. |
 | `networks` | Jusqu’à 32 entrées comprenant `ssid`, `signal` (0 à 100), `security`, `secure` et `supported` |
 | `connect(index, password)` | Indice dans le dernier relevé et référence de chaîne mutable. Le gestionnaire efface la référence après lecture. |
 | `needsAction` | Une nouvelle action est nécessaire pour rétablir la connexion |
@@ -89,4 +96,4 @@ Pour reprendre, corrigez le profil et demandez `reconnect()` ou sélectionnez un
 
 Les [tests de profil](../test/wifi.test.js) vérifient notamment l’absence des identifiants dans l’EFI, l’ISO et l’aperçu. Le [test sous OVMF](../test/wifi.qemu.js) observe l’absence de pilote puis utilise un double des interfaces [Wi-Fi 2](https://github.com/tianocore/edk2/blob/master/MdePkg/Include/Protocol/WiFi2.h) et [Supplicant](https://github.com/tianocore/edk2/blob/master/MdePkg/Include/Protocol/Supplicant.h). Un refus simulé avec reconnexion activée vérifie aussi le blocage de la tentative suivante et de `fetch`, puis la reprise manuelle. Les événements, la lecture du profil sur le volume et l’interface Ethernet sont ceux de la machine virtuelle. Le [test du modèle](../test/connectivity.qemu.js) utilise cette même simulation pour vérifier que **F5** lance l’association puis le vrai client DHCP, et que **F6** déclenche une requête TLS 1.3 avec vérification du certificat du serveur de test. **Aucune authentification avec un véritable point d’accès n’a été validée.**
 
-Le firmware doit fournir les interfaces Wi-Fi et Ethernet sur le même contrôleur. Un pilote peut retarder la sortie de l’application si une requête radio est en cours. VueFI attend la notification finale avant de libérer le code de rappel.
+Le pilote choisi doit fournir les interfaces Wi-Fi et Ethernet sur le même contrôleur. Un pilote peut retarder la sortie de l’application si une requête radio est en cours. VueFI attend la notification finale avant de libérer le code de rappel.

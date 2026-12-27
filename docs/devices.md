@@ -23,6 +23,8 @@ Sous Linux, ces commandes d’inspection lisent les classes et identifiants PCI,
 
 La ligne `Audio status` résume l’ouverture de la sortie. Les cartes conservent chacune leur [étape de détection](audio.md#comprendre-le-résultat-de-sound-check). Le rapport inclut aussi le [diagnostic USB audio](audio.md#casque-et-haut-parleurs-usb) si le pilote audio a interrogé les interfaces. Un transfert refusé ne compte pas comme une sortie utilisable.
 
+Si `vuefi network` repère le contrôleur Intel `8086:A370`, la commande affiche aussi le sous-système et la révision. La recommandation `--network intel9560` apparaît seulement pour `8086:0034`, révision `10`. Cette correspondance identifie une cible [expérimentale](intel9560.md). L’inspection sous Linux ne peut pas tester la radio avant le démarrage.
+
 ### Le firmware voit-il mon réseau ?
 
 Au démarrage, l’application relève les protocoles disponibles. Appuyez sur **F8** pour demander au firmware de lier ses pilotes aux contrôleurs réseau PCI, puis relire les cinq indicateurs. Cela peut prendre quelques secondes. L’application n’essaie ni de rejoindre un réseau, ni de lire un profil, ni d’appeler un site. Un deuxième appui sur F8 permet de refaire le relevé.

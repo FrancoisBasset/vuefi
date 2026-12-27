@@ -46,7 +46,7 @@ async function native(cmd, args, options) {
   }
 }
 
-export function inspectEFI(data) {
+export function inspectEFI(data, subsystem = 10) {
   const fail = (message) => {
     throw new Error('Invalid EFI output. ' + message)
   }
@@ -57,10 +57,10 @@ export function inspectEFI(data) {
   if (
     data.readUInt16LE(pe + 4) !== 0x8664 ||
     data.readUInt16LE(opt) !== 0x20b ||
-    data.readUInt16LE(opt + 68) !== 10 ||
+    data.readUInt16LE(opt + 68) !== subsystem ||
     !data.readUInt32LE(opt + 16)
   )
-    fail('Expected x64 EFI Application.')
+    fail(subsystem === 11 ? 'Expected x64 EFI Boot Service Driver.' : 'Expected x64 EFI Application.')
   if (data.readUInt32LE(opt + 120) || data.readUInt32LE(opt + 124)) fail('Unexpected runtime imports.')
   if (!data.readUInt32LE(opt + 152) || !data.readUInt32LE(opt + 156)) fail('Missing base relocations.')
   return { bytes: data.length, entry: data.readUInt32LE(opt + 16) }
@@ -314,6 +314,7 @@ async function targetBuild(
     web: program.web,
     network: program.network,
     networkAdapter: program.networkAdapter,
+    intel9560: program.intel9560,
     audio: program.audio,
     ranges,
     external
@@ -398,6 +399,7 @@ export async function build(
         audio,
         network,
         networkAdapter,
+        intel9560,
         external: files
       } = await linkProject(dir, { onStage, storage: mediaStorage, prefix: path.relative(project, dir) })
       for (const [name, file] of files) {
@@ -405,12 +407,22 @@ export async function build(
           throw new Error('Multiple applications provide different attachments named ' + name)
         external.set(name, file)
       }
+      main.intel9560 ||= intel9560
       main.audio ||= audio
       main.network ||= network
       if (networkAdapter)
         main.networkAdapter =
           main.networkAdapter && main.networkAdapter !== networkAdapter ? 'both' : networkAdapter
       children.push({ name: name + '.efi', data })
+    }
+    if (main.intel9560) {
+      onStage('Building Intel Wireless-AC 9560 driver')
+      if (children.some((app) => app.name.toUpperCase() === 'IWM9560.EFI'))
+        throw new Error('The intel9560 driver reserves the companion name IWM9560.')
+      const { intelFiles } = await import('./intel9560.js')
+      const files = await intelFiles(toolchain())
+      inspectEFI(files[0].data, 11)
+      for (const file of files) external.set(file.name, file)
     }
     let image
     if (iso) {

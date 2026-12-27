@@ -39,7 +39,7 @@ cd my-first-app
 npx vuefi dev
 ```
 
-Without Git, use `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master` or `npm install ./vuefi-0.87.1.tgz` at the installation step. For an existing app, run `npm install -D FrancoisBasset/vuefi` inside the project and check `npx vuefi --version`.
+Without Git, use `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master` or `npm install ./vuefi-0.88.0.tgz` at the installation step. For an existing app, run `npm install -D FrancoisBasset/vuefi` inside the project and check `npx vuefi --version`.
 
 To install the CLI globally, use `npm install --global --include=optional https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master`. Run `vuefi doctor` and `vuefi new --list`. With a global install, use `vuefi` directly for each command. See the [installation guide](docs/guide.md#1-installer-le-framework) for PATH and local version checks.
 
@@ -128,7 +128,7 @@ For a standalone signal check, run `npx vuefi new signal -t testcard -y`. Inside
 
 **USB Ethernet.** For systems with USB I/O and no firmware network driver, opt into [USB RNDIS](docs/network.md#adaptateur-usb-rndis) with `"preferredInterface": "usb"` or start with `vuefi new tether -t usb-network`. Press C for a local address and T for a manual HTTPS check. QEMU tests cover DHCP, DNS, HTTP, HTTPS and removal. Physical tethering remains unverified.
 
-**Wi-Fi.** Try the [Wi-Fi starter](docs/wifi.md) on systems with a UEFI Wi-Fi 2 driver and supplicant. Boot credentials stay outside the ISO. Authentication against a physical access point is unverified.
+**Wi-Fi.** The [Wi-Fi starter](docs/wifi.md) uses the system's UEFI Wi-Fi 2 protocols. For Intel Wireless-AC 9560 with PCI ID `8086:A370`, subsystem `8086:0034` and revision `10`, try `vuefi new station --network intel9560`. The [experimental x64 driver](docs/intel9560.md) supports visible open and WPA2-Personal (CCMP) networks in tests with a simulated controller. Keep the entire `dist/EFI` directory together. Credentials stay outside the ISO. Physical radio operation remains unverified.
 
 **Storage.** Small clips are embedded by default. Larger ones stream from `dist/EFI`. The [large video guide](docs/large-video.md) covers automatic H.264 conversion, native MP4 playback and FAT32 splitting beyond 4 GiB. Try `vuefi new player -t large-video`. Use `vuefi build --media-storage embedded` to require a single binary per app, or `--media-storage external` to stream every clip. See [controls, events, refs and limits](docs/media.md).
 
@@ -198,6 +198,6 @@ npm run test:uefi
 
 The test suite requires FFmpeg and ffprobe. Firmware tests boot native applications without a guest OS, send keyboard and mouse events, inspect screen pixels, measure AC97 and HD Audio output and exercise EFI launchers. With VirtualBox 7.2 installed, run `npm run test:virtualbox` to check a second emulator. Read [how it works](docs/architecture.md) or [start contributing](CONTRIBUTING.md).
 
-[MIT](LICENSE) · [Third-party notices](THIRD_PARTY.md) · Independent project, unaffiliated with Vue.js or the UEFI Forum.
+[VueFI MIT license](LICENSE) · [Optional GPL-2.0-only Intel 9560 driver and separate firmware terms](drivers/iwm9560/ORIGINS.md) · [Third-party notices](THIRD_PARTY.md) · Independent project, unaffiliated with Vue.js or the UEFI Forum.
 
 **Make UEFI development fun again.**

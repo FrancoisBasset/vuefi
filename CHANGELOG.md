@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.88.0 · Pilote Wi-Fi expérimental pour Intel Wireless-AC 9560
+
+- `vuefi network` reconnaît sous Linux la variante PCI `8086:A370`, sous-système `8086:0034`, révision `10`. Créez un projet avec `vuefi new station --network intel9560` pour essayer le [pilote UEFI natif](docs/intel9560.md).
+- Le [PC Kit](docs/pc-kit.md) accepte aussi `--network intel9560`. Ses quatre programmes Wi-Fi partagent les mêmes fichiers de pilote et de microcode sur le support.
+- VueFI privilégie le service Wi-Fi 2 du firmware. Si celui-ci manque, le projet configuré charge son propre pilote et le microcode Intel depuis son volume de démarrage. `useNetwork().wifiDriver` permet d’identifier le pilote sélectionné.
+- Les tests sous QEMU et OVMF utilisent un contrôleur simulé et couvrent des connexions ouvertes et WPA2-Personal, DHCP, HTTP, HTTPS et le déchargement. **Le fonctionnement sur la puce physique reste à confirmer.**
+
 ## 0.87.1 · Films dont le son commence avant la première image
 
 Lors de la conversion H.264, VueFI affiche la première image dès le début du son et conserve les horodatages des images suivantes. Les conversions de l’ancienne version sont régénérées au premier lancement. Si le lecteur refuse le MP4 converti, le diagnostic identifie ce fichier et ne conseille plus de retirer un attribut `direct` absent.

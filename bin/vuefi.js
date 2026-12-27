@@ -46,7 +46,7 @@ ${badge}     From a Vue component to bare metal.
   --split          Verify and split an original MP4 into 1 GiB parts for FAT
   --vfm1           Create media for players built before VueFI 0.25
   --media          Boot the ISO as usb (default) or cdrom, or use folder to expose dist
-  --network        new: choose wifi, usb or ethernet for a Connected template
+  --network        new: choose wifi, usb or ethernet, or intel9560 (experimental)
                    run: QEMU networking (nat or none, default none)
                    dev: simulate auto, slow or offline (default auto)
   --audio          Choose a QEMU sound card for run (auto, ac97, hda or none)
@@ -318,7 +318,16 @@ async function main() {
     )
     if (project.template === 'pc-kit') {
       log('  PC Kit includes 15 tools. Keep the whole dist/EFI directory together.')
+      if (project.network === 'intel9560')
+        log('  F2 selects Wi-Fi with the experimental Intel 9560 driver. Press 4 to scan.')
       log('  See README.md for Ethernet, private Wi-Fi profiles and USB tethering.')
+    } else if (project.network === 'intel9560') {
+      log('  Experimental Intel Wireless-AC 9560 · PCI 8086:A370 / 8086:0034 rev 10')
+      log(
+        project.template === 'wifi'
+          ? '  Choose a visible open or WPA2 network on the PC. No profile required.'
+          : '  Run vuefi network --prepare after setting up .env. Keep WIFI.CFG private. It contains the password in plain text.'
+      )
     } else if (project.network === 'wifi') {
       log('  Wi-Fi needs firmware support. Copy .env.example to .env and fill in the values locally.')
       log('  Run vuefi network --prepare. Keep EFI/WIFI.CFG private. It contains the password in plain text.')
@@ -399,7 +408,11 @@ async function main() {
   )
   for (const file of result.outputs) log(`  ${mint('✓')}  ${path.relative(process.cwd(), file)}`)
   for (const file of result.assets) log(`  ${mint('✓')}  ${path.relative(process.cwd(), file)}`)
-  if (result.assets.length)
+  if (result.intel9560)
+    log(
+      '  Intel 9560 · experimental. Copy the complete dist/EFI directory, including firmware, licenses and sources.'
+    )
+  else if (result.assets.length)
     log('  Copy the entire dist/EFI directory to keep external media with the application.')
   if (result.iso) {
     const size = (result.isoBytes / 1024 ** 2).toFixed(1)
