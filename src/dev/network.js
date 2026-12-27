@@ -1,0 +1,94 @@
+// IO only. The compiled component owns the request, timer, progress,
+// response, JSON parsing and the continuation on both targets.
+const active = new WeakMap()
+const utf8 = new TextEncoder()
+const decode = new TextDecoder()
+
+async function transfer(app, id, token, controller) {
+  const info = (index) => app.web_info(id, token, index)
+  const memory = () => new Uint8Array(app.memory.buffer)
+  const text = (ptr) => {
+    const bytes = memory()
+    return decode.decode(bytes.subarray(ptr, bytes.indexOf(0, ptr)))
+  }
+  const input = info(5)
+  const size = info(6)
+  function send(bytes, mode = 0) {
+    if (mode === 2 && bytes.length >= size) throw new Error('URL too long')
+    for (let i = 0; i < bytes.length; i += size) {
+      if (app.web_pending(id) !== token) return false
+      const chunk = bytes.subarray(i, i + size)
+      memory().set(chunk, input)
+      if (!app.web_input(id, token, chunk.length, mode)) return false
+    }
+    return true
+  }
+  try {
+    const [line, ...fields] = text(info(1)).split('\r\n')
+    const method = line.split(' ')[0]
+    const headers = new Headers()
+    for (const field of fields) {
+      if (!field) break
+      const colon = field.indexOf(':')
+      const name = field.slice(0, colon)
+      if (!/^(host|connection|accept-encoding|content-length|user-agent)$/i.test(name))
+        headers.append(name, field.slice(colon + 1).trim())
+    }
+    const length = info(3)
+    const result = await fetch(text(info(0)), {
+      method,
+      headers,
+      body: length < 0 ? undefined : memory().slice(info(2), info(2) + length),
+      credentials: 'omit',
+      cache: 'no-store',
+      referrerPolicy: 'no-referrer',
+      redirect: info(4) ? 'follow' : 'error',
+      signal: controller.signal
+    })
+    if (result.redirected && !send(utf8.encode(result.url), 2)) return
+    // Fetch exposes decoded entity bytes, never wire chunk delimiters.
+    let response = 'HTTP/1.1 ' + result.status + ' ' + result.statusText + '\r\n'
+    for (const [key, value] of result.headers) {
+      if (['transfer-encoding', 'content-encoding'].includes(key)) continue
+      if (key === 'content-length' && result.headers.has('content-encoding')) continue
+      response += key + ': ' + value + '\r\n'
+    }
+    if (!send(utf8.encode(response + '\r\n'))) return
+    const reader = result.body?.getReader()
+    if (reader) {
+      for (;;) {
+        const { done, value } = await reader.read()
+        if (done) break
+        if (!send(value)) return
+      }
+    }
+    app.web_input(id, token, 0, 1)
+  } catch {
+    app.web_input(id, token, 0, 3)
+  } finally {
+    controller.abort()
+  }
+}
+
+export function pollRequests(app) {
+  if (!app?.web_pending) return
+  let slots = active.get(app)
+  if (!slots) active.set(app, (slots = []))
+  for (let id = 0; ; id++) {
+    const token = app.web_pending(id)
+    if (token < 0) break
+    if ((slots[id]?.token ?? 0) === token) continue
+    slots[id]?.controller.abort()
+    if (!token) {
+      slots[id] = null
+      continue
+    }
+    const controller = new AbortController()
+    slots[id] = { token, controller }
+    void transfer(app, id, token, controller)
+  }
+}
+export function closeRequests(app) {
+  for (const slot of active.get(app) ?? []) slot?.controller.abort()
+  active.delete(app)
+}

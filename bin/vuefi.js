@@ -27,6 +27,7 @@ ${badge}     From a Vue component to bare metal.
   ${mint('vuefi devices')}                          List host audio and network controllers
   ${mint('vuefi audio')}                            Inspect audio devices and codecs
   ${mint('vuefi network')}                          Inspect network controllers
+  ${mint('vuefi network --demo')} [--port 8181]     Serve the local network examples
   ${mint('vuefi network --prepare')}                Prepare a local Wi-Fi file from .env
   ${mint('vuefi doctor')}                           Check installed tools
   ${mint('vuefi help')}                             Show this guide
@@ -120,6 +121,7 @@ async function main() {
       audio: { type: 'string' },
       network: { type: 'string' },
       prepare: { type: 'boolean' },
+      demo: { type: 'boolean' },
       quality: { type: 'string' },
       fps: { type: 'string' },
       compression: { type: 'string' },
@@ -137,8 +139,9 @@ async function main() {
     throw new Error('Unexpected argument. See vuefi help.')
   if (
     (command !== 'new' && (values.yes || values.template !== undefined || values.list)) ||
-    (command !== 'network' && values.prepare) ||
-    (command !== 'dev' && values.port !== undefined) ||
+    (command !== 'network' && (values.prepare || values.demo)) ||
+    (values.prepare && values.demo) ||
+    (command !== 'dev' && !values.demo && values.port !== undefined) ||
     (command !== 'build' && values['no-iso']) ||
     (command !== 'media' &&
       (values.quality !== undefined ||
@@ -152,6 +155,18 @@ async function main() {
   )
     throw new Error('Option unavailable for ' + command + '. See vuefi help.')
   if (command === 'doctor') return doctor()
+  if (command === 'network' && values.demo) {
+    const port = Number(values.port ?? 8181)
+    if (!Number.isInteger(port) || port < 1 || port > 65535)
+      throw new Error('Choose a port between 1 and 65535.')
+    const { demoServer } = await import('../src/dev/demo.js')
+    const demo = await demoServer(port, (line) => log('  ' + line))
+    log(badge + '   Local examples · Ctrl+C to stop')
+    log('  Preview   http://127.0.0.1:' + port + '/status')
+    log('  QEMU      http://10.0.2.2:' + port + '/status · run --network nat')
+    for (const sig of ['SIGINT', 'SIGTERM']) process.once(sig, () => void demo.close())
+    return
+  }
   if (command === 'network' && values.prepare) {
     const { prepareWifi } = await import('../src/wifi.js')
     await prepareWifi(process.cwd())

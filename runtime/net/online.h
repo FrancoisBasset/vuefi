@@ -195,12 +195,24 @@ static int network_update(int ms) {
     net.status = L"connected";
     return 1;
 }
+#if USE_WEB
+#include "client.h"
+#endif
+#if USE_ASYNC
+#include "task.h"
+#endif
 static int network_step(int ms) {
     int changed = 0;
 #if NET_WIFI && !defined(PREVIEW)
     changed |= wifi_poll(ms);
 #endif
     changed |= network_update(ms);
+#if USE_WEB
+    web_poll(ms);
+#endif
+#if USE_ASYNC
+    changed |= async_step();
+#endif
     int flags = net.pending;
     net.pending = 0;
     for (int e = 1; e <= NET_SCAN; e <<= 1)

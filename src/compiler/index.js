@@ -18,6 +18,10 @@ function textCapacity(build, entry) {
   let limit = 255
   for (const file of files) {
     const source = build.load(file)
+    if (/\bfetch\s*\(/.test(source.script)) {
+      build.networkText = true
+      limit = Math.max(limit, 1023)
+    }
     const add = (path, at, imported = false) => {
       if (/\.(vue|html?)$/i.test(path || '')) files.add(source.resolve(path, at, '', imported))
     }
@@ -69,6 +73,8 @@ export function compile(project, { check = false, mediaCache, editable = false, 
     tick: [],
     mount: [],
     netEvents: [],
+    tasks: [],
+    progress: [],
     arrive: [],
     depart: [],
     unmount: [],
@@ -138,6 +144,10 @@ export function compile(project, { check = false, mediaCache, editable = false, 
   if (build.fonts.size > 24) throw new Error('Use at most 24 combinations of font size and weight.')
   const flags = [
     'NETWORK',
+    'ASYNC',
+    'WEB',
+    'JSON',
+    'TLS',
     'LOOPS',
     'HELD_KEYS',
     'DRAG',
@@ -268,6 +278,9 @@ export function compile(project, { check = false, mediaCache, editable = false, 
       '#include "motion.h"',
       '#include "paint.h"',
       '#include "vector.h"',
+      '#if USE_JSON',
+      '#include "net/json.h"',
+      '#endif',
       '#if USE_NETWORK',
       '#include "net/online.h"',
       '#endif',
@@ -281,6 +294,17 @@ export function compile(project, { check = false, mediaCache, editable = false, 
           ]
         : []),
       ...build.globals,
+      ...(build.tasks.length
+        ? [
+            ...build.tasks,
+            'static void app_async(AsyncTask *t){switch(t->handler){',
+            ...build.tasks.map((_, i) => `case ${i + 1}: task_${i + 1}(t); break;`),
+            '}}',
+            'static void app_progress(AsyncTask *t){switch(t->progress){',
+            ...build.progress.map((code, i) => `case ${i + 1}: { ${code} }break;`),
+            '}}'
+          ]
+        : []),
       '#ifdef PREVIEW',
       ...(checks.length
         ? [
@@ -342,6 +366,8 @@ export function compile(project, { check = false, mediaCache, editable = false, 
     vorbis: build.features.has('VORBIS'),
     aac: build.features.has('AAC'),
     movies: build.features.has('MOVIE'),
+    web: build.features.has('WEB'),
+    tls: build.features.has('TLS'),
     network: build.features.has('NETWORK'),
     audio: build.features.has('AUDIO'),
     stream: build.features.has('STREAM'),

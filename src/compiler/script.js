@@ -1,3 +1,5 @@
+import { startAsync } from './async.js'
+import { assignJSON } from './web.js'
 import { networkObject, networkAction } from './network.js'
 import { container, storeScalar, arrayChange, arrayItem } from './state.js'
 import { vectorAssignment, vectorAction, localExpression } from './canvas.js'
@@ -11,6 +13,9 @@ function checkName(ctx, id) {
   if (
     [
       'useNetwork',
+      'JSON',
+      'fetch',
+      'AbortController',
       'ref',
       'reactive',
       'computed',
@@ -27,7 +32,7 @@ function checkName(ctx, id) {
   )
     ctx.source.fail(id, `${id.name} is reserved by VueFI.`)
 }
-function bind(ctx, id, value) {
+export function bind(ctx, id, value) {
   checkName(ctx, id)
   ctx.vars.set(id.name, value)
 }
@@ -58,6 +63,12 @@ function defineProps(ctx, arg) {
 
 function initial(ctx, init, id) {
   const { build, source } = ctx
+  if (init.type === 'NewExpression' && named(init.callee, 'AbortController') && !init.arguments.length) {
+    const code = build.id('abort')
+    build.globals.push(`static int ${code};`)
+    build.init.push(`${code}=0;`)
+    return { type: 'abort', code }
+  }
   const callee = init.type === 'CallExpression' ? init.callee : null
   const arg = init.arguments?.[0]
   if (
@@ -176,7 +187,7 @@ export function setup(source, build, props, listeners, loop) {
   // Function declarations are hoisted. Collect them before lowering any
   // initializer, while leaving const bindings in source order.
   for (const n of source.program.body) {
-    if (n.type !== 'FunctionDeclaration' || n.async || n.generator) continue
+    if (n.type !== 'FunctionDeclaration' || n.generator) continue
     checkName(ctx, n.id)
     if (n.params.some((p) => p.type !== 'Identifier')) source.fail(n, 'Use simple event parameters.')
     ctx.methods.set(n.id.name, { node: n, ctx, used: false })
@@ -209,17 +220,12 @@ export function setup(source, build, props, listeners, loop) {
         if (!d.init) source.fail(d, 'Initialize each variable.')
         if (['ArrowFunctionExpression', 'FunctionExpression'].includes(d.init.type)) {
           checkName(ctx, d.id)
-          if (
-            d.init.id ||
-            d.init.async ||
-            d.init.generator ||
-            d.init.params.some((p) => p.type !== 'Identifier')
-          )
-            source.fail(d, 'Use a synchronous function with simple parameters.')
+          if (d.init.id || d.init.generator || d.init.params.some((p) => p.type !== 'Identifier'))
+            source.fail(d, 'Use a function with simple parameters.')
           ctx.methods.set(d.id.name, { node: d.init, ctx, used: false })
         } else bind(ctx, d.id, initial(ctx, d.init, d.id))
       }
-    } else if (n.type === 'FunctionDeclaration' && !n.async && !n.generator) {
+    } else if (n.type === 'FunctionDeclaration' && !n.generator) {
       continue
     } else if (
       n.type === 'ExpressionStatement' &&
@@ -315,6 +321,12 @@ function methodScope(ctx, n, fn, args, asValue = false) {
   if (method.node.params.length !== args.length)
     ctx.source.fail(n, `${fn} expects ${method.node.params.length} argument(s).`)
   const scope = { ...method.ctx, track: ctx.track, vars: new Map(method.ctx.vars) }
+  if (method.node.async) {
+    if (asValue) ctx.source.fail(n, 'An async handler cannot return a synchronous value.')
+    method.used = true
+    build.calls.push(method)
+    return { scope, asyncNode: method.node }
+  }
   const params = method.node.params.map((p, i) => {
     if (!asValue && args[i].type !== 'props') return local(scope, p, args[i])
     bind(scope, p, args[i])
@@ -339,8 +351,8 @@ export function pureCall(ctx, n) {
   return { type: v.type, code: v.code }
 }
 function call(ctx, n, fn, args) {
-  const { scope, body, params } = methodScope(ctx, n, fn, args)
-  const code = block(scope, body, params)
+  const { scope, body, params, asyncNode } = methodScope(ctx, n, fn, args)
+  const code = asyncNode ? startAsync(scope, asyncNode, args) : block(scope, body, params)
   ctx.build.calls.pop()
   return code
 }
@@ -381,6 +393,10 @@ function effect(ctx, n) {
       n.operator !== '=' && ctx.track && left.storage ? `(void)${expr(ctx, n.left ?? n.argument).code};` : ''
     if (left.type === 'array' && n.operator === '=' && n.right?.type === 'ArrayExpression')
       return arrayChange(ctx, left, 'replace', n.right.elements, n)
+    if (ctx.job && left.type === 'array' && n.operator === '=') {
+      const right = expr(ctx, n.right)
+      if (right.json) return assignJSON(ctx, left, right, n)
+    }
     if (!left.mutable || !scalar(left))
       source.fail(n, 'Only refs, reactive fields and local let variables can change.')
     const op = n.operator
@@ -389,6 +405,12 @@ function effect(ctx, n) {
       return `${read}${left.code}${op};`
     }
     const right = expect(ctx, n.right, expr(ctx, n.right), left.type)
+    if (ctx.job && left.type !== 'string' && ['=', '+=', '-=', '*='].includes(op)) {
+      const saved = ctx.build.id('value')
+      return `{${read}int ${saved}=${right};if(!t->error)${left.code} ${op} ${saved};}`
+    }
+    if (ctx.job && left.type === 'string' && ['=', '+='].includes(op))
+      return `${read}async_copy(t,${left.code},${op === '=' ? right : `concat(${left.code},${right})`});`
     if (left.type === 'string' && ['=', '+='].includes(op))
       return `${read}copy(${left.code}, ${op === '=' ? right : `concat(${left.code}, ${right})`}, TEXT_CAP);`
     if (op === '=' || (left.type === 'number' && ['+=', '-=', '*='].includes(op)))
@@ -407,6 +429,8 @@ function effect(ctx, n) {
     if (n.callee.type === 'MemberExpression' && named(n.callee.object, 'uefi')) return firmwareCall(ctx, n)
     if (n.callee.type === 'MemberExpression') {
       const object = expr(ctx, n.callee.object)
+      if (object.type === 'abort' && property(n.callee) === 'abort' && !n.arguments.length)
+        return object.code + '=1;'
       if (object.type === 'network') return networkAction(ctx, n, property(n.callee))
       if (object.audioBus) {
         ctx.build.features.add('OUTPUTS')
@@ -516,7 +540,7 @@ function iterate(ctx, n) {
     for(;!fault&&(${test})&&loop_step();next_string=${mark}${step}){${body}}
     next_string=${mark};}`
 }
-function statement(ctx, n) {
+export function statement(ctx, n) {
   switch (n.type) {
     case 'BlockStatement': {
       if (n.directives.length) ctx.source.fail(n, 'Directives are unsupported.')
@@ -557,11 +581,11 @@ export function callback(ctx, n, args) {
   }
   if (
     !['ArrowFunctionExpression', 'FunctionExpression'].includes(n.type) ||
-    n.async ||
     n.generator ||
     n.params.length > args.length
   )
-    ctx.source.fail(n, 'Use a synchronous function with up to ' + args.length + ' parameter(s).')
+    ctx.source.fail(n, 'Use a function with up to ' + args.length + ' parameter(s).')
+  if (n.async) return startAsync(ctx, n, args)
   const scope = { ...ctx, vars: new Map(ctx.vars) }
   for (const [i, p] of n.params.entries()) bind(scope, p, args[i])
   return block(scope, n.body)
@@ -570,6 +594,7 @@ export function handler(ctx, n) {
   const event = ctx.vars.get('$event')
   if (n.type === 'Identifier')
     return call(ctx, n, n.name, event && ctx.methods.get(n.name)?.node.params.length === 1 ? [event] : [])
+  if (n.type === 'ArrowFunctionExpression' && n.async) return startAsync(ctx, n, event ? [event] : [])
   if (n.type === 'ArrowFunctionExpression' && !n.async && n.params.length < 2) {
     const scope = { ...ctx, vars: new Map(ctx.vars) }
     if (n.params.length) {

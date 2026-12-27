@@ -298,6 +298,7 @@ async function targetBuild(
     ...(previewCache ? { styleCode: signature, styleValues: styles, relinked: !!previous } : {}),
     files: program.files,
     stateLayout: program.stateLayout,
+    web: program.web,
     network: program.network,
     audio: program.audio,
     ranges,

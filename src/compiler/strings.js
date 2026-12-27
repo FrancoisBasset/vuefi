@@ -24,6 +24,7 @@ export function builtin(ctx, n) {
     if (!scalar(v)) ctx.source.fail(n, 'Use a string, integer or boolean.')
     if (named(callee, 'String')) return str(stringify(ctx, n, v))
     if (named(callee, 'Boolean')) return bool(`(!!(${truth(ctx, n, v)}))`)
+    if (v.json) return num(`async_number(t,${v.json})`)
     return num(v.type === 'string' ? `read_integer(${v.code})` : v.code)
   }
   if (callee.type !== 'MemberExpression') return

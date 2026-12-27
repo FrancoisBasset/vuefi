@@ -1,3 +1,4 @@
+import { webMember, webCall } from './web.js'
 import { networkObject, networkField } from './network.js'
 import { validationTarget, validityMember } from './validity.js'
 import { dataId } from './dataset.js'
@@ -17,10 +18,13 @@ export const property = (n) => (!n.computed && n.property?.type === 'Identifier'
 export const named = (n, name) => n?.type === 'Identifier' && n.name === name
 
 export function expect(ctx, node, value, type) {
+  if (value.json && type === 'number') return `async_number(t,${value.json})`
+  if (value.json && type === 'boolean') return `async_bool(t,${value.json})`
   if (value.type !== type) ctx.source.fail(node, `Expected ${type}, got ${value.type}.`)
   return value.code
 }
 export function truth(ctx, node, value = expr(ctx, node)) {
+  if (value.json) return `json_truth(&t->json,${value.json})`
   if (!scalar(value)) ctx.source.fail(node, 'Expected a number, boolean or string condition.')
   return value.type === 'string' ? `(*${value.code} != 0)` : value.code
 }
@@ -111,6 +115,8 @@ function member(ctx, n) {
   const p = property(n)
   if (named(n.object, 'uefi')) return firmware(ctx, n, p)
   const object = expr(ctx, n.object)
+  const web = webMember(ctx, n, object, p)
+  if (web) return web
   if (object.type === 'network') return networkField(ctx, n, p)
   if (object.audioBus) {
     ctx.build.features.add('OUTPUTS')
@@ -260,9 +266,13 @@ function member(ctx, n) {
   ctx.source.fail(n, `Unsupported property on ${object.type}.`)
 }
 function binary(ctx, n) {
-  const a = expr(ctx, n.left),
+  let a = expr(ctx, n.left),
     b = expr(ctx, n.right),
     op = n.operator
+  if (a.json && ['number', 'boolean'].includes(b.type))
+    a = { type: b.type, code: expect(ctx, n.left, a, b.type) }
+  if (b.json && ['number', 'boolean'].includes(a.type))
+    b = { type: a.type, code: expect(ctx, n.right, b, a.type) }
   if (['===', '!==', '==', '!='].includes(op)) {
     if (!scalar(a)) ctx.source.fail(n, 'Only scalar values can be compared.')
     expect(ctx, n.right, b, a.type)
@@ -307,6 +317,8 @@ export function expr(ctx, n) {
 function lower(ctx, n) {
   const { source, vars } = ctx
   switch (n.type) {
+    case 'VueFIResolved':
+      return n.value
     case 'TemplateLiteral':
       return templateString(ctx, n)
     case 'NumericLiteral':
@@ -320,7 +332,12 @@ function lower(ctx, n) {
       if (ctx.imports?.has(n.name)) return str(source.literal(n.name, n))
       if (!vars.has(n.name))
         source.fail(n, `Unknown variable "${n.name}". Declare it in <script setup> with const or ref().`)
-      return vars.get(n.name)
+      const value = vars.get(n.name)
+      if (value.document !== undefined && value.document !== ctx.job?.document)
+        source.fail(n, 'Read JSON fields before parsing another JSON document.')
+      if (value.response !== undefined && value.response !== ctx.job?.response)
+        source.fail(n, 'Read the response before the next fetch.')
+      return value
     }
     case 'MemberExpression':
       return member(ctx, n)
@@ -344,6 +361,8 @@ function lower(ctx, n) {
       return { type: a.type, code: `(${condition} ? ${a.code} : ${b.code})` }
     }
     case 'CallExpression': {
+      const web = webCall(ctx, n)
+      if (web) return web
       if (n.callee.type === 'MemberExpression' && property(n.callee) === 'peakAt') return peakAt(ctx, n)
       if (
         n.callee.type === 'MemberExpression' &&

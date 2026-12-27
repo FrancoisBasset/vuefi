@@ -9,6 +9,7 @@ import { build } from '../build.js'
 const pages = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
   ['/client.js', ['client.js', 'text/javascript; charset=utf-8']],
+  ['/network.js', ['network.js', 'text/javascript; charset=utf-8']],
   ['/frames.js', ['frames.js', 'text/javascript; charset=utf-8']],
   ['/state.js', ['state.js', 'text/javascript; charset=utf-8']],
   ['/style.css', ['style.css', 'text/css; charset=utf-8']]
@@ -103,6 +104,7 @@ export async function serve(root, { port = 5173, autoPort = false, report = () =
     epoch = 0
   let state = { phase: 'building' },
     wasm,
+    web = false,
     ranges = [],
     busy = false,
     pending = false,
@@ -131,6 +133,7 @@ export async function serve(root, { port = 5173, autoPort = false, report = () =
         if (changes() || inputs !== last) continue
         wasm = result.data
         ranges = result.ranges
+        web = !!result.web
         // Compare with the last *published* code. A newer compile may
         // already be cached even when an intermediate save was discarded.
         if (styleCode !== result.styleCode) ++edition
@@ -141,6 +144,7 @@ export async function serve(root, { port = 5173, autoPort = false, report = () =
         stateLayout = result.stateLayout
         publish({
           phase: 'ready',
+          web,
           revision: ++revision,
           epoch,
           edition,
@@ -163,7 +167,8 @@ export async function serve(root, { port = 5173, autoPort = false, report = () =
     res.setHeader('X-Content-Type-Options', 'nosniff')
     res.setHeader(
       'Content-Security-Policy',
-      "default-src 'self'; img-src 'self' data:; script-src 'self' 'wasm-unsafe-eval'; frame-ancestors 'none'; base-uri 'none'"
+      "default-src 'self'; img-src 'self' data:; script-src 'self' 'wasm-unsafe-eval'; frame-ancestors 'none'; base-uri 'none'" +
+        (web ? "; connect-src 'self' https: http:" : '')
     )
     const host = '127.0.0.1:' + server.address().port
     if (
@@ -187,7 +192,10 @@ export async function serve(root, { port = 5173, autoPort = false, report = () =
       res.writeHead(200, { 'Content-Type': 'application/wasm' }).end(wasm)
     } else if (pages.has(req.url)) {
       const [file, type] = pages.get(req.url)
-      res.writeHead(200, { 'Content-Type': type }).end(fs.readFileSync(new URL(file, import.meta.url)))
+      const data = fs.readFileSync(new URL(file, import.meta.url))
+      res
+        .writeHead(200, { 'Content-Type': type })
+        .end(web && file === 'index.html' ? data.toString().replace('<html ', '<html data-web ') : data)
     } else res.writeHead(404).end()
   })
   // Only retry implicit ports. An explicit --port is a contract with callers.

@@ -36,7 +36,10 @@
 #define MEMP_NUM_TCP_PCB 24
 #define MEMP_NUM_UDP_PCB 20
 #define MEMP_NUM_TCP_SEG 320
-#define MEMP_NUM_ARP_QUEUE 12
+// Preserve simultaneous SYNs sent before the gateway's MAC is known.
+#define ARP_QUEUEING 1
+#define ARP_QUEUE_LEN 12
+#define MEMP_NUM_ARP_QUEUE 32
 #define PBUF_POOL_SIZE 192
 #define PBUF_POOL_BUFSIZE 1536
 #define TCP_MSS 1440

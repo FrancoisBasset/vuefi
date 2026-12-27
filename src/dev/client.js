@@ -1,3 +1,4 @@
+import { pollRequests, closeRequests } from './network.js'
 import { paintFrame } from './frames.js'
 import { snapshot, restore, applyStyles } from './state.js'
 
@@ -74,6 +75,7 @@ function animate(now) {
   const elapsed = Math.max(0, Math.floor(now - lastFrame))
   lastFrame += elapsed
   if (elapsed && app.advance(elapsed)) display()
+  pollRequests(app)
   sound()
   animation = requestAnimationFrame(animate)
 }
@@ -161,6 +163,7 @@ async function restart(keep = false, next = program, id = ++generation) {
   suspended = []
   cancelAnimationFrame(animation)
   stopAudio()
+  closeRequests(app)
   app?.unmount?.()
   app = instance.exports
   const [width, height] = get('size').value.split('x').map(Number)
@@ -313,10 +316,14 @@ events.onmessage = async (event) => {
   const update = JSON.parse(event.data)
   const id = ++generation
   if (update.phase === 'building') return status('Compiling')
+  if (update.phase === 'ready' && !!update.web !== document.documentElement.hasAttribute('data-web'))
+    return location.reload()
   if (update.phase === 'error') {
     stopAudio()
     status('Check your code', 'error')
     if (app) suspended = snapshot(app)
+    closeRequests(app)
+    app?.unmount?.()
     app = program = null
     return message(update.message)
   }

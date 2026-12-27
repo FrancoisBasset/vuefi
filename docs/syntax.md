@@ -152,6 +152,6 @@ Le [guide CSS](styles.md) détaille les sélecteurs, les classes et styles réac
 - Le pool de rendu contient 32 768 unités UTF-16, terminateurs inclus. Les concaténations temporaires partagent 16 384 unités par passe. Les valeurs persistantes sont copiées dans des tampons distincts.
 - Les [polices](styles.md#polices-locales) couvrent le latin, les caractères supplémentaires des littéraux disponibles en grec, cyrillique, vietnamien ou dans une famille intégrée par l’application. Les [pictogrammes monochromes](unicode.md) et les caractères supplémentaires des polices locales peuvent être en dehors du plan de base. La composition complexe reste exclue. Une application peut contenir 24 combinaisons famille/taille/graisse.
 - Une division par zéro, un indice invalide ou un dépassement de capacité à l’exécution affichent une erreur VueFI. Échap rend la main au firmware.
-- TypeScript, promesses, `async`, boucles JavaScript, objets arbitraires, paquets npm applicatifs, DOM, réseau et exécution dynamique de code n’entrent pas dans cette version.
+- Les gestionnaires `async` prennent en charge [les connexions, fetch et JSON](fetch.md). TypeScript, les promesses générales, les objets arbitraires, les paquets npm applicatifs, le DOM et l’exécution dynamique de code restent exclus.
 
 Pour isoler une erreur, exécutez `npx vuefi check`. Le premier diagnostic identifie le fichier, la ligne, la colonne et l’expression concernée. Les limites liées aux valeurs saisies ou aux services disponibles se vérifient à l’exécution.

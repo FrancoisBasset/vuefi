@@ -31,7 +31,7 @@ onNetworkError(message => { note.value = message })
 
 ## Options du projet
 
-Le compilateur active le module réseau à la demande. Un composant qui utilise `useNetwork()` ou `uefi.network` demande l’ouverture automatique de l’interface. Les autres applications ne paient aucun coût de pile réseau. Créez un fichier facultatif `vuefi.config.json` à côté d’`App.vue`. Ce bloc reprend les valeurs par défaut.
+Le compilateur active le module réseau à la demande. Un composant qui utilise `useNetwork()`, `uefi.network` ou [`fetch()`](fetch.md) demande l’ouverture automatique de l’interface. Les autres applications ne paient aucun coût de pile réseau. Créez un fichier facultatif `vuefi.config.json` à côté d’`App.vue`. Ce bloc reprend les valeurs par défaut.
 
 ```json
 {
@@ -85,6 +85,6 @@ Avec `vuefi dev`, l’interface s’appelle `preview`. Elle reflète l’indicat
 
 ## Architecture
 
-Le binaire utilise le [protocole SNP d’UEFI](https://uefi.org/specs/UEFI/2.11/24_Network_Protocols_SNP_PXE_BIS.html) pour les trames Ethernet. Il demande au firmware de lier ses pilotes réseau si un démarrage rapide les a ignorés. [lwIP](https://github.com/lwip-tcpip/lwip/tree/STABLE-2_2_1_RELEASE) fournit les protocoles IP, TCP et UDP, la configuration DHCPv4, l’autoconfiguration IPv6 et la résolution de noms A et AAAA. Ce choix évite de dépendre d’une pile HTTP spécifique à un firmware. Les paramètres restent en mémoire pendant l’application. VueFI ne modifie pas les variables réseau persistantes du firmware.
+Le binaire utilise le [protocole SNP d’UEFI](https://uefi.org/specs/UEFI/2.11/24_Network_Protocols_SNP_PXE_BIS.html) pour les trames Ethernet. Lorsqu’il dispose aussi du [protocole Managed Network](https://github.com/tianocore/edk2/blob/master/MdePkg/Include/Protocol/ManagedNetwork.h), VueFI ouvre sa propre file de paquets. Cela évite de perdre la réponse entre deux images quand le firmware partage la carte. Il demande au firmware de lier ses pilotes réseau si un démarrage rapide les a ignorés. [lwIP](https://github.com/lwip-tcpip/lwip/tree/STABLE-2_2_1_RELEASE) fournit les protocoles IP, TCP et UDP, la configuration DHCPv4, l’autoconfiguration IPv6 et la résolution de noms A et AAAA. Ce choix évite de dépendre d’une pile HTTP spécifique à un firmware. Les paramètres restent en mémoire pendant l’application. VueFI ne modifie pas les variables réseau persistantes du firmware.
 
 L’application utilise une interface à la fois. IPv6 dépend du multicast et des annonces du routeur. Le module n’offre ni service d’écoute, ni routage de paquets, ni interface JavaScript à bas niveau. Voir les [tests de connexion](../test/network.qemu.js).

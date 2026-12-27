@@ -21,7 +21,7 @@
 
 VueFI compiles a typed subset of Vue 3 single-file components to **standalone x86-64 UEFI applications**. Templates, state and handlers become native code. Your application draws through the firmware’s Graphics Output Protocol. It needs no OS, browser, JavaScript interpreter or WebAssembly runtime.
 
-**Try it first.** Open a [successful GitHub build](https://github.com/FrancoisBasset/vuefi/actions/workflows/ci.yml?query=branch%3Amaster+is%3Asuccess) and download `vuefi-starter-kit-x64` under Artifacts. Boot `studio.iso` in an x64 UEFI VM and press **F1**. Try `testcard.iso` to check pointer motion and stereo channels. The [kit guide](docs/kit.md) covers both. For all 31 apps in one menu, choose `vuefi-showcase-x64`.
+**Try it first.** Open a [successful GitHub build](https://github.com/FrancoisBasset/vuefi/actions/workflows/ci.yml?query=branch%3Amaster+is%3Asuccess) and download `vuefi-starter-kit-x64` under Artifacts. Boot `studio.iso` in an x64 UEFI VM and press **F1**. Try `testcard.iso` to check pointer motion and stereo channels. The [kit guide](docs/kit.md) covers both. For all 32 apps in one menu, choose `vuefi-showcase-x64`.
 
 ## First boot
 
@@ -39,7 +39,7 @@ cd my-first-app
 npx vuefi dev
 ```
 
-Without Git, use `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master` or `npm install ./vuefi-0.66.0.tgz` at the installation step. For an existing app, run `npm install -D FrancoisBasset/vuefi` inside the project and check `npx vuefi --version`.
+Without Git, use `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master` or `npm install ./vuefi-0.67.0.tgz` at the installation step. For an existing app, run `npm install -D FrancoisBasset/vuefi` inside the project and check `npx vuefi --version`.
 
 To install the CLI globally, use `npm install --global --include=optional https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master`. Run `vuefi doctor` and `vuefi new --list`. With a global install, use `vuefi` directly for each command. See the [installation guide](docs/guide.md#1-installer-le-framework) for PATH and local version checks.
 
@@ -112,6 +112,8 @@ For a standalone signal check, run `npx vuefi new signal -t testcard -y`. Inside
 | `<audio direct src="./tone.wav" controls />` | Read compatible [WAV, MP3, AAC, M4A and Ogg Vorbis](docs/audio.md) streams with the native decoders. |
 | `<audio :file="path" formats="wav,mp3" controls />` | Pick a file from a mounted volume at runtime. Restrict [the decoders included in the EFI](docs/media.md#choisir-les-décodeurs) or omit `formats` for all available readers. |
 
+**Networking.** Start `vuefi network --demo` in one terminal. Create an `http-client` project, run `vuefi run --network nat` in the project and press **Send**. The [native fetch guide](docs/fetch.md) covers async handlers, cancellation, progress and JSON.
+
 **Wi-Fi.** Try the [Wi-Fi starter](docs/wifi.md) on systems with a UEFI Wi-Fi 2 driver and supplicant. Boot credentials stay outside the ISO. Authentication against a physical access point is unverified.
 
 **Storage.** Small clips are embedded by default. Larger ones stream from `dist/EFI`. The [large video guide](docs/large-video.md) covers automatic H.264 conversion, native MP4 playback and FAT32 splitting beyond 4 GiB. Try `vuefi new player -t large-video`. Use `vuefi build --media-storage embedded` to require a single binary per app, or `--media-storage external` to stream every clip. See [controls, events, refs and limits](docs/media.md).
@@ -120,7 +122,7 @@ For a standalone signal check, run `npx vuefi new signal -t testcard -y`. Inside
 
 ## Pick a starter
 
-Run `npx vuefi new --list`, then `npx vuefi new my-app -t studio` with the name you want. The [31 starters](docs/examples.md) include all their assets. Templates that convert media require FFmpeg and ffprobe during development.
+Run `npx vuefi new --list`, then `npx vuefi new my-app -t studio` with the name you want. The [32 starters](docs/examples.md) include all their assets. Templates that convert media require FFmpeg and ffprobe during development.
 
 Use `vuefi devices` on Linux to inspect host controllers. Boot the [devices starter](docs/devices.md) to examine PCI IDs and audio driver status inside UEFI.
 
@@ -148,7 +150,7 @@ Each starter defines its own appearance. The eight captures below come from nati
 
 ## Boot the full collection
 
-**Boot all [31 apps](docs/examples.md) together.** With FFmpeg and ffprobe installed, run `npm ci` and `npm run showcase` from a checkout. Boot `tools/showcase/dist/vuefi.iso` in x64 UEFI mode. F1–F3 and F6 switch pages, 1–8 launch an app, F4 opens Cue Studio, F5 opens Signal check and Esc returns to the menu. Try [Firefly ferry](examples/lantern/App.vue), [Frame monitor](examples/pulse/App.vue) and [Departures](examples/departure/App.vue) with its opening film and two EFI utilities.
+**Boot all [32 apps](docs/examples.md) together.** With FFmpeg and ffprobe installed, run `npm ci` and `npm run showcase` from a checkout. Boot `tools/showcase/dist/vuefi.iso` in x64 UEFI mode. F1–F3 and F6 switch pages, 1–8 launch an app, F4 opens Cue Studio, F5 opens Signal check and Esc returns to the menu. Try [Firefly ferry](examples/lantern/App.vue), [Frame monitor](examples/pulse/App.vue) and [Departures](examples/departure/App.vue) with its opening film and two EFI utilities.
 
 ![The VueFI application launcher running on OVMF](docs/images/showcase.png)
 

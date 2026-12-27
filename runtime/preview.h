@@ -92,6 +92,9 @@ EXPORT(release_keys) void preview_release(void) {
 EXPORT(unmount) void unmount(void) {
     if (!fault) app_unmount();
 #if USE_NETWORK
+#if USE_WEB
+    web_shutdown();
+#endif
     network_disconnect();
 #endif
 #if PICTURE_COUNT

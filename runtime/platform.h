@@ -297,6 +297,9 @@ Status efi_main(Handle handle, System *system) {
     result = run();
     if (!fault) app_unmount();
 #if USE_NETWORK
+#if USE_WEB
+    web_shutdown();
+#endif
     network_disconnect();
     adapter_close();
 #if NET_WIFI

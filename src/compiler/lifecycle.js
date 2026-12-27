@@ -28,6 +28,16 @@ export function hook(ctx, call, handle) {
     name = call.callee.name,
     args = call.arguments
   if (ctx.loop) source.fail(call, 'Register hooks outside v-for.')
+  // Frame callbacks and dependency tracking must finish in this pass.
+  // Unmount has no future event loop to resume a suspended task.
+  if (
+    ['onFrame', 'watchEffect', 'onUnmounted'].includes(name) &&
+    (args[0]?.async || ctx.methods.get(args[0]?.name)?.node.async)
+  )
+    source.fail(
+      call,
+      'Use a synchronous ' + name + ' callback. Start network tasks on mount or on a user action.'
+    )
   if (name === 'watch') return watch(ctx, call)
   const timer = name === 'setInterval' || name === 'setTimeout'
   if (args.length !== (timer ? 2 : 1))

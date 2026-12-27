@@ -66,7 +66,7 @@ typedef struct {
     Status (*event)(u32, u64, void *, void *, Handle *);
     Status (*timer)(Handle, u32, u64);
     Status (*wait)(u64, Handle *, u64 *);
-    void *signal;
+    Status (*signal)(Handle);
     Status (*close)(Handle);
     Status (*check)(Handle);
     void *protocols[3];

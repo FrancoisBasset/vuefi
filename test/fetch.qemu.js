@@ -1,0 +1,277 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import http from 'node:http'
+import { once } from 'node:events'
+import fs from 'node:fs/promises'
+import path from 'node:path'
+import { machine } from '../src/qemu.js'
+import { build } from '../src/build.js'
+import { scratch, example } from './support.js'
+import { demoServer } from '../src/dev/demo.js'
+import { pollRequests, closeRequests } from '../src/dev/network.js'
+import { setTimeout as delay } from 'node:timers/promises'
+import { openVM } from './ovmf.js'
+
+if (process.argv.includes('--capture')) process.env.VUEFI_CAPTURE_DIR = path.resolve('dist', 'captures')
+async function listen(t, server) {
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(() => {
+    server.closeAllConnections()
+    server.close()
+  })
+  return 'http://10.0.2.2:' + server.address().port
+}
+async function boot(t, source, tag, network = {}, background = 0x101e29) {
+  const project = await scratch(t, source)
+  await fs.writeFile(
+    path.join(project, 'vuefi.config.json'),
+    JSON.stringify({
+      network: {
+        timeout: 12000,
+        dhcp: false,
+        ip: '10.0.2.42',
+        netmask: '255.255.255.0',
+        gateway: '10.0.2.2',
+        dns: '10.0.2.3',
+        ...network
+      }
+    })
+  )
+  const { iso } = await build(project)
+  const vm = machine(iso, ['-display', 'none', '-qmp', 'stdio', '-monitor', 'none'], 'usb', 'nat')
+  return openVM(t, vm, { name: tag, background, media: 'usb', project })
+}
+const screen = `</script>
+<template><main><h1>VueFI · HTTP</h1>
+<p>{{ note }}</p>
+<div v-if="note==='All checks passed'" class="ok"/>
+<div v-if="failed" class="bad"/>
+</main></template>
+<style>
+main{background:#101e29;color:#fff;padding:40px}
+.ok,.bad{width:64px;height:24px}
+.ok{background:#12efb7}
+.bad{background:#decade}
+</style>`
+async function verify(vm, tag) {
+  const f = await vm.until((f) => f.rgb.includes(0x12efb7) || f.rgb.includes(0xdecade), tag)
+  await vm.capture(tag, f)
+  assert.ok(f.rgb.includes(0x12efb7), 'EFI application reported an error')
+}
+test(
+  'OVMF · native fetch, redirects, HTTP verbs, headers, JSON and binary responses',
+  { timeout: 110000 },
+  async (t) => {
+    const log = []
+    const base = await listen(
+      t,
+      http.createServer(async (req, res) => {
+        const chunks = []
+        for await (const part of req) chunks.push(part)
+        log.push([req.method, req.url, req.headers['x-vuefi'], Buffer.concat(chunks).toString()])
+        switch (req.url) {
+          case '/start':
+            return res.writeHead(302, { Location: '/api/items' }).end()
+          case '/api/items':
+            res.writeHead(200, { 'Content-Type': 'application/json', 'X-Result': 'ready' })
+            res.write('{"items":[')
+            return res.end('{"text":"Écran","id":43}]}')
+          case '/submit':
+            return res.writeHead(201).end('created')
+          case '/check':
+            return res.writeHead(200, { 'Content-Length': 3400000 }).end()
+          case '/pixels':
+            return res.end(Buffer.from([0, 44, 255]))
+          case '/missing':
+            return res.writeHead(404).end('missing')
+          default:
+            return res.writeHead(204).end()
+        }
+      })
+    )
+    const vm = await boot(
+      t,
+      `<script setup>
+    const net=useNetwork()
+    const failed=ref(false)
+    const note=ref('Connecting')
+    const bytes=ref(0)
+    const base='${base}'
+    onMounted(async()=>{
+      try{
+        await net.connect()
+        note.value='Fetching'
+        const r=await fetch(base+'/start',{onProgress:event=>bytes.value=event.loaded})
+        if(!r.ok||!r.redirected||r.url!==base+'/api/items'||r.headers.get('x-result')!=='ready')
+          throw new Error('Bad redirect')
+        const doc=await r.json()
+        const text=doc.items[0].text
+        const id=Number(doc.items[0].id)
+        if(text!=='Écran'||id!==43||bytes.value<20)throw new Error('JSON or progress error')
+        note.value='Posting'
+        const sent=await fetch(base+'/submit',{method:'POST',
+          headers:{'X-VueFI':'firmware','Content-Type':'application/json'},
+          body:JSON.stringify({text,id})})
+        const echo=await sent.text()
+        if(sent.status!==201||sent.statusText!=='Created'||echo!=='created')throw new Error('POST response')
+        const head=await fetch(base+'/check',{method:'HEAD'})
+        if(head.headers.get('Content-Length')!=='3400000')throw new Error('HEAD response')
+        await fetch(base+'/put',{method:'PUT',body:'put'})
+        await fetch(base+'/patch',{method:'PATCH',body:'patch'})
+        await fetch(base+'/delete',{method:'DELETE'})
+        const pixels=await (await fetch(base+'/pixels')).arrayBuffer()
+        if(pixels.byteLength!==3||pixels[0]!==0||pixels[2]!==255)throw new Error('Invalid bytes')
+        const gone=await fetch(base+'/missing')
+        if(gone.status!==404||gone.ok)throw new Error('HTTP errors must resolve')
+        note.value='All checks passed'
+      }catch(e){note.value=e.message;failed.value=true}
+    })
+  ` + screen,
+      'http'
+    )
+    await verify(vm, 'native-fetch').catch((error) => {
+      t.diagnostic('Requests: ' + JSON.stringify(log))
+      throw error
+    })
+    assert.deepEqual(log, [
+      ['GET', '/start', undefined, ''],
+      ['GET', '/api/items', undefined, ''],
+      ['POST', '/submit', 'firmware', JSON.stringify({ text: 'Écran', id: 43 })],
+      ['HEAD', '/check', undefined, ''],
+      ['PUT', '/put', undefined, 'put'],
+      ['PATCH', '/patch', undefined, 'patch'],
+      ['DELETE', '/delete', undefined, ''],
+      ['GET', '/pixels', undefined, ''],
+      ['GET', '/missing', undefined, '']
+    ])
+  }
+)
+
+test(
+  'OVMF · simultaneous requests, cancel, timeout, malformed JSON and a 1 MiB body',
+  { timeout: 95000 },
+  async (t) => {
+    const seen = new Set()
+    let fast
+    const base = await listen(
+      t,
+      http.createServer((req, res) => {
+        seen.add(req.url)
+        if (req.url === '/fast') fast = res
+        if (fast && seen.has('/cancel') && seen.has('/hung')) {
+          fast.end('ready')
+          fast = null
+        }
+        if (['/hung', '/cancel', '/fast'].includes(req.url)) return
+        if (req.url === '/bad') return res.end('[)')
+        if (req.url === '/binary') {
+          const buf = Buffer.alloc(1024 * 1024, 27)
+          buf[buf.length - 1] = 79
+          return res.end(buf)
+        }
+        res.end('ready')
+      })
+    )
+    const vm = await boot(
+      t,
+      `<script setup>
+    const failed=ref(false)
+    const note=ref('Connecting')
+    const controller=new AbortController()
+    const base='${base}'
+    const checks=ref(0)
+    const loaded=ref(0)
+    function check(){
+      checks.value++
+      if(checks.value===4 && !failed.value)note.value='All checks passed'
+    }
+    function fail(msg){
+      failed.value=true
+      note.value=msg
+    }
+    async function stall(){
+      try{await fetch(base+'/hung',{timeout:2400});fail('Unexpected success')}
+      catch(e){if(e.name==='TimeoutError')check();else fail(e.message)}
+    }
+    async function cancel(){
+      try{await fetch(base+'/cancel',{signal:controller.signal});fail('Missing abort')}
+      catch(e){if(e.name==='AbortError')check();else fail(e.message)}
+    }
+    async function malformed(){
+      try{const invalid=await (await fetch(base+'/bad')).json();fail('Invalid JSON accepted')}
+      catch(e){if(e.message.includes('JSON'))check();else fail(e.message)}
+    }
+    async function binary(){
+      try{
+        const res=await fetch(base+'/binary',{onProgress:p=>loaded.value=p.loaded})
+        const data=await res.arrayBuffer()
+        if(loaded.value===1048576 && data[0]===27 && data[1048575]===79)check()
+        else fail('Binary or length mismatch')
+      }catch(e){fail(e.message)}
+    }
+    onMounted(async()=>{
+      stall()
+      cancel()
+      malformed()
+      binary()
+      const a=await fetch(base+'/fast')
+      note.value=await a.text()
+      controller.abort()
+    })
+  ` + screen,
+      'http-async'
+    )
+    await verify(vm, 'native-concurrent')
+    assert.deepEqual(seen, new Set(['/hung', '/cancel', '/bad', '/binary', '/fast']))
+  }
+)
+
+test('OVMF + preview · HTTP starter reads the installed loopback example', { timeout: 80000 }, async (t) => {
+  const log = []
+  const demo = await demoServer(0, (line) => log.push(line))
+  t.after(() => demo.close())
+  const url = 'http://127.0.0.1:' + demo.port
+  assert.equal((await fetch(url + '/status', { headers: { Origin: 'https://example.net' } })).status, 403)
+  assert.equal((await fetch(url + '/.env')).status, 404)
+  const source = (await fs.readFile(path.join(example('http-client'), 'App.vue'), 'utf8'))
+    .replaceAll(':8181', ':' + demo.port)
+    .replace(
+      '</article>',
+      `<div v-if="reply==='Hello from the other side!'" style="width:28px;height:7px;background:#a4f5c2"/></article>`
+    )
+  const vm = await boot(t, source, 'http-client', {}, 0x101927)
+  const { ui } = vm
+  ui.app.advance(20)
+  ui.tap('send')
+  for (let i = 0; i < 40 && !ui.find('Hello from the other side!'); i++) {
+    ui.app.advance(20)
+    pollRequests(ui.app)
+    await delay(20)
+  }
+  assert.ok(ui.find('Hello from the other side!'))
+  closeRequests(ui.app)
+  const btn = ui.id('send')
+  await vm.move(btn.x + btn.w / 2, btn.y + btn.h / 2)
+  await vm.input('mouse_button 1')
+  await vm.input('mouse_button 0')
+  await vm.capture('http-message', await vm.until((f) => f.rgb.includes(0xa4f5c2), 'HTTP starter reply'))
+  assert.deepEqual(log, ['GET /status', 'GET /status'])
+})
+
+test('demo server · fixed catalog, binary ranges, CORS and no directory serving', async (t) => {
+  const demo = await demoServer(0)
+  t.after(() => demo.close())
+  const url = 'http://127.0.0.1:' + demo.port
+  const { videos } = await (await fetch(url + '/videos')).json()
+  const file = videos[0].url
+  assert.equal(file, url + '/cove.mp4')
+  assert.equal((await fetch(videos[0].thumbnail)).headers.get('Content-Type'), 'image/png')
+  const piece = await fetch(file, { headers: { Origin: 'http://127.0.0.1:5182', Range: 'bytes=5-19' } })
+  assert.equal(piece.status, 206)
+  assert.equal(piece.headers.get('Access-Control-Allow-Origin'), 'http://127.0.0.1:5182')
+  const original = await fs.readFile(path.join(example('library'), 'cove.mp4'))
+  assert.deepEqual(Buffer.from(await piece.arrayBuffer()), original.subarray(5, 20))
+  assert.equal((await fetch(file, { headers: { Range: 'bytes=9000000-' } })).status, 416)
+  assert.equal((await fetch(url + '/package.json')).status, 404)
+})

@@ -83,6 +83,7 @@ typedef struct {
     u8 rx[2048];
 } EthernetAdapter;
 static EthernetAdapter adapter;
+#include "managed.h"
 static int network_recycle(void) {
     EthernetAdapter *a = &adapter;
     for (int n = 0; n < COUNT(a->tx); n++) {
@@ -101,6 +102,7 @@ static int network_recycle(void) {
 
 int vf_net_send(const unsigned char *frame, unsigned bytes) {
     EthernetAdapter *a = &adapter;
+    if (managed.nic) return managed_send(frame, bytes);
     if (!a->nic || bytes > 1536 || !network_recycle()) return 0;
     for (int i = 0; i < COUNT(a->tx); i++) {
         if (a->tx[i].in_use) continue;
@@ -119,6 +121,7 @@ static void adapter_close(void) {
     Snp *s = a->nic;
     if (!s) return;
     vf_net_stop();
+    if (managed.nic) managed_close();
     for (int retry = 0; a->borrowed && retry < 100; retry++) {
         network_recycle();
         if (a->borrowed) bs->stall(500);
@@ -137,6 +140,10 @@ static int adapter_attach(Handle handle, Snp *s, const NetOptions *options) {
     a->nic = s;
     a->handle = handle;
     if (!s->mode || !s->status || !s->transmit || !s->receive || !s->filters) return 0;
+    if (managed_open(handle, s)) {
+        if (s->mode->header != 14 || s->mode->addr_size != 6 || s->mode->mtu < 1280) return 0;
+        return vf_net_begin(s->mode->mac, s->mode->mtu, options);
+    }
     if (!s->mode->state) {
         if (!s->start || !s->stop || s->start(s)) return 0;
         a->started = 1;
@@ -215,6 +222,7 @@ static int adapter_open(Handle target, const NetOptions *options) {
 static int adapter_poll(int budget) {
     EthernetAdapter *a = &adapter;
     Snp *s = a->nic;
+    if (managed.nic) return managed_poll(budget, a->rx);
     if (!s || !network_recycle()) return -1;
     int extra = 0;
     for (int i = 0; i < budget; i++) {

@@ -51,7 +51,8 @@ export function container(ctx, name, ast, mutable, ref, depth = 0) {
 // Infer an initially empty list from a literal insertion or replacement.
 // A string default also makes ref([]) useful with select multiple.
 function inferEmpty(ctx, name) {
-  let found
+  let found,
+    assigned = false
   function visit(n) {
     if (!n || typeof n !== 'object' || found) return
     const accepts = (receiver) => {
@@ -64,8 +65,10 @@ function inferEmpty(ctx, name) {
       if (['push', 'unshift'].includes(method)) arg = n.arguments[0]
       if (method === 'splice') arg = n.arguments[2]
     }
-    if (n.type === 'AssignmentExpression' && accepts(n.left) && n.right.type === 'ArrayExpression')
-      arg = n.right.elements[0]
+    if (n.type === 'AssignmentExpression' && accepts(n.left)) {
+      if (n.right.type === 'ArrayExpression') arg = n.right.elements[0]
+      else assigned = true
+    }
     if (arg) {
       if (['NumericLiteral', 'StringLiteral', 'BooleanLiteral'].includes(arg.type)) found = arg
       if (
@@ -80,7 +83,46 @@ function inferEmpty(ctx, name) {
     for (const [k, v] of Object.entries(n)) if (k !== 'loc' && k !== 'extra') visit(v)
   }
   visit(ctx.source.program.body)
+  if (!found && assigned) return projectedFields(ctx, name)
   return found
+}
+
+// An empty JSON-backed list has no seed value. Project just the fields the
+// template reads. Literal rows still take precedence for typed projections.
+function projectedFields(ctx, name) {
+  const keys = new Map()
+  function scan(n, alias) {
+    if (!n || typeof n !== 'object') return
+    if (n.type === 'MemberExpression' && named(n.object, alias)) {
+      const key = property(n)
+      if (key && key !== 'length') keys.set(key, n)
+    }
+    for (const [k, v] of Object.entries(n)) if (k !== 'loc' && k !== 'extra') scan(v, alias)
+  }
+  function visit(el, alias) {
+    if (el.type === 5 && alias) scan(ctx.source.expr(el.content), alias)
+    if (el.type !== 1) return
+    const loop = el.props.find((p) => p.name === 'for')?.forParseResult
+    if (loop?.source?.content?.trim() === name) alias = loop.value?.content
+    else if (loop?.value?.content === alias) alias = undefined
+    if (alias)
+      for (const p of el.props) {
+        if (p.type !== 7 || p.name === 'for' || !p.exp?.content) continue
+        if (p.name === 'on') scan(ctx.source.js(p.exp.content, p.exp.loc.start).program, alias)
+        else scan(ctx.source.expr(p.exp), alias)
+      }
+    for (const child of el.children) visit(child, alias)
+  }
+  visit(ctx.source.template)
+  if (!keys.size) return
+  return {
+    type: 'ObjectExpression',
+    properties: [...keys].map(([key, node]) => ({
+      type: 'ObjectProperty',
+      key: { name: key },
+      value: { type: 'StringLiteral', value: '', loc: node.loc }
+    }))
+  }
 }
 
 function recordValues(ctx, ast, expected) {
@@ -139,7 +181,9 @@ function list(ctx, name, ast, mutable, ref) {
       item === 'string' ? `typedef u16 ${entry}[TEXT_CAP];` : `typedef ${cType(item)} ${entry};`
     )
   }
-  const capacity = mutable ? Math.max(count, Math.min(512, Math.floor(65536 / bytes))) : count
+  const listBudget = build.networkText ? 262144 : 65536
+  const capacity = mutable ? Math.max(count, Math.min(512, Math.floor(listBudget / bytes))) : count
+  if (!capacity) source.fail(ast, 'This record cannot fit into a single list entry. Use fewer string fields.')
   build.listBytes = (build.listBytes || 0) + capacity * bytes
   if (build.listBytes > 2 * 1024 * 1024) source.fail(ast, 'Use at most 2 MiB of native list storage.')
   build.globals.push(`static struct{int count;${entry} items[${capacity}];}${code};`)

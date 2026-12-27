@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.67.0 · Native fetch and JSON
+
+- Compile async lifecycle hooks and handlers into native continuations. Add requests, cancellation, progress, response metadata, byte buffers and bounded JSON projection into reactive lists.
+- Prefer a private UEFI Managed Network child to keep responses queued between frames. Exercise simultaneous TCP connections, all six methods, redirects and 1 MiB binary reads under OVMF.
+- Add the HTTP client starter and `vuefi network --demo` for repeatable loopback tests. This version supports plain HTTP in the firmware. HTTPS is rejected in firmware until a verified TLS provider is included.
+
 ## 0.66.0 · Manage Wi-Fi profiles without embedding credentials
 
 - [Wi-Fi starter](docs/wifi.md), scanning, signal quality, hidden SSID requests and wireless joins through firmware Wi-Fi 2 and its supplicant. Choose open networks, WPA2 PSK or advertised SAE support. Controllers require a compatible UEFI driver.
