@@ -43,7 +43,7 @@ static struct {
     JoinOptions request;
     JoinToken join;
     WirelessToken leave;
-    int active, phase, requested, manual, ready, cancelled, failed, age, signal;
+    int active, phase, join_after_scan, manual, ready, cancelled, failed, age, signal;
     volatile int done;
 } radio;
 
@@ -109,9 +109,11 @@ static int wifi_supports(int mode) {
     return contains_suite((const Suites *)&choices, mode == WIFI_PSK ? 2 : 8);
 }
 
-static void wifi_collect(const ScanResult *scan) {
+static void wifi_collect(const ScanResult *scan, int joining) {
     wifi_count = 0;
     if (!scan) return;
+    const Ssid *preferred = joining ? &radio.profile.ssid : radio.active ? &radio.association.ssid : 0;
+    int strongest = -1;
     for (int i = 0; i < scan->count; i++) {
         const ServiceInfo *found = &scan->list[i];
         const Ssid *name = &found->service.ssid;
@@ -131,15 +133,22 @@ static void wifi_collect(const ScanResult *scan) {
         int j = 0;
         for (; j < wifi_count; j++)
             if (same_ssid(name, &radio.names[j]) && radio.modes[j] == choices) break;
-        if (j >= COUNT(wifi_list)) continue;
-        if (j < wifi_count && wifi_list[j].signal >= entry.signal) continue;
+        // Keep a configured or currently active AP even in a crowded
+        // area. A duplicate with weaker reception must not lower the RSSI.
+        int wanted = preferred && same_ssid(name, preferred) && (choices & (1 << radio.profile.mode));
+        if (j >= COUNT(wifi_list)) {
+            if (!wanted || strongest >= entry.signal) continue;
+            j = COUNT(wifi_list) - 1;
+            wifi_list[j] = (WifiEntry){0};
+        }
+        if (wanted) strongest = max_i(strongest, entry.signal);
+        if (j < wifi_count && wifi_list[j].security && wifi_list[j].signal >= entry.signal) continue;
         if (j == wifi_count) wifi_count++;
         wifi_list[j] = entry;
         radio.names[j] = *name;
         radio.modes[j] = choices;
-        if (radio.active && same_ssid(name, &radio.association.ssid) && (choices & (1 << radio.profile.mode)))
-            wifi_signal = entry.signal;
     }
+    if (radio.active && strongest >= 0) wifi_signal = strongest;
 }
 
 static Text wifi_search(int profile) {
@@ -156,6 +165,7 @@ static Text wifi_search(int profile) {
         wifi_finish(&radio.survey.token);
         return L"Cannot start Wi-Fi scan";
     }
+    radio.join_after_scan = profile;
     wifi_scanning = 1;
     return 0;
 }
@@ -204,7 +214,7 @@ static void wifi_leave(void) {
     wifi_security = L"";
     wifi_signal = 0;
     radio.ready = 0;
-    radio.requested = 0;
+    radio.join_after_scan = 0;
     radio.manual = 0;
     radio.failed = 0;
     net_clear(radio.profile.password, sizeof radio.profile.password);
@@ -245,12 +255,14 @@ static int wifi_poll(int ms) {
     if (radio.phase == WLAN_SURVEY) {
         wifi_finish(&radio.survey.token);
         wifi_scanning = 0;
+        int joining = radio.join_after_scan;
+        radio.join_after_scan = 0;
         ScanResult *result = radio.survey.result;
         if (!cancelled) {
             if (radio.survey.token.status)
                 wifi_failed(L"Wi-Fi survey failed");
             else {
-                wifi_collect(result);
+                wifi_collect(result, joining);
                 wifi_error = L"";
             }
         }
@@ -258,7 +270,7 @@ static int wifi_poll(int ms) {
         radio.survey.result = 0;
         if (cancelled && radio.active && !net.connected) wifi_leave();
         net.pending |= NET_SCAN;
-        if (!cancelled && radio.requested && !radio.failed) {
+        if (!cancelled && joining && !radio.failed) {
             Text error = wifi_start_join();
             net_clear(radio.profile.password, sizeof radio.profile.password);
             if (error) wifi_failed(error);
@@ -309,7 +321,6 @@ static int wifi_open(void) {
         wifi_failed(L"No UEFI Wi-Fi 2 driver");
         return -1;
     }
-    radio.requested = 1;
     if (radio.manual) {
         Text error = wifi_start_join();
         net_clear(radio.profile.password, sizeof radio.profile.password);

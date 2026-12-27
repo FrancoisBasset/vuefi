@@ -63,6 +63,12 @@ Les compteurs de `useNetwork()` couvrent aussi les images distantes, les requêt
 
 Les compteurs restent en mémoire pendant la session. Ces chiffres ne mesurent ni le débit de la carte réseau ni les en-têtes TCP ou TLS.
 
+## VirtualBox
+
+Dans les paramètres de la machine virtuelle, activez EFI et choisissez **NAT**, câble branché. Le test [VirtualBox](../test/virtualbox.js) a obtenu une adresse et un DNS par DHCP puis lu du JSON sur les adaptateurs **Intel PRO/1000 MT Desktop (82540EM)** et **Paravirtualized Network (virtio-net)** avec VirtualBox 7.2.24.
+
+Pour joindre le serveur local de démonstration depuis cette VM, l’option [`--nat-localhostreachable1`](https://docs.oracle.com/en/virtualization/virtualbox/7.2/user/vboxmanage.html) permet l’accès aux services locaux de l’hôte à travers `10.0.2.2`. Réservez cet accès à une machine de test de confiance. Les requêtes vers un service public n’en dépendent pas. Les tests VueFI créent leur propre VM temporaire sans modifier une machine existante.
+
 ## Options du projet
 
 Le compilateur active le module réseau à la demande. Un composant qui utilise `useNetwork()`, `uefi.network` ou [`fetch()`](fetch.md) demande l’ouverture automatique de l’interface. Les autres applications ne paient aucun coût de pile réseau. Créez un fichier facultatif `vuefi.config.json` à côté d’`App.vue`. Ce bloc reprend les valeurs par défaut.

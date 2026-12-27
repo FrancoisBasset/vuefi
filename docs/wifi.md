@@ -66,6 +66,8 @@ Les projets générés ignorent `.env`, `.vuefi/` et `WIFI.CFG` dans Git. Dans u
 | `ssid`, `signal`, `security` | Réseau associé et dernière qualité de réception fournie par le pilote |
 | `onWifiScan(fn)` | Fin du relevé. Vérifiez aussi `wifiError`. |
 
+Un nouveau relevé pendant la connexion actualise la qualité de réception sans renvoyer le mot de passe. Lorsqu’il y a plus de 32 résultats, le réseau demandé ou actif reste visible s’il a été détecté. Si plusieurs points d’accès annoncent le même nom et le même mode de sécurité, le signal affiché est celui du plus fort.
+
 Le modèle [wifi/App.vue](../examples/wifi/App.vue) contient l’interface complète. La connexion IP passe ensuite par le même [module réseau](network.md) que pour Ethernet.
 
 ## État des vérifications

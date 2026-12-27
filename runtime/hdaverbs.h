@@ -12,7 +12,10 @@ enum {
     HD_RESP_WRITE = 0x58,
     HD_RESP_COUNT = 0x5a,
     HD_RESP_STATUS = 0x5d,
-    HD_RESP_SIZE = 0x5e
+    HD_RESP_SIZE = 0x5e,
+    HD_IC_WRITE = 0x60,
+    HD_IC_READ = 0x64,
+    HD_IC_STATUS = 0x68
 };
 static void hd_halt_commands(void) {
     if (!hd.commands) return;
@@ -65,7 +68,57 @@ static int hd_commands(void) {
     hd_write(HD_CORB, 0, 2);
     return !hd.error;
 }
+// HDA §3.4. Some otherwise idle controllers retain firmware-owned
+// ring addresses. Leave these untouched. The optional PIO interface
+// is only safe with both command engines stopped, including on exit.
+static int hd_pio_idle(void) {
+    return !(hd_read(HD_CORB, 0) & 2) && !(hd_read(HD_RIRB, 0) & 2) && !hd.error;
+}
+static int hd_pio_start(void) {
+    if (hd.commands || hd.error || !hd_pio_idle()) return 0;
+    u32 status = hd_read(HD_IC_STATUS, 1);
+    // Without ICVER, unsolicited responses cannot be distinguished.
+    if (hd.error || (status & 1) || (!(status & 4) && (hd.original & 0x100))) return 0;
+    hd.immediate = 1;
+    return 1;
+}
+static u32 hd_pio_command(u32 verb) {
+    if (hd.error) return 0;
+    if (!hd_pio_idle() || !hd_wait(HD_IC_STATUS, 1, 1, 0)) {
+        hd.error = 1;
+        return 0;
+    }
+    // A previous response may have been latched. Clear IRV before
+    // sending the verb and never overwrite a pending command.
+    hd_write(HD_IC_STATUS, 1, 2);
+    if (hd.error || !hd_wait(HD_IC_STATUS, 1, 3, 0)) return 0;
+    hd_write(HD_IC_WRITE, 2, verb);
+    if (hd.error) return 0;
+    hd_write(HD_IC_STATUS, 1, 1);
+    for (int i = 0; i < 200 && !hd.error; ++i) {
+        u32 status = hd_read(HD_IC_STATUS, 1);
+        if ((status & 3) == 2 && !hd.error) {
+            u32 value = hd_read(HD_IC_READ, 2);
+            hd_write(HD_IC_STATUS, 1, 2);
+            if ((status & 4) && ((status & 8) || ((status >> 4) & 15) != (verb >> 28))) {
+                hd.error = 1;
+                return 0;
+            }
+            return hd.error ? 0 : value;
+        }
+        bs->stall(10);
+    }
+    // Withdraw only our own request. Do not clear busy if a command
+    // engine started or a register access failed in the meantime.
+    if (!hd.error && hd_pio_idle()) {
+        hd_write(HD_IC_STATUS, 1, 0);
+        hd_wait(HD_IC_STATUS, 1, 1, 0);
+    }
+    hd.error = 1;
+    return 0;
+}
 static u32 hd_command(u32 verb) {
+    if (hd.immediate) return hd_pio_command(verb);
     if (!hd.commands || hd.error) return 0;
     hd.slot = (hd.slot + 1) & hd.command_mask;
     hd.ring->commands[hd.slot] = verb;

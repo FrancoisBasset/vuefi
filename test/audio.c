@@ -48,7 +48,9 @@ static Status nap(u64 count) {
 
 static void busy(void) {
     registers[0] = 1;
-    registers[1] = 0x44;
+    // Four inputs and one dedicated output. With no spare output, an
+    // inherited tag or buffer on the only stream must block attachment.
+    registers[1] = 0x14;
     assert(hd_idle() && hd.stream == 256);
     int flags[] = {HD_CORB, HD_RIRB, HD_INT, HD_POS, HD_SD, HD_SD + HD_STRIDE, hd.stream, hd.stream + SD_LOW};
     for (int i = 0; i < COUNT(flags); i++) {

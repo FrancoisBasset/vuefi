@@ -34,11 +34,12 @@ test('OVMF · scripted Wi-Fi 2 and supplicant tokens, real events, boot-side pro
    wifi.connect(1,password)
  }
  </script>
- <template><main @keydown.s="change" @keydown.o="wifi.connect(2,password)" @keydown.d="wifi.disconnect()">
+ <template><main @keydown.r="wifi.scan()" @keydown.s="change" @keydown.o="wifi.connect(2,password)" @keydown.d="wifi.disconnect()">
     <h1>Radio test</h1>
     <p>{{ wifi.status }} · {{ wifi.ssid }} · {{ wifi.security }} · {{ wifi.signal }}</p>
     <p>{{ wifi.error }} {{ wifi.wifiError }}</p>
     <div v-if="wifi.connected && wifi.ip === '10.0.2.42' && wifi.ssid === 'Beacon' && wifi.signal === 65 && wifi.security === 'WPA2'" class="first"/>
+    <div v-if="wifi.connected && wifi.ssid === 'Beacon' && wifi.signal === 72 && wifi.wifiError === '' && wifi.attempts === 1 && wifi.networks.length === 32 && wifi.networks[31].ssid === 'Beacon'" class="updated"/>
     <div v-if="wifi.connected && wifi.ssid === 'Wave' && wifi.security === 'WPA3' && password === ''" class="second"/>
     <div v-if="wifi.connected && wifi.ssid === 'Cafe' && wifi.security === 'Open'" class="third"/>
     <div v-if="wifi.networks.length === 4 && !wifi.networks[3].supported && wifi.networks[1].secure" class="scanned"/>
@@ -48,7 +49,7 @@ test('OVMF · scripted Wi-Fi 2 and supplicant tokens, real events, boot-side pro
  main{background:#101f26;color:white;padding:32px}
  div{width:80px;height:20px}
  .first{background:#27da69}.second{background:#25aaec}.third{background:#ba8ff1}
- .scanned{background:#ffdf88}.gone{background:#ff689a}
+ .updated{background:#78d5a5}.scanned{background:#ffdf88}.gone{background:#ff689a}
  </style>`
   )
   await fs.writeFile(
@@ -83,6 +84,7 @@ test('OVMF · scripted Wi-Fi 2 and supplicant tokens, real events, boot-side pro
   }
   const first = await marker(null, 0x27da69, 'psk')
   assert.ok(first.rgb.includes(0xffdf88))
+  await marker('r', 0x78d5a5, 'rescan')
   await marker('s', 0x25aaec, 'sae')
   await marker('o', 0xba8ff1, 'open')
   await marker('d', 0xff689a, 'gone')

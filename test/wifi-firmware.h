@@ -15,12 +15,27 @@ static Status test_survey(WifiProtocol *w, ScanToken *s) {
     if (!s->options) return 1;
     if (s->options->count && (s->options->count != 1 || !same_ssid(s->options->hidden, &test_names[0])))
         return 2;
-    u64 bytes = sizeof(ScanResult) + sizeof(ServiceInfo) * 3;
+    // On rescan, put the active AP beyond the 32 visible results.
+    // The following, weaker duplicate must never overwrite its signal.
+    int count = associated ? 36 : 4;
+    u64 bytes = sizeof(ScanResult) + sizeof(ServiceInfo) * (count - 1);
     if (bs->alloc(2, bytes, (void **)&s->result)) return 3;
     memset(s->result, 0, bytes);
-    s->result->count = 4;
-    for (int i = 0; i < 4; i++) {
+    s->result->count = count;
+    for (int i = 0; i < count; i++) {
         ServiceInfo *found = &s->result->list[i];
+        if (associated && (!i || i >= 4)) {
+            if (i < 34) {
+                found->service.ssid = (Ssid){3, {'A', '0' + i / 10, '0' + i % 10}};
+                found->quality = 41;
+            } else {
+                found->service.ssid = test_names[0];
+                found->service.auth = &psk;
+                found->service.cipher = &ccmp;
+                found->quality = i == 34 ? 72 : 50;
+            }
+            continue;
+        }
         found->quality = 65 + 5 * i;
         found->service.ssid = test_names[i];
         if (i != 2) {
@@ -31,6 +46,8 @@ static Status test_survey(WifiProtocol *w, ScanToken *s) {
     return finish_test(&s->token, 0);
 }
 static Status test_set(Supplicant *s, u32 field, void *data, u64 size) {
+    // A rescan during an established link must not resubmit a key.
+    if (associated) return 1;
     if (field == 4 && size == 33) {
         supplied_ssid = same_ssid(data, &test_names[0]) ? 1 : same_ssid(data, &test_names[1]) ? 2 : 0;
         return !supplied_ssid;

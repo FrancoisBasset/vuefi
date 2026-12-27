@@ -3,7 +3,10 @@ const wifi = useNetwork()
 const choice = ref(-1)
 const password = ref('')
 onMounted(() => wifi.scan())
-onWifiScan(() => { choice.value = -1 })
+onWifiScan(() => {
+  choice.value = -1
+  password.value = ''
+})
 function selectNetwork(i) {
   choice.value = i
   password.value = ''
@@ -14,14 +17,15 @@ function selectNetwork(i) {
   <main>
     <article>
       <header><h1>Wi-Fi</h1><p class="label">{{ wifi.status }}</p></header>
-      <p v-if="wifi.connected" id="link">{{ wifi.ssid }} · {{ wifi.security }} · {{ wifi.signal }}% · {{ wifi.ip }}</p>
+      <p v-if="wifi.wifiError" class="warn" id="diagnostic">{{ wifi.wifiError }}</p>
+      <p v-else-if="wifi.connected" id="link">{{ wifi.ssid }} · {{ wifi.security }} · {{ wifi.signal }}% · {{ wifi.ip }}</p>
       <p v-else-if="wifi.scanning">Scanning nearby networks…</p>
-      <p v-else-if="wifi.wifiError" class="warn" id="diagnostic">{{ wifi.wifiError }}</p>
       <p v-else-if="wifi.error" class="warn">{{ wifi.error }}</p>
       <p v-else>{{ wifi.networks.length }} networks · choose one below or use your USB profile.</p>
 
       <section>
-        <p v-if="!wifi.networks.length">This application requires a Wi-Fi 2 driver in the firmware.</p>
+        <p v-if="!wifi.wifiAvailable">This application requires a Wi-Fi 2 driver in the firmware.</p>
+        <p v-else-if="!wifi.networks.length && !wifi.scanning">No networks found. Check your radio and scan again.</p>
         <button v-for="(ap, i) in wifi.networks" :key="i" :disabled="!ap.supported"
           :class="{ active: choice === i }" @click="selectNetwork(i)">
           {{ ap.ssid }} · {{ ap.security }} · {{ ap.signal }}%

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.75.0 · Audio controller compatibility and Wi-Fi rescans
+
+- Select a free HD Audio output stream even if an earlier one was reserved. Support the optional immediate command interface on idle controllers without overwriting existing DMA rings.
+- Keep Wi-Fi scan and connection tokens separate. Refresh signal quality on an active connection and retain the configured access point in crowded scans.
+- Exercise DHCP and native JSON fetching over NAT on VirtualBox with Intel 82540EM and Virtio adapters. This test is opt-in.
+
 ## 0.74.0 · Link monitor and network profiles
 
 - Simulate slow transfers or offline mode in `vuefi dev` and switch profiles without interrupting live reload.

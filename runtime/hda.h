@@ -44,7 +44,7 @@ static struct {
     u64 address, attributes;
     u32 original, undo[180], scheduled;
     u8 stream_flags;
-    int commands, slot, response_count, format, period, activated, old_format, old_last;
+    int commands, immediate, slot, response_count, format, period, activated, old_format, old_last;
     int changed, mapped, awake, prepared, running, stream, codec, undo_count, next, stalled, error;
 } hd;
 static u32 hd_read(int reg, int width) {
@@ -76,16 +76,20 @@ static int hd_idle(void) {
         return 0;
     for (int i = 0; i < in + out + both; i++)
         if (hd_read(HD_SD + i * HD_STRIDE, 0) & 2) return 0;
-    hd.stream = HD_SD + in * HD_STRIDE;
-    // Leave configured streams and active command engines completely alone.
-    // Dedicated outputs can hardwire DIR and TP to 1 (HDA 3.3.35).
-    // Preserve both bits. Neither indicates an assigned stream tag.
-    u32 control = hd_read(hd.stream, 2);
-    hd.stream_flags = (control >> 16) & 12;
-    if ((control & 0xf3ffff) || hd_read(hd.stream + SD_LOW, 2) || hd_read(hd.stream + SD_HIGH, 2) ||
-        hd_read(hd.stream + SD_LENGTH, 2))
-        return 0;
-    return !hd.error;
+    // Firmware can leave a boot chime assigned to the first stream.
+    // Only borrow a dedicated, unassigned output. DIR and TP can be
+    // hardwired on dedicated streams (HDA 3.3.35), so preserve them.
+    for (int i = 0; i < out && !hd.error; i++) {
+        int stream = HD_SD + (in + i) * HD_STRIDE;
+        u32 control = hd_read(stream, 2);
+        if ((control & 0xf3ffff) || hd_read(stream + SD_LOW, 2) || hd_read(stream + SD_HIGH, 2) ||
+            hd_read(stream + SD_LENGTH, 2))
+            continue;
+        hd.stream = stream;
+        hd.stream_flags = (control >> 16) & 12;
+        return !hd.error;
+    }
+    return 0;
 }
 static void hd_stop(void) {
     if (!hd.running) return;
@@ -104,7 +108,7 @@ static void hd_reset_stream(void) {
 static void hd_close(void) {
     PciIo *io = hd.io;
     if (!io) return;
-    int checked = hd.commands;
+    int checked = hd.commands || hd.activated;
     if (hd.activated) {
         hd_stop();
         hd_reset_stream();
@@ -207,8 +211,10 @@ static int hd_claim(Handle handle) {
         (!hd.wide_dma && hd.address > 0x100000000ULL - size) || (hd.address & 127))
         return 0;
     memset(hd.ring, 0, sizeof(HdRing));
-    AUDIO_STAGE(handle, L"HD Audio", L"Command ring unavailable");
-    if (io->attrs(io, 2, 0x400, 0) || !hd_commands()) return 0;
+    AUDIO_STAGE(handle, L"HD Audio", L"Cannot enable DMA");
+    if (io->attrs(io, 2, 0x400, 0)) return 0;
+    AUDIO_STAGE(handle, L"HD Audio", L"No safe codec command interface");
+    if (!hd_commands() && !hd_pio_start()) return 0;
     AUDIO_STAGE(handle, L"HD Audio", L"Codec command timeout");
     Route route = hd_route(present);
     if (!hd.error) AUDIO_STAGE(handle, L"HD Audio", L"No compatible analog path");
@@ -219,7 +225,7 @@ static int hd_claim(Handle handle) {
     hd.old_format = hd_read(hd.stream + SD_FORMAT, 1);
     if (hd.error) return 0;
     hd.prepared = 1;
-    AUDIO_STAGE(handle, L"HD Audio", L"Ready");
+    AUDIO_STAGE(handle, L"HD Audio", hd.immediate ? L"Ready (immediate commands)" : L"Ready");
     return 1;
 }
 static int hd_open(void) {

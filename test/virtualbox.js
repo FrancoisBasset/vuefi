@@ -1,6 +1,6 @@
 // Optional, for a host with VirtualBox 7.2, hardware virtualization and FFmpeg.
-// Never enumerate existing VMs or attach host disks. The guest has no NIC,
-// host audio input or audible output. Read the virtual sound card's WAV dump.
+// Never enumerate existing VMs or attach host disks, host audio input
+// or audible output. Only --network-only creates a temporary NAT adapter.
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
@@ -11,6 +11,7 @@ import { promisify } from 'node:util'
 import test from 'node:test'
 import { PNG } from 'pngjs'
 import { build } from '../src/build.js'
+import { demoServer } from '../src/dev/demo.js'
 import { checkSpeakers } from './speakers.js'
 import { makePhotos } from './photos.js'
 import { makeGif, hues } from './gif.js'
@@ -22,7 +23,7 @@ import { scratch, preview, makeRecipe, example } from './support.js'
 
 const exec = promisify(execFile)
 
-async function virtualMachine(dir, iso, adapter, home) {
+async function virtualMachine(dir, iso, adapter, home, nic) {
   const audio = path.join(dir, 'audio')
   await fs.mkdir(dir)
   await fs.mkdir(audio)
@@ -87,7 +88,8 @@ async function virtualMachine(dir, iso, adapter, home) {
       '--graphicscontroller',
       'vmsvga',
       '--nic1',
-      'none',
+      nic ? 'nat' : 'none',
+      ...(nic ? ['--nic-type1', nic, '--nat-localhostreachable1', 'on'] : []),
       '--usb-xhci',
       'on',
       '--mouse',
@@ -140,7 +142,7 @@ async function virtualMachine(dir, iso, adapter, home) {
           '--collect',
           '--service-type=exec',
           '--setenv=VBOX_USER_HOME=' + home,
-          '--description=VueFI temporary isolated audio test',
+          '--description=VueFI temporary EFI test',
           'VBoxHeadless',
           '--startvm',
           name,
@@ -200,7 +202,70 @@ async function verifySignal(t, vm, adapter) {
   }
 }
 
-test('VirtualBox · media, paths and stereo capture', { timeout: 540000 }, async (t) => {
+const networkOnly = process.argv.includes('--network-only')
+if (networkOnly)
+  test('VirtualBox · DHCP and JSON over NAT', { timeout: 160000 }, async (t) => {
+    const calls = []
+    const demo = await demoServer(0, (line) => calls.push(line))
+    t.after(() => demo.close())
+    const dir = await scratch(
+      t,
+      `<script setup>
+    const net=useNetwork()
+    const result=ref('')
+    const failed=ref(false)
+    onMounted(async()=>{
+      try{
+        await net.connect()
+        const response=await fetch('http://10.0.2.2:${demo.port}/status')
+        const data=await response.json()
+        result.value=data.message
+      }catch(e){ failed.value=true; result.value=e.message }
+    })
+  </script>
+  <template><main>
+    <h1>VueFI · VirtualBox</h1>
+    <p>{{ net.status }} · {{ net.ip }} · {{ net.dns }}</p>
+    <p>{{ net.error }}</p><p>{{ result }}</p>
+    <div v-if="result==='Hello from the other side!' && net.ip!=='' && net.dns!==''" class="ok"/>
+    <div v-if="failed" class="bad"/>
+  </main></template>
+  <style>
+    main { background:#17323f; color:white; padding:45px; }
+    .ok, .bad { width:52px; height:18px; }
+    .ok { background:#26ee98; }
+    .bad { background:#eb6943; }
+  </style>`
+    )
+    const profile = path.join(dir, 'profile')
+    await fs.mkdir(profile)
+    const { iso } = await build(dir)
+    for (const nic of ['82540EM', 'virtio']) {
+      await t.test(nic, async (t) => {
+        calls.length = 0
+        const vm = await virtualMachine(path.join(dir, nic), iso, 'hda', profile, nic)
+        const ok = Buffer.from([38, 238, 152, 255])
+        const bad = Buffer.from([235, 105, 67, 255])
+        try {
+          const image = await vm.waitFor(
+            (frame) => frame.data.includes(ok) || frame.data.includes(bad),
+            'network result',
+            60000
+          )
+          if (process.argv.includes('--capture')) {
+            await fs.mkdir('dist/captures', { recursive: true })
+            await fs.writeFile('dist/captures/vbox-' + nic + '.png', PNG.sync.write(image))
+          }
+          assert.ok(image.data.includes(ok), 'DHCP or fetch failed on ' + nic)
+          assert.deepEqual(calls, ['GET /status'])
+        } finally {
+          await vm.close()
+        }
+      })
+    }
+  })
+const mediaTest = networkOnly ? test.skip : test
+mediaTest('VirtualBox · media, paths and stereo capture', { timeout: 540000 }, async (t) => {
   // A single profile must outlive both guests. VBoxSVC may remain alive
   // between two invocations of VBoxManage.
   const dir = await scratch(t)
