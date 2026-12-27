@@ -9,6 +9,14 @@ import { root, scratch, preview } from './support.js'
 // Interact with the source as published. An example can compile yet
 // still be unusable if focus, scrolling or value propagation regresses.
 const recipes = {
+  generated(ui) {
+    assert.ok(ui.id('sample').focused && ui.find('0') && ui.find('Brest'))
+    ui.click('0')
+    ui.app.key(13)
+    assert.ok(ui.find('2') && ui.find('En service') && ui.rgb.includes(0x14825e))
+    ui.click('Effacer')
+    assert.ok(ui.find('0') && ui.find('En attente') && ui.rgb.includes(0xce7935))
+  },
   validation(ui) {
     ui.type('VF')
     ui.app.key(13)

@@ -37,7 +37,7 @@ async function boot(t, name, background, media = 'folder', pointing = 'tablet') 
     await makeAvi(project, 'detail.avi', { audio: false })
   } else if (name === 'playlist') await makePlaylist(project)
   else if (name === 'mp3') await makeMP3(project)
-  else if (['flex', 'relations', 'timetable'].includes(name)) await makeRecipe(project, name)
+  else if (['flex', 'relations', 'timetable', 'generated'].includes(name)) await makeRecipe(project, name)
   else if (name === 'photos') await makePhotos(project)
   else if (name === 'gif') await makeGif(project, 7)
   else if (name === 'fill') await makeFraming(project)
@@ -1513,6 +1513,38 @@ test(
     assert.ok(ui.find('Départ autorisé') && ui.rgb.includes(0x126045) && ui.rgb.includes(0xdaf6e7))
     await sync(['tab', 9], ['ret', 13])
     assert.ok(ui.find('Contrôles en attente') && ui.rgb.includes(0x87460a) && !ui.rgb.includes(0xdaf6e7))
+  }
+)
+
+test(
+  'OVMF · generated content follows data and routes a click on the badge to its origin',
+  { timeout: 90000 },
+  async (t) => {
+    const { ui, keys, shot, capture, move, input } = await boot(t, 'generated', 0xe8eef4, 'usb')
+    assert.ok(ui.find('Brest') && ui.id('sample').focused)
+    await capture('station-before', await waitForFrame(shot, ui))
+    await keys('ret', 'ret')
+    ui.app.key(13)
+    ui.app.key(13)
+    assert.ok(ui.find('En service') && ui.rgb.includes(0x14825e))
+    await capture('station-after', await waitForFrame(shot, ui))
+    const { x, y } = ui.find('2')
+    await move(x + 8, y + 8)
+    ui.app.pointer(x + 8, y + 8, 0)
+    for (const down of [1, 0]) {
+      await input('mouse_button ' + down)
+      ui.app.pointer(x + 8, y + 8, down)
+    }
+    assert.ok(ui.find('3'))
+    // Move the hardware cursor off the label before comparing its pixels.
+    await move(520, 245)
+    ui.app.pointer(520, 245, 0)
+    await capture('station-click', await waitForFrame(shot, ui, { x: 520, y: 245 }))
+    await keys('tab', 'ret')
+    ui.app.key(9)
+    ui.app.key(13)
+    assert.ok(ui.find('0') && ui.rgb.includes(0xce7935))
+    await waitForFrame(shot, ui, { x: 520, y: 245 })
   }
 )
 

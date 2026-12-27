@@ -106,6 +106,7 @@ La référence des [styles](styles.md) donne les valeurs admises, les unités et
 | `position`, `left`, `right`, `top`, `bottom` | 🟡 | `static`, `relative`, `absolute`, `fixed` ou `sticky`, décalages entiers. |
 | `z-index` | 🟡 | Ordre entre frères, dialogues modaux prioritaires. |
 | `overflow`, `overflow-x`, `overflow-y` | ✅ | Découpage et [défilement sur les deux axes](table.md). |
+| `content` | 🟡 | [Chaînes, attributs et boîtes vides](generated.md) dans les pseudo-éléments. |
 | `visibility`, `pointer-events` | 🟡 | Visible ou caché, interactions activées ou neutralisées. |
 | `cursor` | ✅ | [Formes natives, image et point actif](input.md#souris-et-tactile). |
 | `list-style`, `list-style-type` | 🟡 | Marqueurs géométriques, lettres, nombres, chiffres romains ou aucun. |
@@ -151,7 +152,7 @@ Les règles restent locales à chaque composant. [Guide avec un thème interacti
 | `@media`, `@font-face`, `@keyframes` | 🟡 | Dimensions, rapport largeur/hauteur et orientation de la surface, alternatives séparées par une virgule, polices locales et animations. |
 | `:has` | 🟡 | [Relations entre éléments](relations.md), quatre combinateurs, 64 étapes par application, sans imbrication. |
 | `:in-range`, `:out-of-range`, `:placeholder-shown` | ✅ | [Bornes des champs et affichage de l’aide](relations.md#états-utiles). |
-| `::before`, `::after` | 🔴 | Pas de pseudo-éléments. |
+| `::before`, `::after` | 🟡 | [Contenu généré](generated.md) sur les boîtes et libellés, hors éléments remplacés et structures spécialisées. |
 
 ## Vue
 

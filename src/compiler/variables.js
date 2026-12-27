@@ -32,10 +32,23 @@ function decide(test, known) {
   const opposite = '!(' + test + ')'
   if (known.has(opposite)) return !known.get(opposite)
 }
+// A quoted caption such as "var(--label)" is literal CSS text.
+function variableStart(raw) {
+  let quote = ''
+  for (let i = 0; i < raw.length; i++) {
+    const c = raw[i]
+    if (c === '\\') i++
+    else if (quote) {
+      if (c === quote) quote = ''
+    } else if (c === "'" || c === '"') quote = c
+    else if (raw.startsWith('var(', i)) return i
+  }
+  return -1
+}
 function resolve(raw, vars, known, fail, chain = [], budget = { remaining: 64 }) {
   if (chain.length > 16 || raw.length > 16384) fail('CSS variable expansion is too large.')
   let result = raw
-  for (let start = result.indexOf('var('); start >= 0; start = result.indexOf('var(')) {
+  for (let start = variableStart(result); start >= 0; start = variableStart(result)) {
     if (--budget.remaining < 0) fail('Too many var() substitutions.')
     const { key, end, fallback } = parseCall(result, start, fail)
     if (chain.includes(key)) fail('Circular CSS variable ' + key + '.')

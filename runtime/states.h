@@ -153,7 +153,13 @@ static int css_capture(void) {
         }
         if (n->role == ROLE_FORM) flags |= form_errors(i) ? CSS_INVALID : CSS_VALID;
         if (n->state && n->state->open) flags |= CSS_OPEN;
-        if (n->end == i + 1 && (!n->font || !pool[n->start] || n->kind == INPUT)) flags |= CSS_EMPTY;
+        int first = i + 1;
+#if USE_GENERATED
+        // CSS-generated content never makes an empty element nonempty.
+        while (first < n->end && nodes[first].generated)
+            first = nodes[first].end;
+#endif
+        if (n->end == first && (!n->font || !pool[n->start] || n->kind == INPUT)) flags |= CSS_EMPTY;
         CssState *s = css_state + i;
 #if USE_STRUCTURAL
         if (n->parent >= 0 && n->css_type) {

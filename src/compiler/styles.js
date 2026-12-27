@@ -76,12 +76,13 @@ export function defaults(kind, root, tag, type) {
   if (type === 'range') Object.assign(fields, { px: 0, py: 0, bg: 0x1000000, border: 0 })
   return fields
 }
-export function declarations(nodes, error) {
+export function declarations(nodes, error, generated = false) {
   const values = []
   for (const d of nodes) {
     if (d.type === 'comment') continue
     const fail = (m) => error(d, m)
     if (d.type !== 'decl') fail('Use one CSS declaration per property.')
+    if (d.prop === 'content' && !generated) fail('Use content only with ::before or ::after.')
     const custom = d.prop.startsWith('--')
     const fields = custom || d.value.includes('var(') ? null : declaration(d.prop, d.value, fail)
     values.push({ prop: d.prop, raw: d.value, important: d.important, fields, custom, fail })
@@ -134,9 +135,13 @@ export function parseStyles(source, component, build) {
         continue
       }
       if (rule.type !== 'rule') error('Use CSS selectors or @media rules.')
-      const values = declarations(rule.nodes, (d, m) => fail(at(d.source.start), m))
-      for (const name of rule.selectors)
-        rules.push({ ...registerSelector(name, component, build, error), values, query })
+      const selectors = rule.selectors.map((name) => registerSelector(name, component, build, error))
+      const values = declarations(
+        rule.nodes,
+        (d, m) => fail(at(d.source.start), m),
+        selectors.every((s) => s.generated)
+      )
+      for (const selector of selectors) rules.push({ ...selector, values, query })
       if (rules.length > 4096) error('Use at most 4096 CSS selectors per sheet.')
     }
   }

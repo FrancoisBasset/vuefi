@@ -91,6 +91,7 @@ test('each supported CSS property has a working example value and a compatibilit
   }
   for (const v of ['top', 'bottom'])
     for (const h of ['left', 'right']) check('4px', 'border-' + v + '-' + h + '-radius')
+  check('"Note " attr(data-n)', 'content')
   check('block', 'display')
   check('border-box', 'box-sizing')
   check('16 / 9', 'aspect-ratio')

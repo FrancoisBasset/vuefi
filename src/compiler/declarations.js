@@ -1,3 +1,4 @@
+import { parseContent } from './content.js'
 import { borderDeclaration } from './borders.js'
 import { gridDeclaration } from './grid.js'
 import { motionDeclaration } from './motion.js'
@@ -68,6 +69,7 @@ function gradient(value, fail) {
   }
 }
 export function declaration(prop, raw, fail) {
+  if (prop === 'content') return { content: parseContent(raw, fail) }
   const value = raw.trim().toLowerCase()
   if (prop.startsWith('grid-')) return gridDeclaration(prop, value, fail, parts)
   function invalid(expected) {

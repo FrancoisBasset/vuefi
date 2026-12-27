@@ -10,6 +10,7 @@ import { declaration } from './declarations.js'
 import { expr, expect, truth } from './expressions.js'
 import { picture } from './images.js'
 import { alphabet } from './font.js'
+import { emitContent } from './content.js'
 
 import { resolveDeclarations } from './variables.js'
 
@@ -79,6 +80,7 @@ const dimensions = new Map(
 )
 function boundDeclaration(ctx, prop, value, when, entries) {
   const fail = (m) => ctx.source.fail(value, m)
+  if (prop === 'content') fail('Use content only with ::before or ::after.')
   function put(fields) {
     entries.push({ fields, when, fail })
   }
@@ -254,16 +256,41 @@ function boundStyles(ctx, n, when, entries) {
       )
   }
 }
-export function cascade(ctx, el, a, node, kind, inherited, root, type) {
-  const { source, build } = ctx
-  function takeAll(name) {
-    const attrs = [...a.rest].filter((p) => attrName(p) === name)
-    for (const p of attrs) a.rest.delete(p)
-    return attrs
+// Match the originating element just once. A pseudo-element uses the same
+// state guards but has its own cascade and inherited custom properties.
+function takeAll(a, name) {
+  const attrs = [...a.rest].filter((p) => attrName(p) === name)
+  for (const p of attrs) a.rest.delete(p)
+  return attrs
+}
+export function matchStyles(ctx, el, a, node, container) {
+  const cssParent = descriptor(ctx, el, node, takeAll(a, 'class'))
+  const rules = { cssParent, entries: [], before: [], after: [] }
+  if (el.implicit) return rules
+  for (const rule of ctx.source.rules) {
+    let when = matchSelector(rule.terms, cssParent)
+    if (when === '0') continue
+    if (rule.generated && !container) {
+      if (rule.terms.at(-1).tests.some((t) => t.kind === 'tag'))
+        ctx.source.fail(
+          el,
+          `<${el.tag}> cannot contain ::${rule.generated}. Apply generated content to a wrapper.`
+        )
+      continue
+    }
+    if (rule.query) when = condition(when, rule.query)
+    const entries = rules[rule.generated ?? 'entries']
+    for (const value of rule.values) entries.push({ ...value, when })
   }
-  const cssParent = descriptor(ctx, el, node, takeAll('class'))
+  for (const name of ['before', 'after'])
+    if (!rules[name].some((d) => d.prop === 'content' && d.fields?.content !== null)) rules[name] = []
+  return rules
+}
+
+export function cascade(ctx, el, a, node, kind, inherited, root, type, rules) {
+  const { source } = ctx
+  const { cssParent, entries } = rules
   recordSelectors(cssParent)
-  const entries = []
   const tag = el.styleTag || el.tag
   const base = defaults(kind, root, tag, type)
   // Dim controls on their actual surface. A CSS opacity overrides this
@@ -271,20 +298,14 @@ export function cascade(ctx, el, a, node, kind, inherited, root, type) {
   // A rich option is part of the select and has its own popup renderer.
   if (['button', 'input', 'select', 'textarea'].includes(tag)) base.opacity = `(${node}->disabled?145:255)`
   if (el.formula) Object.assign(base, el.formula.styles)
-  if (kind === 'BUTTON') base.hover_bg = 0xe4e4e4
+  if (kind === 'BUTTON' || tag === 'button') base.hover_bg = 0xe4e4e4
   if ('px' in base) base.pr = base.px
   if ('py' in base) base.pb = base.py
   if ('gap' in base) {
     base.row_gap = base.col_gap = base.gap
     delete base.gap
   }
-  for (const rule of source.rules) {
-    let when = matchSelector(rule.terms, cssParent)
-    if (when === '0') continue
-    if (rule.query) when = condition(when, rule.query)
-    for (const value of rule.values) entries.push({ ...value, when })
-  }
-  for (const style of takeAll('style')) {
+  for (const style of takeAll(a, 'style')) {
     if (style.type === 6) {
       if (!style.value) source.fail(style, 'Provide style declarations.')
       entries.push(
@@ -292,10 +313,67 @@ export function cascade(ctx, el, a, node, kind, inherited, root, type) {
       )
     } else boundStyles(ctx, source.expr(style.exp), '1', entries)
   }
+  const fonts = applyStyles(ctx, el, node, kind, inherited, base, resolved(entries, cssParent.variables))
+  return { fonts, cssParent }
+}
+
+function resolved(entries, variables) {
   entries.sort((a, b) => Number(!!a.important) - Number(!!b.important))
+  return [...resolveDeclarations(entries, variables)]
+}
+
+export function generatedNode(ctx, entries, inherited) {
+  if (!entries.length) return
+  const { cssParent: origin, build, source, loop } = ctx
+  const { el, node: parent } = origin
+  const resolvedRules = resolved(entries, new Map(origin.variables))
+  const options = []
+  for (const d of resolvedRules) {
+    if (d.prop !== 'content') continue
+    if (d.when === '1') options.length = 0
+    options.push({
+      when: d.when,
+      fail: d.fail,
+      parts: (d.fields || declaration(d.prop, d.raw, d.fail)).content
+    })
+  }
+  if (!options.some((o) => o.parts)) return
+  if (++build.elements > 2048) source.fail(el, 'Too many generated and expanded elements.')
+  build.features.add('GENERATED')
+  build.nodes += build.occurrences(loop)
+  const node = build.id('pseudo'),
+    choice = build.id('content')
+  build.view.push(`{int ${choice}=0;`)
+  for (const [i, opt] of options.entries())
+    build.view.push(`if(${opt.when})${choice}=${opt.parts ? i + 1 : 0};`)
+  build.view.push(
+    `if(${choice}){ Node *${node}=begin_node(LABEL,${parent},${build.elements},${loop || 0});if(fault)return;`
+  )
+  const fonts = applyStyles(
+    ctx,
+    el,
+    node,
+    'LABEL',
+    inherited,
+    {},
+    resolvedRules.filter((d) => d.prop !== 'content')
+  )
+  build.view.push(`${node}->phrasing=1;${node}->generated=1;${node}->s.inert=1;`)
+  for (const [i, opt] of options.entries()) {
+    if (!opt.parts) continue
+    build.view.push(`if(${choice}==${i + 1}){`)
+    emitContent(ctx, origin, opt.parts, fonts, opt.fail)
+    build.view.push('}')
+  }
+  build.view.push(`end_node(${node});}}`)
+}
+
+function applyStyles(ctx, el, node, kind, inherited, base, declarations) {
+  const { source, build } = ctx
+  const button = base.hover_bg !== undefined
   const layers = [{ fields: base, when: '1' }]
   const edges = new Set()
-  for (const d of resolveDeclarations(entries, cssParent.variables)) {
+  for (const d of declarations) {
     let fields = d.fields || declaration(d.prop, d.raw, d.fail)
     fields = resetEdges(fields, edges)
     if (fields.family?.type === 'family')
@@ -303,11 +381,11 @@ export function cascade(ctx, el, a, node, kind, inherited, root, type) {
     const last = layers.at(-1)
     if (last.when === d.when) {
       Object.assign(last.fields, fields)
-      if (kind === 'BUTTON' && ('bg' in fields || fields.gradient || fields.wallpaper))
+      if (button && ('bg' in fields || fields.gradient || fields.wallpaper))
         last.fields.hover_bg = 'TRANSPARENT'
     } else {
       const layer = { when: d.when, fields: { ...fields } }
-      if (kind === 'BUTTON' && ('bg' in fields || fields.gradient || fields.wallpaper))
+      if (button && ('bg' in fields || fields.gradient || fields.wallpaper))
         layer.fields.hover_bg = 'TRANSPARENT'
       layers.push(layer)
     }
@@ -404,5 +482,5 @@ export function cascade(ctx, el, a, node, kind, inherited, root, type) {
     if (layers.some((l) => l.fields.casing) && build.fonts.has(key))
       for (const c of alphabet) build.fonts.get(key).add(c)
   }
-  return { fonts: [...fonts], cssParent }
+  return [...fonts]
 }

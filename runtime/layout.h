@@ -207,6 +207,9 @@ typedef struct {
     Text id, name, title, aria, aria_role, value, target, lang, drag_value;
     int fx, fy, extent, inner_scroll, alpha;
     int line_end, line_size, phrasing;
+#if USE_GENERATED
+    int generated;
+#endif
 #if USE_DIRECTION
     int direction, resolved;
 #endif

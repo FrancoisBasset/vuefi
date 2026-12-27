@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.42.0 · Generated content
+
+- Style `::before` and `::after` with a separate cascade, variables and native layout. Combine escaped strings, `attr()` and reactive data attributes. Use `content: ""` for shapes or backgrounds.
+- Keep generated content outside structural and relational selector counts, focus order and event targeting. Anonymous text fragments inherit styles without matching explicit span selectors.
+- Use the same [weather station](docs/generated.md) in the preview and on the bootable image. Check that clicking a generated count reaches the source button.
+
 ## 0.41.0 · GIFs from disk
 
 - Open a GIF directly from a firmware volume with `<img :file="path">`. Preserve transparency, patch disposal, interlacing, per-frame delays and finite loops. Read from a 64 KiB window and drop the reader when the picture is removed.

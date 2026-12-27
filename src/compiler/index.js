@@ -158,6 +158,7 @@ export function compile(project, { check = false } = {}) {
     'MOTION',
     'COMPOSITE',
     'PSEUDO',
+    'GENERATED',
     'SIBLINGS',
     'STRUCTURAL',
     'RELATIONS',

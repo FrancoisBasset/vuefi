@@ -11,7 +11,7 @@ import { animatedImage, embedded } from './embedded.js'
 import { alphabet } from './font.js'
 import { expr, num, scalar, str, truth } from './expressions.js'
 import { setup } from './script.js'
-import { cascade } from './cascade.js'
+import { cascade, matchStyles, generatedNode } from './cascade.js'
 import { defaultFont } from './styles.js'
 import { compileMedia } from './media.js'
 import { attributes, common } from './attributes.js'
@@ -212,7 +212,42 @@ function element(ctx, el, parent, inherited, depth) {
   if (!kind) source.fail(el, `Unsupported <${el.tag}>. Use a native tag or import a .vue component.`)
   if (el.tag === 'input') kind = inputKind(ctx, el)
   const children = el.tag === 'picture' ? pictureChildren(ctx, el) : el.children.filter((c) => c.type !== 3)
-  const nested = children.some((c) => c.type === 1)
+  const a = attributes(ctx, el)
+  const node = build.id('node')
+  const container =
+    !el.choice &&
+    !el.formula &&
+    !external &&
+    ['BOX', 'LABEL', 'BUTTON', 'TITLE', 'SUBTITLE'].includes(kind) &&
+    ![
+      'input',
+      'area',
+      'br',
+      'wbr',
+      'hr',
+      'col',
+      'colgroup',
+      'ruby',
+      'rt',
+      'rp',
+      'table',
+      'thead',
+      'tbody',
+      'tfoot',
+      'tr',
+      'picture'
+    ].includes(el.tag)
+  const styles = matchStyles(ctx, el, a, node, container)
+  const decorated = styles.before.length || styles.after.length
+  if (decorated) {
+    const content = el.props.find((p) => p.rawName === 'v-text')
+    if (content) {
+      a.rest.delete(content)
+      if (children.length) source.fail(content, 'Choose v-text or child content.')
+      children.push({ type: 5, content: content.exp, loc: content.loc })
+    }
+  }
+  const nested = decorated || children.some((c) => c.type === 1)
   if (
     !external &&
     kind === 'BOX' &&
@@ -221,8 +256,6 @@ function element(ctx, el, parent, inherited, depth) {
   )
     kind = 'LABEL'
   if (['LABEL', 'BUTTON', 'TITLE', 'SUBTITLE'].includes(kind) && nested) kind = 'BOX'
-  const a = attributes(ctx, el)
-  const node = build.id('node')
   build.nodes += build.occurrences(ctx.loop)
   build.view.push(
     `{Node *${node}=begin_node(${kind},${parent || 0},${build.elements},${ctx.loop || 0});if(fault)return;`
@@ -243,8 +276,12 @@ function element(ctx, el, parent, inherited, depth) {
     kind,
     inherited,
     !parent,
-    el.tag === 'input' ? inputType(ctx, el) : ''
+    el.tag === 'input' ? inputType(ctx, el) : '',
+    styles
   )
+  // Text runs, including those wrapped to make room for a pseudo-element,
+  // dispatch to the element which owns them.
+  if (el.implicit) build.view.push(`${node}->s.inert=1;`)
   if (el.transition) build.view.push(`if(!${el.transition.id}.show)${node}->s.inert=1;`)
   ctx = { ...ctx, cssParent }
   semantics(ctx, el, a, node, kind, flow)
@@ -278,7 +315,9 @@ function element(ctx, el, parent, inherited, depth) {
         loc: el.loc
       })
     }
+    generatedNode(ctx, styles.before, fonts)
     siblings({ ...ctx, preserve, phrased: flow && !el.choice }, list, node, fonts, depth + 1)
+    generatedNode(ctx, styles.after, fonts)
   } else if (kind === 'BUTTON' && el.tag === 'input') {
     const type = inputType(ctx, el)
     const value = a.get(

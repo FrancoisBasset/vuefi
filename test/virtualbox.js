@@ -186,7 +186,7 @@ async function verifySignal(t, vm, adapter) {
   }
 }
 
-test('VirtualBox · media, paths and stereo capture', { timeout: 240000 }, async (t) => {
+test('VirtualBox · media, paths and stereo capture', { timeout: 420000 }, async (t) => {
   // A single profile must outlive both guests. VBoxSVC may remain alive
   // between two invocations of VBoxManage.
   const dir = await scratch(t)
@@ -415,6 +415,30 @@ test('VirtualBox · media, paths and stereo capture', { timeout: 240000 }, async
     }
   })
 
+  await t.test('compare CSS-generated labels, signal and counter', async (t) => {
+    const project = path.join(dir, 'station')
+    await fs.mkdir(project)
+    await makeRecipe(project, 'generated')
+    const { iso } = await build(project)
+    const vm = await virtualMachine(path.join(dir, 'station-vm'), iso, 'hda', profile)
+    try {
+      const first = await vm.waitFor((f) => pixel(f, 0, 0) === 0xe8eef4, 'station ISO', 30000)
+      const ui = await preview(project, first.width, first.height)
+      const matches = comparePanels(ui, ['station'])
+      await vm.waitFor(matches, 'empty counter')
+      await vm.key('1c', '9c', '1c', '9c')
+      ui.app.key(13)
+      ui.app.key(13)
+      assert.ok(ui.find('2') && ui.find('En service'))
+      await vm.waitFor(matches, 'green signal')
+      await vm.key('0f', '8f', '1c', '9c')
+      ui.app.key(9)
+      ui.app.key(13)
+      await vm.waitFor(matches, 'reset counter')
+    } finally {
+      await vm.close()
+    }
+  })
   await t.test('compare merged and separate borders across a changing row group', async (t) => {
     const project = path.join(dir, 'timetable')
     await fs.mkdir(project)

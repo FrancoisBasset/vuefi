@@ -75,7 +75,8 @@ export function selector(raw, fail, depth = 0, insideHas = false) {
   const terms = []
   let score = 0,
     rest = raw.trim(),
-    relation = ''
+    relation = '',
+    generated
   if (!rest || rest.length > 1024 || depth > 5) invalid()
   while (rest) {
     const tests = []
@@ -93,6 +94,12 @@ export function selector(raw, fail, depth = 0, insideHas = false) {
         score += m[1] === '#' ? 10000 : 100
         tests.push({ kind: m[1] === '#' ? 'id' : 'class', name: m[2] })
       } else if (rest.startsWith(':')) {
+        if (depth === 0 && (rest === '::before' || rest === '::after')) {
+          generated = rest.slice(2)
+          score++
+          rest = ''
+          break
+        }
         const { size, name, arg } = pseudo(rest, invalid)
         if (['is', 'not', 'where'].includes(name)) {
           if (!arg || /,\s*$/.test(arg)) invalid()
@@ -132,7 +139,7 @@ export function selector(raw, fail, depth = 0, insideHas = false) {
       } else invalid()
       rest = rest.slice(m[0].length)
     }
-    if (!first && !tests.length) invalid()
+    if (!first && !tests.length && !generated) invalid()
     terms.push({ tests, relation })
     if (terms.length > 12) invalid()
     if (!rest) break
@@ -142,7 +149,7 @@ export function selector(raw, fail, depth = 0, insideHas = false) {
     if (direct) rest = rest.slice(1).trimStart()
     if (!rest) invalid()
   }
-  return { terms, score }
+  return { terms, score, generated }
 }
 
 // Each step of a relative path gets one consecutive bit. Its suffix, if
