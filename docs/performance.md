@@ -128,3 +128,19 @@ Trois exécutions alternées par variante sur le même poste, sous QEMU TCG avec
 | SVG et Canvas seuls | — | — | 4,33 puis 3,02 ms |
 
 Les deux variantes indiquaient 191 Mio disponibles au démarrage. Il s’agit du relevé initial, avant l’activation du groupe. La [réserve de composition](opacity.md) est ensuite dimensionnée à la demande. Les essais natifs couvrent les 256 niveaux d’opacité, les lignes non alignées, la conservation de la surface parente quand la réserve grandit et les refus d’allocation. Les temps dépendent du processeur, du contenu, de la taille des surfaces et du firmware.
+
+## Rechargement de l’aperçu
+
+Exécutez `npm run benchmark:dev` pour quatre projets ou `npm run benchmark:dev -- --all` pour les 25 modèles. Le [test](../test/reload.js) crée un dossier temporaire par projet. Il modifie la première couleur de fond cinq fois après le démarrage. Il contrôle ensuite les pixels, le texte et les positions à 800 × 600 et à 1280 × 800, à trois instants. Sur les 25 modèles, la mise à jour en place et le module lié avec le cache ont donné le même résultat qu’une compilation complète.
+
+Mesures sur Linux x64 avec Node 24, la chaîne native du paquet et FFmpeg. Chaque temps va de l’appel au compilateur jusqu’à la validation du module WebAssembly. Le relevé exclut la détection des fichiers, le réseau local et l’affichage. La colonne **Retouche** donne la médiane des cinq essais. La colonne **Sans cache** reprend la dernière couleur avec une compilation indépendante.
+
+| Projet | Démarrage | Retouche | Sans cache | Table transmise | Code et médias conservés |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `counter` | 1424 ms | 31 ms | 1274 ms | 604 o | 526 Kio |
+| `audio` | 2449 ms | 52 ms | 2294 ms | 868 o | 10259 Kio |
+| `cinema` | 2072 ms | 60 ms | 1963 ms | 524 o | 7191 Kio |
+| `studio` | 4822 ms | 66 ms | 4591 ms | 2536 o | 16761 Kio |
+| `library` | 7058 ms | 67 ms | 6606 ms | 1692 o | 8535 Kio |
+
+La dernière colonne compte les blocs du fichier objet et les données de conversion conservées. Le processus utilise aussi de la mémoire pour le module courant, le compilateur et ses calculs temporaires. La première ouverture garde le coût de la compilation et de la conversion. Un autre profil vidéo, une police ou un changement du code généré peuvent nécessiter une nouvelle compilation. Les [caches du serveur](architecture.md#serveur-de-développement) ne sont jamais incorporés dans une application EFI.

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.44.0 · Faster live previews
+
+- Relink compatible scalar CSS edits with the existing preview code. Reuse unchanged media conversions across component edits. Both caches are local to the running server and bounded in memory.
+- Update the live style table in place. Keep the audio timeline, video frame, pointer focus, caret and Canvas intact during compatible edits.
+- Watch local fonts and VFM attachments. Check content and conversion settings before reusing a clip and reapply storage budgets. Keep the EFI build independent.
+- Use `npm run benchmark:dev -- --all` to compare each starter pixel by pixel with a fresh build at two resolutions.
+
 ## 0.43.0 · Group opacity
 
 - Blend the complete group once after drawing the background, children, text, images and video. Preserve coverage with nested groups, filters, keyframes and transforms. Experiment with the [route overlay](docs/opacity.md).

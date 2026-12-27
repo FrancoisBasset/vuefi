@@ -164,6 +164,15 @@ async function encodeJPEG(media, layout, save) {
   stream.end()
 }
 
+function checkBudget(size, remaining, max, jpeg, width) {
+  if (size > Math.min(max, remaining))
+    throw new Error(
+      max === limit
+        ? 'Embedded media exceeds 48 MiB per application. Use storage="external" or shorten the clip.'
+        : 'Converted media exceeds 256 MiB per application. Shorten the clip or reduce its dimensions.' +
+            (jpeg || !width ? '' : ' Try compression="jpeg" for detailed video.')
+    )
+}
 export async function convert(media, remaining = limit, max = limit) {
   const { input, width, height, audio, fps } = media
   const jpeg = width > 0 && media.compression === 'jpeg'
@@ -175,13 +184,7 @@ export async function convert(media, remaining = limit, max = limit) {
     samples = 0
   function add(data) {
     size += data.length
-    if (size > Math.min(max, remaining))
-      throw new Error(
-        max === limit
-          ? 'Embedded media exceeds 48 MiB per application. Use storage="external" or shorten the clip.'
-          : 'Converted media exceeds 256 MiB per application. Shorten the clip or reduce its dimensions.' +
-              (jpeg || !width ? '' : ' Try compression="jpeg" for detailed video.')
-      )
+    checkBudget(size, remaining, max, jpeg, width)
     chunks.push(data)
   }
   if (audio) {
@@ -299,7 +302,7 @@ export function peakIndex({ data, samples, offsets }, fps) {
   return pairs
 }
 
-export async function embedMedia(clips, dir, stage, storage, preview, attachments) {
+export async function embedMedia(clips, dir, stage, storage, preview, attachments, cache) {
   let header = '',
     embedded = 0,
     remaining = totalLimit
@@ -319,16 +322,18 @@ export async function embedMedia(clips, dir, stage, storage, preview, attachment
   )
   for (const media of order) {
     const { id, file, width, height, fps } = media
-    stage('Preparing ' + path.basename(file))
-    let clip
+    let clip = cache?.lookup(media.previewAsset)
+    stage((clip ? 'Reusing ' : 'Preparing ') + path.basename(file))
     const placement = mode(media)
     const required = placement === 'embedded'
     try {
-      clip = await convert(
-        media,
-        required ? Math.min(remaining, limit - embedded) : remaining,
-        required ? limit : totalLimit
-      )
+      const available = required ? Math.min(remaining, limit - embedded) : remaining
+      const max = required ? limit : totalLimit
+      if (clip) checkBudget(clip.data.length, available, max, clip.jpeg, width)
+      else {
+        clip = await convert(media, available, max)
+        cache?.remember(file, media.previewAsset, clip)
+      }
     } catch (e) {
       media.fail(e.message)
     }

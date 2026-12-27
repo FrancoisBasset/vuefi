@@ -36,7 +36,7 @@ cd my-first-app
 npx vuefi dev
 ```
 
-Without Git, use `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master` or `npm install ./vuefi-0.43.0.tgz` at the installation step. For an existing app, run `npm install -D FrancoisBasset/vuefi` inside the project and check `npx vuefi --version`.
+Without Git, use `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master` or `npm install ./vuefi-0.44.0.tgz` at the installation step. For an existing app, run `npm install -D FrancoisBasset/vuefi` inside the project and check `npx vuefi --version`.
 
 Open the URL printed in your terminal. Type your name and watch the heading change. The default [minimal starter](examples/minimal/App.vue) has no CSS. Try adding `<style>h1 { color: #234567; }</style>` and save. Compatible style edits keep the name you typed. Stop the server with Ctrl+C, or open a second terminal in the app directory.
 
@@ -90,6 +90,8 @@ const count = ref(0)
 | `vuefi media <file> [--quality hd] [--fps 30] [--compression jpeg]` | Convert an extra clip for a runtime file picker. Ordinary `src` files are converted automatically. |
 | `vuefi doctor` | Check Node, compiler and optional emulation tools. |
 | `vuefi help` | List commands, options and examples. |
+
+Try editing a background color in `App.vue`. Watch for `relinked` in the terminal when the preview can reuse its code. When the preview reads **Styles**, the film keeps playing, the focus stays in your input and your Canvas keeps its pixels. The dev server also reuses unchanged clips between edits. Check [reload times](docs/performance.md#rechargement-de-laperçu) with `npm run benchmark:dev` in a checkout.
 
 Tab or the arrows move focus. Enter or Space activates a button. Esc returns to the caller. Move the pointer over a button to see a hand, or over an input to see a text cursor. Use the wheel to scroll long views. The preview simulates firmware data and never boots another program.
 

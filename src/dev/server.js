@@ -3,6 +3,7 @@ import http from 'node:http'
 import path from 'node:path'
 import { once } from 'node:events'
 import { setTimeout as delay } from 'node:timers/promises'
+import { PreviewCache } from './cache.js'
 import { build } from '../build.js'
 
 const pages = new Map([
@@ -24,12 +25,12 @@ function fingerprint(root) {
       if (entry.isDirectory()) scan(file)
       else if (
         entry.isFile() &&
-        /\.(vue|html?|txt|css|svg|jpe?g|bmp|webp|png|mp4|mov|m4v|webm|mkv|avi|gif|wav|mp3|aac|m4a|ogg|ogv|oga|opus|flac|vtt)$/i.test(
+        /\.(vue|html?|txt|css|svg|jpe?g|bmp|webp|png|mp4|mov|m4v|webm|mkv|avi|gif|wav|mp3|aac|m4a|ogg|ogv|oga|opus|flac|vtt|vfm|ttf|otf|woff)$/i.test(
           file
         )
       ) {
-        const { mtimeMs, size, ino } = fs.statSync(file)
-        result.push([file, mtimeMs, size, ino])
+        const { mtimeNs, ctimeNs, size, ino } = fs.statSync(file, { bigint: true })
+        result.push([file, String(mtimeNs), String(ctimeNs), String(size), String(ino)])
       }
     }
   }
@@ -43,7 +44,11 @@ function fingerprint(root) {
 
 export async function serve(root, { port = 5173, autoPort = false, report = () => {} } = {}) {
   const clients = new Set()
+  const previewCache = new PreviewCache()
   let stateLayout,
+    styleCode,
+    styleTable,
+    edition = 0,
     epoch = 0
   let state = { phase: 'building' },
     wasm,
@@ -68,13 +73,29 @@ export async function serve(root, { port = 5173, autoPort = false, report = () =
       publish({ phase: 'building' })
       const start = performance.now()
       try {
-        const result = await build(root, { preview: true })
+        const hits = previewCache.media.hits
+        const result = await build(root, { preview: true, previewCache })
         if (stopped) return
         if (changes() || inputs !== last) continue
         wasm = result.data
+        // Compare with the last *published* code. A newer compile may
+        // already be cached even when an intermediate save was discarded.
+        if (styleCode !== result.styleCode) ++edition
+        styleCode = result.styleCode
+        styleTable = Buffer.alloc(4 * result.styleValues.length)
+        result.styleValues.forEach((v, i) => styleTable.writeInt32LE(v, 4 * i))
         if (!result.stateLayout || result.stateLayout !== stateLayout) ++epoch
         stateLayout = result.stateLayout
-        publish({ phase: 'ready', revision: ++revision, epoch, ms: Math.round(performance.now() - start) })
+        publish({
+          phase: 'ready',
+          revision: ++revision,
+          epoch,
+          edition,
+          styleBytes: styleTable.length,
+          relinked: result.relinked,
+          reused: previewCache.media.hits - hits,
+          ms: Math.round(performance.now() - start)
+        })
       } catch (error) {
         // An editor can truncate the file just as the compiler reads it.
         // Suppress a transient diagnostic if this save is still in progress.
@@ -105,7 +126,9 @@ export async function serve(root, { port = 5173, autoPort = false, report = () =
       res.write('retry: 1000\ndata: ' + JSON.stringify(state) + '\n\n')
       clients.add(res)
       res.on('close', () => clients.delete(res))
-    } else if (req.url === '/app.wasm' && wasm) {
+    } else if (req.url === `/styles.bin?v=${revision}` && styleTable?.length) {
+      res.writeHead(200, { 'Content-Type': 'application/octet-stream' }).end(styleTable)
+    } else if ((req.url === '/app.wasm' || req.url === `/app.wasm?v=${revision}`) && wasm) {
       res.writeHead(200, { 'Content-Type': 'application/wasm' }).end(wasm)
     } else if (pages.has(req.url)) {
       const [file, type] = pages.get(req.url)
@@ -140,6 +163,7 @@ export async function serve(root, { port = 5173, autoPort = false, report = () =
     url: 'http://127.0.0.1:' + server.address().port,
     async close() {
       stopped = true
+      previewCache.close()
       clearInterval(timer)
       clearTimeout(settle)
       for (const res of clients) res.end()

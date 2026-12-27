@@ -64,10 +64,11 @@ export function inspectEFI(data) {
   return { bytes: data.length, entry: data.readUInt32LE(opt + 16) }
 }
 
-async function linkProject(project, preview, onStage, storage) {
+async function linkProject(project, preview, onStage, storage, previewCache) {
+  const mediaCache = previewCache?.media
   const target = preview ? 'wasm' : 'efi'
   onStage('Compiling components')
-  const program = compile(project)
+  const program = compile(project, { mediaCache, editable: !!previewCache })
   const tools = toolchain()
   const cwd = await fs.mkdtemp(path.join(os.tmpdir(), 'vuefi-'))
   const opts = {
@@ -95,9 +96,11 @@ async function linkProject(project, preview, onStage, storage) {
       onStage,
       storage,
       preview,
-      program.attachments
+      program.attachments,
+      mediaCache
     )
-    await fs.writeFile(path.join(cwd, 'assets.h'), program.assets + '\n' + media + (preview ? '' : metadata))
+    const header = program.assets + '\n' + media + (preview ? '' : metadata)
+    await fs.writeFile(path.join(cwd, 'assets.h'), header)
     onStage(preview ? 'Rendering preview' : 'Compiling x86-64 code')
     const flags = [
       program.clips.size || (preview && external.size) ? '-std=c23' : '-std=c11',
@@ -127,7 +130,18 @@ async function linkProject(project, preview, onStage, storage) {
     const machine = preview
       ? ['-target', tools.cc.length > 1 ? 'wasm32-freestanding' : 'wasm32-unknown-unknown', '-DPREVIEW=1']
       : ['-target', 'x86_64-windows-msvc', '-mno-red-zone', '-mno-stack-arg-probe']
-    await native(tools.cc, [...machine, ...flags, '-c', 'app.c', '-o', 'app.o'], opts)
+    const signature = previewCache?.signature(program, header, [...tools.cc, ...machine, ...flags], external)
+    const previous = await previewCache?.reuse(signature, cwd)
+    if (!previous) await native(tools.cc, [...machine, ...flags, '-c', 'app.c', '-o', 'app.o'], opts)
+    const styles = program.styleValues
+    if (styles?.length) {
+      await fs.writeFile(path.join(cwd, 'values.c'), `int vuefi_css[]={${styles.join(',')}};\n`)
+      await native(
+        tools.cc,
+        [...machine, '-ffreestanding', '-g0', '-O0', '-c', 'values.c', '-o', 'values.o'],
+        opts
+      )
+    }
     onStage(preview ? 'Linking preview' : 'Linking EFI Application')
     const link = preview
       ? ['--no-entry', '--export-memory', '--strip-all', '-o', 'app.wasm', 'app.o']
@@ -141,12 +155,21 @@ async function linkProject(project, preview, onStage, storage) {
           '/out:app.efi',
           'app.o'
         ]
+    if (styles?.length) link.push('values.o')
     await native(tools[target], link, opts)
     const data = await fs.readFile(path.join(cwd, 'app.' + target))
     if (preview) {
       if (!WebAssembly.validate(data)) throw new Error('Invalid WebAssembly preview.')
     } else inspectEFI(data)
-    return { data, files: program.files, stateLayout: program.stateLayout, audio: program.audio, external }
+    if (previewCache && !previous) await previewCache.remember(signature, cwd)
+    return {
+      data,
+      ...(previewCache ? { styleCode: signature, styleValues: styles, relinked: !!previous } : {}),
+      files: program.files,
+      stateLayout: program.stateLayout,
+      audio: program.audio,
+      external
+    }
   } finally {
     await fs.rm(cwd, { force: true, recursive: true })
   }
@@ -201,11 +224,25 @@ async function save(project, file, data) {
 
 export async function build(
   project,
-  { preview = false, write = !preview, iso = true, onStage = () => {}, include = [], mediaStorage } = {}
+  {
+    preview = false,
+    write = !preview,
+    iso = true,
+    onStage = () => {},
+    include = [],
+    mediaStorage,
+    previewCache
+  } = {}
 ) {
   if (mediaStorage !== undefined && !['auto', 'embedded', 'external'].includes(mediaStorage))
     throw new Error('Choose --media-storage auto, embedded or external.')
-  const { external, ...main } = await linkProject(project, preview, onStage, mediaStorage)
+  const { external, ...main } = await linkProject(
+    project,
+    preview,
+    onStage,
+    mediaStorage,
+    preview ? previewCache : undefined
+  )
   const assets = []
   const outputs = []
   if (write && !preview) {

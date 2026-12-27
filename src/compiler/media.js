@@ -227,7 +227,9 @@ function clip(ctx, src, video, storage, options, waveform) {
   if (build.clips.has(key)) return use(build.clips.get(key))
   const fail = (message) => source.fail(src, message)
   try {
-    const info = identify(file, video, options)
+    const info = build.mediaCache
+      ? build.mediaCache.probe(file, video, options, identify)
+      : identify(file, video, options)
     const id = build.id('clip')
     if (!video && !info.audio) fail('This file has no audio stream.')
     if (info.audio) build.features.add('AUDIO')

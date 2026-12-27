@@ -18,7 +18,7 @@ npm install FrancoisBasset/vuefi
 npx vuefi doctor
 ```
 
-La commande courte utilise Git. Sans Git, remplacez la ligne d’installation par `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master`. Si vous avez déjà l’archive, utilisez `npm install ./vuefi-0.43.0.tgz`, en adaptant son chemin. Avec un clone Git, utilisez `npm ci` à la racine du dépôt puis `npm run dev` pour ouvrir le serveur de l’exemple compteur, ou `node bin/vuefi.js help` pour voir toutes les commandes.
+La commande courte utilise Git. Sans Git, remplacez la ligne d’installation par `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master`. Si vous avez déjà l’archive, utilisez `npm install ./vuefi-0.44.0.tgz`, en adaptant son chemin. Avec un clone Git, utilisez `npm ci` à la racine du dépôt puis `npm run dev` pour ouvrir le serveur de l’exemple compteur, ou `node bin/vuefi.js help` pour voir toutes les commandes.
 
 **Projet existant.** Dans le dossier de votre `App.vue`, exécutez `npm install -D FrancoisBasset/vuefi` puis `npx vuefi --version`. La version 0.3.0 apporte la [sensibilité adaptative de la souris](uefi.md#souris-et-pavé-tactile) et modifie les [styles par défaut](syntax.md#styles). Vérifiez l’aperçu, en particulier le contraste des textes sur les fonds sombres, puis relancez `npx vuefi build`.
 
@@ -52,7 +52,9 @@ h1 { color: #234567; }
 
 La CLI surveille les composants, documents, feuilles de style et ressources locales du projet. Le navigateur exécute une version WebAssembly du rendu natif. Le bouton **Restart** réinitialise l’état. Le menu des résolutions fait varier la taille de l’écran virtuel. Placez le focus dans l’aperçu pour taper, utilisez Maj+Tab pour revenir aux commandes du navigateur.
 
-Lors d’une modification compatible du style ou du texte, VueFI recopie les valeurs des `ref`. Le script, les instances ou les références qui changent provoquent un redémarrage. Les applications qui lisent un répertoire repartent toujours à la racine au rechargement. Une erreur affiche son emplacement dans le terminal et dans l’aperçu. Corrigez-la et enregistrez de nouveau. Même après une erreur de compilation, la dernière valeur des références est rétablie si le composant corrigé reste compatible.
+Modifiez ensuite `#234567` dans le même bloc. La mention `relinked` dans le terminal indique que VueFI a réutilisé le code compilé. Si l’aperçu indique **Styles**, le serveur n’envoie que les valeurs de style à l’application en cours. Vous conservez le point de lecture, le focus et les pixels du Canvas. Sur les modèles vidéo et audio, `cached clips` indique combien de conversions ont pu être évitées. Une modification de la logique reconstruit le code et peut conserver les conversions. Les changements de polices et de fichiers VFM déclenchent eux aussi un rechargement. Le cache disparaît avec le serveur. `vuefi build` repart toujours des sources.
+
+Lors d’une modification compatible du style ou du texte, VueFI recopie les valeurs des `ref`. Le script, les instances ou les références qui changent provoquent un redémarrage. Les applications qui lisent un répertoire repartent à la racine si l’application est remplacée. Une retouche effectuant uniquement une mise à jour des styles conserve le répertoire. Une erreur affiche son emplacement dans le terminal et dans l’aperçu. Corrigez-la et enregistrez de nouveau. Même après une erreur de compilation, la dernière valeur des références est rétablie si le composant corrigé reste compatible.
 
 ## 4. Écrire une application à deux vues
 

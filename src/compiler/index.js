@@ -39,7 +39,7 @@ function textCapacity(build, entry) {
   }
   return (limit + 4) & ~3
 }
-export function compile(project, { check = false } = {}) {
+export function compile(project, { check = false, mediaCache, editable = false } = {}) {
   let root
   try {
     root = fs.realpathSync(project)
@@ -71,6 +71,8 @@ export function compile(project, { check = false } = {}) {
     watchInit: [],
     assets: [],
     clips: new Map(),
+    mediaCache,
+    styleValues: editable ? [] : null,
     attachments: new Map(),
     dependencies: new Set(),
     players: 0,
@@ -223,6 +225,13 @@ export function compile(project, { check = false } = {}) {
       '#include "vector.h"',
       '#include "events.h"',
       '#include "platform.h"',
+      ...(build.styleValues?.length
+        ? [
+            'extern int vuefi_css[];',
+            'EXPORT(style_bytes) int style_bytes(void) { return ' + build.styleValues.length + ' * 4; }',
+            'EXPORT(style_table) int *style_table(void) { return vuefi_css; }'
+          ]
+        : []),
       ...build.globals,
       '#ifdef PREVIEW',
       'static const Binding bindings[] = {',
@@ -263,6 +272,7 @@ export function compile(project, { check = false } = {}) {
     body,
     assets: check ? null : fonts(build.fonts, build) + build.assets.join('\n'),
     clips: build.clips,
+    styleValues: build.styleValues,
     attachments: build.attachments,
     wuffs: build.bitmapCount > 0 || build.features.has('MJPEG'),
     mp3: build.features.has('MP3'),

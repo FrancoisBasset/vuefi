@@ -180,8 +180,14 @@ async function main() {
       autoPort: values.port === undefined,
       report(state) {
         if (state.phase === 'error') console.error('\n' + state.message + '\n  Waiting for an edit…')
-        if (state.phase === 'ready')
-          log(`  ${mint('✓')}  Preview ${state.revision}  ${dim(state.ms + ' ms')}`)
+        if (state.phase === 'ready') {
+          const note = state.reused
+            ? ` · ${state.reused} cached ${state.reused === 1 ? 'clip' : 'clips'}`
+            : ''
+          log(
+            `  ${mint('✓')}  Preview ${state.revision}  ${dim(state.ms + ' ms' + (state.relinked ? ' · relinked' : '') + note)}`
+          )
+        }
       }
     })
     log(

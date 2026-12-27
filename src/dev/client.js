@@ -1,12 +1,12 @@
 import { paintFrame } from './frames.js'
-import { snapshot, restore } from './state.js'
+import { snapshot, restore, applyStyles } from './state.js'
 
 const get = (id) => document.getElementById(id)
 const canvas = get('screen'),
   context = canvas.getContext('2d', { alpha: false })
 let app,
   frame,
-  bytes,
+  program,
   pixels,
   epoch,
   suspended = [],
@@ -128,11 +128,14 @@ function tick(step) {
     step
   )
 }
-async function restart(keep = false) {
-  if (!bytes) return
-  const id = ++generation
-  const { instance } = await WebAssembly.instantiate(bytes)
+async function restart(keep = false, next = program, id = ++generation) {
+  if (!next) return
+  const { instance } = await WebAssembly.instantiate(next.bytes)
   if (generation !== id) return
+  if (next.styles && !applyStyles(instance.exports, next.styles, false))
+    throw new Error('Invalid style update.')
+  program = next
+  epoch = next.epoch
   const saved = keep ? (app ? snapshot(app) : suspended) : []
   suspended = []
   cancelAnimationFrame(animation)
@@ -275,6 +278,8 @@ setInterval(() => {
 
 const events = new EventSource('/events')
 events.onerror = () => {
+  ++generation
+  if (program) program.edition = program.epoch = undefined
   epoch = undefined
   suspended = []
   status('Reconnecting')
@@ -287,18 +292,32 @@ events.onmessage = async (event) => {
     stopAudio()
     status('Check your code', 'error')
     if (app) suspended = snapshot(app)
-    app = bytes = null
+    app = program = null
     return message(update.message)
   }
   try {
-    const buffer = await (await fetch('/app.wasm')).arrayBuffer()
+    // Keep the frame clock, media decoders, form focus and Canvas memory
+    // running in place when only the style table changed.
+    if (app && program && update.styleBytes && program.edition === update.edition) {
+      const response = await fetch(`/styles.bin?v=${update.revision}`)
+      const table = response.ok ? await response.arrayBuffer() : null
+      if (generation !== id) return
+      if (table?.byteLength === update.styleBytes && applyStyles(app, table)) {
+        program.styles = table
+        epoch = program.epoch = update.epoch
+        status('Styles · ' + update.ms + ' ms', 'ready')
+        display()
+        return
+      }
+    }
+    const response = await fetch(`/app.wasm?v=${update.revision}`)
+    if (!response.ok) throw new Error('This preview has changed. Waiting for the next update.')
+    const bytes = await response.arrayBuffer()
     if (generation !== id) return
-    bytes = buffer
-    status('Live · ' + update.ms + ' ms', 'ready')
-    const compatible = epoch === update.epoch
-    epoch = update.epoch
-    await restart(compatible)
+    await restart(epoch === update.epoch, { bytes, epoch: update.epoch, edition: update.edition }, id)
+    if (generation === id) status('Live · ' + update.ms + ' ms', 'ready')
   } catch (e) {
+    if (generation !== id) return
     message(e.message)
     status('Error', 'error')
   }

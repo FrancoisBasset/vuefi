@@ -368,6 +368,34 @@ export function generatedNode(ctx, entries, inherited) {
   build.view.push(`end_node(${node});}}`)
 }
 
+// The live server can relink scalar CSS constants independently of code.
+// Keep pointers (including literal nulls) and computed expressions in C.
+const pointers = new Set([
+  'transition',
+  'animation',
+  'wallpaper',
+  'cursor_image',
+  'gradient',
+  'grid',
+  'grid_rows',
+  'auto_rows',
+  'auto_columns',
+  'areas'
+])
+function styleOperand(build, key, value) {
+  const values = build.styleValues
+  if (
+    !values ||
+    !Number.isInteger(value) ||
+    value < -2147483648 ||
+    value > 2147483647 ||
+    pointers.has(key) ||
+    values.length >= 65536
+  )
+    return value
+  const i = values.push(value) - 1
+  return `vuefi_css[${i}]`
+}
 function applyStyles(ctx, el, node, kind, inherited, base, declarations) {
   const { source, build } = ctx
   const button = base.hover_bg !== undefined
@@ -449,7 +477,7 @@ function applyStyles(ctx, el, node, kind, inherited, base, declarations) {
         value?.type === 'animation' || value?.type === 'transition'
           ? motionProgram(ctx, value, (m) => ctx.source.fail(el, m))
           : asset(ctx, value, el, node)
-      build.view.push(`${node}->s.${key}=${v};`)
+      build.view.push(`${node}->s.${key}=${styleOperand(build, key, v)};`)
     }
     if (when !== '1') build.view.push('}')
     if ('size' in fields || 'bold' in fields || 'family' in fields) {
