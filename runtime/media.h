@@ -76,7 +76,7 @@ static void media_event(Player *p, int kind) {
 #if USE_CAPTIONS
 #include "captions.h"
 #endif
-enum { NO_AUDIO = 1, FILE_MISSING, BAD_MEDIA, READ_FAILED, BAD_PATH, NO_SPACE, BAD_WAVE, BAD_MP3 };
+enum { NO_AUDIO = 1, FILE_MISSING, BAD_MEDIA, READ_FAILED, BAD_PATH, NO_SPACE, BAD_WAVE, BAD_MP3, BAD_AVI };
 static Text media_error(Player *p) {
     switch (p->error) {
     case NO_AUDIO:
@@ -88,13 +88,17 @@ static Text media_error(Player *p) {
         return L"Invalid VFM media";
     case BAD_WAVE:
         return L"Use PCM WAV (8 or 16 bit)";
+#if USE_FILE_VIDEO
+    case BAD_AVI:
+        return L"Use MJPEG AVI with optional PCM audio";
+#endif
     case BAD_PATH:
 #if USE_MP3
-        return p->video ? L"Use an absolute .vfm path" : L"Use a .wav, .mp3 or .vfm path";
+        return p->video ? L"Use an absolute .vfm or .avi path" : L"Use a .wav, .mp3 or .vfm path";
     case BAD_MP3:
         return L"Invalid or unsupported MP3";
 #else
-        return p->video ? L"Use an absolute .vfm path" : L"Use a .wav or .vfm path";
+        return p->video ? L"Use an absolute .vfm or .avi path" : L"Use a .wav or .vfm path";
 #endif
     case READ_FAILED:
         return L"Media read failed";
@@ -116,6 +120,9 @@ static Text media_error(Player *p) {
 static int media_period(Player *p) {
     const Clip *clip = p->clip;
 #if USE_STREAM
+#if USE_FILE_VIDEO
+    if (p->stream && p->stream->avi) return p->stream->avi->period;
+#endif
     if (p->stream && p->stream->source_rate != 48000) {
         Stream *s = p->stream;
         int frames = s->source_bytes / (s->channels * s->byte_width);
@@ -129,8 +136,25 @@ static void media_position(Player *p, int ms) {
     p->ms = clamp(ms, 0, p->duration);
     p->phase = min_i(p->period, p->ms * MEDIA_TICKS_MS);
 }
+static int media_rate(Player *p, int denominator) {
+    if (!p->clip || !p->clip->frames) return 0;
+#if USE_FILE_VIDEO
+    if (p->stream && p->stream->avi) {
+        const struct AviStream *a = p->stream->avi;
+        return denominator ? a->scale : a->rate;
+    }
+#endif
+    return denominator ? 1 : p->clip->fps;
+}
 static int media_frame(Player *p) {
     if (!p->clip || !p->clip->frames) return 0;
+#if USE_FILE_VIDEO
+    if (p->stream && p->stream->avi) {
+        const struct AviStream *a = p->stream->avi;
+        return min_i(p->clip->frames - 1,
+                     (int)((u64)p->phase * a->rate / ((u64)MEDIA_TICKS_SECOND * a->scale)));
+    }
+#endif
     return min_i(p->clip->frames - 1, (int)((u64)p->phase * p->clip->fps / MEDIA_TICKS_SECOND));
 }
 static void media_command(Player *p, int command, int value) {
@@ -358,7 +382,7 @@ static void audio_mix(short *out, int frames, int offset) {
             phase[i] = next;
             if (!p->playing || t < 0 || t >= p->period) continue;
 #if USE_STREAM
-            // A WAV or MP3 may have its own rate. Interpolate directly in
+            // A source file may have its own rate. Interpolate directly in
             // source coordinates, not through an intermediate 48 kHz pair.
             if (p->stream && p->stream->source_rate != 48000) {
                 u32 pair = stream_pair(p, t);

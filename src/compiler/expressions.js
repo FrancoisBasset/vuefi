@@ -119,6 +119,8 @@ function member(ctx, n) {
       return num(
         `(${object.code}.duration ? ${object.code}.bounds.${p === 'naturalWidth' ? 'width' : 'height'} : 0)`
       )
+    if (object.tag === 'video' && ['frameRateNumerator', 'frameRateDenominator'].includes(p))
+      return num(`media_rate(&${object.code},${Number(p === 'frameRateDenominator')})`)
     if (object.tag === 'video' && ['frameRate', 'currentFrame', 'frameCount'].includes(p)) {
       const player = object.code
       const value =

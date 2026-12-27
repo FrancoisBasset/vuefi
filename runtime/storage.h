@@ -213,11 +213,14 @@ static void reader_close(Reader *r) {
     r->handle = 0;
 }
 #if USE_STREAM
-static Stream *file_open(Player *p, Text path, int mp3, int *error) {
+static Stream *file_open(Player *p, Text path, int format, int *error) {
     void *buffer = 0;
     usize bytes = sizeof(Stream);
 #if USE_MP3
-    if (mp3) bytes += sizeof(struct Mp3Stream);
+    if (format == STREAM_MP3) bytes += sizeof(struct Mp3Stream);
+#endif
+#if USE_FILE_VIDEO
+    if (format == STREAM_AVI) bytes += sizeof(struct AviStream);
 #endif
     if (bs->alloc(2, bytes, &buffer)) {
         *error = NO_SPACE;
@@ -229,7 +232,10 @@ static Stream *file_open(Player *p, Text path, int mp3, int *error) {
         return 0;
     }
 #if USE_MP3
-    s->mp3 = mp3 ? (struct Mp3Stream *)(s + 1) : 0;
+    s->mp3 = format == STREAM_MP3 ? (struct Mp3Stream *)(s + 1) : 0;
+#endif
+#if USE_FILE_VIDEO
+    s->avi = format == STREAM_AVI ? (struct AviStream *)(s + 1) : 0;
 #endif
     return s;
 }

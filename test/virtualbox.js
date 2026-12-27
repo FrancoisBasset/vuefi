@@ -185,7 +185,7 @@ async function verifySignal(t, vm, adapter) {
   }
 }
 
-test('VirtualBox · media, paths and stereo capture', { timeout: 180000 }, async (t) => {
+test('VirtualBox · media, paths and stereo capture', { timeout: 240000 }, async (t) => {
   // A single profile must outlive both guests. VBoxSVC may remain alive
   // between two invocations of VBoxManage.
   const dir = await scratch(t)
@@ -193,21 +193,21 @@ test('VirtualBox · media, paths and stereo capture', { timeout: 180000 }, async
   await fs.mkdir(profile)
   await makeHD(dir)
   const { iso } = await build(dir, { mediaStorage: 'external' })
-  for (const [label, adapter] of [
+  for (const [label, adapter, file] of [
     ['hda', 'hda'],
     ['ac97', 'ac97'],
-    ['VFM3 / HDA', 'hda']
+    ['VFM3 / HDA', 'hda', 'jpeg'],
+    ['AVI / HDA', 'hda', 'avi']
   ])
     await t.test(label, async (t) => {
-      const jpeg = label.startsWith('VFM3')
       let image = iso
-      if (jpeg) {
-        const project = path.join(dir, 'jpeg')
+      if (file) {
+        const project = path.join(dir, file)
         await fs.mkdir(project)
-        await makeHD(project, 'jpeg')
+        await makeHD(project, file)
         image = (await build(project)).iso
       }
-      const vm = await virtualMachine(path.join(dir, jpeg ? 'jpeg-hda' : adapter), image, adapter, profile)
+      const vm = await virtualMachine(path.join(dir, file ? file + '-hda' : adapter), image, adapter, profile)
       const { key, screen, waitFor } = vm
       const color = (frame) => pixel(frame, 120, 110)
       try {
@@ -255,7 +255,7 @@ test('VirtualBox · media, paths and stereo capture', { timeout: 180000 }, async
       } finally {
         await vm.close()
       }
-      await verifySignal(t, vm, adapter)
+      await verifySignal(t, vm, label)
     })
 
   await t.test('short loop on a 44.1 kHz output', async (t) => {

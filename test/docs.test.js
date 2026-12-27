@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import { makeAvi } from './avi.js'
 import { build } from '../src/build.js'
 import { root, scratch, preview } from './support.js'
 
@@ -134,6 +135,17 @@ const recipes = {
   canvas(ui) {
     ui.click('Inverser')
   },
+  avi(ui) {
+    ui.tap('picker')
+    for (const code of [13, 100, 13]) ui.app.key(code)
+    assert.ok(ui.find('Image 1 sur 60'), ui.texts())
+    ui.app.key(9)
+    ui.app.key(32)
+    ui.app.advance(500)
+    assert.ok(ui.find('Image 15 sur 60'), ui.texts())
+    ui.click('Fermer le film')
+    assert.ok(!ui.texts().some((line) => line.startsWith('Image ')))
+  },
   media(ui) {
     if (ui.find('Inverser')) {
       assert.ok(ui.find('Premier canal · -100'))
@@ -171,6 +183,7 @@ test('all documented Vue components compile, including the two-file example', as
   for (const file of ['README.md', ...docs]) {
     const md = await fs.readFile(path.join(root, file), 'utf8')
     const dir = await scratch(t)
+    if (file === 'docs/avi.md') await makeAvi(dir, 'detail.avi', { audio: false })
     if (file === 'docs/media.md')
       await fs.cp(path.join(root, 'examples/cinema'), dir, {
         recursive: true,
@@ -196,7 +209,7 @@ test('all documented Vue components compile, including the two-file example', as
     }
   }
   assert.deepEqual(tested, new Set(Object.keys(recipes)))
-  assert.ok(total >= 41, 'Documentation unexpectedly lost a component example')
+  assert.ok(total >= 42, 'Documentation unexpectedly lost a component example')
 })
 
 test('repository documentation has no missing relative links', async () => {

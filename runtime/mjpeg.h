@@ -6,7 +6,7 @@
 // nearest-neighbor chroma upsampling and no full-frame work buffer.
 static int jpeg_frame(u16 *out, u32 width, u32 height, const u8 *ptr, u32 length) {
     static wuffs_jpeg__decoder decoder;
-    if (length < 4 || (length & 1) || ptr[0] != 255 || ptr[1] != 216) return 0;
+    if (length < 4 || ptr[0] != 255 || ptr[1] != 216) return 0;
     u32 end = length - (ptr[length - 1] == 0);
     if (ptr[end - 2] != 255 || ptr[end - 1] != 217) return 0;
     wuffs_base__status status = wuffs_jpeg__decoder__initialize(

@@ -12,6 +12,7 @@ import { build, inspectEFI } from '../src/build.js'
 import { example, scratch, simpleCounter, makeRecipe } from './support.js'
 import { gallery, buildGallery } from '../tools/gallery.js'
 import { makeFilm, makeHD, film, measuredTone } from './film.js'
+import { makeAvi } from './avi.js'
 import { makePlaylist } from './playlist.js'
 import { makeLoop } from './loops.js'
 import { makeMP3 } from './mp3.js'
@@ -27,10 +28,13 @@ async function boot(t, name, background, media = 'folder', pointing = 'tablet') 
     if (name !== 'film')
       await fs.writeFile(path.join(project, 'App.vue'), film.replace('<video ', '<video storage="external" '))
   } else if (name === 'hd') await makeHD(project)
-  else if (name === 'jpeg') await makeHD(project, 'jpeg')
+  else if (name === 'jpeg' || name === 'avi') await makeHD(project, name)
   else if (name === 'phrases') await makePhrases(project)
   else if (name === 'loop') await makeLoop(project)
-  else if (name === 'playlist') await makePlaylist(project)
+  else if (name === 'camera') {
+    await makeRecipe(project, 'avi')
+    await makeAvi(project, 'detail.avi', { audio: false })
+  } else if (name === 'playlist') await makePlaylist(project)
   else if (name === 'mp3') await makeMP3(project)
   else if (name === 'flex') await makeRecipe(project, name)
   else if (name === 'photos') await makePhotos(project)
@@ -508,8 +512,8 @@ for (const media of ['usb', 'cdrom']) {
   })
 }
 
-async function exerciseGallery({ keys, until, screen, ui }) {
-  sameFrame(screen, ui)
+async function exerciseGallery({ keys, until, shot, ui }) {
+  await waitForFrame(shot, ui)
   const backgrounds = [0xeef4f1, 0x0c101a, 0x101520, 0x171922, 0x0b1518, 0x101520, 0x19172a, 0x101725]
   for (const [index, color] of backgrounds.entries()) {
     await keys(String(index + 1))
@@ -1006,7 +1010,8 @@ test(
 
 for (const [kind, size, rate, target] of [
   ['hd', '1280 × 720', 30, '40/90'],
-  ['jpeg', '480 × 270', 24, '32/72']
+  ['jpeg', '480 × 270', 24, '32/72'],
+  ['avi', '480 × 270', 24, '32/72']
 ])
   test(
     `OVMF · ${kind} media on ISO uses indexed ${rate} fps images with matching seek and moving overlay`,
@@ -1041,15 +1046,19 @@ for (const [kind, size, rate, target] of [
       ui.app.key(99)
       const off = await waitForFrame(shot, ui)
       assert.equal(get(off, 400, 442), 0xff, 'disabled captions')
-      if (kind === 'jpeg') {
+      if (kind !== 'hd') {
         await keys('s')
-        await until((f) => get(f, 120, 110) === 0xff0000, 'VFM3 rewind')
+        await until((f) => get(f, 120, 110) === 0xff0000, kind + ' rewind')
         await keys('spc')
-        await until((f) => get(f, 120, 110) === 0xff, 'VFM3 scene change')
+        await until((f) => get(f, 120, 110) === 0xff, kind + ' scene change')
         await keys('spc')
-        await until((f) => f.rgb.includes(0xbbeedd), 'VFM3 pause')
+        await until((f) => f.rgb.includes(0xbbeedd), kind + ' pause')
         const wav = await sound()
-        for (const channel of [0, 1]) assert.ok(Math.abs(measuredTone(wav, channel) - 600) < 4)
+        for (const channel of [0, 1]) {
+          const hz = measuredTone(wav, channel)
+          assert.ok(Math.abs(hz - 600) < 4)
+          t.diagnostic(kind + ' channel ' + (channel + 1) + ' · ' + hz.toFixed(2) + ' Hz')
+        }
       }
     }
   )
@@ -1439,5 +1448,28 @@ test(
     assert.ok(ui.find('East · Ready 1300 ms · 50'))
     await sync('f4', 65550)
     assert.ok(ui.find('Mix · 3 loaded · 1 decks'))
+  }
+)
+
+test(
+  'OVMF · open a raw AVI from the file picker in the guide, seek and close it',
+  { timeout: 90000 },
+  async (t) => {
+    const { ui, keys, shot, capture } = await boot(t, 'camera', 0xffffff, 'usb')
+    await waitForFrame(shot, ui)
+    await keys('ret', 'ret', 'd', 'ret')
+    for (const key of [13, 13, 100, 13]) ui.app.key(key)
+    assert.ok(ui.find('Image 1 sur 60'), ui.texts())
+    await waitForFrame(shot, ui)
+    await keys('tab', 'right')
+    ui.app.key(9)
+    ui.app.key(65539)
+    assert.ok(ui.find('Image 6 sur 60'), ui.texts())
+    await capture('camera-seek', await waitForFrame(shot, ui))
+    await keys('tab', 'ret')
+    ui.app.key(9)
+    ui.app.key(13)
+    assert.ok(!ui.texts().some((line) => line.startsWith('Image ')))
+    await waitForFrame(shot, ui)
   }
 )

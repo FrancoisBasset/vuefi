@@ -132,6 +132,9 @@ static int read_frame(Player *p, int frame) {
         const u8 *ptr;
 #if USE_STREAM
         if (p->stream) {
+#if USE_FILE_VIDEO
+            if (p->stream->avi) length = p->stream->avi->sizes[index];
+#endif
             ptr = stream_frame(p->stream, start, length);
             if (!ptr) return 0;
         } else

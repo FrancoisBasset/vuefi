@@ -134,3 +134,28 @@ test('stereo balance scales each voice before mixing and reports changes through
     mix.click('Right')
   }
 })
+
+test('fractional source periods interpolate into the next cycle for direct PCM', async (t) => {
+  const dir = await scratch(t)
+  const count = 139,
+    rate = 22050
+  const data = signal(count, rate)
+  await makeLoop(dir, 'file', count, rate)
+  const ui = await preview(dir, 400, 300)
+  const period = Math.ceil((count * 4800000) / rate)
+  const pcm = samples(ui.app, 4096)
+  let seams = 0
+  for (let i = 0; i < 4096; i++) {
+    const at = (((i * 100) % period) * rate) / 4800000
+    const index = Math.floor(at),
+      f = at - index
+    if (index === count - 1) seams++
+    for (let j = 0; j < 2; j++) {
+      const channel = 44 + 2 * j
+      const a = data.readInt16LE(channel + index * 4)
+      const b = data.readInt16LE(channel + ((index + 1) % count) * 4)
+      assert.ok(Math.abs((1 - f) * a + f * b - pcm[2 * i + j]) < 2, 'sample ' + i + ' at ' + at)
+    }
+  }
+  assert.ok(seams > 12)
+})

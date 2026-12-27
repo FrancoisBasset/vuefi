@@ -2,6 +2,7 @@
 // The display shares a single packed image window. Each active player
 // owns a directory and an input window for PCM samples or Layer III frames.
 #define MAX_FRAME_BYTES (VIDEO_CAPACITY * 3 + (USE_MJPEG ? 4096 : 8))
+enum { STREAM_SIMPLE, STREAM_MP3, STREAM_AVI };
 struct Stream {
     Reader source;
     u32 base, window_offset, window_bytes;
@@ -12,8 +13,11 @@ struct Stream {
 #if USE_MP3
     struct Mp3Stream *mp3;
 #endif
+#if USE_FILE_VIDEO
+    struct AviStream *avi;
+#endif
 };
-static Stream *file_open(Player *p, Text path, int mp3, int *error);
+static Stream *file_open(Player *p, Text path, int format, int *error);
 static int file_read(Stream *s, u32 offset, u32 bytes, void *out) {
     return reader_read(&s->source, offset, bytes, out);
 }
@@ -113,37 +117,46 @@ static int stream_header(Stream *s, int video) {
     return 1;
 }
 #include "wave.h"
+#if USE_FILE_VIDEO
+#include "avi.h"
+#endif
 #if USE_MP3
 #include "mp3.h"
 #endif
+static int read_track(Stream *s, int wave, int video) {
+#if USE_FILE_VIDEO
+    if (s->avi) return avi_header(s);
+#endif
+#if USE_MP3
+    if (s->mp3) return mp3_header(s);
+#endif
+    return wave ? wave_header(s) : stream_header(s, video);
+}
+
 static const Clip *stream_open(Player *p, Text path, int video) {
     static const Clip empty = {.width = 320, .height = 180};
     if (!path || !path[0]) return &empty;
     if (length(path) < TEXT_CAP) copy(p->file, path, TEXT_CAP);
     int error = BAD_PATH;
     int wave = !video && valid_file(path, L"wav");
-    int mp3 = 0;
+    int mp3 = 0, avi = 0;
+#if USE_FILE_VIDEO
+    avi = video && valid_file(path, L"avi");
+#endif
 #if USE_MP3
     mp3 = !video && valid_file(path, L"mp3");
 #endif
-    if (wave || mp3 || valid_file(path, L"vfm")) {
+    if (wave || mp3 || avi || valid_file(path, L"vfm")) {
         error = FILE_MISSING;
-        Stream *s = file_open(p, path, mp3, &error);
+        Stream *s = file_open(p, path, avi ? STREAM_AVI : mp3 ? STREAM_MP3 : STREAM_SIMPLE, &error);
         if (s) {
             s->window_offset = s->window_bytes = 0;
-            int valid;
-#if USE_MP3
-            if (mp3)
-                valid = mp3_header(s);
-            else
-#endif
-                valid = wave ? wave_header(s) : stream_header(s, video);
-            if (valid) {
+            if (read_track(s, wave, video)) {
                 p->stream = s;
                 return &s->clip;
             }
             file_close(s);
-            error = mp3 ? BAD_MP3 : wave ? BAD_WAVE : BAD_MEDIA;
+            error = avi ? BAD_AVI : mp3 ? BAD_MP3 : wave ? BAD_WAVE : BAD_MEDIA;
         }
     }
     stream_error(p, error);
@@ -155,6 +168,9 @@ static u32 stream_sample(Player *p, u32 t) {
     if (at >= s->source_bytes) return 0;
 #if USE_MP3
     if (s->mp3) return mp3_sample(p, t);
+#endif
+#if USE_FILE_VIDEO
+    if (s->avi) at = avi_audio_offset(s->avi, at);
 #endif
     const u8 *src = audio_window(s, s->base + at, s->channels * s->byte_width);
     if (!src) {
@@ -174,8 +190,14 @@ static u32 stream_pair(Player *p, u32 phase) {
     u32 a = stream_sample(p, whole);
     if (!frac || !p->playing) return a;
     u32 next = whole + 1;
-    if (next * s->channels * s->byte_width >= s->source_bytes) {
-        if (!p->loop) return a;
+    u32 end = next * s->channels * s->byte_width;
+    if (end >= s->source_bytes) {
+        // Only wrap at the end of the last audible frame. A movie may
+        // continue after its PCM ends. Use the same upward rounding as
+        // media_period for files lasting a fractional mixer tick.
+        if (!p->loop || end > s->source_bytes) return a;
+        u64 ticks = ((u64)next * MEDIA_TICKS_SECOND + s->source_rate - 1) / s->source_rate;
+        if (ticks < (u32)p->period) return a;
         next = 0;
     }
     u32 b = stream_sample(p, next);

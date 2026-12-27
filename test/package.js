@@ -9,6 +9,7 @@ import { createInterface } from 'node:readline'
 import { promisify } from 'node:util'
 import { root, simulate } from './support.js'
 import { inspectEFI } from '../src/build.js'
+import { makeAvi, aviProject } from './avi.js'
 import { makeMP3 } from './mp3.js'
 
 const exec = promisify(execFile)
@@ -125,6 +126,17 @@ try {
   assert.deepEqual(mp3, await fs.readFile(path.join(music, 'tone.mp3')))
   assert.ok((await fs.readFile(path.join(music, 'dist/vuefi.iso'))).includes(mp3))
   console.log('✓ Installed CLI packaged a native MP3 player without a converter')
+  const movie = path.join(cwd, 'avi-player')
+  await fs.mkdir(movie)
+  const original = await makeAvi(movie)
+  await fs.writeFile(path.join(movie, 'App.vue'), aviProject())
+  await exec(process.execPath, [cli, 'build'], {
+    cwd: movie,
+    env: { ...process.env, VUEFI_FFMPEG: absent, VUEFI_FFPROBE: absent }
+  })
+  assert.deepEqual(await fs.readFile(path.join(movie, 'dist/EFI/DETAIL.AVI')), original)
+  assert.ok((await fs.readFile(path.join(movie, 'dist/vuefi.iso'))).includes(original))
+  console.log('✓ Installed CLI packaged a direct AVI player without a converter')
   console.log(`✓ ${tarball.filename} built a ${bytes}-byte dashboard and a ${image.length}-byte ISO`)
 } finally {
   await fs.rm(cwd, { force: true, recursive: true })

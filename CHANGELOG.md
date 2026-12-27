@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.37.0 · Motion JPEG from the drive
+
+- Open [classic MJPEG AVI](docs/avi.md) through `<video :file>`, including an optional PCM soundtrack. Support original files attached to the ISO or selected after boot. Other codecs in a `src` video still use automatic build-time conversion.
+- Index RIFF chunks in file order. Reuse the JPEG decoder, video buffer and PCM mixer. Time each frame using the exact stream ratio, available as `frameRateNumerator` and `frameRateDenominator`.
+- Compare unconverted samples across seeks and a loop. Exercise missing indices, held frames, invalid headers, unsupported codecs and recovery. Boot the file picker example from a virtual USB drive and check stereo output in QEMU and VirtualBox.
+
+
 ## 0.36.0 · Keyed audio and video players
 
 - Use `v-for` with video, audio and animated GIFs. Reordering a keyed list keeps each decoder, playhead, focus and volume with the same item. Recycle removed players before opening new files.

@@ -138,6 +138,7 @@ export function compile(project, { check = false } = {}) {
     'MEDIA',
     'VIDEO',
     'MJPEG',
+    'FILE_VIDEO',
     'CAPTIONS',
     'RICH_CHOICES',
     'LISTBOX',

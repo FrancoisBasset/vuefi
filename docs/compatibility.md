@@ -58,7 +58,7 @@ Les balises de structure créent des boîtes dans l’arbre de rendu. D’autres
 | `canvas` | 🟡 | [Contexte 2D](canvas.md), chemins, images, texte, transformations et pixels. Pas de WebGL. |
 | `svg` | 🟡 | [Formes, groupes et tracés réactifs](#svg). |
 | `math` | 🟡 | [MathML de présentation](#mathml). |
-| `video` | 🟡 | [Lecture native](media.md) d’un média préparé pendant la compilation, incorporé ou lu par paquets. |
+| `video` | 🟡 | [Lecture native](media.md) d’un média préparé pendant la compilation ou [d’un AVI Motion JPEG](avi.md) sur disque. |
 | `audio` | ⚠️ | [Lecteurs et mixage](audio.md). La sortie dépend d’un contrôleur compatible. |
 | `track` | 🟡 | Jusqu’à 8 pistes WebVTT locales, sélection, langue et libellé. Texte simple sans chevauchement. |
 | `iframe` | 🟡 | [Vue locale compilée](documents.md#fichiers-et-métadonnées) avec événements isolés. Mémoire partagée avec l’application. |
@@ -203,11 +203,12 @@ Ajoutez le préfixe `@`. Les [gestes et raccourcis](input.md) dépendent du pilo
 
 | Extensions | État | Chemin de lecture |
 | --- | --- | --- |
-| `.mp4`, `.mov`, `.m4v`, `.webm`, `.mkv`, `.avi`, `.ogv` | ✅ | [Conversion vidéo avec FFmpeg](media.md) par `src`, lecture des images compressées dans le firmware. |
+| `.mp4`, `.mov`, `.m4v`, `.webm`, `.mkv`, `.ogv` | ✅ | [Conversion vidéo avec FFmpeg](media.md) par `src`, lecture des images compressées dans le firmware. |
 | `.gif` | ✅ | Vidéo ou image animée muette en boucle selon la balise. |
 | `.mp3` | ✅ | Conversion par `src` ou [décodage natif à partir du disque](audio.md#ouvrir-un-mp3-depuis-une-clé) par `:file`. |
 | `.ogg`, `.oga`, `.aac`, `.m4a`, `.opus`, `.flac` | ✅ | [Conversion audio avec FFmpeg](audio.md) par `src`. |
 | `.wav` | ✅ | Conversion par `src` ou lecture native de PCM mono ou stéréo 8 ou 16 bits par `:file`. |
+| `.avi` | 🟡 | Conversion par `src` ou [lecture directe](avi.md) des AVI Motion JPEG avec piste PCM facultative. |
 | `.vfm` | ✅ | Lecture indexée VFM1, VFM2 et [VFM3 avec images JPEG](media.md#réduire-la-taille-dun-film) par `:file` ou distribution externe sur l’ISO. |
 | `.vtt` | 🟡 | Jusqu’à 512 intervalles et 3 lignes par entrée. [Détails et commandes](media.md#sous-titres). |
 | `.png` | ✅ | [PNG avec transparence](images.md) par `src` ou `:file`. |

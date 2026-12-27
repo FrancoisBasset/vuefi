@@ -120,6 +120,27 @@ export async function makeHD(dir, compression = 'adaptive') {
   ])
   await fs.writeFile(path.join(dir, 'en.vtt'), 'WEBVTT\n\n00:00.500 --> 00:02.000\nIn flight')
   await fs.writeFile(path.join(dir, 'fr.vtt'), 'WEBVTT\n\n00:00.500 --> 00:02.000\nEn vol\nvers le nord')
+  if (compression === 'avi') {
+    await ffmpeg(dir, [
+      '-i',
+      'hd.mov',
+      '-vf',
+      'fps=24,scale=480:270',
+      '-threads',
+      '1',
+      '-c:v',
+      'mjpeg',
+      '-pix_fmt',
+      'yuvj420p',
+      '-q:v',
+      '3',
+      '-c:a',
+      'pcm_s16le',
+      '-ar',
+      '44100',
+      'take.avi'
+    ])
+  }
   const source = film
     .replace(
       '/>',
@@ -127,9 +148,11 @@ export async function makeHD(dir, compression = 'adaptive') {
     )
     .replace(
       'src="./clip.mp4" controls width="480"',
-      compression === 'jpeg'
-        ? 'src="./hd.mov" controls width="800" storage="external" compression="jpeg"'
-        : 'src="./hd.mov" controls width="800" storage="external" quality="hd" fps="30"'
+      compression === 'avi'
+        ? `:file="'\\\\EFI\\\\TAKE.AVI'" controls width="800"`
+        : compression === 'jpeg'
+          ? 'src="./hd.mov" controls width="800" storage="external" compression="jpeg"'
+          : 'src="./hd.mov" controls width="800" storage="external" quality="hd" fps="30"'
     )
     .replace('Device {{ uefi.audioDevice }}', 'Frame {{ player.currentFrame }}/{{ player.frameCount }}')
     .replace(
@@ -138,7 +161,8 @@ export async function makeHD(dir, compression = 'adaptive') {
     )
     .replace(
       '<h1>VueFI / Cinema</h1>',
-      '<h1>Cinema {{ player.videoWidth }} × {{ player.videoHeight }} · {{ player.frameRate }} fps</h1>'
+      (compression === 'avi' ? '<link rel="attachment" href="./take.avi"/>' : '') +
+        '<h1>Cinema {{ player.videoWidth }} × {{ player.videoHeight }} · {{ player.frameRate }} fps</h1>'
     )
   await fs.writeFile(path.join(dir, 'App.vue'), source)
 }
