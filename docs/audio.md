@@ -116,7 +116,7 @@ Le choix de la carte se fait au lancement de QEMU.
 | `npx vuefi run --audio hda` | Contrôleur Intel HD Audio et codec de sortie. |
 | `npx vuefi run --audio none` | Test de l’application en l’absence de matériel compatible. |
 
-Pour VirtualBox, activez la sortie et choisissez **Intel HD Audio** ou **ICH AC97**. Vérifiez le nom du périphérique dans `uefi.audioDevice`. Les valeurs sont `Intel HD Audio`, `AMD HD Audio`, `AC97`, `Web Audio` en prévisualisation ou `Unavailable`. Le volume du lecteur est appliqué au mixage. Si l’image avance sans le son, vérifiez l’icône muette, le volume, la sortie de l’émulateur et, dans l’aperçu, cliquez une première fois sur la page.
+Pour VirtualBox, activez la sortie et choisissez **Intel HD Audio** ou **ICH AC97**. Vérifiez le nom du périphérique dans `uefi.audioDevice`. Les valeurs sont `Intel HD Audio`, `AMD HD Audio`, `AC97`, `UEFI Audio I/O`, `Web Audio` en prévisualisation ou `Unavailable`. Le volume du lecteur est appliqué au mixage. Si l’image avance sans le son, vérifiez l’icône muette, le volume, la sortie de l’émulateur et, dans l’aperçu, cliquez une première fois sur la page.
 
 Sur PC, le pilote analogique est expérimental. La détection d’un contrôleur ne garantit pas la présence d’une sortie audible. Le pilote ne lit aucune entrée micro. Voir [les configurations vérifiées et leurs limites](media.md).
 
@@ -136,6 +136,12 @@ Le [composant complet](../examples/audio-test/App.vue) utilise `const sound = ue
 | `sound.setVolume(n)`, `sound.volume` | Gain logiciel de 0 à 100 appliqué à la somme des lecteurs. La valeur initiale du moteur est 100. |
 | `sound.setMuted(bool)`, `sound.muted` | Couper la sortie sans arrêter la vidéo. |
 | `sound.test()`, `sound.test(channel)`, `sound.testing` | Signal à 600 Hz pendant 600 ms. Canal 0 pour les deux, 1 pour la gauche, 2 pour la droite. Le gain et la sourdine s’appliquent aussi au test. |
+
+### Si le firmware fournit déjà une sortie
+
+VueFI cherche d’abord le [protocole Audio I/O révision 4](https://github.com/acidanthera/OpenCorePkg/blob/1.0.8/Include/Acidanthera/Protocol/AudioIo.h). S’il est utilisable, le pilote du firmware garde le contrôle du matériel. VueFI choisit la première interface proposant une sortie PCM 16 bits à 48 ou 44,1 kHz. Les haut-parleurs sont prioritaires. **N** permet de choisir une autre sortie, y compris une sortie numérique ou HDMI si le pilote la déclare. Ici `pin` est l’indice du port du pilote. Le protocole ne renseigne pas la présence d’une fiche.
+
+Le [lecteur asynchrone](../runtime/audioio.h) conserve son tampon jusqu’à l’arrêt confirmé. L’horloge du mixeur commande les transitions. Selon le contrôleur, des coupures de quelques dizaines de millisecondes peuvent s’entendre entre les blocs de 1,5 s. Le [test sous OVMF](../test/audioio.qemu.js) charge dans une VM de test le pilote AudioDxe d’OpenCorePkg 1.0.8 et mesure la sortie analogique émulée. La sortie HDMI et les haut-parleurs physiques restent à vérifier. Les applications distribuées n’installent et ne chargent aucun pilote externe. Si le protocole est absent, VueFI essaie directement AC97 puis HD Audio.
 
 ### Si le PC reste silencieux
 

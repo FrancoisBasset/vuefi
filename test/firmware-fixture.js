@@ -1,0 +1,80 @@
+import fs from 'node:fs/promises'
+import path from 'node:path'
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
+import { toolchain } from '../src/build.js'
+import { compile } from '../src/compiler/index.js'
+import { root } from './support.js'
+
+// This deliberately uses a separate build, so the double can never be
+// selected in the compiler or included in the release binary.
+export async function buildFixture(project, fixture) {
+  const { body, assets, network, stream } = compile(project)
+  const { cc, efi, env } = toolchain()
+  const src = path.join(root, 'runtime')
+  const lwip = path.join(src, 'vendor', 'lwip')
+  const image = path.join(project, 'disk', 'EFI', 'BOOT')
+  await fs.mkdir(image, { recursive: true })
+  const args = [
+    '-target',
+    'x86_64-windows-msvc',
+    '-mno-red-zone',
+    '-mno-stack-arg-probe',
+    '-ffreestanding',
+    '-fshort-wchar',
+    '-fno-builtin',
+    '-fno-stack-protector',
+    '-fno-strict-aliasing',
+    '-fwrapv',
+    '-Oz',
+    '-g0',
+    '-DUSE_STREAM=' + Number(stream),
+    '-I',
+    project,
+    '-I',
+    src,
+    '-I',
+    path.join(root, 'test'),
+    '-ffunction-sections',
+    '-fdata-sections',
+    '-c'
+  ]
+  const run = (cmd, args) =>
+    promisify(execFile)(cmd[0], [...cmd.slice(1), ...args], {
+      cwd: project,
+      env: {
+        ...env,
+        ZIG_GLOBAL_CACHE_DIR: path.join(project, 'cache'),
+        ZIG_LOCAL_CACHE_DIR: path.join(project, 'local')
+      }
+    })
+  await fs.writeFile(path.join(project, 'assets.h'), assets)
+  await fs.writeFile(
+    path.join(project, 'app.c'),
+    '#define efi_main ' + fixture + '_test_entry\n' + body + '\n#include "' + fixture + '-firmware.h"\n'
+  )
+  await run(cc, [...args, 'app.c', '-o', 'app.o'])
+  if (network)
+    await run(cc, [
+      ...args,
+      '-I',
+      path.join(src, 'net', 'port'),
+      '-I',
+      lwip,
+      '-I',
+      path.join(lwip, 'include'),
+      path.join(src, 'net', 'stack.c'),
+      '-o',
+      'stack.o'
+    ])
+  await run(efi, [
+    '/entry:efi_main',
+    '/subsystem:efi_application',
+    '/nodefaultlib',
+    '/machine:x64',
+    '/opt:ref',
+    '/out:disk/EFI/BOOT/BOOTX64.EFI',
+    'app.o',
+    ...(network ? ['stack.o'] : [])
+  ])
+}

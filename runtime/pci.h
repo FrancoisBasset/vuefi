@@ -30,6 +30,17 @@ enum {
     AUDIO_QUEUE = 16
 };
 
+// Compact a multiple of 160 stereo frames from 48 to 44.1 kHz.
+static void compact_44100(short *stereo, int frames) {
+    for (int j = 0; j < frames; j++) {
+        int whole = j * 160 / 147, rem = j * 160 % 147;
+        for (int c = 0; c < 2; c++) {
+            int a = stereo[whole * 2 + c], b = stereo[whole * 2 + c + 2];
+            stereo[j * 2 + c] = (short)((a * (147 - rem) + b * rem) / 147);
+        }
+    }
+}
+
 // Treat a failed stop as still running. In that case disable bus mastering
 // before unmapping. If both operations fail the firmware must retain the
 // mapping rather than recycle memory still visible to a device.

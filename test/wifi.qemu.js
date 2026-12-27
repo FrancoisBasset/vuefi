@@ -2,12 +2,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { execFile } from 'node:child_process'
-import { promisify } from 'node:util'
+import { buildFixture } from './firmware-fixture.js'
 import { machine } from '../src/qemu.js'
-import { build, toolchain } from '../src/build.js'
-import { compile } from '../src/compiler/index.js'
-import { example, root, scratch } from './support.js'
+import { build } from '../src/build.js'
+import { example, scratch } from './support.js'
 import { openVM } from './ovmf.js'
 import { prepareWifi } from '../src/wifi.js'
 
@@ -24,75 +22,6 @@ test('OVMF · the standard Wi-Fi starter distinguishes a missing radio driver', 
   })
   await capture('wifi-no-driver', await until((f) => f.rgb.includes(0xffba89), 'absence of Wi-Fi firmware'))
 })
-
-// This deliberately uses a separate build, so the double can never be
-// selected in the compiler or included in the release binary.
-async function installDouble(project) {
-  const { body, assets } = compile(project)
-  const { cc, efi, env } = toolchain()
-  const src = path.join(root, 'runtime')
-  const lwip = path.join(src, 'vendor', 'lwip')
-  const image = path.join(project, 'disk', 'EFI', 'BOOT')
-  await fs.mkdir(image, { recursive: true })
-  const args = [
-    '-target',
-    'x86_64-windows-msvc',
-    '-mno-red-zone',
-    '-mno-stack-arg-probe',
-    '-ffreestanding',
-    '-fshort-wchar',
-    '-fno-builtin',
-    '-fno-stack-protector',
-    '-fno-strict-aliasing',
-    '-fwrapv',
-    '-Oz',
-    '-g0',
-    '-I',
-    src,
-    '-I',
-    path.join(root, 'test'),
-    '-ffunction-sections',
-    '-fdata-sections',
-    '-c'
-  ]
-  const run = (cmd, args) =>
-    promisify(execFile)(cmd[0], [...cmd.slice(1), ...args], {
-      cwd: project,
-      env: {
-        ...env,
-        ZIG_GLOBAL_CACHE_DIR: path.join(project, 'cache'),
-        ZIG_LOCAL_CACHE_DIR: path.join(project, 'local')
-      }
-    })
-  await fs.writeFile(path.join(project, 'assets.h'), assets)
-  await fs.writeFile(
-    path.join(project, 'app.c'),
-    '#define efi_main wifi_test_entry\n' + body + '\n#include "wifi-firmware.h"\n'
-  )
-  await run(cc, [...args, 'app.c', '-o', 'app.o'])
-  await run(cc, [
-    ...args,
-    '-I',
-    path.join(src, 'net', 'port'),
-    '-I',
-    lwip,
-    '-I',
-    path.join(lwip, 'include'),
-    path.join(src, 'net', 'stack.c'),
-    '-o',
-    'stack.o'
-  ])
-  await run(efi, [
-    '/entry:efi_main',
-    '/subsystem:efi_application',
-    '/nodefaultlib',
-    '/machine:x64',
-    '/opt:ref',
-    '/out:disk/EFI/BOOT/BOOTX64.EFI',
-    'app.o',
-    'stack.o'
-  ])
-}
 
 test('OVMF · scripted Wi-Fi 2 and supplicant tokens, real events, boot-side profile and Ethernet adapter', async (t) => {
   const project = await scratch(
@@ -136,7 +65,7 @@ test('OVMF · scripted Wi-Fi 2 and supplicant tokens, real events, boot-side pro
     })
   )
   await fs.writeFile(path.join(project, '.env'), 'WIFI_SSID=Beacon\nWIFI_PASSWORD=test-token!\n')
-  await installDouble(project)
+  await buildFixture(project, 'wifi')
   const disk = path.join(project, 'disk')
   await fs.copyFile(await prepareWifi(project), path.join(disk, 'EFI', 'WIFI.CFG'))
   const vm = machine(disk, options, 'folder', 'nat')

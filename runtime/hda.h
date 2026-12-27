@@ -289,14 +289,7 @@ static void hd_pump(void) {
         audio_mix(stereo, AUDIO_PERIOD, (int)(hd.scheduled - audio_clock));
         // A 20 ms period has exactly 960 frames at 48 kHz or 882 at
         // 44.1 kHz. Compact it in place, keeping the mixer in one timebase.
-        if (hd.period != AUDIO_PERIOD)
-            for (int j = 0; j < hd.period; j++) {
-                int whole = j * 160 / 147, rem = j * 160 % 147;
-                for (int c = 0; c < 2; c++) {
-                    int a = stereo[whole * 2 + c], b = stereo[whole * 2 + c + 2];
-                    stereo[j * 2 + c] = (short)((a * (147 - rem) + b * rem) / 147);
-                }
-            }
+        if (hd.period != AUDIO_PERIOD) compact_44100(stereo, hd.period);
         hd.scheduled += AUDIO_PERIOD;
         hd.next = (hd.next + 1) % HD_SLOTS;
         queued += AUDIO_PERIOD;

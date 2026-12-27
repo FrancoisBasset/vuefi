@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.71.0 · Firmware audio outputs
+
+- Prefer existing Audio I/O revision 4 output ports. The driver owns the controller and DMA. Keep the native HDA and AC97 paths for machines without that protocol.
+- Select 48 or 44.1 kHz stereo, resample in place, keep asynchronous input valid until stop and bound the first handoff after a restart.
+- Cover port order, unsupported revisions and failed stops in C. Add an optional OVMF recording test with a separately provided, checksum-verified AudioDxe 1.0.8. No third-party EFI driver ships in VueFI.
+
 ## 0.70.0 · Screening room
 
 - Play compatible films and audio over HTTP(S) in the firmware and preview with validated 64-bit ranges, a bounded cache and native seeking.
