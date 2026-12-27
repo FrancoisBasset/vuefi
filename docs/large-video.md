@@ -54,6 +54,7 @@ La limite logicielle est de **six heures** et **128 Gio** pour le lecteur MP4, s
 | --- | --- |
 | `npm run benchmark:volume` | Un MOV de plus de 1 Gio de paquets JPEG sur un support USB virtuel. Prévoir 3 Gio libres. |
 | [Test UEFI](../test/large.qemu.js) | Un vrai MP4 avec un bloc libre creux place les paquets avant et après 4 Gio. Déplacements et son sur USB et CD avec OVMF. |
+| `npm run test:fetch -- --reel-only --capture` | [Test H.264](../test/reel.qemu.js) de plus de 5 Gio sur clé USB émulée. Le fichier de test local est creux, avec un groupe complet de 24 images à chaque frontière de 1 Gio. Le test vérifie les pixels après chaque changement de partie et à la fin. Un [second essai par HTTP](streaming.md#reproduire-les-mesures) fournit tous les paquets. |
 | [Volumes](../test/large.test.js) | Lecture simultanée d’un MP4 par les balises audio et vidéo avec des blocs creux. Cas de 10, 100, 500, 1 024 et 2 048 Mio. |
 | [Horloge](../test/large.test.js) | Film de deux heures, 72 000 images, signal à 1 h 05, dernière image et fin de lecture. Ce test effectue des sauts. |
 | [Conversion](../test/large.test.js) | Source MKV 1080p, préparation du MP4, relecture en aperçu et présence dans l’image. |

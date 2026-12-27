@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.77.0 · Adaptive reads and multi-gigabyte H.264 validation
+
+- Group consecutive 256 KiB range reads into requests up to 1 MiB for large movies on responsive links. Fall back to a single page after a seek or a slow reply. Keep the 32 MiB cache budget.
+- Exercise 720p decoding on both sides of each 1 GiB FAT32 split, as well as a densely populated 5 GiB HTTP stream. Verify actual pixels after seeking to the last frame and rewinding. These are targeted checks rather than a sustained frame-rate benchmark.
+
 ## 0.76.0 · Opt-in USB networking without a firmware NIC driver
 
 - Add `network.preferredInterface: "usb"` for Remote NDIS Ethernet with EFI USB I/O. Claim only a matching, unused control/data pair and release it on disconnect.

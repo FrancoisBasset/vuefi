@@ -53,7 +53,7 @@ jobs:
       - run: node bin/vuefi.js doctor
       - run: npm run test:uefi
       - run: npm run test:network
-      - run: npm run test:fetch
+      - run: npm run test:fetch -- --multi-gib
       - run: npm run gallery
       - uses: actions/upload-artifact@v4
         with:

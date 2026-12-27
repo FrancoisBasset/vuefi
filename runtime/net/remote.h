@@ -9,7 +9,8 @@ struct NetSource {
     u16 url[TEXT_CAP], final[URL_LIMIT + 1], validator[256];
     Text error;
     WebRequest *request;
-    u64 size, wanted, received, through;
+    u64 size, wanted, received, through, next;
+    u32 window, span;
     int refs, resident, pending, demand, retries, modified, progress;
 };
 static NetSource sources[24];
@@ -78,13 +79,21 @@ static void remote_shutdown(void) {
 static void remote_need(NetSource *s, u64 page, int required) {
     if (s->error || (s->size && page >= s->size)) return;
     if (s->pending) {
-        if (s->wanted == page) {
+        if (page >= s->wanted && page - s->wanted < s->span) {
             s->demand |= required;
             return;
         }
         if (!required || s->demand) return;
         web_release(s->request);
         s->request = 0;
+        s->progress = s->retries = 0;
+    }
+    // A cold read or seek starts with one page. Coalesce only contiguous
+    // reads on a fast connection. Never re-fetch an intervening cached page.
+    s->span = REMOTE_PAGE;
+    if (s->size > 16u * 1024 * 1024 && page == s->next) {
+        while (s->span < s->window && page + s->span < s->size && cache_lookup(s, page + s->span) < 0)
+            s->span += REMOTE_PAGE;
     }
     s->pending = 1;
     s->wanted = page;
@@ -185,6 +194,10 @@ static Text remote_accept(NetSource *s, WebRequest *r) {
         if (!cache_store(s, s->wanted + i, r->data + i, n)) return L"Network cache is full";
     }
     s->received += r->used;
+    s->next = s->wanted + r->used;
+    // Keep room for slower replies and the request timeout. Expose data
+    // to the decoder only after the complete range has been validated.
+    s->window = r->ms < 600 && r->ms < r->timeout / 3 ? min_i(2 * s->span, WEB_ENTITY) : REMOTE_PAGE;
     // The high-water mark counts consecutive bytes from the beginning,
     // never a jump made by a seek or a second transfer of the same block.
     if (s->wanted <= s->through && s->wanted + r->used > s->through) {
@@ -207,7 +220,7 @@ static int remote_step(void) {
             web_start(r, *s->final ? s->final : s->url, WEB_GET, NET_TIMEOUT, WEB_ENTITY, 5);
             r->range = 1;
             r->first = s->wanted;
-            r->last = s->wanted + REMOTE_PAGE - 1;
+            r->last = s->wanted + s->span - 1;
             if (s->size && r->last >= s->size) r->last = s->size - 1;
             if (*s->validator) web_header(r, "If-Range", s->validator);
         }
@@ -249,7 +262,7 @@ static u64 remote_metric(NetSource *s, int field) {
     if (field == 3) return s->size ? s->through * 100 / s->size : 0;
     return (s->received + s->progress) >> 20;
 }
-// Buffer just one page ahead of an active stream. Metadata reads and
+// Buffer one window ahead of an active stream. Metadata reads and
 // paused players do not pull the rest of the resource in the background.
 static void remote_hint(NetSource *s, u64 offset) {
     if (!s || s->pending || offset >= s->size) return;
@@ -257,7 +270,9 @@ static void remote_hint(NetSource *s, u64 offset) {
     if (page < s->size && cache_lookup(s, page) < 0) remote_need(s, page, 0);
 }
 static void remote_seek(NetSource *s) {
-    if (!s || s->refs != 1 || !s->pending) return;
+    if (!s || s->refs != 1) return;
+    s->window = 0;
+    if (!s->pending) return;
     web_release(s->request);
     s->request = 0;
     s->pending = s->demand = s->progress = s->retries = 0;

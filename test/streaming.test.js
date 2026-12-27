@@ -4,6 +4,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { setImmediate } from 'node:timers/promises'
 import { preview, scratch, example } from './support.js'
+import { makeReel } from './reel.js'
 import { compile } from '../src/compiler/index.js'
 import { pollRequests, closeRequests } from '../src/dev/network.js'
 
@@ -197,4 +198,61 @@ test('stream reader selection diagnoses unsupported URLs, storage options and pr
     const dir = await scratch(t, '<template><video ' + attrs + '/></template>')
     assert.throws(() => compile(dir), pattern)
   }
+})
+
+test('5 GiB H.264 playback coalesces fast reads, slows down on a delayed response and resets after a seek', async (t) => {
+  const movie = await makeReel(await scratch(t))
+  const log = []
+  let resume
+  t.mock.method(globalThis, 'fetch', async (url, { headers }) => {
+    const [, a, b] = /^bytes=(\d+)-(\d+)$/.exec(headers.get('Range'))
+    const start = Number(a),
+      end = Math.min(movie.size - 1, Number(b))
+    const n = end - start + 1
+    log.push([start, n, headers.get('If-Range')])
+    if (log.length === 3)
+      await new Promise((resolve) => {
+        resume = resolve
+      })
+    return new Response(movie.read(start, n), {
+      status: 206,
+      headers: { 'Content-Range': `bytes ${start}-${end}/${movie.size}`, ETag: '"loop"' }
+    })
+  })
+  const ui = await open(
+    t,
+    `<script setup>
+    const clip=ref(null)
+    </script><template><main>
+    <video width="320" height="180" autoplay ref="clip" src="https://video.test/dense.mp4"/>
+    <p>{{clip.currentFrame}} / {{clip.frameCount}} / {{clip.buffering}} / {{clip.error}}</p>
+    <button @click="clip.value.pause()">Pause</button>
+    <button @click="clip.value.seekMs(clip.value.durationMs-1)">End</button>
+    <button @click="clip.value.seekMs(0)">Restart</button>
+    </main></template>`
+  )
+  await advance(ui, 30, 50)
+  assert.ok(resume, ui.texts())
+  await advance(ui, 12, 100)
+  resume()
+  await advance(ui, 40, 50)
+  ui.click('Pause')
+  await advance(ui)
+  const before = log.length
+  ui.click('End')
+  await advance(ui, 30)
+  assert.ok(ui.find(`${movie.frames - 1} / ${movie.frames} / false /`), ui.texts())
+  ui.click('Restart')
+  await advance(ui, 10)
+  assert.ok(ui.find(`0 / ${movie.frames} / false /`), ui.texts())
+  const page = 256 * 1024
+  t.diagnostic(JSON.stringify({ log, before }))
+  assert.deepEqual(
+    log.slice(0, 4).map((r) => r[1] / page),
+    [1, 2, 4, 1]
+  )
+  assert.ok(log[before][0] > 2 ** 32)
+  assert.equal(log[before][1], page)
+  assert.ok(log.slice(1).every((r) => r[2] === '"loop"'))
+  assert.ok(log.every((r) => r[1] <= 4 * page))
 })
