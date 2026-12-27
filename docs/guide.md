@@ -4,7 +4,7 @@ Un ordinateur doté d’un firmware UEFI sait lancer des programmes avant de cha
 
 [Compatibilité](compatibility.md) · [Référence du langage](syntax.md) · [Services UEFI](uefi.md) · [Exemples et modèles](examples.md) · [Architecture](architecture.md) · [Contribuer](../CONTRIBUTING.md)
 
-Vous souhaitez d’abord voir une application tourner ? Le [kit de démarrage](kit.md) contient deux ISO, leurs exécutables EFI et l’archive npm correspondante. Le [sommaire](README.md) réunit les références et les exemples.
+Vous souhaitez d’abord voir une application tourner ? Le [kit de démarrage](kit.md) contient quatre ISO, leurs exécutables EFI et l’archive npm correspondante. Le [sommaire](README.md) réunit les références et les exemples.
 
 ## 1. Installer le framework
 
@@ -20,7 +20,7 @@ npm install FrancoisBasset/vuefi
 npx vuefi doctor
 ```
 
-La commande courte utilise Git. Sans Git, remplacez la ligne d’installation par `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master`. Si vous avez déjà l’archive, utilisez `npm install ./vuefi-0.85.0.tgz`, en adaptant son chemin. Avec un clone Git, utilisez `npm ci` à la racine du dépôt puis `npm run dev` pour ouvrir le serveur de l’exemple compteur, ou `node bin/vuefi.js help` pour voir toutes les commandes.
+La commande courte utilise Git. Sans Git, remplacez la ligne d’installation par `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master`. Si vous avez déjà l’archive, utilisez `npm install ./vuefi-0.86.0.tgz`, en adaptant son chemin. Avec un clone Git, utilisez `npm ci` à la racine du dépôt puis `npm run dev` pour ouvrir le serveur de l’exemple compteur, ou `node bin/vuefi.js help` pour voir toutes les commandes.
 
 **Installation globale.** Pour utiliser la commande `vuefi` depuis plusieurs dossiers sur Linux, installez l’archive GitHub dans le préfixe de la version active de Node. Cette commande inclut les dépendances facultatives de la chaîne de compilation.
 
@@ -142,6 +142,7 @@ Installez les outils facultatifs [QEMU et OVMF](uefi.md), puis utilisez `npx vue
 | --- | --- |
 | `new --list` | Affiche les modèles par catégorie et les besoins en FFmpeg, sans créer de dossier. |
 | `new [nom] [-t modèle] [-y]` | Assistant interactif. `--template` choisit le modèle. `--yes` ou une entrée non interactive utilise `my-first-app` et `minimal` par défaut. |
+| `new ma-cle -t pc-kit` | [Crée un menu et quinze applications EFI](pc-kit.md) pour les essais sur PC. |
 | `new salle -t streaming --network wifi` | [Configure le réseau du projet](network.md#choisir-la-connexion-à-la-création-du-projet). Les modèles connectés acceptent `wifi`, `usb` ou `ethernet`. |
 | `dev --network slow` | [Simulez une liaison lente ou une panne](network.md#tester-un-réseau-lent-ou-interrompu) avec `slow` ou `offline`. `auto` suit le navigateur. |
 | `dev [dossier] [--port 5173]` | Aperçu local. Sans option, le serveur essaie les ports 5173 à 5183. Une valeur explicite, entre 1 et 65535, impose le port. |

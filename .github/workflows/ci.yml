@@ -63,7 +63,7 @@ jobs:
 
   showcase:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -77,4 +77,14 @@ jobs:
         with:
           name: vuefi-showcase-x64
           path: tools/showcase/dist/
+          if-no-files-found: error
+      - name: Check the PC kit on both virtual network adapters
+        run: |
+          node bin/vuefi.js new pc-test -t pc-kit -y
+          node bin/vuefi.js build pc-test
+          npm run test:pc -- pc-test
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vuefi-pc-kit-x64
+          path: pc-test/dist/
           if-no-files-found: error

@@ -49,6 +49,12 @@ export const templates = new Map([
   ['connected-dashboard', 'Link monitor · traffic, requests and response time'],
   ['usb-network', 'USB Ethernet · tethering, DHCP and HTTPS']
 ])
+// A PC kit is composed at creation time from the separately usable
+// examples. The gallery lists each example once and needs no kit variants.
+export const projectTemplates = new Map([
+  ...templates,
+  ['pc-kit', 'Hardware, media and three network modes on one USB drive']
+])
 const examples = fileURLToPath(new URL('../examples/', import.meta.url))
 // Keep the numbers shown in the wizard in sync with the standalone list.
 const connected = [
@@ -72,7 +78,8 @@ const groups = [
     'Firmware tools',
     ['dashboard', 'diagnostics', 'pulse', 'explorer', 'setup', 'boot', 'departure', 'devices']
   ],
-  ['Connected', connected]
+  ['Connected', connected],
+  ['Collections', ['pc-kit']]
 ]
 const names = groups.flatMap(([, items]) => items)
 
@@ -82,7 +89,7 @@ export function listTemplates(log = console.log) {
     log('\n  ' + category)
     for (const key of items) {
       const n = String(++index).padStart(2)
-      log(`   ${n}  ${key.padEnd(13)} ${templates.get(key)}`)
+      log(`   ${n}  ${key.padEnd(13)} ${projectTemplates.get(key)}`)
     }
   }
   log('')
@@ -98,7 +105,23 @@ const networkTemplates = new Map([
   ['usb', 'usb-network'],
   ['ethernet', 'network']
 ])
+function dedicatedInterface(template) {
+  return template === 'wifi' ? 'wifi' : template === 'usb-network' ? 'usb' : undefined
+}
+
 function networkGuide(kind, template) {
+  if (template === 'pc-kit')
+    return [
+      '## PC Kit',
+      '',
+      'Build once. Copy all of `dist/EFI` to an empty FAT32 test drive. The menu opens the applications in `apps/`.',
+      'Use 1 for hardware (F8 checks drivers), 2 for sound and 3 for local films. Esc returns to the menu.',
+      'F1 selects Ethernet, F2 Wi-Fi and F3 USB tethering (RNDIS). Then press 4 to test the connection, 5 for HTTP, 6 for video or 7 for radio.',
+      'For Wi-Fi, manual input stays in tool 4. Tools 5–7 need a private profile on the USB drive. Each tool starts its own connection.',
+      'Use `npx vuefi dev apps/usb-video` to preview a single tool. Use `npx vuefi run --network nat --audio hda` for the whole kit with virtual Ethernet and USB.',
+      '',
+      ...networkGuide('wifi', 'wifi')
+    ]
   if (kind === 'wifi')
     return [
       '## Wi-Fi on a physical PC',
@@ -134,6 +157,49 @@ function starterFile(file) {
   return !['dist', 'node_modules', '.vuefi', '.env', 'wifi.cfg'].includes(name) && !name.startsWith('.env.')
 }
 
+async function copyStarter(dir, template, adapter) {
+  const starter = path.join(examples, template)
+  await fs.cp(starter, dir, {
+    recursive: true,
+    filter: starterFile
+  })
+  if (adapter && !dedicatedInterface(template)) {
+    // Do not resolve credentials at creation time. The only operation
+    // allowed to read the user's variables is network --prepare.
+    const options = { preferredInterface: adapter }
+    if (adapter === 'wifi') {
+      options.autoReconnect = false
+      options.wifi = { ssid: '${WIFI_SSID}', password: '${WIFI_PASSWORD}', security: 'wpa2', hidden: false }
+      await fs.copyFile(path.join(examples, 'wifi', '.env.example'), path.join(dir, '.env.example'))
+    }
+    await fs.writeFile(
+      path.join(dir, 'vuefi.config.json'),
+      JSON.stringify({ network: options }, null, 2) + '\n',
+      { flag: 'wx' }
+    )
+  }
+}
+
+async function copyPcKit(dir) {
+  await fs.copyFile(new URL('../tools/pc/App.vue', import.meta.url), path.join(dir, 'App.vue'))
+  const apps = path.join(dir, 'apps')
+  await fs.mkdir(apps)
+  for (const name of ['devices', 'audio-test', 'large-video', 'network', 'wifi', 'usb-network'])
+    await copyStarter(path.join(apps, name), name)
+  for (const adapter of networkTemplates.keys()) {
+    for (const [suffix, template] of [
+      ['http', 'http-client'],
+      ['video', 'streaming'],
+      ['radio', 'radio']
+    ])
+      await copyStarter(path.join(apps, adapter + '-' + suffix), template, adapter)
+  }
+  // Prepare one optional boot profile at the kit root. The menu itself
+  // has no network calls. Every tool is a separate native application.
+  for (const file of ['vuefi.config.json', '.env.example'])
+    await fs.copyFile(path.join(apps, 'wifi', file), path.join(dir, file))
+}
+
 export async function scaffold(name, template, { yes = false, log = console.log, network } = {}) {
   if (network !== undefined) {
     if (!networkTemplates.has(network))
@@ -158,7 +224,7 @@ export async function scaffold(name, template, { yes = false, log = console.log,
         while (!template) {
           const answer = await ask('Template name or number', defaultTemplate)
           const choice = names[Number(answer) - 1] ?? answer
-          if (templates.has(choice)) template = choice
+          if (projectTemplates.has(choice)) template = choice
           else log(`     Choose a name from the list or a number from 1 to ${names.length}.`)
         }
       }
@@ -168,9 +234,9 @@ export async function scaffold(name, template, { yes = false, log = console.log,
   }
   name ??= 'my-first-app'
   template ??= defaultTemplate
-  if (!templates.has(template))
+  if (!projectTemplates.has(template))
     throw new Error(`Unknown template "${template}". Run vuefi new --list to see all starters.`)
-  const dedicated = template === 'wifi' ? 'wifi' : template === 'usb-network' ? 'usb' : undefined
+  const dedicated = dedicatedInterface(template)
   if (network !== undefined) {
     if (!connected.includes(template))
       throw new Error('Choose a Connected template with --network. Try -t streaming or -t http-client.')
@@ -186,7 +252,6 @@ export async function scaffold(name, template, { yes = false, log = console.log,
       throw new Error(`${name} already exists. Pick a new name to preserve its contents.`)
     throw error
   }
-  const starter = path.join(examples, template)
   const manifest = {
     name,
     private: true,
@@ -194,25 +259,8 @@ export async function scaffold(name, template, { yes = false, log = console.log,
     scripts: { dev: 'vuefi dev', build: 'vuefi build', check: 'vuefi check', qemu: 'vuefi run' },
     devDependencies: { vuefi: 'https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master' }
   }
-  await fs.cp(starter, dir, {
-    recursive: true,
-    filter: starterFile
-  })
-  if (adapter && !dedicated) {
-    // Do not resolve credentials at creation time. The only operation
-    // allowed to read the user's variables is network --prepare.
-    const options = { preferredInterface: adapter }
-    if (adapter === 'wifi') {
-      options.autoReconnect = false
-      options.wifi = { ssid: '${WIFI_SSID}', password: '${WIFI_PASSWORD}', security: 'wpa2', hidden: false }
-      await fs.copyFile(path.join(examples, 'wifi', '.env.example'), path.join(dir, '.env.example'))
-    }
-    await fs.writeFile(
-      path.join(dir, 'vuefi.config.json'),
-      JSON.stringify({ network: options }, null, 2) + '\n',
-      { flag: 'wx' }
-    )
-  }
+  if (template === 'pc-kit') await copyPcKit(dir)
+  else await copyStarter(dir, template, adapter)
   await fs.writeFile(path.join(dir, 'package.json'), JSON.stringify(manifest, null, 2) + '\n')
   await fs.writeFile(
     path.join(dir, '.gitignore'),
@@ -223,7 +271,7 @@ export async function scaffold(name, template, { yes = false, log = console.log,
     [
       '# ' + name,
       '',
-      'Built with [VueFI](https://github.com/FrancoisBasset/vuefi) · ' + templates.get(template),
+      'Built with [VueFI](https://github.com/FrancoisBasset/vuefi) · ' + projectTemplates.get(template),
       '',
       'Edit App.vue. If this project has moved away from the original VueFI installation, run `npm install` first.',
       '',

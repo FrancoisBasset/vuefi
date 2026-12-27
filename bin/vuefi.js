@@ -3,7 +3,7 @@ import { parseArgs } from 'node:util'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
-import { defaultTemplate, listTemplates, scaffold, templates } from '../src/scaffold.js'
+import { defaultTemplate, listTemplates, scaffold, projectTemplates } from '../src/scaffold.js'
 
 const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url)))
 const tty = process.stdout.isTTY && !process.env.CI
@@ -306,7 +306,7 @@ async function main() {
   if (command === 'new' && values.list) {
     if (arg !== undefined || values.template !== undefined || values.yes || values.network !== undefined)
       throw new Error('Use vuefi new --list on its own, without a project name or other options.')
-    log(`\n${badge}    ${templates.size} starter projects`)
+    log(`\n${badge}    ${projectTemplates.size} starter projects`)
     listTemplates()
     return log(`  ${mint('npx vuefi new signal -t testcard')}\n`)
   }
@@ -316,7 +316,10 @@ async function main() {
     log(
       `\n  ${mint('✓')}  ${project.name} is ready  ${dim('· ' + project.template)}\n\n     cd ${project.name}\n     npx vuefi dev\n\n  Edit App.vue, then run ${mint('npx vuefi build')}.\n`
     )
-    if (project.network === 'wifi') {
+    if (project.template === 'pc-kit') {
+      log('  PC Kit includes 15 tools. Keep the whole dist/EFI directory together.')
+      log('  See README.md for Ethernet, private Wi-Fi profiles and USB tethering.')
+    } else if (project.network === 'wifi') {
       log('  Wi-Fi needs firmware support. Copy .env.example to .env and fill in the values locally.')
       log('  Run vuefi network --prepare. Keep EFI/WIFI.CFG private. It contains the password in plain text.')
       log('  See README.md for the USB drive layout.')

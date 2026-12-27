@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.86.0 · Une clé pour tester le PC
+
+Le modèle `pc-kit` assemble quinze programmes et un menu natif. Lancez `vuefi new ma-cle -t pc-kit` puis compilez ce projet. Une même image propose les diagnostics matériels, le test audio, le lecteur de films et quatre outils réseau déclinés pour Ethernet, Wi-Fi et USB RNDIS. Le [guide PC Kit](docs/pc-kit.md) explique la sélection des interfaces et l’ajout facultatif d’un profil Wi-Fi privé.
+
 ## 0.85.0 · Vérifier un film et reprendre une connexion Wi-Fi
 
 - `vuefi media film.mp4 --inspect` vérifie les index et les images aux deux extrémités, puis indique les pistes et le nombre de parties nécessaires sur FAT32. Ce contrôle en lecture seule utilise le décodeur de VueFI sans FFmpeg.

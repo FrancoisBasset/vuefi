@@ -11,7 +11,7 @@ import { PNG } from 'pngjs'
 import { executable } from '../src/qemu.js'
 import { preview } from './support.js'
 
-export async function openVM(t, vm, { name, background, media, project, pointing }) {
+export async function openVM(t, vm, { name, background, media, project, pointing, foreground }) {
   const recording = path.join(vm.temp, 'output.wav')
   const adapters = {
     audio: ['AC97,audiodev=out'],
@@ -120,9 +120,11 @@ export async function openVM(t, vm, { name, background, media, project, pointing
   const screen = await until(
     (frame) =>
       frame.rgb[0] === background &&
-      (background === 0xffffff
-        ? frame.rgb.includes(0x767676) && frame.rgb.includes(0xefefef)
-        : [0xf1f6ff, 0x102b2b, 0xffffff].some((c) => frame.rgb.includes(c))),
+      (foreground !== undefined
+        ? frame.rgb.includes(foreground)
+        : background === 0xffffff
+          ? frame.rgb.includes(0x767676) && frame.rgb.includes(0xefefef)
+          : [0xf1f6ff, 0x102b2b, 0xffffff].some((c) => frame.rgb.includes(c))),
     name + ' startup'
   )
   await capture(media === 'folder' ? name : name + '-' + media, screen)

@@ -1,5 +1,7 @@
 # Applications pour apprendre
 
+Pour les essais sur un ordinateur physique, le [PC Kit](pc-kit.md) associe quinze programmes à trois modes de connexion dans un même projet.
+
 ## Les 39 applications sur une seule ISO
 
 Pour essayer la galerie sans la compiler, décompressez l’archive `vuefi-showcase-x64` depuis [GitHub Actions](kit.md#retrouver-les-fichiers-sur-github). Pour une seule application, le [kit de démarrage](kit.md) contient les ISO de Cue Studio et de Signal check.

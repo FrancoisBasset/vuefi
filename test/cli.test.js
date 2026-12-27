@@ -4,10 +4,10 @@ import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { root, scratch } from './support.js'
+import { root, scratch, preview } from './support.js'
 import { inspectEFI } from '../src/build.js'
 import { audioDevices } from '../src/qemu.js'
-import { templates } from '../src/scaffold.js'
+import { projectTemplates as templates } from '../src/scaffold.js'
 import { makePhrases } from './phrases.js'
 import { makeLargeFilm } from './large-film.js'
 
@@ -117,6 +117,39 @@ test('all templates scaffold, validate and exclude local build products', async 
   await assert.rejects(() => cli(dir, 'new', 'counter', '-y'), /already exists/)
   await assert.rejects(() => cli(dir, 'new', '../bad', '-y'), /project name/)
   await assert.rejects(() => cli(dir, 'new', 'x', '-t', 'constructor'), /template/)
+})
+
+test('PC Kit · one menu, three interfaces and no files with private credentials', async (t) => {
+  const dir = await scratch(t)
+  await cli(dir, 'new', 'portable', '-t', 'pc-kit', '-y')
+  await assert.rejects(cli(dir, 'new', 'bad', '-t', 'pc-kit', '--network', 'usb'), /Connected template/)
+  const project = path.join(dir, 'portable')
+  const files = await fs.readdir(project, { recursive: true })
+  assert.ok(
+    !files.some((s) =>
+      ['wifi.cfg', '.env', '.vuefi', 'dist', 'node_modules'].includes(path.basename(s).toLowerCase())
+    )
+  )
+  assert.ok(files.includes('.env.example'))
+  const targets = (await fs.readdir(path.join(project, 'apps'))).sort()
+  const source = await fs.readFile(path.join(project, 'App.vue'), 'utf8')
+  assert.deepEqual(
+    [...source.matchAll(/uefi\.launch\('\/EFI\/([\w-]+)\.efi'\)/g)].map((m) => m[1]).sort(),
+    targets
+  )
+  assert.equal(targets.length, 15)
+  for (const [w, h] of [
+    [800, 600],
+    [1280, 800]
+  ]) {
+    const ui = await preview(project, w, h)
+    for (const [index, note] of [/Simple Network/, /WIFI\.CFG/, /RNDIS/].entries()) {
+      ui.tap('mode' + index)
+      assert.match(ui.id('note').text, note)
+      assert.ok(ui.nodes().every((n) => n.x >= 0 && n.y >= 0 && n.x + n.w <= w && n.y + n.h <= h))
+      assert.equal(ui.fault(), '')
+    }
+  }
 })
 
 test('new → build from a clean directory, with no terminal escape sequences', async (t) => {
