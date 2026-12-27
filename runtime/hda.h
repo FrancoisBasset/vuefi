@@ -33,18 +33,17 @@ typedef struct {
 _Static_assert(__builtin_offsetof(HdRing, samples) % 128 == 0 && AUDIO_PERIOD * 4 % 128 == 0,
                "HD Audio BDL alignment");
 #define HD_PAGES ((sizeof(HdRing) + 4095) / 4096)
-typedef struct {
-    int pin, dac, group, codec, kind, score, format;
-    u32 pin_caps, widget_caps, dac_caps;
-} Route;
+#include "hdapath.h"
 static struct {
-    Route route;
+    Route route, paths[HD_MAX_ROUTES];
+    int routes, selected, wide_dma, command_mask, response_mask, response_slot, vendor;
     PciIo *io;
     Handle handle;
     HdRing *ring;
     void *mapping;
     u64 address, attributes;
-    u32 original, undo[24], scheduled;
+    u32 original, undo[180], scheduled;
+    u8 stream_flags;
     int commands, slot, response_count, format, period, activated, old_format, old_last;
     int changed, mapped, awake, prepared, running, stream, codec, undo_count, next, stalled, error;
 } hd;
@@ -69,6 +68,7 @@ static int hd_wait(int reg, int width, u32 mask, u32 target) {
 
 static int hd_idle(void) {
     u32 cap = hd_read(HD_CAP, 1);
+    hd.wide_dma = cap & 1;
     int in = (cap >> 8) & 15, out = cap >> 12, both = (cap >> 3) & 31;
     if (!out || in + out + both > 30 || hd.error) return 0;
     if ((hd_read(HD_CORB, 0) & 2) || (hd_read(HD_RIRB, 0) & 2) || hd_read(HD_INT, 2) ||
@@ -78,8 +78,12 @@ static int hd_idle(void) {
         if (hd_read(HD_SD + i * HD_STRIDE, 0) & 2) return 0;
     hd.stream = HD_SD + in * HD_STRIDE;
     // Leave configured streams and active command engines completely alone.
-    if ((hd_read(hd.stream, 2) & 0xffffff) || hd_read(hd.stream + SD_LOW, 2) ||
-        hd_read(hd.stream + SD_HIGH, 2) || hd_read(hd.stream + SD_LENGTH, 2))
+    // Dedicated outputs can hardwire DIR and TP to 1 (HDA 3.3.35).
+    // Preserve both bits. Neither indicates an assigned stream tag.
+    u32 control = hd_read(hd.stream, 2);
+    hd.stream_flags = (control >> 16) & 12;
+    if ((control & 0xf3ffff) || hd_read(hd.stream + SD_LOW, 2) || hd_read(hd.stream + SD_HIGH, 2) ||
+        hd_read(hd.stream + SD_LENGTH, 2))
         return 0;
     return !hd.error;
 }
@@ -109,13 +113,9 @@ static void hd_close(void) {
         hd_write(hd.stream + SD_LENGTH, 2, 0);
         hd_write(hd.stream + SD_LAST, 1, hd.old_last);
         hd_write(hd.stream + SD_FORMAT, 1, hd.old_format);
-        hd_write(hd.stream + 2, 0, 0);
+        hd_write(hd.stream + 2, 0, hd.stream_flags);
     }
-    if (hd.undo_count) {
-        hd.error = 0;
-        while (hd.undo_count)
-            hd_command(hd.undo[--hd.undo_count]);
-    }
+    hd_restore();
     hd_halt_commands();
     int idle = 1;
     if (checked) {
@@ -131,13 +131,43 @@ static void hd_close(void) {
                       hd.ring);
     memset(&hd, 0, sizeof(hd));
 }
+static void hd_select(int index) {
+    if (index < 0 || index >= hd.routes) return;
+    if (hd.activated) hd_stop();
+    hd_restore();
+    if (hd.error) return;
+    hd.selected = index;
+    Route route = hd.route = hd.paths[index];
+    hd.format = route.format;
+    hd.period = hd.format & 0x4000 ? 882 : AUDIO_PERIOD;
+    for (int i = 0; i < HD_SLOTS; i++) {
+        hd.ring->entries[i].address =
+            hd.address + __builtin_offsetof(HdRing, samples) + i * sizeof(hd.ring->samples[0]);
+        hd.ring->entries[i].bytes = hd.period * 4;
+    }
+#if USE_DEVICES
+    Hardware *dev = hardware(hd.handle);
+    if (dev) {
+        hw_id(dev->codec, route.vendor >> 16, route.vendor);
+        dev->rate = hd.period * 50;
+        dev->pin = route.pin;
+        dev->dac = route.dac;
+        dev->mixer = route.count ? route.path[0].node : 0;
+    }
+#endif
+    if (hd.activated) hd_connect(route);
+}
 static int hd_claim(Handle handle) {
     PciIo *io = protocol(handle, &pci_io_id);
     u32 id = 0, class = 0;
     if (!io || io->config(io, 2, 0, 1, &id) || io->config(io, 2, 8, 1, &class) || (class >> 16) != 0x0403)
         return 0;
     AUDIO_STAGE(handle, L"HD Audio", L"Unsupported controller");
-    if ((id & 65535) != 0x8086 || (class >> 8) != 0x040300) return 0;
+    // PCI class 04:03, standard HDA programming interface. Only touch
+    // analog-capable Intel and AMD controllers. DSP-only cards stay idle.
+    u32 vendor = id & 65535;
+    if ((vendor != 0x8086 && vendor != 0x1022) || (class >> 8) != 0x040300) return 0;
+    hd.vendor = vendor;
     AUDIO_STAGE(handle, L"HD Audio", L"PCI handle in use");
     if (bs->open_protocol(handle, &pci_io_id, (void **)&io, image_handle, handle, 0x10)) return 0;
     hd.io = io;
@@ -147,11 +177,11 @@ static int hd_claim(Handle handle) {
     hd.changed = 1;
     AUDIO_STAGE(handle, L"HD Audio", L"Global control or reset");
     hd.original = hd_read(HD_GCTL, 2);
-    if (hd.error || (hd.original & ~1u)) return 0;
+    if (hd.error || (hd.original & ~0x101u)) return 0;
     if (!(hd.original & 1)) {
         bs->stall(110);
         hd.awake = 1;
-        hd_write(HD_GCTL, 2, 1);
+        hd_write(HD_GCTL, 2, hd.original | 1);
         if (!hd_wait(HD_GCTL, 2, 1, 1)) return 0;
         bs->stall(1000);
     }
@@ -163,13 +193,19 @@ static int hd_claim(Handle handle) {
     Hardware *dev = hardware(handle);
     if (dev) hw_hex(dev->state, present, 4);
 #endif
-    if (!present || hd.error) return 0;
+    if (hd.error) return 0;
+    // STATESTS is write-one-to-clear. An earlier firmware enumeration
+    // may have acknowledged the bits while leaving an idle link awake.
+    if (!(present & 0x7fff) && !hd.awake) present = 1;
+    if (!(present & 0x7fff)) return 0;
     AUDIO_STAGE(handle, L"HD Audio", L"Cannot map DMA buffer");
     if (io->alloc(io, 0, 4, HD_PAGES, (void **)&hd.ring, 0)) return 0;
     u64 size = sizeof(HdRing);
     if (io->map(io, 2, hd.ring, &size, &hd.address, &hd.mapping)) return 0;
     hd.mapped = 1;
-    if (size < sizeof(HdRing) || hd.address > 0x100000000ULL - size || (hd.address & 127)) return 0;
+    if (size < sizeof(HdRing) || hd.address > ~0ULL - size ||
+        (!hd.wide_dma && hd.address > 0x100000000ULL - size) || (hd.address & 127))
+        return 0;
     memset(hd.ring, 0, sizeof(HdRing));
     AUDIO_STAGE(handle, L"HD Audio", L"Command ring unavailable");
     if (io->attrs(io, 2, 0x400, 0) || !hd_commands()) return 0;
@@ -177,27 +213,13 @@ static int hd_claim(Handle handle) {
     Route route = hd_route(present);
     if (!hd.error) AUDIO_STAGE(handle, L"HD Audio", L"No compatible analog path");
     if (!route.pin || hd.error) return 0;
-    hd.format = route.format;
-    hd.period = hd.format & 0x4000 ? 882 : AUDIO_PERIOD;
-    for (int i = 0; i < HD_SLOTS; i++) {
-        hd.ring->entries[i].address =
-            hd.address + __builtin_offsetof(HdRing, samples) + i * sizeof(hd.ring->samples[0]);
-        hd.ring->entries[i].bytes = hd.period * 4;
-    }
+    hd_select(0);
     AUDIO_STAGE(handle, L"HD Audio", L"Cannot read output registers");
     hd.old_last = hd_read(hd.stream + SD_LAST, 1);
     hd.old_format = hd_read(hd.stream + SD_FORMAT, 1);
     if (hd.error) return 0;
-    hd.route = route;
     hd.prepared = 1;
     AUDIO_STAGE(handle, L"HD Audio", L"Ready");
-#if USE_DEVICES
-    if (dev) {
-        dev->rate = hd.period * 50;
-        dev->pin = route.pin;
-        dev->dac = route.dac;
-    }
-#endif
     return 1;
 }
 static int hd_open(void) {
@@ -251,11 +273,11 @@ static void hd_pump(void) {
         hd_reset_stream();
         int sd = hd.stream;
         hd_write(sd + SD_LOW, 2, (u32)hd.address);
-        hd_write(sd + SD_HIGH, 2, 0);
+        hd_write(sd + SD_HIGH, 2, hd.address >> 32);
         hd_write(sd + SD_LENGTH, 2, hd.period * HD_SLOTS * 4);
         hd_write(sd + SD_LAST, 1, HD_SLOTS - 1);
         hd_write(sd + SD_FORMAT, 1, hd.format);
-        hd_write(sd + 2, 0, HD_TAG << 4);
+        hd_write(sd + 2, 0, (HD_TAG << 4) | hd.stream_flags);
         hd.scheduled = audio_clock;
         hd.next = 0;
         if (hd.error) return;

@@ -57,3 +57,51 @@ test('report export accepts a volume index only', async (t) => {
   )
   await assert.rejects(preview(dir), /number/)
 })
+
+test('audio bus exposes outputs, gain, mute, channel isolation, and a timed tone without assets', async () => {
+  const ui = await preview(example('audio-test'), 800, 600)
+  const { app } = ui
+  assert.equal(ui.id('gain').text, '35%')
+  assert.equal(ui.id('port').text, 'System output')
+  const pcm = () => {
+    const ptr = app.pcm(4096, 0)
+    assert.notEqual(ptr, 0)
+    return new Int16Array(app.memory.buffer, ptr, 8192)
+  }
+  for (const [id, left, right] of [
+    ['left', 1400, 0],
+    ['right', 0, 1400],
+    ['both', 1400, 1400]
+  ]) {
+    ui.tap(id)
+    assert.equal(ui.id('state').text, 'Testing…')
+    const data = pcm()
+    assert.equal(Math.max(...data.filter((_, i) => !(i % 2))), left)
+    assert.equal(Math.max(...data.filter((_, i) => i % 2)), right)
+    app.advance(600)
+    assert.equal(app.pcm(32, 0), 0)
+    assert.equal(ui.id('state').text, 'Ready')
+  }
+  ui.tap('mute')
+  ui.tap('both')
+  assert.equal(ui.id('state').text, 'Muted')
+  assert.ok(pcm().every((s) => !s))
+  ui.tap('refresh')
+  assert.equal(app.pcm(32, 0), 0)
+  assert.equal(ui.fault(), '')
+})
+
+test('audio APIs check types and report invalid indices without accessing device memory', async (t) => {
+  const dir = await scratch(
+    t,
+    `<script setup>function go(){uefi.audio.select(-1)}</script><template><button @click="go">Go</button></template>`
+  )
+  const ui = await preview(dir)
+  ui.click('Go')
+  assert.match(ui.fault(), /available output/)
+  await fs.writeFile(
+    path.join(dir, 'App.vue'),
+    `<template><button @click="uefi.audio.setMuted(100)">Go</button></template>`
+  )
+  await assert.rejects(preview(dir), /boolean/)
+})

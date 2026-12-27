@@ -38,6 +38,9 @@ async function runNative(t, name) {
   )
   await run(exe, [], { cwd: dir })
 }
+test('HD Audio negotiates speaker and headphone routes, selectors and input mutes on an ALC255 replay', (t) =>
+  runNative(t, 'routes'))
+
 test('HD Audio checks idle controllers, rate conversion, wraparound, stalls and DMA release', (t) =>
   runNative(t, 'audio'))
 

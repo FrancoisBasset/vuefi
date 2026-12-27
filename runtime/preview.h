@@ -1,4 +1,14 @@
 #pragma once
+#if USE_OUTPUTS
+static void select_output(int index) {
+    check(index == 0, L"Select an available output");
+}
+static void refresh_outputs(void) {
+    init_outputs();
+    output_add(L"System output", L"Web Audio", 48000, 0, 1, 1);
+    ++audio_revision;
+}
+#endif
 // Host simulator. It has no imports, and no access to the developer's filesystem.
 static u32 screen[1920 * 1200];
 #if USE_COMPOSITE
@@ -48,6 +58,11 @@ EXPORT(init) u32 *init(int width, int height) {
     sys.pointer = 1;
     sys.audio = 1;
     sys.audio_device = L"Web Audio";
+#if USE_OUTPUTS
+    master_volume = 100;
+    master_muted = 0;
+    refresh_outputs();
+#endif
 #if USE_DEVICES
     num_pci_devices = device_limit = 0;
     Hardware *simulated = hw_add(0, 0, 0, L"Preview");

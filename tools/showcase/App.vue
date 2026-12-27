@@ -28,7 +28,8 @@ const apps = [
   { name: 'Diagnostics', note: 'Firmware and display', tint: '#90e3c4' },
   { name: 'Night Shift', note: 'A logic puzzle', tint: '#e9c688' },
   { name: 'Boot menu', note: 'Launch other EFI tools', tint: '#9ac6ef' },
-  { name: 'Hardware report', note: 'PCI devices and audio', tint: '#90e3c4' }
+  { name: 'Hardware report', note: 'PCI devices and audio', tint: '#90e3c4' },
+  { name: 'Sound check', note: 'Outputs and volume', tint: '#f5bc8d' }
 ]
 
 function open(index) {
@@ -55,8 +56,9 @@ function open(index) {
   if (index === 20) uefi.launch('/EFI/explorer.efi')
   if (index === 21) uefi.launch('/EFI/diagnostics.efi')
   if (index === 22) uefi.launch('/EFI/game.efi')
-  if (index === 24) uefi.launch('/EFI/devices.efi')
   if (index === 23) uefi.launch('/EFI/boot.efi')
+  if (index === 24) uefi.launch('/EFI/devices.efi')
+  if (index === 25) uefi.launch('/EFI/audio-test.efi')
 }
 
 function shortcut(key) {
@@ -85,7 +87,7 @@ function shortcut(key) {
         <h1>VueFI</h1>
         <p>App gallery</p>
         <div class="space" />
-        <p class="badge">27 APPS / UEFI x64</p>
+        <p class="badge">{{ apps.length + 2 }} APPS / UEFI x64</p>
         <button class="studio" @click="uefi.launch('/EFI/studio.efi')">F4 · Cue Studio</button>
         <button class="check" @click="uefi.launch('/EFI/testcard.efi')">F5 · Signal</button>
       </header>

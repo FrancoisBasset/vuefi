@@ -14,7 +14,8 @@ static void audio_mix(short *dst, int frames, int delay) {
 }
 #include "output.h"
 static u8 registers[4096];
-static int writes, stalls, fail_access;
+static int writes, stalls, fail_access, respond, unsolicited;
+static HdRing ring;
 static Status read_reg(PciIo *io, u32 width, u8 bar, u64 reg, u64 n, void *out) {
     assert(width <= 2 && n == 1 && reg + 4 <= sizeof(registers) && !bar);
     if (fail_access) return 3;
@@ -24,7 +25,16 @@ static Status read_reg(PciIo *io, u32 width, u8 bar, u64 reg, u64 n, void *out) 
 static Status write_reg(PciIo *io, u32 width, u8 bar, u64 reg, u64 n, void *in) {
     assert(width <= 2 && n == 1 && reg + 4 <= sizeof(registers) && !bar);
     writes++;
-    if (reg == hd.stream + 3)
+    if (reg == HD_CMD_WRITE && respond) {
+        if (unsolicited) {
+            unsolicited = 0;
+            registers[HD_RESP_WRITE] = (registers[HD_RESP_WRITE] + 1) & hd.response_mask;
+            ring.responses[registers[HD_RESP_WRITE]] = 16ULL << 32;
+        }
+        registers[HD_RESP_WRITE] = (registers[HD_RESP_WRITE] + 1) & hd.response_mask;
+        ring.responses[registers[HD_RESP_WRITE]] = ((u64)(respond - 1) << 32) | ring.commands[hd.slot];
+    }
+    if (reg == hd.stream + 3 || reg == HD_RESP_STATUS)
         registers[reg] &= ~*(u8 *)in;
     else
         memcpy(registers + reg, in, 1 << width);
@@ -46,6 +56,11 @@ static void busy(void) {
         assert(!hd_idle());
         registers[flags[i]] = 0;
     }
+    registers[hd.stream + 2] = 12;
+    assert(hd_idle() && hd.stream_flags == 12);
+    registers[hd.stream + 2] |= 16;
+    assert(!hd_idle());
+    registers[hd.stream + 2] = 0;
     assert(!writes);
     fail_access = 1;
     assert(!hd_idle() && hd.error);
@@ -54,7 +69,31 @@ static void busy(void) {
     assert(stalls == 200 && hd.error);
     hd.error = 0;
 }
-static HdRing ring;
+static void commands(void) {
+    assert(hd_idle() && hd.wide_dma);
+    hd.address = 0x200000000ULL;
+    hd.ring = &ring;
+    registers[HD_CMD_SIZE] = 0;
+    registers[HD_RESP_SIZE] = 1;
+    assert(hd_commands());
+    assert(hd_read(HD_CMD_BASE + 4, 2) == 2 && hd_read(HD_RESP_BASE + 4, 2) == 2);
+    respond = 1;
+    unsolicited = 1;
+    for (u32 i = 1; i <= 128; i++)
+        assert(hd_command(i) == i && !hd.error);
+    assert(!hd.slot && hd.response_slot == 1);
+    respond = 2;
+    hd_command(1);
+    assert(hd.error);
+    hd.error = respond = 0;
+    hd_command(2);
+    assert(hd.error);
+    hd.error = 0;
+    hd_halt_commands();
+    assert(!hd_read(HD_CMD_BASE + 4, 2) && !hd_read(HD_RESP_BASE + 4, 2));
+    registers[HD_CMD_SIZE] = 3;
+    assert(!hd_commands());
+}
 static void stream(int period) {
     hd.ring = &ring;
     hd.period = period;
@@ -116,6 +155,7 @@ int main(void) {
     bs = &boot;
     hd.io = &io;
     busy();
+    commands();
     stream(882);
     stream(960);
     fail_disable = 1;

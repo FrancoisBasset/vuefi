@@ -12,7 +12,7 @@ import { testStudio, testSignal, testSilent } from './players.js'
 
 if (process.argv.length !== 3) throw new Error('Use npm run test:kit -- ./kit')
 const dir = path.resolve(process.argv[2])
-for (const name of ['testcard', 'studio']) {
+for (const name of ['testcard', 'studio', 'devices', 'audio-test']) {
   for (const media of ['cdrom', 'folder']) {
     const title = name + (media === 'folder' ? '.efi' : '.iso')
     test('Boot the exported ' + title, { timeout: 150000 }, async (t) => {
@@ -34,11 +34,16 @@ for (const name of ['testcard', 'studio']) {
       const app = await openVM(t, vm, {
         name: 'kit-' + name,
         project: example(name),
-        background: studio ? 0x10181b : 0xe6e5dc,
+        background: { studio: 0x10181b, testcard: 0xe6e5dc, devices: 0x10232c, 'audio-test': 0x131d25 }[name],
         media,
         pointing: silent ? 'tablet' : 'hda'
       })
-      if (studio) await testStudio(app)
+      if (name === 'devices') await app.keys('f5', 'right', 'left')
+      else if (name === 'audio-test') {
+        await app.keys('b')
+        if (!silent)
+          await app.until(({ rgb }) => rgb.reduce((n, c) => n + (c === 0x9de5d1), 0) > 30000, 'stereo tone')
+      } else if (studio) await testStudio(app)
       else if (silent) await testSilent(app)
       else await testSignal(t, app)
     })

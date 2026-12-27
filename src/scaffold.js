@@ -35,13 +35,14 @@ export const templates = new Map([
   ['cinema', 'First light · video and sound · requires FFmpeg'],
   ['studio', 'Waveform and frame markers · requires FFmpeg'],
   ['testcard', 'Movie, stereo and pointer checks · no FFmpeg needed'],
-  ['devices', 'PCI audio and network report · export to a test drive']
+  ['devices', 'PCI audio and network report · export to a test drive'],
+  ['audio-test', 'Sound check · outputs, channels and master volume']
 ])
 const examples = fileURLToPath(new URL('../examples/', import.meta.url))
 // Keep the numbers shown in the wizard in sync with the standalone list.
 const groups = [
   ['Start here', ['minimal', 'counter', 'hello', 'calculator']],
-  ['Video and audio', ['testcard', 'cinema', 'studio', 'audio', 'library']],
+  ['Video and audio', ['testcard', 'cinema', 'studio', 'audio', 'library', 'audio-test']],
   ['Forms and documents', ['forms', 'widgets', 'fieldbook', 'editor']],
   ['Graphics and games', ['motion', 'orbits', 'sketch', 'viewer', 'game', 'lantern']],
   [

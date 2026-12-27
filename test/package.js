@@ -268,7 +268,18 @@ try {
   console.log(`✓ ${tarball.filename} built a ${bytes}-byte dashboard and a ${image.length}-byte ISO`)
   if (values.export) {
     const installed = path.join(cwd, 'node_modules', 'vuefi')
+    const tools = {}
+    for (const name of ['devices', 'audio-test']) {
+      const project = path.join(cwd, 'kit-' + name)
+      await npm(cwd, 'exec', '--offline', '--', 'vuefi', 'new', 'kit-' + name, '-t', name, '-y')
+      await npm(project, 'exec', '--offline', '--', 'vuefi', 'build')
+      tools[name + '.efi'] = await fs.readFile(path.join(project, 'dist/EFI/BOOT/BOOTX64.EFI'))
+      tools[name + '.iso'] = await fs.readFile(path.join(project, 'dist/vuefi.iso'))
+      inspectEFI(tools[name + '.efi'])
+      assert.ok(tools[name + '.iso'].includes(tools[name + '.efi']))
+    }
     await exportKit(path.resolve(values.export), {
+      ...tools,
       [tarball.filename]: await fs.readFile(path.join(cwd, tarball.filename)),
       'studio.efi': desk,
       'studio.iso': studioImage,

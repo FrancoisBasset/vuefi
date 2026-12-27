@@ -130,6 +130,7 @@ export function compile(project, { check = false, mediaCache, editable = false, 
   const repeated = Math.min(16 - build.players, build.repeatedPlayers)
   if (build.repeatedPlayers && !repeated)
     throw new Error('Reserve at least one of the 16 media players for v-for.')
+  if (build.features.has('OUTPUTS')) build.features.add('MEDIA')
   if (build.features.has('VOLUMES')) build.features.add('STORAGE')
   if (build.features.has('FILES')) build.features.add('STORAGE')
   if (build.fonts.size > 24) throw new Error('Use at most 24 combinations of font size and weight.')
@@ -162,6 +163,7 @@ export function compile(project, { check = false, mediaCache, editable = false, 
     'PARAGRAPHS',
     'DIRECTION',
     'AUDIO',
+    'OUTPUTS',
     'DEVICES',
     'REPORT',
     'WAVEFORM',
@@ -240,7 +242,7 @@ export function compile(project, { check = false, mediaCache, editable = false, 
       '#define HAS_WATCHERS ' + Number(build.watch.length > 0),
       '#define HAS_MOUNT ' + Number(build.mount.length > 0),
       '#define HAS_DYNAMIC ' + Number(build.arrive.length > 0),
-      '#define PLAYER_COUNT ' + (build.players + repeated),
+      '#define PLAYER_COUNT ' + Math.max(Number(build.features.has('OUTPUTS')), build.players + repeated),
       '#define REPEATED_PLAYERS ' + repeated,
       '#define VIDEO_CAPACITY ' + capacity,
       '#define VIDEO_MAX_EDGE ' + maxEdge,

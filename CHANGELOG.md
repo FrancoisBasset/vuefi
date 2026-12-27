@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.63.0 · Route analog audio through mixers and selectors
+
+- Trace stereo output paths, set input amplifiers, prefer a detected headphone and restore the codec when switching or quitting. Support independent CORB/RIRB lengths and 64-bit DMA on capable idle HD Audio controllers.
+- Add [Sound check](docs/audio.md) to the starters and include both hardware utilities in the downloadable kit. Expose master gain, mute, a short stereo/channel test and manual output selection to components.
+- Exercise an ALC255 speaker/headphone topology with a register replay. Check actual PCM channel isolation on emulated HDA and AC97. Physical sound is still unverified.
+
 ## 0.62.0 · See what the firmware actually finds
 
 - Add the [devices starter](docs/devices.md), PCI inventory, audio initialization stages and a confirmed report export to an explicitly chosen writable volume.

@@ -25,19 +25,33 @@ static void hd_halt_commands(void) {
     hd_write(HD_RESP_COUNT, 1, hd.response_count);
     hd_write(HD_CMD_BASE, 2, 0);
     hd_write(HD_RESP_BASE, 2, 0);
+    if (hd.wide_dma) {
+        hd_write(HD_CMD_BASE + 4, 2, 0);
+        hd_write(HD_RESP_BASE + 4, 2, 0);
+    }
     hd.commands = 0;
 }
 static int hd_commands(void) {
-    // Stay off any preconfigured controller. Require the standard
-    // 256-entry rings so both pointers wrap at the eight-bit boundary.
-    if ((hd_read(HD_CMD_SIZE, 0) & 3) != 2 || (hd_read(HD_RESP_SIZE, 0) & 3) != 2 ||
-        hd_read(HD_CMD_BASE, 2) || hd_read(HD_RESP_BASE, 2) || hd_read(HD_CMD_BASE + 4, 2) ||
-        hd_read(HD_RESP_BASE + 4, 2) || hd_read(HD_CMD_WRITE, 1) || hd_read(HD_RESP_STATUS, 0) || hd.error)
+    // CORB and RIRB need not have the same size. Keep each configured
+    // length (2, 16 or 256 entries) and use separate consumer indices.
+    static const int masks[] = {1, 15, 255, 0};
+    hd.command_mask = masks[hd_read(HD_CMD_SIZE, 0) & 3];
+    hd.response_mask = masks[hd_read(HD_RESP_SIZE, 0) & 3];
+    if (!hd.command_mask || !hd.response_mask || hd_read(HD_CMD_BASE, 2) || hd_read(HD_RESP_BASE, 2) ||
+        hd_read(HD_CMD_BASE + 4, 2) || hd_read(HD_RESP_BASE + 4, 2) || hd_read(HD_CMD_WRITE, 1) ||
+        hd_read(HD_RESP_STATUS, 0) || hd.error)
         return 0;
     hd.response_count = hd_read(HD_RESP_COUNT, 1);
+    if (hd.error) return 0;
     hd.commands = 1;
-    hd_write(HD_CMD_BASE, 2, (u32)hd.address + __builtin_offsetof(HdRing, commands));
-    hd_write(HD_RESP_BASE, 2, (u32)hd.address + __builtin_offsetof(HdRing, responses));
+    u64 commands = hd.address + __builtin_offsetof(HdRing, commands);
+    u64 responses = hd.address + __builtin_offsetof(HdRing, responses);
+    hd_write(HD_CMD_BASE, 2, (u32)commands);
+    hd_write(HD_RESP_BASE, 2, (u32)responses);
+    if (hd.wide_dma) {
+        hd_write(HD_CMD_BASE + 4, 2, commands >> 32);
+        hd_write(HD_RESP_BASE + 4, 2, responses >> 32);
+    }
     hd_write(HD_CMD_READ, 1, 0x8000);
     // Some devices clear reset themselves, others require a second write.
     hd_read(HD_CMD_READ, 1);
@@ -53,14 +67,25 @@ static int hd_commands(void) {
 }
 static u32 hd_command(u32 verb) {
     if (!hd.commands || hd.error) return 0;
-    hd.slot = (hd.slot + 1) & 255;
+    hd.slot = (hd.slot + 1) & hd.command_mask;
     hd.ring->commands[hd.slot] = verb;
     __asm__ volatile("" ::: "memory");
     hd_write(HD_CMD_WRITE, 1, hd.slot);
-    if (!hd_wait(HD_RESP_WRITE, 1, 255, hd.slot)) return 0;
-    __asm__ volatile("" ::: "memory");
-    u64 response = hd.ring->responses[hd.slot];
-    if (((response >> 32) & 31) != (verb >> 28) || (hd_read(HD_RESP_STATUS, 0) & 4)) hd.error = 1;
-    hd_write(HD_RESP_STATUS, 0, 5);
-    return (u32)response;
+    for (int i = 0; i < 200 && !hd.error; ++i) {
+        int position = hd_read(HD_RESP_WRITE, 1) & hd.response_mask;
+        if (position == hd.response_slot) {
+            bs->stall(10);
+            continue;
+        }
+        hd.response_slot = (hd.response_slot + 1) & hd.response_mask;
+        __asm__ volatile("" ::: "memory");
+        u64 response = hd.ring->responses[hd.response_slot];
+        if (hd_read(HD_RESP_STATUS, 0) & 4) break;
+        hd_write(HD_RESP_STATUS, 0, 5);
+        if ((response >> 32) & 16) continue; // Unsolicited jack notification.
+        if (((response >> 32) & 15) != (verb >> 28)) break;
+        return (u32)response;
+    }
+    hd.error = 1;
+    return 0;
 }

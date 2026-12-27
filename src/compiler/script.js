@@ -398,6 +398,25 @@ function effect(ctx, n) {
     if (n.callee.type === 'MemberExpression' && named(n.callee.object, 'uefi')) return firmwareCall(ctx, n)
     if (n.callee.type === 'MemberExpression') {
       const object = expr(ctx, n.callee.object)
+      if (object.audioBus) {
+        ctx.build.features.add('OUTPUTS')
+        const method = property(n.callee),
+          args = n.arguments
+        if (method === 'refresh' && !args.length) return 'refresh_outputs();'
+        if (method === 'test' && !args.length) return 'audio_test(0);'
+        const fn = new Map([
+          ['select', 'select_output'],
+          ['setMuted', 'audio_mute'],
+          ['setVolume', 'audio_volume'],
+          ['test', 'audio_test']
+        ]).get(method)
+        if (fn && args.length === 1)
+          return `${fn}(${expect(ctx, args[0], expr(ctx, args[0]), method === 'setMuted' ? 'boolean' : 'number')});`
+        source.fail(
+          n,
+          'Use audio.select(index), test([channel]), setVolume(0..100), setMuted(boolean) or refresh().'
+        )
+      }
       if (object.type === 'array' && property(n.callee) !== 'replace')
         return arrayChange(ctx, object, property(n.callee), n.arguments, n)
       if (['context', 'gradient'].includes(object.type)) return vectorAction(ctx, object, n)

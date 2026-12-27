@@ -1,10 +1,10 @@
 # Applications pour apprendre
 
-## Les 27 applications sur une seule ISO
+## Les 28 applications sur une seule ISO
 
 Pour essayer la galerie sans la compiler, décompressez l’archive `vuefi-showcase-x64` depuis [GitHub Actions](kit.md#retrouver-les-fichiers-sur-github). Pour une seule application, le [kit de démarrage](kit.md) contient les ISO de Cue Studio et de Signal check.
 
-Depuis le dépôt, exécutez `npm ci` puis `npm run showcase` avec FFmpeg et ffprobe installés. L’image hybride se trouve dans `tools/showcase/dist/vuefi.iso`. Pour la lancer sur une clé USB virtuelle dans QEMU avec OVMF, utilisez `npm run showcase -- --run`. Le dossier `tools/showcase/dist/EFI` peut aussi être copié **en entier** sur un volume FAT32 préparé pour [le démarrage UEFI](uefi.md). Il contient le menu, les 27 applications, quatre utilitaires et les ressources de la bibliothèque.
+Depuis le dépôt, exécutez `npm ci` puis `npm run showcase` avec FFmpeg et ffprobe installés. L’image hybride se trouve dans `tools/showcase/dist/vuefi.iso`. Pour la lancer sur une clé USB virtuelle dans QEMU avec OVMF, utilisez `npm run showcase -- --run`. Le dossier `tools/showcase/dist/EFI` peut aussi être copié **en entier** sur un volume FAT32 préparé pour [le démarrage UEFI](uefi.md). Il contient le menu, les 28 applications, quatre utilitaires et les ressources de la bibliothèque.
 
 Dans [le menu](../tools/showcase/App.vue), choisissez un onglet avec **F1**, **F2**, **F3** ou **F6**, puis une application avec **1** à **8**. Les flèches changent de page. **F4** ouvre directement [Cue Studio](studio.md) depuis chaque page. **F5** ouvre la [mire de diagnostic](testcard.md). Tab et Entrée ou la souris fonctionnent aussi. **Échap** revient au menu quand aucun dialogue ni écran plein format n’est ouvert. Essayez **F1 puis 2** pour la vidéo, **F1 puis 3** pour le son et **F1 puis 7** pour le jeu.
 
@@ -16,6 +16,7 @@ Lancez `npx vuefi new --list` pour parcourir les cinq catégories dans le termin
 
 | Modèle | À essayer |
 | --- | --- |
+| [audio-test](../examples/audio-test/App.vue) | **N** change la sortie, **L**, **R** ou **B** testent le canal choisi. [Diagnostic sonore](audio.md). |
 | [devices](../examples/devices/App.vue) | **← →** parcourt les cartes PCI. [Enregistrez un rapport](devices.md) sur une clé de test. |
 | [testcard](../examples/testcard/App.vue) | **V** lance la mire. Testez chaque canal avec **L** et **R**, les deux avec **B**. [Vérifiez aussi votre souris et le clavier](testcard.md). Sans FFmpeg. |
 | [studio](../examples/studio/App.vue) | **F1** lit le film. Déplacez la tête de lecture sur la forme d’onde, appuyez sur **F2**, nommez un repère puis validez avec Entrée. [Guide du studio](studio.md). FFmpeg requis. |

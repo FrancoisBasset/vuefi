@@ -63,7 +63,7 @@ function firmware(ctx, n, field) {
     case 'audio':
     case 'audioAvailable':
       features.add('AUDIO')
-      return bool('sys.audio')
+      return field === 'audio' ? { ...bool('sys.audio'), audioBus: true, firmware: true } : bool('sys.audio')
     case 'audioDevice':
       features.add('AUDIO')
       return str('sys.audio_device')
@@ -108,6 +108,22 @@ function member(ctx, n) {
   const p = property(n)
   if (named(n.object, 'uefi')) return firmware(ctx, n, p)
   const object = expr(ctx, n.object)
+  if (object.audioBus) {
+    ctx.build.features.add('OUTPUTS')
+    if (p === 'devices')
+      return { type: 'array', item: 'output', code: 'outputs', length: 'output_count', firmware: true }
+    if (p === 'available') return bool('sys.audio')
+    if (p === 'selected') return num('current_output')
+    if (p === 'volume') return num('master_volume')
+    if (p === 'muted') return bool('master_muted')
+    if (p === 'testing') return bool('(test_frames > 0)')
+    ctx.source.fail(n, 'Read audio.devices, selected, available, volume, muted or testing.')
+  }
+  if (object.type === 'output') {
+    if (['name', 'driver'].includes(p)) return str(object.code + '.' + p)
+    if (['pin', 'rate'].includes(p)) return num(object.code + '.' + p)
+    if (['active', 'present'].includes(p)) return bool(object.code + '.' + p)
+  }
   if (object.type === 'imagedata') {
     if (p === 'data') return { ...object, type: 'channels' }
     if (p === 'width' || p === 'height') return num(String(object[p]))

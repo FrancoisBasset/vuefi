@@ -116,6 +116,31 @@ Le choix de la carte se fait au lancement de QEMU.
 | `npx vuefi run --audio hda` | Contrôleur Intel HD Audio et codec de sortie. |
 | `npx vuefi run --audio none` | Test de l’application en l’absence de matériel compatible. |
 
-Pour VirtualBox, activez la sortie et choisissez **Intel HD Audio** ou **ICH AC97**. Vérifiez le nom du périphérique dans `uefi.audioDevice`. Les valeurs sont `Intel HD Audio`, `AC97`, `Web Audio` en prévisualisation ou `Unavailable`. Le volume du lecteur est appliqué au mixage. Si l’image avance sans le son, vérifiez l’icône muette, le volume, la sortie de l’émulateur et, dans l’aperçu, cliquez une première fois sur la page.
+Pour VirtualBox, activez la sortie et choisissez **Intel HD Audio** ou **ICH AC97**. Vérifiez le nom du périphérique dans `uefi.audioDevice`. Les valeurs sont `Intel HD Audio`, `AMD HD Audio`, `AC97`, `Web Audio` en prévisualisation ou `Unavailable`. Le volume du lecteur est appliqué au mixage. Si l’image avance sans le son, vérifiez l’icône muette, le volume, la sortie de l’émulateur et, dans l’aperçu, cliquez une première fois sur la page.
 
-Sur PC, le chemin Intel HD Audio est expérimental. Un codec avec une sortie analogique stéréo reliée directement à un convertisseur PCM est requis. La détection d’un contrôleur ne garantit pas la présence d’une sortie audible. Le pilote ne lit aucune entrée micro. Voir [les configurations vérifiées et leurs limites](media.md).
+Sur PC, le pilote analogique est expérimental. La détection d’un contrôleur ne garantit pas la présence d’une sortie audible. Le pilote ne lit aucune entrée micro. Voir [les configurations vérifiées et leurs limites](media.md).
+
+## Vérifier les sorties
+
+Essayez `vuefi new sound -t audio-test` puis `cd sound` et `vuefi run --audio hda`. Vous pouvez aussi démarrer `audio-test.iso` depuis le [kit](kit.md). Commencez à faible volume. Le modèle démarre à 35 %. **L** envoie le signal à gauche, **R** à droite, **B** des deux côtés. **M** coupe le son. **N** passe à la sortie suivante. Après avoir branché un casque analogique, **F5** relance la détection.
+
+![Canal gauche en cours de test dans une machine OVMF équipée d’un contrôleur HDA](images/sound-check.png)
+
+Le [composant complet](../examples/audio-test/App.vue) utilise `const sound = uefi.audio`. Dans une condition, `uefi.audio` conserve sa valeur booléenne.
+
+| API | Utilisation |
+| --- | --- |
+| `sound.available`, `sound.devices`, `sound.selected` | Disponibilité, sorties du contrôleur choisi et indice actif, ou −1 en l’absence de sortie. |
+| `sound.devices[i]` | `name`, `driver`, `rate` (Hz), `pin` (nœud HDA), `active`, `present` (détection positive de prise lorsque disponible). Les haut-parleurs fixes peuvent ne pas déclarer de présence. |
+| `sound.select(i)`, `sound.refresh()` | Sélectionner une sortie ou fermer le pilote et relancer sa détection. Les réglages du codec sont restaurés avant le changement. |
+| `sound.setVolume(n)`, `sound.volume` | Gain logiciel de 0 à 100 appliqué à la somme des lecteurs. La valeur initiale du moteur est 100. |
+| `sound.setMuted(bool)`, `sound.muted` | Couper la sortie sans arrêter la vidéo. |
+| `sound.test()`, `sound.test(channel)`, `sound.testing` | Signal à 600 Hz pendant 600 ms. Canal 0 pour les deux, 1 pour la gauche, 2 pour la droite. Le gain et la sourdine s’appliquent aussi au test. |
+
+### Si le PC reste silencieux
+
+1. Lancez `vuefi audio` sur l’ordinateur Linux. Repérez la carte et le codec, puis démarrez le [diagnostic UEFI](devices.md). Relevez l’étape atteinte et comparez les identifiants.
+2. Essayez **F5** avec et sans casque, puis **N** pour parcourir les sorties. Un contrôleur occupé, un codec piloté par DSP ou un amplificateur dépendant d’un pilote constructeur peuvent empêcher le son.
+3. En cas d’échec, conservez le rapport et précisez la sortie utilisée. Le rapport ne mesure pas ce que l’on entend.
+
+Le [pilote](../runtime/hdacodec.h) parcourt les broches analogiques de sortie et jusqu’à quatre mélangeurs ou sélecteurs vers un convertisseur PCM stéréo. Il écarte les chemins qui ne peuvent pas isoler les autres entrées du mélangeur. Il privilégie un casque détecté, puis les haut-parleurs. Le nombre de sorties exposées est limité à 16 sur le premier contrôleur compatible. Les commandes inverses sont conservées pour le changement de sortie et la fermeture. Le [test du codec ALC255](../test/routes.c) reproduit les registres de deux chemins analogiques. La capture stéréo réelle des [tests OVMF](../test/devices.qemu.js) concerne des cartes émulées. La restitution physique reste à confirmer.
