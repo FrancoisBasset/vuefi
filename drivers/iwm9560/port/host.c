@@ -101,9 +101,14 @@ void *memmove(void *d, const void *s, size_t n) {
 int memcmp(const void *x, const void *y, size_t n) {
     return os_memcmp(x, y, n);
 }
+#ifdef IWM_STATION
+typedef size_t usize;
+#include "net/libc.h"
+#else
 size_t strlen(const char *s) {
     return os_strlen(s);
 }
+#endif
 #endif
 
 // PSK only. No preauthentication, PMKSA roaming or scheduled PTK refresh.

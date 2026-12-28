@@ -43,7 +43,7 @@ void ndis_rx_put(USHORT index, USHORT n) {
 }
 
 void packet_ready(Handle event, void *ctx) {
-    if (mode.state == 2 && rx.count) boot->signal(event);
+    if (mode.state == 2 && rx.count) station_signal(event);
 }
 static Status start(Snp *s) {
     if (s != &nic) return INVALID;
@@ -70,10 +70,10 @@ static Status initialize(Snp *s, u64 extra_rx, u64 extra_tx) {
 static Status reset(Snp *s, u8 verify) {
     if (s != &nic) return INVALID;
     if (mode.state != 2) return NOT_STARTED;
-    u64 tpl = boot->raise(8);
+    u64 tpl = station_enter();
     clear_packets();
     wipe(&tx, sizeof tx);
-    boot->restore(tpl);
+    station_leave(tpl);
     return io_fault() || hw_fw_dead() ? FAULT : 0;
 }
 static Status shutdown(Snp *s) {
@@ -123,7 +123,7 @@ static Status multicast(Snp *s, u8 ipv6, void *ip, void *mac) {
 static Status status(Snp *s, u32 *flags, void **recycle) {
     if (s != &nic || (!flags && !recycle)) return INVALID;
     if (mode.state != 2) return NOT_STARTED;
-    u64 tpl = boot->raise(8);
+    u64 tpl = station_enter();
     service();
     if (flags) *flags = !!rx.count | (tx.count ? 2 : 0);
     if (recycle) {
@@ -134,7 +134,7 @@ static Status status(Snp *s, u32 *flags, void **recycle) {
             tx.count--;
         }
     }
-    boot->restore(tpl);
+    station_leave(tpl);
     return 0;
 }
 static Status transmit(Snp *s, u64 header, u64 n, void *buffer, void *from, void *to, void *type) {
@@ -151,7 +151,7 @@ static Status transmit(Snp *s, u64 header, u64 n, void *buffer, void *from, void
         eth[13] = proto;
     }
     if (!fmemeq(eth + 6, mode.mac, 6) || eth[12] < 6 || (eth[12] == 0x88 && eth[13] == 0x8e)) return INVALID;
-    u64 tpl = boot->raise(8);
+    u64 tpl = station_enter();
     service();
     Status result = NO_MEDIA;
     if (mode.present) {
@@ -164,13 +164,13 @@ static Status transmit(Snp *s, u64 header, u64 n, void *buffer, void *from, void
             tx.count++;
         }
     }
-    boot->restore(tpl);
+    station_leave(tpl);
     return result;
 }
 static Status receive(Snp *s, u64 *header, u64 *n, void *buffer, void *from, void *to, u16 *type) {
     if (s != &nic || !n || !buffer) return INVALID;
     if (mode.state != 2) return NOT_STARTED;
-    u64 tpl = boot->raise(8);
+    u64 tpl = station_enter();
     if (!rx.count) service();
     Status result = mode.present ? NOT_READY : NO_MEDIA;
     if (mode.present && rx.count) {
@@ -189,7 +189,7 @@ static Status receive(Snp *s, u64 *header, u64 *n, void *buffer, void *from, voi
             result = 0;
         }
     }
-    boot->restore(tpl);
+    station_leave(tpl);
     return result;
 }
 

@@ -199,6 +199,8 @@ apps/Signal/App.vue             → dist/EFI/Signal.efi
 
 Chaque sous-dossier direct de `apps` constitue un projet autonome. Son nom commence par une lettre ASCII et peut contenir lettres, chiffres, tirets et soulignements, jusqu’à 48 caractères. Les noms doivent être distincts sans tenir compte de la casse. Gardez les ressources de chaque projet dans son dossier. `dev` prévisualise un seul point d’entrée à la fois, par exemple `npx vuefi dev apps/Monitor`.
 
+`uefi.launchWifiStation('acer9560')` ajoute et ouvre la [station Wi-Fi ACPI du PH317-52](acer9560.md). Une confirmation dans la station termine les services de démarrage et le PC s’éteint à la fin de la session.
+
 `uefi.launch('/EFI/Monitor.efi')` exige un chemin littéral absolu vers une image du volume de lancement, même après un changement de volume dans l’explorateur. VueFI appelle [LoadImage et StartImage](https://uefi.org/specs/UEFI/2.11/07_Services_Boot_Services.html) et respecte les vérifications du firmware. `uefi.exit()` rend la main au programme appelant. Une image absente ou refusée produit un message dans `uefi.status`. Utilisez des images de confiance et évitez les cycles entre lanceurs.
 
 ## Si la VM ne démarre pas

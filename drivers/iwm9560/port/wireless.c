@@ -3,7 +3,8 @@
 
 /* There is one association, one outstanding operation, and one owner. Tokens
  * and their events belong to the caller. The timer never calls application
- * code directly. Entry points mask timer notifications at TPL_CALLBACK. */
+ * code directly. Entry points mask timer notifications at TPL_CALLBACK
+ * except while the probe is parked with the device stopped. */
 static struct {
     Ssid ssid;
     char passphrase[64];
@@ -11,8 +12,22 @@ static struct {
 static const Suites psk = {1, {{{0, 15, 172}, 2}}}, ccmp = {1, {{{0, 15, 172}, 4}}};
 static ScanToken *survey;
 static JoinToken *joining;
+static u64 activation_tpl;
 static u32 started, timeout;
 static int abandoned;
+
+// Firmware notifications at TPL_CALLBACK cannot run while Scan holds
+// that same TPL. Yield only in the stopped phase, never during DMA or
+// with a caller already at TPL_CALLBACK. Keep the operation reserved.
+void dd_parked_sleep(USHORT ms) {
+    if (activation_tpl != 4) {
+        dd_msleep(ms);
+        return;
+    }
+    station_leave(activation_tpl);
+    dd_msleep(ms);
+    station_enter();
+}
 
 static Status unavailable_build(Supplicant *s, u8 *request, u64 n, u8 *out, u64 *len) {
     return UNSUPPORTED;
@@ -23,7 +38,7 @@ static Status unavailable_process(Supplicant *s, void **parts, u32 *count, u32 m
 
 static Status set_data(Supplicant *s, u32 field, void *data, u64 n) {
     if (s != &supplicant || !data || !n) return INVALID;
-    if (joining || survey || g_joined) return NOT_READY;
+    if (operation_pending() || g_joined) return NOT_READY;
     if (field == 4) {
         wipe(&profile, sizeof profile);
         Ssid *name = data;
@@ -59,7 +74,7 @@ static int permitted(const net_t *ap) {
 
 static Status complete(WirelessToken *t, Status status) {
     t->status = status;
-    return boot->signal(t->event);
+    return station_signal(t->event);
 }
 
 static Status results(ScanToken *t) {
@@ -95,8 +110,8 @@ static Status results(ScanToken *t) {
 
 static Status scan(WifiProtocol *w, ScanToken *t) {
     if (w != &radio || !t || !t->token.event) return INVALID;
-    if (survey || joining) return NOT_READY;
-    u64 tpl = boot->raise(8);
+    if (operation_pending()) return NOT_READY;
+    u64 tpl = station_enter();
     t->result = NULL;
     Status s;
     if (t->options && t->options->count) {
@@ -106,7 +121,9 @@ static Status scan(WifiProtocol *w, ScanToken *t) {
         report(L"9560 restart after scan timeout");
         s = TIMEOUT;
     } else {
+        activation_tpl = tpl;
         s = activate();
+        activation_tpl = 0;
         if (!s) s = publish_snp();
         if (!s) {
             reset_error();
@@ -121,7 +138,7 @@ static Status scan(WifiProtocol *w, ScanToken *t) {
         }
     }
     if (s) s = complete(&t->token, s);
-    boot->restore(tpl);
+    station_leave(tpl);
     return s;
 }
 
@@ -190,8 +207,8 @@ static void finish_join(Status s) {
 
 static Status join(WifiProtocol *w, JoinToken *t) {
     if (w != &radio || !t || !t->token.event || !t->options || !t->options->service) return INVALID;
-    if (survey || joining || g_joined) return NOT_READY;
-    u64 tpl = boot->raise(8);
+    if (operation_pending() || g_joined) return NOT_READY;
+    u64 tpl = station_enter();
     joining = t;
     reset_error();
     u32 seconds = t->options->seconds;
@@ -200,7 +217,7 @@ static Status join(WifiProtocol *w, JoinToken *t) {
     Status s = associate(t->options->service);
     wipe(&profile, sizeof profile);
     if (s || g_authorized) finish_join(s);
-    boot->restore(tpl);
+    station_leave(tpl);
     return 0;
 }
 
@@ -216,24 +233,24 @@ void disconnect_station(void) {
 }
 static Status leave(WifiProtocol *w, WirelessToken *t) {
     if (w != &radio || !t || !t->event) return INVALID;
-    if (survey || joining) return NOT_READY;
-    u64 tpl = boot->raise(8);
+    if (operation_pending()) return NOT_READY;
+    u64 tpl = station_enter();
     disconnect_station();
     Status s = complete(t, 0);
-    boot->restore(tpl);
+    station_leave(tpl);
     return s;
 }
 WifiProtocol radio = {scan, join, leave};
 
 int operation_pending(void) {
-    return survey || joining;
+    return activation_tpl || survey || joining;
 }
 
 void service(void) {
-    if (!g_hw_ready || g_hw_failed || (!survey && !joining && !g_joined)) return;
+    if (activation_tpl || !g_hw_ready || g_hw_failed || (!survey && !joining && !g_joined)) return;
     if (!io_fault()) hw_service();
     int dead = io_fault() || hw_fw_dead();
-    if (!dead && (g_joined || (survey && g_scan_done)) && iwl_country_update()) dead = 1;
+    if (!dead && (g_joined || (survey && g_scan_done == SCAN_FINISHED)) && iwl_country_update()) dead = 1;
     if (!dead && g_joined && !iwl_channel_allowed(g_jch)) {
         report(L"9560 channel no longer allowed");
         sta_lost();
@@ -253,6 +270,10 @@ void service(void) {
             abandoned = 1;
             report(L"9560 scan timed out");
             s = TIMEOUT;
+        } else if (g_scan_done != SCAN_FINISHED) {
+            if (g_scan_done == SCAN_ABORTED) report(L"9560 scan aborted by firmware");
+            sta_scan_clear();
+            s = FAULT;
         } else
             s = results(t);
         complete(&t->token, s);

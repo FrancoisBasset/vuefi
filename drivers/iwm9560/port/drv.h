@@ -38,7 +38,9 @@ static inline int rt_lock_acquire(USHORT *owner, USHORT id) {
 #define th32(c) ((void)0)
 #define tnl() ((void)0)
 void dd_err(const char *why, ULONG value);
+void dd_bus_fault(void);
 void dd_msleep(USHORT ms);
+void dd_parked_sleep(USHORT ms);
 void dd_iodelay(ULONG us);
 ULONG dd_ms(void);
 ULONG u32_div(ULONG n, ULONG d);

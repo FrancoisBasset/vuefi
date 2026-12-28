@@ -20,7 +20,11 @@ export async function buildFixture(project, fixture) {
 
 // A standalone launcher can register a test device before starting an
 // unchanged application under the firmware's own boot services.
-export async function buildLauncher(project, source, { network, stream = false, tls, anchors } = {}) {
+export async function buildLauncher(
+  project,
+  source,
+  { network, stream = false, tls, anchors, includeDirs = [], extraSources = [] } = {}
+) {
   const { cc, efi, env } = toolchain()
   const src = path.join(root, 'runtime')
   const lwip = path.join(src, 'vendor', 'lwip')
@@ -57,7 +61,13 @@ export async function buildLauncher(project, source, { network, stream = false, 
         ZIG_LOCAL_CACHE_DIR: path.join(project, 'local')
       }
     })
-  await run(cc, [...args, source, '-o', 'app.o'])
+  const objects = []
+  const includes = includeDirs.flatMap((dir) => ['-I', dir])
+  for (const file of [source, ...extraSources]) {
+    const object = objects.length ? 'extra' + objects.length + '.o' : 'app.o'
+    await run(cc, [...args, ...includes, file, '-o', object])
+    objects.push(object)
+  }
   if (network)
     await run(cc, [
       ...args,
@@ -90,7 +100,7 @@ export async function buildLauncher(project, source, { network, stream = false, 
     '/machine:x64',
     '/opt:ref',
     '/out:disk/EFI/BOOT/BOOTX64.EFI',
-    'app.o',
+    ...objects,
     ...(network ? ['stack.o'] : []),
     ...secure
   ])

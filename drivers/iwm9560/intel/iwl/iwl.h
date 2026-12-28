@@ -200,9 +200,10 @@ extern char *g_devname;
 #define PRPH_WFMP_MAC_ADDR_0        0xA03080UL
 #define PRPH_WFMP_MAC_ADDR_1        0xA03084UL
 #define PRPH_WFPM_CTRL_REG          0xA03030UL
+#define PRPH_SD_REG_VER             0xA29600UL
+#define PRPH_WFPM_OTP_CFG1          0xA03098UL
 #define PRPH_ENABLE_WFPM            0x80000000UL
 #define PRPH_AUX_MISC_REG           0xA200B0UL
-#define PRPH_HW_STEP_LOCATION_BITS  24
 #define PRPH_WFPM_GP2               0xA030B4UL
 #define PRPH_APMG_CLK_EN_REG        0x3004UL           /* 7000 family only                               */
 #define PRPH_APMG_PCIDEV_STT_REG    0x3010UL
@@ -920,16 +921,25 @@ void   iwl_nic_unlock(void);
 int    iwl_trans_alloc(void);                   /* DMA memory for rings and buffers (first bring-up)     */
 int    iwl_prepare_card_hw(void);
 int    iwl_start_hw(void);
-void   iwl_stop_device(void);
+int    iwl_stop_device(int leaving);
 int    iwl_load_ucode(USHORT type);             /* NIC init, firmware download, wait for ALIVE           */
 int    iwl_post_alive(void);
 int    iwl_enable_txq(USHORT sta, USHORT qid, USHORT fifo, USHORT tid);
 #define IWL_RADIO_BLOCKED    1
 #define IWL_RADIO_UNREADABLE (-2)
+/* A sleeping device can return either signature, including low-bit
+ * variants. The 5A pattern would otherwise look like an open switch. */
+static inline int iwl_invalid_read(ULONG value)
+{
+   return value == 0xFFFFFFFFUL || (value & 0xFFFFFFF0UL) == 0xA5A5A5A0UL ||
+          (value & 0xFFFFFFF0UL) == 0x5A5A5A50UL;
+}
 int    iwl_check_rfkill(void);
 int    iwl_wait_radio(void);
+int    iwl_wait_idle_radio(void);
 extern USHORT g_cmdq, g_alive, g_alive_ok, g_rfkill, g_fw_error, g_intmask_on;
 extern ULONG  g_sched_base, g_hw_rev, g_hw_rf_id, g_err_table, g_umac_err_table;
+extern ULONG  g_crf_id;
 extern ULONG  g_sku_id[3];
 extern USHORT g_pnvm_complete;
 extern USHORT g_fw_chunk_done;
@@ -1009,7 +1019,8 @@ extern USHORT g_phydb_n;
 
 /* iwl_scan.c */
 int    iwl_scan_config(void);
-void   iwl_scan_done(void);
+enum { SCAN_PENDING = 0, SCAN_FINISHED, SCAN_ABORTED, SCAN_MALFORMED };
+void   iwl_scan_done(const UCHAR FAR *p, USHORT len);
 extern USHORT g_scan_done, g_scan_n;
 
 /* iwl_mac.c: join, keys, data */

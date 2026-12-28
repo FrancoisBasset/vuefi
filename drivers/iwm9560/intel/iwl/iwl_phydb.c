@@ -1,111 +1,97 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* Modified for the polled UEFI Intel 9560 driver, 2026-12-27. See ../../ORIGINS.md. */
+/* Modified for the polled UEFI Intel 9560 driver, 2026-12-28. See ../../ORIGINS.md. */
 /*
- * iwl_phydb.c - the PHY database: calibration results the INIT firmware sends (CALIB_RES_NOTIF_PHY_DB) are kept
- * and handed to the runtime firmware (PHY_DB_CMD), as iwlwifi's iwl-phy-db.c and OpenBSD iwm_phy_db_* do.
- * Sections: CFG, CALIB_NCH, CALIB_CHG_PAPD (per channel group), CALIB_CHG_TXP (per channel group).
+ * Keep the INIT calibration sections for the runtime image. The INIT firmware may send the
+ * highest channel group first. Runtime needs CFG, NCH, PAPD and TXP in ascending group order.
  */
 #include "iwl.h"
 
-#define PHYDB_SIZE  16384U
-#define PHYDB_MAX   24
+#define PHYDB_MAX 24
 
-typedef struct { USHORT type, grp, off, len; } phyent_t;
-
-static DMA      g_db;
-static USHORT   g_db_ok, g_db_used;
+/* cmd_queue copies the complete section into its own DMA buffer. Keeping these records in
+ * ordinary memory also lets a group grow on replacement without consuming a second slot. */
+static UCHAR g_sections[PHYDB_MAX][MAX_CMD_PAYLOAD_SIZE];
+typedef struct { USHORT type, grp, slot, len; } phyent_t;
 static phyent_t g_ent[PHYDB_MAX];
 USHORT          g_phydb_n;
-static USHORT   g_phydb_drop;
+static USHORT   g_phydb_invalid;
 
 void iwl_phydb_reset(void)
 {
    g_phydb_n = 0;
-   g_db_used = 0;
+   g_phydb_invalid = 0;
 }
 
 /* p: { USHORT type; USHORT length; data } */
 void iwl_phydb_store(UCHAR FAR *p, USHORT len)
 {
-   USHORT type, dl, grp = 0, i;
-   phyent_t *e = 0;
+   USHORT type, dl, grp = 0, i, j;
+   phyent_t *e;
 
-   if (len < 4)
+   if (len < 4) {
+      g_phydb_invalid = 1;
       return;
-   if (!g_db_ok) {
-      if (dma_get(PHYDB_SIZE, &g_db)) {
-         g_phydb_drop++;
-         return;
-      }
-      g_db_ok = 1;
    }
    type = get16(p);
    dl = get16(p + 2);
-   if (dl > len - 4) {
-      g_phydb_drop++;
+   if (type != PHY_DB_CFG && type != PHY_DB_CALIB_NCH &&
+       type != PHY_DB_CALIB_CHG_PAPD && type != PHY_DB_CALIB_CHG_TXP)
+      return;
+   if (!dl || dl > len - 4 || dl > MAX_CMD_PAYLOAD_SIZE - 4) {
+      g_phydb_invalid = 2;
       return;
    }
-   if (type == PHY_DB_CALIB_CHG_PAPD || type == PHY_DB_CALIB_CHG_TXP)
-      grp = (USHORT)(dl >= 2 ? get16(p + 4) : 0);
-   for (i = 0; i < g_phydb_n; i++)                /* a new version of a section replaces the old one         */
-      if (g_ent[i].type == type && g_ent[i].grp == grp)
-         e = &g_ent[i];
-   if (e && e->len >= dl) {
-      fmemcpy(DPTR(g_db) + e->off, p + 4, dl);
-      e->len = dl;
-      return;
-   }
-   if (!e) {
-      if (g_phydb_n >= PHYDB_MAX) {
-         g_phydb_drop++;
+   if (type == PHY_DB_CALIB_CHG_PAPD || type == PHY_DB_CALIB_CHG_TXP) {
+      if (dl < 2) {
+         g_phydb_invalid = 3;
          return;
       }
-      e = &g_ent[g_phydb_n++];
+      grp = get16(p + 4);
    }
-   if ((ULONG)g_db_used + dl > PHYDB_SIZE) {
-      g_phydb_drop++;
-      return;
+
+   /* Sort only the small index. Repeated (type, group) records replace their old payload. */
+   for (i = 0; i < g_phydb_n; i++)
+      if (g_ent[i].type > type || (g_ent[i].type == type && g_ent[i].grp >= grp))
+         break;
+   if (i == g_phydb_n || g_ent[i].type != type || g_ent[i].grp != grp) {
+      if (g_phydb_n == PHYDB_MAX) {
+         g_phydb_invalid = 4;
+         return;
+      }
+      for (j = g_phydb_n; j > i; j--)
+         g_ent[j] = g_ent[j - 1];
+      g_ent[i].slot = g_phydb_n++;
+      g_ent[i].type = type;
+      g_ent[i].grp = grp;
    }
-   e->type = type;
-   e->grp = grp;
-   e->off = g_db_used;
-   e->len = dl;
-   fmemcpy(DPTR(g_db) + e->off, p + 4, dl);
-   g_db_used = (USHORT)(g_db_used + ((dl + 3) & ~3));
+   e = &g_ent[i];
+   e->len = (USHORT)(dl + 4);
+   fmemcpy(g_sections[e->slot], p, e->len);
 }
 
-static int send_type(USHORT type)
-{
-   static UCHAR hdr[4];
-   USHORT i;
-   int    sent = 0;
-
-   for (i = 0; i < g_phydb_n; i++) {
-      phyent_t *e = &g_ent[i];
-
-      if (e->type != type || !e->len)
-         continue;
-      put16((UCHAR FAR *)hdr, type);
-      put16((UCHAR FAR *)hdr + 2, e->len);
-      if (iwl_cmd(CMD_PHY_DB, (UCHAR FAR *)hdr, 4, DPTR(g_db) + e->off, e->len, 0))
-         return -1;
-      sent++;
-   }
-   return sent;
-}
-
-/* Order as iwlwifi: CFG, CALIB_NCH, the PAPD groups, the TXP groups. CFG and NCH must exist. */
 int iwl_phydb_send(void)
 {
-   if (send_type(PHY_DB_CFG) <= 0) {
+   USHORT i;
+
+   if (g_phydb_invalid) {
+      dd_err("PHY DB: incomplete or oversized calibration", (ULONG)g_phydb_invalid);
+      return -1;
+   }
+   if (g_phydb_n < 1 || g_ent[0].type != PHY_DB_CFG) {
       dd_err("PHY DB: no CFG section from the INIT firmware", (ULONG)g_phydb_n);
       return -1;
    }
-   if (send_type(PHY_DB_CALIB_NCH) <= 0) {
+   if (g_phydb_n < 2 || g_ent[1].type != PHY_DB_CALIB_NCH) {
       dd_err("PHY DB: no CALIB_NCH section from the INIT firmware", (ULONG)g_phydb_n);
       return -2;
    }
-   if (send_type(PHY_DB_CALIB_CHG_PAPD) < 0 || send_type(PHY_DB_CALIB_CHG_TXP) < 0)
-      return -3;
+   for (i = 0; i < g_phydb_n; i++) {
+      phyent_t *e = &g_ent[i];
+
+      if (iwl_cmd1(CMD_PHY_DB, g_sections[e->slot], e->len)) {
+         dd_err("PHY DB: calibration command failed", ((ULONG)e->type << 16) | e->grp);
+         return -3;
+      }
+   }
    return 0;
 }

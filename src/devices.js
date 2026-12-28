@@ -24,6 +24,24 @@ async function hex(dir, attr, digits = 4) {
   return value.length === digits && /^[\da-f]+$/i.test(value) ? value.toUpperCase() : '?'
 }
 
+// Use the same non-unique board identifiers as the station's SMBIOS
+// preflight. This only selects a CLI hint. The EFI repeats all checks.
+async function isAcerStation(root, slot) {
+  if (slot !== '0000:00:14.3') return false
+  const dmi = path.join(root, 'sys/class/dmi/id')
+  const board = {
+    sys_vendor: 'Acer',
+    product_name: 'Predator PH317-52',
+    board_vendor: 'CFL',
+    board_name: 'Sienna_CFS',
+    bios_vendor: 'Insyde Corp.',
+    bios_version: 'V1.26'
+  }
+  for (const [file, expected] of Object.entries(board))
+    if ((await read(path.join(dmi, file))) !== expected) return false
+  return true
+}
+
 // Platform and adapter switches can both affect Wi-Fi. Group by rfkill
 // index rather than associating an unrelated platform switch with a PCI ID.
 async function wifiSwitches(root) {
@@ -63,10 +81,20 @@ export async function inspectDevices(group, root = '/') {
       const sub = (await hex(dir, 'subsystem_vendor')) + ':' + (await hex(dir, 'subsystem_device'))
       const rev = await hex(dir, 'revision', 2)
       lines.push('             Subsystem ' + sub + ' · revision ' + rev)
-      if (sub === '8086:0034' && rev === '10')
-        lines.push(
-          '             Intel Wireless-AC 9560 · experimental · vuefi new station --network intel9560'
-        )
+      if (sub === '8086:0034' && rev === '10') {
+        if (await isAcerStation(root, entry)) {
+          lines.push(
+            '             Intel Wireless-AC 9560 · Acer Predator PH317-52 · Insyde V1.26',
+            '             Standalone ACPI station · vuefi network --acer9560',
+            '             Vue launcher · vuefi new station --network acer9560',
+            '             Confirming the handoff ends boot services. The station shuts down the PC on exit.'
+          )
+        } else {
+          lines.push(
+            '             Intel Wireless-AC 9560 · experimental · vuefi new station --network intel9560'
+          )
+        }
+      }
     }
   }
   if (group === 'network') lines.push(...(await wifiSwitches(root)))

@@ -29,6 +29,7 @@ ${badge}     From a Vue component to bare metal.
   ${mint('vuefi audio')}                            Inspect audio devices and codecs
   ${mint('vuefi network')}                          Inspect network controllers
   ${mint('vuefi network --demo')} [--port 8181]     Serve the local network examples
+  ${mint('vuefi network --acer9560')}              Build a standalone ACPI Wi-Fi station for PH317-52
   ${mint('vuefi network --prepare')}                Prepare a local Wi-Fi file from .env
   ${mint('vuefi doctor')}                           Check installed tools
   ${mint('vuefi help')}                             Show this guide
@@ -46,7 +47,7 @@ ${badge}     From a Vue component to bare metal.
   --split          Verify and split an original MP4 into 1 GiB parts for FAT
   --vfm1           Create media for players built before VueFI 0.25
   --media          Boot the ISO as usb (default) or cdrom, or use folder to expose dist
-  --network        new: choose wifi, usb or ethernet, or intel9560 (experimental)
+  --network        new: wifi, usb, ethernet, intel9560 or acer9560 (PH317-52)
                    run: QEMU networking (nat or none, default none)
                    dev: simulate auto, slow or offline (default auto)
   --audio          Choose a QEMU sound card for run (auto, ac97, hda or none)
@@ -127,6 +128,7 @@ async function main() {
       audio: { type: 'string' },
       network: { type: 'string' },
       prepare: { type: 'boolean' },
+      acer9560: { type: 'boolean' },
       demo: { type: 'boolean' },
       video: { type: 'string' },
       sha256: { type: 'string' },
@@ -150,8 +152,8 @@ async function main() {
     (command !== 'new' && (values.yes || values.template !== undefined || values.list)) ||
     (!values.demo && values.video !== undefined) ||
     (command !== 'asset' && values.sha256 !== undefined) ||
-    (command !== 'network' && (values.prepare || values.demo)) ||
-    (values.prepare && values.demo) ||
+    (command !== 'network' && (values.prepare || values.demo || values.acer9560)) ||
+    [values.prepare, values.demo, values.acer9560].filter(Boolean).length > 1 ||
     (command !== 'dev' && !values.demo && values.port !== undefined) ||
     (command !== 'build' && values['no-iso']) ||
     (command !== 'media' &&
@@ -180,6 +182,22 @@ async function main() {
     )
     log('  ' + path.relative(process.cwd(), result.file))
     log('  SHA-256  ' + result.hash)
+    return
+  }
+  if (command === 'network' && values.acer9560) {
+    const { buildAcerStation } = await import('../src/build.js')
+    const spinner = progress()
+    let result
+    try {
+      result = await buildAcerStation(process.cwd(), spinner.set)
+    } finally {
+      spinner.stop()
+    }
+    log(badge + '   Experimental Intel 9560 station · Acer Predator PH317-52 · Insyde V1.26')
+    log('  ' + mint('✓') + '  ' + path.relative(process.cwd(), result.iso))
+    log('  Boot the ISO or copy dist/acer9560/EFI to a test USB drive. No profile included.')
+    log('  Press F2 in the station and confirm with Enter to scan. F10 powers off.')
+    log('  Confirmation ends UEFI boot services. The station shuts down the PC on exit.')
     return
   }
   if (command === 'network' && values.demo) {
@@ -321,8 +339,14 @@ async function main() {
       if (project.network === 'intel9560')
         log('  F2 selects Wi-Fi with the experimental Intel 9560 driver. Press 4 to scan.')
       log('  See README.md for Ethernet, private Wi-Fi profiles and USB tethering.')
+    } else if (project.network === 'acer9560') {
+      log('  Experimental Wi-Fi station · Acer Predator PH317-52 · Insyde V1.26')
+      log('  The preview shows the launcher. On the Acer, press F2 to open the station.')
+      log('  Press F2 again and confirm with Enter to scan. The station shuts down the PC on exit.')
     } else if (project.network === 'intel9560') {
       log('  Experimental Intel Wireless-AC 9560 · PCI 8086:A370 / 8086:0034 rev 10')
+      if (project.template === 'wifi')
+        log('  Acer PH317-52 with Insyde V1.26 and a blocked radio? Try vuefi network --acer9560.')
       log(
         project.template === 'wifi'
           ? '  Choose a visible open or WPA2 network on the PC. No profile required.'
@@ -408,7 +432,11 @@ async function main() {
   )
   for (const file of result.outputs) log(`  ${mint('✓')}  ${path.relative(process.cwd(), file)}`)
   for (const file of result.assets) log(`  ${mint('✓')}  ${path.relative(process.cwd(), file)}`)
-  if (result.intel9560)
+  if (result.acer9560)
+    log(
+      '  Experimental PH317-52 station. Keep all of dist/EFI. Confirming the ACPI handoff ends boot services.'
+    )
+  else if (result.intel9560)
     log(
       '  Intel 9560 · experimental. Copy the complete dist/EFI directory, including firmware, licenses and sources.'
     )

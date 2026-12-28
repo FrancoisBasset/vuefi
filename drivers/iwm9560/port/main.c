@@ -4,37 +4,6 @@
 
 static Handle timer, exit_event;
 static int published, linked;
-static Text diagnostic;
-static u16 detail[96];
-
-Text description(void) {
-    return diagnostic ? diagnostic : L"Intel Wireless-AC 9560";
-}
-void reset_error(void) {
-    diagnostic = NULL;
-}
-void report(Text reason) {
-    diagnostic = reason;
-}
-static void hex(unsigned *i, u32 v, int width) {
-    for (int j = width - 1; j >= 0; --j)
-        detail[(*i)++] = "0123456789ABCDEF"[(v >> (j * 4)) & 15];
-}
-void dd_err(const char *why, ULONG value) {
-    if (diagnostic) return;
-    unsigned i = 0;
-    for (const char *s = "9560 "; *s; ++s)
-        detail[i++] = *s;
-    hex(&i, g_hw_state, 2);
-    detail[i++] = ' ';
-    hex(&i, value, 8);
-    detail[i++] = ' ';
-    while (i + 1 < COUNT(detail) && *why)
-        detail[i++] = *why++;
-    detail[i] = 0;
-    report(detail);
-}
-
 static Status driver_name(ComponentName *self, const char *language, Text *out) {
     if (!self || !out || !language) return INVALID;
     if (language[0] != 'e' || language[1] != 'n' || language[2]) return UNSUPPORTED;

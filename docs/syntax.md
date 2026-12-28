@@ -129,6 +129,16 @@ Les [événements natifs](forms.md#événements) utilisent la forme courte `@nom
 
 La saisie de texte et l’effacement d’un champ actif ont priorité. En l’absence de raccourcis, Tab, Bas et Droite passent au contrôle suivant, Haut et Gauche au précédent. Entrée et Espace activent la sélection. Page Up et Page Down font défiler la [boîte active ou la page](table.md). Échap ferme d’abord le sélecteur, la boîte modale ou le plein écran actif. Il quitte l’application en l’absence de gestionnaire ou de panneau ouvert.
 
+### Lancer la station Wi-Fi de l’Acer
+
+L’action `uefi.launchWifiStation('acer9560')` s’utilise dans un gestionnaire d’événement. Elle ajoute la [station du PH317-52](acer9560.md) et ses fichiers à la compilation. Le nom de cible doit être une chaîne littérale. Après confirmation dans la station, les services de démarrage sont terminés et l’application appelante ne reprend pas la main.
+
+```vue
+<template>
+  <button @click="uefi.launchWifiStation('acer9560')">Ouvrir la station Wi-Fi</button>
+</template>
+```
+
 ## Styles
 
 Un composant sans `<style>` fonctionne tel quel. Le [modèle minimal](../examples/minimal/App.vue) utilise uniquement les valeurs ci-dessous. Elles s’appliquent avant vos règles, propriété par propriété. Ajouter une couleur ne modifie donc pas la taille du texte ou la disposition.

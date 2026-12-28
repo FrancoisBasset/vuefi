@@ -132,6 +132,20 @@ function networkGuide(kind, template) {
       '',
       ...networkGuide(kind ?? 'wifi', 'wifi')
     ]
+  if (kind === 'acer9560')
+    return [
+      '## Acer PH317-52 · experimental Wi-Fi station',
+      '',
+      'Only for Insyde V1.26 and the Intel 9560 (8086:A370 / 8086:0034 revision 10).',
+      'The Vue component launches a separate EFI application. Confirmation ends UEFI boot services.',
+      'On the Acer, press F2 to open the station, then F2 and Enter to scan for nearby networks.',
+      'F3 takes a name and password before handoff. F5 reads the optional profile below.',
+      'For direct boot, run `npx vuefi network --acer9560` and use `dist/acer9560/vuefi.iso`.',
+      'See the [hardware guide](https://github.com/FrancoisBasset/vuefi/blob/master/docs/acer9560.md) for the USB layout.',
+      'Choose a visible open or WPA2-Personal (CCMP) network. F10 powers off. The session ends after five minutes without a key.',
+      'The connection belongs to the station. The Vue launcher cannot use it for fetch.',
+      ...privateWifiGuide
+    ]
   if (kind === 'intel9560')
     return [
       '## Intel Wireless-AC 9560 · experimental',
@@ -139,6 +153,7 @@ function networkGuide(kind, template) {
       'Build for PCI 8086:A370, subsystem 8086:0034, revision 10. Keep the whole dist/EFI directory together on a FAT32 drive.',
       'Use a visible WPA2-Personal (AES) or open network. The browser and QEMU cannot test a physical radio.',
       'If the radio is blocked, check airplane mode. On Linux, `vuefi network` shows Wi-Fi switches. Their state can change at UEFI startup.',
+      'Acer PH317-52 with Insyde V1.26 can use the separate [ACPI station](https://github.com/FrancoisBasset/vuefi/blob/master/docs/acer9560.md).',
       template === 'wifi'
         ? 'Use Scan to retry after the switch opens, then select your network. The following file is optional for F5.'
         : 'Prepare a private network profile on the USB drive.',
@@ -175,6 +190,12 @@ function starterFile(file) {
 
 async function copyStarter(dir, template, adapter) {
   const starter = path.join(examples, template)
+  if (adapter === 'acer9560') {
+    await fs.copyFile(new URL('../tools/acer9560/App.vue', import.meta.url), path.join(dir, 'App.vue'))
+    for (const name of ['vuefi.config.json', '.env.example'])
+      await fs.copyFile(path.join(starter, name), path.join(dir, name))
+    return
+  }
   await fs.cp(starter, dir, {
     recursive: true,
     filter: starterFile
@@ -229,11 +250,15 @@ async function copyPcKit(dir, wifiDriver) {
 
 export async function scaffold(name, template, { yes = false, log = console.log, network } = {}) {
   if (network !== undefined) {
-    if (network !== 'intel9560' && !networkTemplates.has(network))
+    if (network === 'acer9560' && template !== undefined && template !== 'wifi')
       throw new Error(
-        'Choose wifi, usb or ethernet, or the experimental intel9560 driver with vuefi new --network.'
+        'The acer9560 station needs the wifi starter. Use vuefi new station --network acer9560.'
       )
-    template ??= network === 'intel9560' ? 'wifi' : networkTemplates.get(network)
+    if (!['intel9560', 'acer9560'].includes(network) && !networkTemplates.has(network))
+      throw new Error(
+        'Choose wifi, usb or ethernet, or the experimental intel9560 driver or acer9560 station with vuefi new --network.'
+      )
+    template ??= networkTemplates.get(network) ?? 'wifi'
   }
   const invalid = name !== undefined && nameError(name)
   if (invalid) throw new Error(invalid)
@@ -271,7 +296,11 @@ export async function scaffold(name, template, { yes = false, log = console.log,
     const intelKit = template === 'pc-kit' && network === 'intel9560'
     if (!intelKit && !connected.includes(template))
       throw new Error('Choose a Connected template with --network. Try -t streaming or -t http-client.')
-    if (dedicated && network !== dedicated && !(network === 'intel9560' && dedicated === 'wifi'))
+    if (
+      dedicated &&
+      network !== dedicated &&
+      !(['intel9560', 'acer9560'].includes(network) && dedicated === 'wifi')
+    )
       throw new Error('The ' + template + ' starter requires --network ' + dedicated + '.')
   }
   const adapter = network ?? dedicated

@@ -27,6 +27,8 @@ La ligne `Audio status` résume l’ouverture de la sortie. Les cartes conserven
 
 Si `vuefi network` repère le contrôleur Intel `8086:A370`, la commande affiche aussi le sous-système et la révision. La recommandation `--network intel9560` apparaît seulement pour `8086:0034`, révision `10`. Cette correspondance identifie une cible [expérimentale](intel9560.md). L’inspection sous Linux ne peut pas tester la radio avant le démarrage.
 
+Pour cette carte en `00:14.3`, VueFI compare aussi les noms de fabricant, modèle, carte mère et version du BIOS fournis par `/sys/class/dmi/id`. En présence de l’Acer Predator PH317-52, carte mère CFL Sienna_CFS et BIOS Insyde V1.26, il propose la [station autonome](acer9560.md) avec `vuefi network --acer9560`. La détection ne lit pas les numéros de série. Elle ne modifie aucun registre et n’active pas le mode ACPI.
+
 ### Le firmware voit-il mon réseau ?
 
 Au démarrage, l’application relève les protocoles disponibles. Appuyez sur **F8** pour demander au firmware de lier ses pilotes aux contrôleurs réseau PCI, puis relire les cinq indicateurs. Cela peut prendre quelques secondes. L’application n’essaie ni de rejoindre un réseau, ni de lire un profil, ni d’appeler un site. Un deuxième appui sur F8 permet de refaire le relevé.

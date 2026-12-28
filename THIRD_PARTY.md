@@ -21,7 +21,12 @@ at application build time. An Intel-enabled build puts the independent
 `IWM9560.EFI` image and the microcode `IWM9.UC` on the boot volume.
 Keep `INTEL.TXT`, `IWMINFO.TXT` and the complete corresponding source
 `IWMSRC.TGZ` with that volume. The [standalone build instructions](drivers/iwm9560/README.md)
-are also included in the archive. No driver object is linked into a VueFI application.
+are also included in the archive. No driver object is linked into a generated Vue component.
+
+The optional Acer PH317-52 station is a separate GPL-2.0-only EFI application.
+It links the Intel driver with a freestanding adapter, VueFI handoff code and
+lwIP. The station's source archive includes these sources and an Inter atlas.
+See the [station guide](docs/acer9560.md) and its bundled notices.
 
 ## Inter, Noto Emoji and Noto Sans Symbols 2
 

@@ -287,6 +287,15 @@ function firmwareCall(ctx, n) {
   if (field === 'copy' && args.length === 1)
     return `copy(clipboard,${expect(ctx, n, expr(ctx, args[0]), 'string')},TEXT_CAP);`
   if (field === 'exit' && !args.length) return 'if (!fault) sys.exit_requested = 1;'
+  // Package a separate EFI application. The Vue caller keeps its ordinary
+  // lifecycle if the user cancels or the platform check rejects this PC.
+  if (field === 'launchWifiStation') {
+    if (args.length !== 1 || args[0].type !== 'StringLiteral' || args[0].value !== 'acer9560')
+      ctx.source.fail(n, "Use uefi.launchWifiStation('acer9560') for the Acer PH317-52 station.")
+    features.add('STORAGE')
+    ctx.build.acer9560 = true
+    return 'if (!fault) launch(L"\\\\EFI\\\\ACER9560.EFI");'
+  }
   if (field === 'launch' && args.length === 1) {
     const path = args[0].value
     if (

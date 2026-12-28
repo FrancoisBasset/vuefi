@@ -12,6 +12,7 @@
 #include "iwl.h"
 
 USHORT g_hw_ready, g_hw_failed, g_hw_state;
+ULONG g_crf_id;
 UCHAR  g_hw_mac[6], g_hw_nss = 1;
 USHORT g_init_complete, g_calib_complete;
 USHORT g_alive_len;                             /* length of the ALIVE notification (22000 family)           */
@@ -22,6 +23,8 @@ static UCHAR  g_unh_d[24];
 static ULONG  g_last_fw_err, g_last_fw_err_cmd;
 
 /* ---- antennas --------------------------------------------------------------------------------------- */
+/* An omitted NVM mask leaves the firmware selection intact. A nonzero
+ * restriction with no common chain must never fall back to antenna A. */
 UCHAR iwl_valid_tx_ant(void)
 {
    UCHAR a;
@@ -31,7 +34,7 @@ UCHAR iwl_valid_tx_ant(void)
    a = (UCHAR)((g_fw.phy_config >> FW_PHY_CFG_TX_CHAIN_POS) & 0xF);
    if (g_nvm_tx_ant)
       a &= g_nvm_tx_ant;
-   return a ? a : (UCHAR)ANT_A;
+   return a;
 }
 
 UCHAR iwl_valid_rx_ant(void)
@@ -43,22 +46,32 @@ UCHAR iwl_valid_rx_ant(void)
    a = (UCHAR)((g_fw.phy_config >> FW_PHY_CFG_RX_CHAIN_POS) & 0xF);
    if (g_nvm_rx_ant)
       a &= g_nvm_rx_ant;
-   return a ? a : (UCHAR)ANT_A;
+   return a;
 }
 
 static int send_tx_ant(void)
 {
    static UCHAR b[4];
+   UCHAR tx = iwl_valid_tx_ant(), rx = iwl_valid_rx_ant();
 
-   put32((UCHAR FAR *)b, (ULONG)iwl_valid_tx_ant());
+   if (!tx || !rx) {
+      dd_err("no common firmware and NVM antenna", ((ULONG)g_nvm_rx_ant << 4) | g_nvm_tx_ant);
+      return -1;
+   }
+   put32((UCHAR FAR *)b, (ULONG)tx);
    return iwl_cmd1(CMD_TX_ANT_CONFIGURATION, (UCHAR FAR *)b, 4);
 }
 
 static int send_phy_cfg(USHORT type)
 {
    static phy_cfg_cmd_t c;
+   const ULONG chains = (0xFUL << FW_PHY_CFG_TX_CHAIN_POS) | (0xFUL << FW_PHY_CFG_RX_CHAIN_POS);
 
-   c.phy_cfg = g_fw.phy_config;
+   /* As in iwl_mvm_get_phy_config, narrow both chain fields for INIT and
+    * runtime and preserve every non-chain bit in the firmware PHY SKU. */
+   c.phy_cfg = (g_fw.phy_config & ~chains) |
+               ((ULONG)iwl_valid_tx_ant() << FW_PHY_CFG_TX_CHAIN_POS) |
+               ((ULONG)iwl_valid_rx_ant() << FW_PHY_CFG_RX_CHAIN_POS);
    c.flow_trigger = g_fw.img[type].flow_trigger;
    c.event_trigger = g_fw.img[type].event_trigger;
    return iwl_cmd1(CMD_PHY_CONFIGURATION, (UCHAR FAR *)&c, sizeof(c));
@@ -379,15 +392,9 @@ void iwl_rx_pkt(USHORT code, UCHAR qid, UCHAR idx, UCHAR FAR *p, USHORT len)
           ((missed_beacons_notif_t FAR *)p)->consec_missed_beacons_since_last_rx > 24UL)
          sta_lost();                               /* about 2.5 s without a beacon from the AP               */
       break;
-   case CMD_SCAN_OFFLOAD_COMPLETE:
-   case CMD_SCAN_ITERATION_COMPLETE:
-      iwl_scan_done();                            /* LMAC scan                                              */
-      break;
    case WIDE_ID(0, CMD_SCAN_COMPLETE_UMAC):
-   case WIDE_ID(0, CMD_SCAN_ITERATION_COMPLETE_UMAC):
    case WIDE_ID(LONG_GROUP, CMD_SCAN_COMPLETE_UMAC):
-   case WIDE_ID(LONG_GROUP, CMD_SCAN_ITERATION_COMPLETE_UMAC):
-      iwl_scan_done();
+      iwl_scan_done(p, len);
       break;
    case CMD_TIME_EVENT_NOTIF:
       iwl_te_notif(p, len);
@@ -440,67 +447,125 @@ static int fail(const char *what, ULONG v)
    return -1;
 }
 
-/* 8000 family: the revision register has a new layout, and the C step is read from the AUX bus (iwm_attach) */
-static void read_hw_rev(void)
+/* 9560: keep the complete low nibble for CSR_HW_IF_CONFIG_REG. The
+ * auxiliary MAC stepping override in Linux is for BZ, not Cannon Lake. */
+static int read_hw_rev(void)
 {
-   g_hw_rev = iwl_rd(CSR_HW_REV);
-   g_hw_rf_id = (g_cfg->family >= IWL_FAM_9000) ? iwl_rd(CSR_HW_RF_ID) : 0UL;
-   if (g_cfg->family < IWL_FAM_8000)
-      return;
-   g_hw_rev = (g_hw_rev & 0xFFF0UL) | ((((g_hw_rev << 2) >> 2) & 3UL) << 2);
-   if (IWL_IS_GEN2(g_cfg->family))                /* 22000 / AX210 do not use the 8000-family AUX C-step probe */
-      return;
-   if (iwl_prepare_card_hw())
-      return;
-   iwl_set(CSR_GP_CNTRL, CSR_GP_CNTRL_REG_FLAG_INIT_DONE);
-   dd_iodelay(2);
-   if (!iwl_poll(CSR_GP_CNTRL, CSR_GP_CNTRL_REG_FLAG_MAC_CLOCK_READY, CSR_GP_CNTRL_REG_FLAG_MAC_CLOCK_READY, 25000))
-      return;
-   if (iwl_nic_lock()) {
-      ULONG st;
+   ULONG wfpm, initial, gp;
 
-      iwl_prph_wr(PRPH_WFPM_CTRL_REG, iwl_prph_rd(PRPH_WFPM_CTRL_REG) | PRPH_ENABLE_WFPM);
-      st = (iwl_prph_rd(PRPH_AUX_MISC_REG) >> PRPH_HW_STEP_LOCATION_BITS) & 0xFUL;
-      if (st == 3UL)
-         g_hw_rev = (g_hw_rev & 0xFFFFFFF3UL) | (2UL << 2);   /* SILICON_C_STEP                             */
-      iwl_nic_unlock();
+   g_hw_rev = iwl_rd(CSR_HW_REV);
+   if (!g_hw_rev || iwl_invalid_read(g_hw_rev)) {
+      dd_bus_fault();
+      return fail("invalid MAC revision", g_hw_rev);
    }
+   iwl_wr(CSR_INT_MASK, 0);
+   iwl_wr(CSR_INT, 0xFFFFFFFFUL);
+   iwl_wr(CSR_FH_INT_STATUS, 0xFFFFFFFFUL);
+   if (iwl_prepare_card_hw())
+      return fail("PCI ownership unavailable", g_hw_rev);
+   initial = iwl_rd(CSR_GP_CNTRL);
+   if (iwl_invalid_read(initial)) {
+      dd_bus_fault();
+      return fail("MAC unavailable", initial);
+   }
+   iwl_set(CSR_GP_CNTRL, CSR_GP_CNTRL_REG_FLAG_INIT_DONE);
+   if (!iwl_poll(CSR_GP_CNTRL, CSR_GP_CNTRL_REG_FLAG_MAC_CLOCK_READY,
+                 CSR_GP_CNTRL_REG_FLAG_MAC_CLOCK_READY, 25000) || !iwl_nic_lock()) {
+      /* No rings are active during this early probe. Undo only the
+       * INIT_DONE and access requests that this probe actually added. */
+      gp = iwl_rd(CSR_GP_CNTRL);
+      if (iwl_invalid_read(gp))
+         dd_bus_fault();
+      else
+         iwl_clr(CSR_GP_CNTRL, ~initial & (CSR_GP_CNTRL_REG_FLAG_INIT_DONE |
+                                             CSR_GP_CNTRL_REG_FLAG_MAC_ACCESS_REQ));
+      return fail("MAC clock not ready", gp);
+   }
+   wfpm = iwl_prph_rd(PRPH_WFPM_CTRL_REG);
+   if (iwl_invalid_read(wfpm)) {
+      dd_bus_fault();
+      iwl_nic_unlock();
+      return fail("WFPM unavailable", wfpm);
+   }
+   iwl_prph_wr(PRPH_WFPM_CTRL_REG, wfpm | PRPH_ENABLE_WFPM);
+   /* Read the companion and CNVi IDs under MAC access before RF_ID. */
+   g_crf_id = iwl_prph_rd(PRPH_SD_REG_VER);
+   (void)iwl_prph_rd(PRPH_AUX_MISC_REG);
+   (void)iwl_prph_rd(PRPH_WFPM_OTP_CFG1);
+   iwl_nic_unlock();
+   g_hw_rf_id = iwl_rd(CSR_HW_RF_ID);
+   if (iwl_invalid_read(g_hw_rf_id)) {
+      dd_bus_fault();
+      return fail("RF ID unavailable", g_hw_rf_id);
+   }
+   /* Linux iwl_pci_gen1_2_probe reasserts PCI ownership and OS_ALIVE
+    * after identification. Keep this separate from start_hw's check
+    * before touching HPM and resetting the device. */
+   if (iwl_prepare_card_hw())
+      return fail("PCI ownership unavailable after probe", g_hw_rf_id);
+   return 0;
+}
+
+static int load_init_image(void)
+{
+   int   rc;
+
+   g_init_complete = g_calib_complete = 0;
+   iwl_phydb_reset();
+   rc = iwl_load_ucode(UCODE_INIT);
+   if (rc == IWL_RADIO_UNREADABLE || rc == IWL_RADIO_BLOCKED)
+      return rc;
+   if (rc)
+      return fail("the INIT firmware did not start", (ULONG)(USHORT)(-rc));
+   if (iwl_post_alive())
+      return fail("post-ALIVE setup failed (INIT)", 0UL);
+   return 0;
 }
 
 static int run_init_image(void)
 {
    ULONG t0;
-   int   rc;
-
-   g_init_complete = g_calib_complete = 0;
-   iwl_phydb_reset();
-   if ((rc = iwl_load_ucode(UCODE_INIT)) != 0)
-      return fail("the INIT firmware did not start (code: 2 family, 3 load, 4 no ALIVE)", (ULONG)(USHORT)(-rc));
-   if (iwl_post_alive())
-      return fail("post-ALIVE setup failed (INIT)", 0UL);
+   int rc = load_init_image();
+   if (rc)
+      return rc;
    step(0x10);
-   if (g_cfg->family < IWL_FAM_8000 && send_bt_init())
-      return fail("Bluetooth coexistence command failed", 0UL);
    if (iwl_nvm_init())
       return fail("the NVM could not be read", 0UL);
-   /* INIT and the factory data reads are valid under RF-kill. Stop here
-    * before configuring antennas or starting PHY calibration. */
+   /* Split-image 9560 probe. Linux stops the probe without calibration
+    * under RF-kill and starts a fresh INIT on interface open. UEFI has
+    * no background rfkill service. Wait once, with the MAC stopped, and
+    * keep only this activation's validated factory data for the retry. */
+   if (g_hw_err || g_fw_error)
+      return fail("device fault after NVM", 0UL);
+   rc = iwl_check_rfkill();
+   if (rc < 0)
+      return rc;
+   if (rc == IWL_RADIO_BLOCKED) {
+      step(0x13);
+      if (iwl_stop_device(0))
+         return -1;
+      if ((rc = iwl_wait_idle_radio()) != 0)
+         return rc;
+      step(0x14);
+      if (iwl_start_hw())
+         return fail("restart after probe failed", iwl_rd(CSR_GP_CNTRL));
+      if ((rc = iwl_wait_radio()) != 0 || (rc = load_init_image()) != 0)
+         return rc;
+   }
    if ((rc = iwl_wait_radio()) != 0)
       return rc;
    step(0x11);
-   if (iwl_send_sf(SF_INIT_OFF, 0) || send_tx_ant() || send_phy_cfg(UCODE_INIT))
+   if (send_tx_ant() || send_phy_cfg(UCODE_INIT))
       return fail("INIT configuration commands failed", 0UL);
    step(0x12);
    t0 = dd_ms();
    while (!(g_init_complete && g_calib_complete)) {   /* the firmware calibrates, sends PHY DB sections      */
-      USHORT one = 1;
-
-      hw_wait(&g_init_complete, 100);
+      hw_wait(g_init_complete ? &g_calib_complete : &g_init_complete, 100);
       if (g_fw_error)
          return fail("firmware error during calibration", g_err_table);
       if ((long)(dd_ms() - t0) > 2000L)
-         return fail("no INIT_COMPLETE from the firmware", (ULONG)((g_init_complete << 1) | g_calib_complete));
-      (void)one;
+         return fail(g_init_complete ? "no PHY calibration from INIT" : "no INIT_COMPLETE from the firmware",
+                     (ULONG)((g_init_complete << 1) | g_calib_complete));
    }
    return 0;
 }
@@ -563,7 +628,8 @@ int hw_up(void)
    if (iwl_trans_alloc())
       return fail("not enough DMA memory for the rings", (ULONG)dma_free_bytes());
    step(6);
-   read_hw_rev();
+   if (read_hw_rev())
+      return -1;
    step(7);
    if (iwl_start_hw())
       return fail("the adapter could not be started", iwl_rd(CSR_GP_CNTRL));
@@ -571,14 +637,18 @@ int hw_up(void)
    if ((rc = run_init_image()) != 0)
       return rc;
    step(0x20);
-   iwl_stop_device();
+   if (iwl_stop_device(0))
+      return -1;
    if (iwl_start_hw())
       return fail("the adapter could not be restarted after INIT", iwl_rd(CSR_GP_CNTRL));
    if ((rc = iwl_wait_radio()) != 0)
       return rc;
    step(0x21);
-   if ((rc = iwl_load_ucode(UCODE_REGULAR)) != 0)
-      return fail("the runtime firmware did not start (code: 2 family, 3 load, 4 no ALIVE)", (ULONG)(USHORT)(-rc));
+   rc = iwl_load_ucode(UCODE_REGULAR);
+   if (rc == IWL_RADIO_UNREADABLE || rc == IWL_RADIO_BLOCKED)
+      return rc;
+   if (rc)
+      return fail("the runtime firmware did not start", (ULONG)(USHORT)(-rc));
    if (iwl_post_alive())
       return fail("post-ALIVE setup failed", 0UL);
    if ((rc = iwl_wait_radio()) != 0)
@@ -587,6 +657,10 @@ int hw_up(void)
    if (setup_paging())
       return fail("firmware paging setup failed", g_fw.img[UCODE_REGULAR].paging_size);
    step(0x23);
+   /* The 9560 uses separate images. Configure Smart FIFO on the runtime
+    * image after paging, not on the calibration image. */
+   if (iwl_send_sf(SF_INIT_OFF, 0))
+      return fail("runtime Smart FIFO setup failed", 0UL);
    if (send_tx_ant() || iwl_phydb_send() || send_phy_cfg(UCODE_REGULAR) || send_bt_init())
       return fail("runtime configuration (antennas, PHY DB, PHY, BT) failed", 0UL);
    if (FW_CAPA(CAPA_SOC_LATENCY_SUPPORT))
@@ -649,7 +723,7 @@ void hw_down(void)
    if (g_joined)
       sta_leave();
    g_hw_ready = 0;
-   iwl_stop_device();
+   iwl_stop_device(1);
    iwl_trans_off();
    g_hw_state = 0;
 }

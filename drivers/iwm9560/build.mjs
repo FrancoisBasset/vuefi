@@ -17,7 +17,15 @@ export const shared = [
   ...['services', 'pci-io', 'wireless', 'snp', 'name'].map((name) => 'runtime/uefi/' + name + '.h')
 ]
 
-export async function buildDriver({ cc = ['clang'], efi = ['lld-link'], env = process.env } = {}) {
+export function buildDriver(tools) {
+  return compileIntel(tools)
+}
+export function buildStation(tools, atlas, fixture = false) {
+  if (!atlas) throw new Error('Station font atlas missing.')
+  return compileIntel(tools, atlas, fixture)
+}
+
+async function compileIntel({ cc = ['clang'], efi = ['lld-link'], env = process.env } = {}, atlas, fixture) {
   const cwd = await fs.mkdtemp(path.join(tmpdir(), 'iwm9560-'))
   const invoke = async ([bin, ...command], args) => {
     try {
@@ -57,15 +65,40 @@ export async function buildDriver({ cc = ['clang'], efi = ['lld-link'], env = pr
       (dir) => ['-I', path.resolve(here, dir)]
     )
   ]
-  const files = list.filter((name) => name.endsWith('.c'))
+  const files = list.filter(
+    (name) => name.endsWith('.c') && (!atlas || !['port/main.c', 'port/pci.c'].includes(name))
+  )
+  if (atlas) {
+    flags.push(
+      '-DIWM_STATION',
+      '-I',
+      cwd,
+      '-I',
+      path.join(here, 'acer'),
+      '-iquote',
+      path.join(here, '../../tools/acer9560')
+    )
+    files.push('acer/bus.c', 'acer/pool.c', 'acer/station.c', 'acer/keyboard.c', '../../runtime/net/stack.c')
+    if (fixture) {
+      flags.push('-DIWM_TEST_ENTROPY')
+      files.push('../../test/iwm/station-vm.c')
+    } else files.push('acer/io.c', 'acer/entry.c')
+  }
+  const linkName = atlas ? 'ACER9560.EFI' : 'IWM9560.EFI'
+  const stack = ['net/port', 'vendor/lwip', 'vendor/lwip/include'].flatMap((dir) => [
+    '-I',
+    path.resolve(here, '../../runtime', dir)
+  ])
   const objects = files.map((_, i) => 'iwm' + i + '.o')
   try {
+    if (atlas) await fs.writeFile(path.join(cwd, 'atlas.h'), atlas)
     // Limit memory consumption when using Zig on a laptop.
     for (let i = 0; i < files.length; i += 2) {
       const pair = files
         .slice(i, i + 2)
         .map((file, j) =>
           invoke(cc, [
+            ...(file.endsWith('net/stack.c') ? stack : []),
             ...flags,
             ...(file.startsWith('intel/') ? ['-fpack-struct=1'] : []),
             '-c',
@@ -79,19 +112,22 @@ export async function buildDriver({ cc = ['clang'], efi = ['lld-link'], env = pr
     }
     await invoke(efi, [
       '/entry:efi_main',
-      '/subsystem:efi_boot_service_driver',
+      atlas ? '/subsystem:efi_application' : '/subsystem:efi_boot_service_driver',
       '/nodefaultlib',
       '/machine:x64',
       '/timestamp:0',
       '/opt:ref',
-      '/out:IWM9560.EFI',
+      '/out:' + linkName,
       ...objects
     ])
-    return await fs.readFile(path.join(cwd, 'IWM9560.EFI'))
+    return await fs.readFile(path.join(cwd, linkName))
   } finally {
     await fs.rm(cwd, { force: true, recursive: true })
   }
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url))
-  await fs.writeFile('IWM9560.EFI', await buildDriver(), { flag: 'wx' })
+  if (process.argv[2] === '--acer9560') {
+    const atlas = await fs.readFile(path.join(here, 'acer/generated/atlas.h'))
+    await fs.writeFile('ACER9560.EFI', await buildStation(undefined, atlas), { flag: 'wx' })
+  } else await fs.writeFile('IWM9560.EFI', await buildDriver(), { flag: 'wx' })

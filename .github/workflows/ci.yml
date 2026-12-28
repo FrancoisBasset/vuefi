@@ -50,9 +50,31 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends qemu-system-x86 ovmf ffmpeg
+      - run: sudo apt-get install -y --no-install-recommends python3-pil
       - run: node bin/vuefi.js doctor
       - run: npm run test:uefi
       - run: npm run test:network
+      - name: Test the standalone Acer station with an isolated QEMU controller
+        run: node test/acer9560.qemu.js
+        env:
+          VUEFI_PYTHON: /usr/bin/python3
+      - name: Build the standalone station without a Wi-Fi profile
+        run: |
+          node bin/vuefi.js network --acer9560
+          cd dist/acer9560
+          sha256sum vuefi.iso EFI/BOOT/BOOTX64.EFI EFI/IWM9.UC EFI/INTEL.TXT EFI/IWMINFO.TXT EFI/IWMSRC.TGZ > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vuefi-acer9560-x64
+          path: |
+            dist/acer9560/vuefi.iso
+            dist/acer9560/SHA256SUMS
+            dist/acer9560/EFI/BOOT/BOOTX64.EFI
+            dist/acer9560/EFI/IWM9.UC
+            dist/acer9560/EFI/INTEL.TXT
+            dist/acer9560/EFI/IWMINFO.TXT
+            dist/acer9560/EFI/IWMSRC.TGZ
+          if-no-files-found: error
       - run: npm run test:fetch -- --multi-gib
       - run: npm run gallery
       - uses: actions/upload-artifact@v4

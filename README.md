@@ -39,7 +39,7 @@ cd my-first-app
 npx vuefi dev
 ```
 
-Without Git, use `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master` or `npm install ./vuefi-0.88.1.tgz` at the installation step. For an existing app, run `npm install -D FrancoisBasset/vuefi` inside the project and check `npx vuefi --version`.
+Without Git, use `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master` or `npm install ./vuefi-0.89.0.tgz` at the installation step. For an existing app, run `npm install -D FrancoisBasset/vuefi` inside the project and check `npx vuefi --version`.
 
 To install the CLI globally, use `npm install --global --include=optional https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master`. Run `vuefi doctor` and `vuefi new --list`. With a global install, use `vuefi` directly for each command. See the [installation guide](docs/guide.md#1-installer-le-framework) for PATH and local version checks.
 
@@ -128,7 +128,9 @@ For a standalone signal check, run `npx vuefi new signal -t testcard -y`. Inside
 
 **USB Ethernet.** For systems with USB I/O and no firmware network driver, opt into [USB RNDIS](docs/network.md#adaptateur-usb-rndis) with `"preferredInterface": "usb"` or start with `vuefi new tether -t usb-network`. Press C for a local address and T for a manual HTTPS check. QEMU tests cover DHCP, DNS, HTTP, HTTPS and removal. Physical tethering remains unverified.
 
-**Wi-Fi.** The [Wi-Fi starter](docs/wifi.md) uses the system's UEFI Wi-Fi 2 protocols. For Intel Wireless-AC 9560 with PCI ID `8086:A370`, subsystem `8086:0034` and revision `10`, try `vuefi new station --network intel9560`. The [experimental x64 driver](docs/intel9560.md) supports visible open and WPA2-Personal (CCMP) networks in tests with a simulated controller. Keep the entire `dist/EFI` directory together. Credentials stay outside the ISO. Physical radio operation remains unverified.
+**Wi-Fi.** The [Wi-Fi starter](docs/wifi.md) uses the system's UEFI Wi-Fi 2 protocols. For Intel Wireless-AC 9560 with PCI ID `8086:A370`, subsystem `8086:0034` and revision `10`, try `vuefi new station --network intel9560`. The [experimental x64 driver](docs/intel9560.md) supports visible open and WPA2-Personal (CCMP) networks in tests with a simulated controller. Keep the entire `dist/EFI` directory together. Credentials stay outside the ISO. The boot service driver still needs hardware validation.
+
+**Acer Predator PH317-52.** The [standalone Wi-Fi station](docs/acer9560.md) connected to a real access point and obtained an IP address on this model with Insyde V1.26 and the Intel 9560. Run `vuefi network --acer9560` to build `dist/acer9560/vuefi.iso`, or use `vuefi new station --network acer9560` for a Vue launcher. Confirmation ends UEFI boot services and switches the platform to ACPI mode if needed. The station keeps the connection until shutdown. The launcher cannot use it for `fetch`. Internet access remains untested on this hardware.
 
 **Storage.** Small clips are embedded by default. Larger ones stream from `dist/EFI`. The [large video guide](docs/large-video.md) covers automatic H.264 conversion, native MP4 playback and FAT32 splitting beyond 4 GiB. Try `vuefi new player -t large-video`. Use `vuefi build --media-storage embedded` to require a single binary per app, or `--media-storage external` to stream every clip. See [controls, events, refs and limits](docs/media.md).
 
@@ -182,7 +184,7 @@ Start with the [compatibility tables](docs/compatibility.md) for HTML, inputs, C
 
 - Local components, typed props, scoped slots, component models, scalar event payloads, refs, reactive records, typed arrays, computed expressions, effects, integer math, strings, events, conditions, loops, forms, images, tables, Canvas, SVG and software media playback.
 - Firmware clock, graphics dimensions, available memory at startup, read-only browsing across [mounted volumes](docs/uefi.md#parcourir-le-volume), and launching a named EFI on the boot volume through firmware image services.
-- x64 only, unsigned, GOP required. Tested with OVMF in virtual machines. Physical hardware and other host platforms remain unverified.
+- x64 only, unsigned, GOP required. Tested with OVMF in virtual machines. Hardware results for the standalone Wi-Fi station are specific to the [tested Acer configuration](docs/acer9560.md).
 - No DOM, virtual DOM, general-purpose JavaScript, runtime npm packages or full CSS. The [reference](docs/syntax.md) lists the supported grammar and limits.
 
 ## From a checkout

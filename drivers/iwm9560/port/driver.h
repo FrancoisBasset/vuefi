@@ -56,6 +56,8 @@ Status read_firmware(Handle volume);
 void drop_firmware(void);
 int firmware_valid(const u8 *data, size_t size);
 Status claim_device(void);
+Status enable_device(void);
+int device_available(void);
 Status check_radio(void);
 Status activate(void);
 Status publish_snp(void);
@@ -75,3 +77,30 @@ enum { OPEN = 1, WPA2 = 2 };
 int rsn_begin(const net_t *ap, const char *password);
 int rsn_service(void);
 void rsn_end(void);
+
+// A station that owns the machine polls on one CPU, without firmware
+// events. Its tokens carry an address of a completion flag. Normal EFI
+// clients keep their own TPL, events and notification semantics.
+#ifdef IWM_STATION
+static inline u64 station_enter(void) {
+    return 8;
+}
+static inline void station_leave(u64 tpl) {
+    (void)tpl;
+}
+static inline Status station_signal(Handle event) {
+    if (!event) return INVALID;
+    *(int *)event = 1;
+    return 0;
+}
+#else
+static inline u64 station_enter(void) {
+    return boot->raise(8);
+}
+static inline void station_leave(u64 tpl) {
+    boot->restore(tpl);
+}
+static inline Status station_signal(Handle event) {
+    return boot->signal(event);
+}
+#endif

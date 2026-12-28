@@ -1,10 +1,30 @@
 # Intel Wireless-AC 9560 for UEFI x64
 
+## Standalone ACPI station for the Acer Predator PH317-52
+
+Use `vuefi network --acer9560` for direct boot or `vuefi new station --network acer9560` for a Vue launcher. The standalone image targets the PH317-52 with Insyde V1.26 and the PCI function below. It checks the firmware tables, the hardware identity and the DMA reservation before handoff. The user must confirm before the application ends UEFI boot services. It then checks ACPI mode and the actual radio input. A single conditional ACPI_ENABLE request follows the procedure measured on this PC. The boot service driver described below never issues that command.
+
+The station uses direct PCI access and an identity-mapped DMA arena only when the matching VT-d unit reports no active translation or protected-memory region. It does not reprogram VT-d. F2 starts an interactive survey. F3 takes a visible SSID and an optional passphrase before handoff, F5 reads the private `EFI/WIFI.CFG` profile. Only the built-in AT keyboard is supported after handoff. F4 disconnects and scans again. F10 or five minutes without keyboard input requests shutdown. The connection is local to the station.
+
+Both backends walk PCI capabilities without modifying their headers. A [configuration dump for A370/0034 revision 10](https://forum.manjaro.org/t/wifi-5-4-80-2-no-wifi-interface-intel-wireless-ac-9560/42622) places PCI Express at 0x40 with NEXT at 0x41 pointing to MSI-X at 0x80. The station previously tried to clear 0x41 as a retry timeout and required it to read back as zero. The test controller reproduces this layout with MSI and MSI-X disabled at entry. The station checks PCI_COMMAND before and after enabling bus mastering and records both readbacks for the error screen.
+
+The standalone PCI 2 station obtained an IP address on a physical PH317-52 after the ACPI transition. This result is specific to the machine and BIOS above. The station does not test Internet access. The controller model also exercises open networks, WPA2-Personal and DHCP.
+
+To rebuild from the **station** media, extract `EFI/IWMSRC.TGZ` into an empty directory. With Node 20.19+, Clang and lld-link on PATH, run `node drivers/iwm9560/build.mjs --acer9560`. Use the resulting `ACER9560.EFI` as `EFI/BOOT/BOOTX64.EFI` for direct boot or as `EFI/ACER9560.EFI` beside a launcher. Retain the separate Intel microcode, notices and corresponding source. The build uses the generated Inter atlas supplied in the archive.
+
+## Boot service driver
+
 Experimental boot service driver for Intel PCI 8086:A370, subsystem 8086:0034, revision 10. Only visible infrastructure networks with open access or WPA2-Personal and CCMP are eligible. No WPA3-only, enterprise or required management frame protection. Physical radio operation remains unverified.
 
 Create a project with `vuefi new station --network intel9560` and run `vuefi build station`. Copy the complete dist/EFI directory to a private FAT32 test drive. The driver is loaded on demand, from the application's own boot volume. Booting an image requires firmware willing to run its unsigned EFI executables.
 
-When startup reports `radio blocked`, check the hardware radio switch and airplane mode, then choose Scan. Update the application and driver together. INIT may read factory data with the switch closed. Calibration and runtime startup require a valid open switch. On a startup block the driver returns EFI_NO_MEDIA after releasing PCI and DMA resources. VueFI can then unload it and start a fresh copy for the next scan. The two hexadecimal fields show the startup stage and the value of CSR_GP_CNTRL.
+The 9560 requests PCI ownership and signals OS_ALIVE three times before the first MAC reset. The first request precedes the early MAC access, the [second follows RF identification](https://github.com/gregkh/linux/blob/v7.3.10/drivers/net/wireless/intel/iwlwifi/pcie/gen1_2/trans.c#L4365-L4368) and the [third starts hardware initialization](https://github.com/gregkh/linux/blob/v7.3.10/drivers/net/wireless/intel/iwlwifi/pcie/gen1_2/trans.c#L1785-L1805). UEFI checks every request and stops on failure. Ownership and permission to use the radio are separate signals.
+
+INIT may read factory data under RF-kill. At stage 13 the driver has stopped the probe, rearmed the hardware switch and waited for up to three seconds. If the switch opens, stage 14 starts a fresh INIT with the same validated factory data. Calibration and runtime startup require a valid open switch. A sustained block returns EFI_NO_MEDIA after releasing PCI and DMA resources. Scan starts a fresh attempt. The boot service driver never writes to the EC, requests ACPI mode or overrides a radio block.
+
+For a scan from TPL_APPLICATION, only the stopped-phase sleep restores the caller's priority so TPL_CALLBACK notifications can run. The scan reserves the driver until activation returns. Other clients cannot submit another operation, replace credentials or unload the image during that window. A caller at TPL_CALLBACK keeps its priority. The simulated controller tests exercise both cases. Whether a platform notification can release RF-kill on a particular PC is unknown.
+
+The PCI startup order follows [Linux 7.3.10, gen1/2 transport](https://github.com/gregkh/linux/blob/v7.3.10/drivers/net/wireless/intel/iwlwifi/pcie/gen1_2/trans.c). The driver reacquires PCI ownership after reset, reports OS_ALIVE before APM and preserves the 9560 revision and platform link policy. Like [Linux MVM](https://github.com/gregkh/linux/blob/v7.3.10/drivers/net/wireless/intel/iwlwifi/mvm/fw.c) it restricts antenna chains to the common firmware and factory masks. UEFI polls the radio input between the two INIT images. No OS, persistent service or platform-specific driver is loaded.
 
 To rebuild just the driver, extract EFI/IWMSRC.TGZ into an empty directory and run `node drivers/iwm9560/build.mjs` there with Node 20.19+ and clang and lld-link on PATH. The output is IWM9560.EFI. The build does not require the separate Intel microcode. The CLI normally supplies the compiler via Zig.
 

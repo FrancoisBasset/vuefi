@@ -11,6 +11,7 @@ void wipe(void *data, size_t n) {
     while (n--)
         *p++ = 0;
 }
+#ifndef IWM_STATION
 void *pool(size_t n) {
     void *p = NULL;
     if (!n || boot->alloc(4, n, &p)) return NULL;
@@ -19,8 +20,10 @@ void *pool(size_t n) {
 void discard(void *ptr) {
     if (ptr) boot->free(ptr);
 }
+#endif
 void *interface(Handle handle, const Guid *guid) {
     void *p = NULL;
+    if (!boot) return NULL;
     Status s = handle ? boot->protocol(handle, guid, &p) : boot->locate(guid, NULL, &p);
     return s ? NULL : p;
 }
@@ -59,10 +62,13 @@ int fmemeq(const void *a, const void *b, size_t n) {
     return 1;
 }
 
+#ifndef IWM_TEST_ENTROPY
 // No time-based fallback for station nonces.
 int entropy(u8 *out, size_t n) {
+#ifndef IWM_STATION
     RandomProtocol *rng = interface(NULL, &random_id);
     if (rng && rng->fill && !rng->fill(rng, NULL, n, out)) return 1;
+#endif
     u32 a = 1, b, c, d;
     __asm__ volatile("cpuid" : "+a"(a), "=b"(b), "=c"(c), "=d"(d) : "c"(0));
     if (!(c & (1u << 30))) return 0;
@@ -80,7 +86,9 @@ int entropy(u8 *out, size_t n) {
     return 1;
 }
 
-#ifndef IWM_TEST_CLOCK
+#endif
+
+#if !defined(IWM_TEST_CLOCK) && !defined(IWM_STATION)
 static u64 start, ticks_ms;
 int clock_start(void) {
     // Median of three samples guards against an SMI in the calibration window.

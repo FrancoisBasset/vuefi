@@ -18,6 +18,8 @@ static u8 firmware[FW_SIZE + 1];
 static int missing, length = FW_SIZE, pos;
 static void (*poller)(Handle, void *);
 static Handle timer_id;
+static u64 scan_tpl;
+static void radio_callback(void);
 
 static void show(void) {
     fprintf(stderr, "UMAC=%u version=%u slots=%u chan6=%u chan36=%u v2=%u v1=%u\n", FW_CAPA(CAPA_UMAC_SCAN),
@@ -47,6 +49,11 @@ void dd_iodelay(ULONG amount) {
 }
 void dd_msleep(USHORT amount) {
     ticks += 1000u * amount;
+    if (scan_tpl && g_hw_state == 0x13 && chip.idle_reads && amount == 10) {
+        assert(tpl == scan_tpl);
+        // A notification at TPL_CALLBACK stays queued at the same or higher TPL.
+        if (chip.idle_reads == 12 && tpl < 8) radio_callback();
+    }
 }
 static u64 raise_tpl(u64 value) {
     u64 old = tpl;
@@ -55,7 +62,7 @@ static u64 raise_tpl(u64 value) {
     return old;
 }
 static void restore_tpl(u64 value) {
-    assert(value <= tpl);
+    assert(value <= tpl && value >= scan_tpl);
     tpl = value;
 }
 static Status allocate(u32 type, u64 bytes, void **p) {
@@ -191,12 +198,14 @@ static void balanced(void) {
     if (chip.fault || events || allocations || claimed || published) show();
     assert(!chip.fault && !events && !allocations && !claimed && !published && !installed && tpl == 4);
     assert(chip.freed == chip.dma_maps && chip.unmaps == chip.dma_maps);
-    assert(chip.config[4] == 2 && !chip.config[5] && chip.config[0x41] == 0x55 && chip.config[0x60] == 3);
+    assert(chip.config[4] == 2 && !chip.config[5] && rd(chip.config + 0x40) == 0x00928010 &&
+           !chip.config[0x50]);
 }
 static void survey_ok(ScanToken *s) {
     if (s->token.status || chip.fault) show();
     assert(signalled == 1 && !s->token.status && !chip.fault);
-    assert(chip.images == 2 && chip.chunks > 10 && chip.bytes > 200000 && chip.nvm == 5);
+    assert(chip.images == 2 + chip.reload && chip.chunks > 10 && chip.bytes > 200000 && chip.nvm == 5);
+    assert(chip.antennas == 2 && chip.smart_fifo && g_hw_rev == 0x312 && g_hw_rf_id == 0x105110);
     assert(chip.country == 1);
     assert(chip.scans == 1 && chip.calibration == 2 && g_hw_ready && chip.paging == 1);
     assert(installed && g_nvm_nchan == 2 && !memcmp(mode.mac, sample_mac, 6));
@@ -293,16 +302,49 @@ static int is(const char *scenario) {
     return !strcmp(testcase, scenario);
 }
 
+// A firmware notification arrives while the first INIT image is stopped.
+// Neither the driver's own poller nor another client may steal this scan.
+static void radio_callback(void) {
+    u64 old = raise_tpl(8);
+    assert(old == 4 && operation_pending() && !installed && claimed && published);
+    assert(chip.radio_off && chip.images == 1 && chip.nvm == 5 && !chip.calibration);
+    int writes = chip.writes;
+    poller(timer_id, NULL);
+    WirelessService ap = {.ssid = {4, "test"}};
+    JoinOptions opts = {&ap, 5};
+    JoinToken join = {.token = {&signalled, NOT_READY}, .options = &opts};
+    ScanToken scan = {.token = {&signalled, NOT_READY}};
+    WirelessToken leave = {&signalled, NOT_READY};
+    assert(radio.scan(&radio, &scan) == NOT_READY);
+    assert(radio.join(&radio, &join) == NOT_READY);
+    assert(radio.leave(&radio, &leave) == NOT_READY);
+    assert(supplicant.set(&supplicant, 4, &ap.ssid, sizeof ap.ssid) == NOT_READY);
+    assert(loaded.unload(&loaded) == DENIED);
+    assert(tpl == 8 && operation_pending() && !signalled && chip.writes == writes);
+    chip.radio_off = 0;
+    chip.reload = 1;
+    restore_tpl(old);
+}
+
 // Model switch changes while interrupts are masked, without raising an IRQ.
 static u32 radio_read(u32 value) {
-    static int reads;
+    if (scan_tpl) assert(tpl == 8);
     if (chip.nvm < 5) return value;
-    if (is("switch-settles") && ++reads == 12) chip.radio_off = 0;
-    if (is("switch-flicker") && ++reads == 12) return value | 0x08000000u;
+    if (chip.images == 1 && chip.resets == 3 && chip.os_alive && chip.bar[3] == 128 &&
+        (value & 0x04000004) == 0x04000000) {
+        chip.idle_reads++;
+        if (is("switch-acer")) assert(value == 0x04040000);
+        if (chip.reload) assert(value == (chip.radio_off ? 0x04040000 : 0x0c040000));
+        if (is("switch-flicker") && chip.idle_reads == 12) return value | 0x08000000u;
+        if (is("switch-idle-bus")) return 0x5a5a5a5fu;
+        if (chip.reload && chip.idle_reads == 12) chip.radio_off = 0;
+    }
+    if (is("switch-reclose") && chip.images == 2) chip.radio_off = 1;
     if (is("switch-restart") && chip.calibration) chip.radio_off = 1;
     if (is("switch-runtime") && chip.images == 2) chip.radio_off = 1;
     if (is("switch-float")) return 0xffffffffu;
     if (is("switch-asleep")) return 0xa5a5a5a5u;
+    if (is("switch-sleep5a")) return 0x5a5a5a5au;
     if (is("switch-zero")) return 0;
     return chip.radio_off ? value & ~0x08000000u : value | 0x08000000u;
 }
@@ -451,9 +493,28 @@ int main(int argc, char **argv) {
     }
     assert(claimed && published && loaded.unload);
     chip.no_clock = is("clock");
+    chip.no_access = is("no-access");
     chip.read_gp = radio_read;
-    chip.radio_off = is("switch") || is("switch-settles") || is("switch-flicker") || is("switch-alive") ||
-                     is("switch-nvm");
+    chip.reload = is("switch-settles") || is("switch-reclose");
+    int callback = is("switch-callback"), masked = is("switch-callback-masked");
+    int acer = is("switch-acer") || callback || masked;
+    chip.radio_off = is("switch") || chip.reload || is("switch-flicker") || is("switch-alive") ||
+                     is("switch-nvm") || is("switch-idle-bus") || acer;
+    if (acer || chip.reload) chip.bar[0x24 / 4] = 0x40000;
+    chip.deny = is("owner-start")      ? DENY_FIRST
+                : is("owner-probe")    ? DENY_PROBE
+                : is("owner-start-hw") ? DENY_START_HW
+                : is("owner-reset")    ? DENY_RESET
+                : is("owner-fw")       ? DENY_FW
+                : is("owner-stop")     ? DENY_STOP
+                                       : DENY_NONE;
+    chip.protected_hpm = is("protected-hpm");
+    chip.bad_rf_id = is("bad-rfid");
+    chip.dma_stuck = is("dma-stuck");
+    if (is("ant-mask")) chip.antenna_mask = 0x21;
+    if (is("ant-default")) chip.antenna_mask = 0;
+    if (is("ant-no-rx")) chip.antenna_mask = 0x43;
+    if (is("ant-no-tx")) chip.antenna_mask = 0x34;
     chip.no_alive = is("alive") || is("switch-alive");
     chip.short_dma = is("shortdma");
     chip.wrong_dma = is("highdma");
@@ -467,22 +528,25 @@ int main(int argc, char **argv) {
     chip.bad_read = is("bar") || is("wake-failure");
     chip.no_scan = is("timeout");
     chip.reject = is("reject");
-    if (is("msi")) w32(chip.config + 0x50, 0x10005);
-    if (is("asleep")) w32(chip.config + 0x50, 1), chip.config[0x54] = 3;
+    if (is("msi") || is("wake-msi")) chip.config[0xd2] |= 1;
+    if (is("asleep")) chip.config[0xcc] = 3;
     if (is("wake") || is("wake-failure") || is("wake-stuck") || is("pme") || is("wake-msi")) {
-        chip.config[0x51] = 0x70;
-        w32(chip.config + 0x70, 0x30001);
-        w16(chip.config + 0x74, is("pme") ? 0x810b : 0x800b);
+        w16(chip.config + 0xcc, is("pme") ? 0x810b : 0x800b);
         chip.stuck_power = is("wake-stuck");
-        if (is("wake-msi")) {
-            chip.config[0x71] = 0x80;
-            w32(chip.config + 0x80, 0x10005);
-        }
     }
-    if (is("loop")) w32(chip.config + 0x50, 0x5010);
+    if (is("loop")) chip.config[0xd1] = 0xd0;
     ScanOptions query = {.count = is("hidden")};
     ScanToken s = {.token = {&signalled, NOT_READY}, .options = &query};
+    if (callback || masked) {
+        scan_tpl = masked ? 8 : 4;
+        raise_tpl(scan_tpl);
+    }
     assert(!radio.scan(&radio, &s));
+    if (scan_tpl) {
+        assert(tpl == scan_tpl && chip.reload == callback);
+        scan_tpl = 0;
+        restore_tpl(4);
+    }
     if (!signalled) {
         assert(radio.scan(&radio, &s) == NOT_READY && loaded.unload(&loaded) == DENIED);
         tick(chip.no_scan ? 12500 : 5);
@@ -500,8 +564,9 @@ int main(int argc, char **argv) {
         extra_cases(&s);
         release(s.result);
     } else if (is("open") || is("wake") || is("reject") || secure || is("nostop") || is("unmap") ||
-               is("switch-settles")) {
+               is("switch-settles") || callback || is("ant-mask") || is("ant-default")) {
         survey_ok(&s);
+        if (chip.reload) assert(chip.idle_reads >= 13 && chip.images == 3);
         JoinOptions opts = {&s.result->list[!secure].service, 5};
         if (secure) {
             char pass[] = "test-token!";
@@ -543,22 +608,49 @@ int main(int argc, char **argv) {
         if (!s.token.status) show();
         assert(s.token.status && !s.result && !mode.present);
         if (is("msi") || is("hidden") || is("asleep")) assert(!chip.chunks);
-        int before_phy = is("switch") || is("switch-flicker");
+        if (chip.no_clock || chip.no_access)
+            assert(!chip.images && !chip.resets && !(chip.bar[0x24 / 4] & 12) && starts_with(L"9560 06 "));
+        if (chip.deny || chip.bad_rf_id || chip.protected_hpm || chip.dma_stuck) {
+            assert(s.token.status == FAULT && !chip.scans && !chip.tx && !chip.hpm_writes);
+            assert(chip.images == (chip.deny == DENY_STOP || chip.dma_stuck));
+            if (chip.deny) assert(chip.refused);
+            if (chip.deny == DENY_FIRST || chip.deny == DENY_PROBE || chip.deny == DENY_START_HW) {
+                assert(chip.rf_id_read == (chip.deny != DENY_FIRST));
+                assert(chip.os_alive == (chip.deny == DENY_FIRST ? 0 : chip.deny == DENY_PROBE ? 1 : 2));
+                assert(starts_with(chip.deny == DENY_START_HW ? L"9560 07 " : L"9560 06 "));
+                assert(!chip.resets && !chip.hpm_reads && !chip.chunks && !chip.apm);
+                assert(!(chip.config[4] & 4) && chip.dma_maps && chip.freed == chip.dma_maps);
+            }
+            if (chip.protected_hpm) assert(!chip.resets && starts_with(L"9560 07 00001000 cannot clear"));
+            if (chip.bad_rf_id) assert(!chip.resets && starts_with(L"9560 06 5A5A5A50 RF ID"));
+            if (chip.dma_stuck) assert(starts_with(L"9560 20 00000200 DMA stop"));
+        }
+        if (is("ant-no-rx") || is("ant-no-tx"))
+            assert(s.token.status == FAULT && !chip.antennas && !chip.calibration && !chip.scans);
+        int before_phy = is("switch") || is("switch-flicker") || acer || is("switch-reclose");
         if (before_phy || is("switch-restart") || is("switch-runtime")) {
             if (s.token.status != NO_MEDIA) show();
             assert(s.token.status == NO_MEDIA && !installed && !claimed && !g_hw_ready);
-            assert(chip.images == (is("switch-runtime") ? 2 : 1) && chip.nvm == 5);
+            assert(chip.images == (is("switch-runtime") || is("switch-reclose") ? 2 : 1) && chip.nvm == 5);
             assert(chip.calibration == !before_phy && !chip.scans && !chip.auth && !chip.tx);
             assert(chip.freed == chip.dma_maps && !(chip.config[4] & 4));
-            assert(starts_with(before_phy             ? L"9560 10 04000005 radio blocked"
-                               : is("switch-restart") ? L"9560 20 04000005 radio blocked"
-                                                      : L"9560 21 04000005 radio blocked"));
+            assert(chip.departures == 1 && chip.bar[3] == 0);
+            if (before_phy && !chip.reload) assert(chip.idle_reads == 301 + is("switch-flicker"));
+            assert(starts_with(
+                is("switch-reclose") ? L"9560 14 04040005 radio blocked"
+                : acer       ? L"9560 13 04040000 radio blocked after probe rev 0312 CRF 00002816 RF 00105110"
+                : before_phy ? L"9560 13 04000000 radio blocked after probe"
+                : is("switch-restart") ? L"9560 20 04000005 radio blocked"
+                                       : L"9560 21 04000005 radio blocked"));
         }
-        if (is("switch-float") || is("switch-asleep") || is("switch-zero")) {
+        if (is("switch-float") || is("switch-asleep") || is("switch-zero") || is("switch-sleep5a") ||
+            is("switch-idle-bus")) {
             assert(s.token.status == FAULT && chip.images == 1 && !chip.calibration && !chip.scans);
-            assert(starts_with(is("switch-float")    ? L"9560 10 FFFFFFFF cannot read radio"
-                               : is("switch-asleep") ? L"9560 10 A5A5A5A5 cannot read radio"
-                                                     : L"9560 10 00000000 cannot read radio"));
+            assert(starts_with(is("switch-float")      ? L"9560 10 FFFFFFFF cannot read radio"
+                               : is("switch-asleep")   ? L"9560 10 A5A5A5A5 cannot read radio"
+                               : is("switch-sleep5a")  ? L"9560 10 5A5A5A5A cannot read radio"
+                               : is("switch-idle-bus") ? L"9560 13 5A5A5A5F cannot read radio"
+                                                       : L"9560 10 00000000 cannot read radio"));
         }
         if (is("switch-alive")) assert(s.token.status == FAULT && starts_with(L"9560 08 "));
         if (is("switch-nvm")) assert(s.token.status == FAULT && starts_with(L"9560 10 "));
@@ -567,8 +659,8 @@ int main(int argc, char **argv) {
     }
     if (chip.fault) show();
     assert(!loaded.unload(&loaded));
-    if (chip.config[0x70]) {
-        assert(chip.config[0x74] == 11 && chip.config[0x75] == (is("pme") ? 0x81 : 0x80));
+    if (is("wake") || is("wake-failure") || is("wake-stuck") || is("pme") || is("wake-msi")) {
+        assert(chip.config[0xcc] == 11 && chip.config[0xcd] == (is("pme") ? 0x81 : 0x80));
         assert(chip.power_writes == (is("pme") || is("wake-msi") ? 0 : 2));
         if (!is("wake")) assert(!chip.chunks);
     }

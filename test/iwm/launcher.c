@@ -102,6 +102,25 @@ static void unblock_radio(void) {
     chip.restored = NULL;
 }
 
+// Model a firmware probe that cannot exit RF-kill while INIT is running.
+// Only an actual OVMF notification at TPL_CALLBACK can change the input.
+// If the driver masks that TPL until Scan returns this callback is too late.
+static Handle platform_event;
+static void platform_ready(Handle event, void *ctx) {
+    HW_CHECK(chip.radio_off && chip.images == 1 && chip.idle_reads == 12);
+    HW_CHECK(chip.resets == 3 && !chip.calibration && !chip.scans && !chip.tx);
+    chip.radio_off = 0;
+}
+
+static u32 release_when_idle(u32 value) {
+    if (chip.images == 1 && chip.resets == 3 && chip.os_alive && chip.bar[3] == 128 &&
+        (value & 0x04000004) == 0x04000000 && ++chip.idle_reads == 12) {
+        HW_CHECK(!bs->signal(platform_event));
+        HW_CHECK(chip.radio_off);
+    }
+    return chip.radio_off ? value & ~0x08000000u : value | 0x08000000u;
+}
+
 static int enable_uplink(void) {
     network_drivers(1);
     Snp *s = bridge.nic = protocol(0, &snp_id);
@@ -112,8 +131,16 @@ static int enable_uplink(void) {
     memcpy(chip.mac, s->mode->mac, 6);
     static const u8 retry_mac[] = {2, 0x24, 0x43, 0x65, 0x66, 0x11};
     if (!memcmp(chip.mac, retry_mac, 6)) {
+        chip.bar[0x24 / 4] = 0x40000;
         chip.radio_off = 1;
         chip.restored = unblock_radio;
+    }
+    static const u8 idle_mac[] = {2, 0x24, 0x43, 0x65, 0x66, 0x15};
+    if (!memcmp(chip.mac, idle_mac, 6)) {
+        if (bs->event(0x200, 8, platform_ready, NULL, &platform_event)) return 0;
+        chip.bar[0x24 / 4] = 0x40000;
+        chip.radio_off = chip.reload = 1;
+        chip.read_gp = release_when_idle;
     }
     // Only the isolated test VM with our fictional MAC has no hardware RNG.
     // Install a fixture provider there. Never replace a platform provider.
@@ -127,6 +154,7 @@ static int enable_uplink(void) {
 }
 
 static void disable_uplink(void) {
+    if (platform_event) HW_CHECK(!bs->close(platform_event));
     if (bridge.entropy_source) {
         HW_CHECK(chip.keys == 2 && bridge.stage == 3);
         HW_CHECK(!bs->uninstall(bridge.entropy_source, &random_id, &fixture_rng));
@@ -151,10 +179,12 @@ Status efi_main(Handle handle, System *system) {
         return MODEL_ERROR(14);
     Status result = bs->start(child, NULL, NULL);
     HW_CHECK(!result && !protocol(0, &wifi_id));
-    HW_CHECK(chip.images == 2 && chip.chunks > 10 && chip.bytes > 200000 && chip.nvm == 5);
+    HW_CHECK(chip.images == 2 + chip.reload && chip.chunks > 10 && chip.bytes > 200000 && chip.nvm == 5);
+    HW_CHECK(chip.calibration == 2 && (!chip.reload || chip.idle_reads >= 13));
     HW_CHECK(chip.scans && chip.auth && chip.assoc && chip.leaves && bridge.forwarded && bridge.received);
     HW_CHECK(chip.unmaps == chip.dma_maps && chip.freed == chip.dma_maps);
-    HW_CHECK(chip.config[4] == 2 && !chip.config[5] && chip.config[0x41] == 0x55 && chip.config[0x60] == 3);
+    HW_CHECK(chip.config[4] == 2 && !chip.config[5] && rd(chip.config + 0x40) == 0x00928010 &&
+             !chip.config[0x50]);
     HW_CHECK(!bs->uninstall(device, &pci_io_id, &model));
     disable_uplink();
     u32 color = chip.fault ? 0xdd0000u + chip.fault : 0x28cead;

@@ -194,12 +194,12 @@ int hw_scan(void)
    fill_preq(tail + 12, (USHORT)(ext ? 3 : 2));
 
    tlen = (USHORT)(base + 8 * g_fw.n_scan_channels + tlen);
-   g_scan_done = 0;
+   g_scan_done = SCAN_PENDING;
    sta_age();
    if (iwl_cmd1(WIDE_ID(LONG_GROUP, CMD_SCAN_REQ_UMAC), r, tlen))
       return -4;
    g_scan_n++;
-   return 0; /* The EFI timer pumps the reply ring while the caller remains responsive. */
+   return 0; /* The owner pumps the reply ring until the final notification. */
 }
 
 void hw_scan_cancel(void)
@@ -208,7 +208,17 @@ void hw_scan_cancel(void)
    iwl_cmd1(WIDE_ID(LONG_GROUP, CMD_SCAN_ABORT_UMAC), ab, 8);
 }
 
-void iwl_scan_done(void)
+/* SCAN_COMPLETE_NTF_UMAC_API_S_VER_1. A single foreground scan
+ * uses uid 0. Ignore unrelated notifications. A completed iteration is
+ * not the final result and may still be followed by an abort. */
+void iwl_scan_done(const UCHAR FAR *p, USHORT len)
 {
-   g_scan_done = 1;
+   if (g_scan_done != SCAN_PENDING || (len >= 4 && get32(p) != 0))
+      return;
+   if (len < 16 || (p[6] != 1 && p[6] != 2)) {
+      dd_err("invalid scan completion", len < 16 ? len : p[6]);
+      g_scan_done = SCAN_MALFORMED;
+      return;
+   }
+   g_scan_done = p[6] == 1 ? SCAN_FINISHED : SCAN_ABORTED;
 }

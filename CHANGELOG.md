@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.89.0 · Station Wi-Fi autonome sur Acer Predator PH317-52
+
+- La [station ACPI](docs/acer9560.md) pour Intel Wireless-AC 9560 a obtenu une adresse IP sur un PH317-52 avec BIOS Insyde V1.26. Elle démarre sans système d’exploitation. L’accès à Internet et les autres configurations matérielles restent à vérifier.
+- `vuefi network --acer9560` crée une ISO autonome. `vuefi new station --network acer9560` génère un lanceur Vue. L’action `uefi.launchWifiStation('acer9560')` permet aussi d’ouvrir la station depuis un composant existant. Après confirmation, les services de démarrage sont terminés et la connexion reste dans la station jusqu’à l’arrêt du PC.
+- Les deux pilotes Intel préservent les pointeurs de capacités PCIe. La station affiche les commandes PCI relues en cas d’erreur. Le pilote gère les groupes de calibration, la fin de la recherche passive et les changements d’autorisation radio.
+- La commande `vuefi network` reconnaît la configuration Acer sous Linux. Les tests couvrent les conditions de refus, la reconstruction des sources fournies et les échanges avec une borne simulée sous QEMU.
+
 ## 0.88.1 · Réessayer après un blocage radio de l’Intel 9560
 
 - Le pilote expérimental laisse le microcode d’initialisation lire les paramètres de la carte. Il vérifie ensuite le commutateur radio avant la calibration et autour du chargement du microcode principal. Une lecture indisponible et un blocage matériel ont des diagnostics distincts.

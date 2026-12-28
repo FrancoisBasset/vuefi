@@ -1,0 +1,229 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs/promises'
+import path from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { createRequire } from 'node:module'
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
+import { build, inspectEFI, toolchain } from '../src/build.js'
+import { stationAtlas } from '../src/intel9560.js'
+import { compile } from '../src/compiler/index.js'
+import { root, scratch, preview } from './support.js'
+import { firmware, native, testDriver, verifySources } from './iwm/native.js'
+
+const exec = promisify(execFile)
+
+test('PH317-52 · ACPI guards and recorded transitions', { skip: !native }, async (t) => {
+  const dir = await scratch(t)
+  const { cc, env } = toolchain()
+  for (const part of ['qualify', 'pci', 'measure', 'handoff']) {
+    await t.test(part, async () => {
+      const exe = path.join(dir, part)
+      await exec(
+        cc[0],
+        [
+          ...cc.slice(1),
+          '-std=gnu11',
+          '-O1',
+          '-UNDEBUG',
+          '-fshort-wchar',
+          '-no-pie',
+          '-iquote',
+          path.join(root, 'runtime'),
+          path.join(root, 'tools/acer9560/test-' + part + '.c'),
+          ...(process.env.VUEFI_SANITIZE
+            ? ['-fsanitize=address,undefined', '-fno-sanitize-recover=all']
+            : []),
+          '-o',
+          exe
+        ],
+        {
+          cwd: dir,
+          env: {
+            ...env,
+            ZIG_GLOBAL_CACHE_DIR: path.join(dir, 'cache'),
+            ZIG_LOCAL_CACHE_DIR: path.join(dir, 'local')
+          }
+        }
+      )
+      const { stdout } = await exec(exe, [], { timeout: 15000 })
+      if (part === 'measure') assert.match(stdout, /3 PH317-52 hardware summaries/)
+      assert.match(stdout, /passed/)
+    })
+  }
+})
+
+test(
+  'PH317-52 · station, direct DMA, WPA2, DHCP and teardown without EFI services',
+  { skip: !native },
+  async (t) => {
+    const scenarios = [
+      'calibration badcal overcal nocal',
+      'endcap masked masked_master nomask nomaster latevtd latebar',
+      'board dma stopfail revision invalid move msix loop decode master limit access blocked_join',
+      'open protected profile stale vtd rfkill reject noalive timeout nokey wrong wrongpass',
+      'norng bar sleep msi match rescan blocked idle nodhcp repeat abort iteration shortscan uid'
+    ]
+      .join(' ')
+      .split(' ')
+    await testDriver(t, scenarios, true)
+  }
+)
+
+test('PH317-52 · CLI builds an isolated, reproducible hybrid ISO with complete sources', async (t) => {
+  const dir = await scratch(t, 'invalid Vue source must never enter the station image')
+  const cli = (...args) => exec(process.execPath, [path.join(root, 'bin/vuefi.js'), ...args], { cwd: dir })
+  const secret = 'station-test-do-not-package'
+  await fs.writeFile(path.join(dir, '.env'), 'WIFI_PASSWORD=' + secret + '\n')
+  const dist = path.join(dir, 'dist')
+  await fs.mkdir(path.join(dist, 'EFI'), { recursive: true })
+  await fs.writeFile(path.join(dist, 'EFI/WIFI.CFG'), secret)
+  await fs.writeFile(path.join(dist, 'vuefi.iso'), 'previous build')
+  assert.match((await cli('help')).stdout, /network --acer9560/)
+  for (const args of [
+    ['build', '--acer9560'],
+    ['network', '--acer9560', '--prepare'],
+    ['network', '--demo', '--acer9560']
+  ])
+    await assert.rejects(cli(...args), (e) => e.code === 1)
+  const result = await cli('network', '--acer9560')
+  assert.match(result.stdout, /PH317-52/)
+  assert.match(result.stdout, /F2.*Enter.*scan/)
+  assert.equal(await fs.readFile(path.join(dist, 'vuefi.iso'), 'utf8'), 'previous build')
+  assert.equal(await fs.readFile(path.join(dist, 'EFI/WIFI.CFG'), 'utf8'), secret)
+  const read = (name) => fs.readFile(path.join(dist, 'acer9560/EFI', name))
+  const iso = await fs.readFile(path.join(dist, 'acer9560/vuefi.iso'))
+  assert.ok(!iso.includes(secret))
+  assert.equal(iso.readUInt16LE(510), 0xaa55)
+  assert.equal(iso[450], 0xef)
+  assert.equal(iso.readUInt32LE(454), 2048)
+  assert.equal((iso.readUInt32LE(454) + iso.readUInt32LE(458)) * 512, iso.length)
+  const elTorito = iso.readUInt32LE(17 * 2048 + 71) * 2048
+  assert.equal(iso[elTorito + 1], 0xef)
+  assert.equal(iso[elTorito + 32], 0x88)
+  assert.equal(iso.readUInt32LE(elTorito + 40) * 4, 2048)
+  const names = ['BOOT/BOOTX64.EFI', 'INTEL.TXT', 'IWM9.UC', 'IWMINFO.TXT', 'IWMSRC.TGZ']
+  assert.deepEqual(
+    (await fs.readdir(path.join(dist, 'acer9560/EFI'), { recursive: true }))
+      .map((x) => x.replaceAll('\\', '/'))
+      .sort(),
+    ['BOOT', ...names].sort()
+  )
+  for (const name of names) assert.ok(iso.includes(await read(name)), name)
+  assert.deepEqual(await read('IWM9.UC'), await fs.readFile(firmware))
+  const efi = await read(names[0])
+  assert.ok(inspectEFI(efi).entry)
+  assert.ok(efi.includes(Buffer.from('Intel 9560   /   PCI 2', 'utf16le')))
+  for (const marker of ['TCG', 'test-token!', 'Aurora', '192.0.2.42', 'station-vm'])
+    for (const encoding of ['utf8', 'utf16le'])
+      assert.equal(efi.includes(Buffer.from(marker, encoding)), false, marker)
+  const info = (await read('IWMINFO.TXT')).toString()
+  for (const license of [
+    /GNU GENERAL PUBLIC LICENSE/,
+    /Swedish Institute of Computer Science/,
+    /SIL OPEN FONT LICENSE/i
+  ])
+    assert.match(info, license)
+  const generated = new Map([
+    ['drivers/iwm9560/acer/generated/atlas.h', await stationAtlas()],
+    ['INTER.TXT', await fs.readFile(createRequire(import.meta.url).resolve('@fontsource/inter/LICENSE'))]
+  ])
+  const extra = (await fs.readFile(path.join(root, 'drivers/iwm9560/acer/sources.list'), 'utf8'))
+    .trim()
+    .split(/\r?\n/)
+  const extract = path.join(dir, 'rebuild')
+  await verifySources(await read('IWMSRC.TGZ'), extra, generated, extract)
+  const rebuild = await import(pathToFileURL(path.join(extract, 'drivers/iwm9560/build.mjs')))
+  const compiled = await rebuild.buildStation(
+    toolchain(),
+    await fs.readFile(path.join(extract, 'drivers/iwm9560/acer/generated/atlas.h'))
+  )
+  assert.ok(efi.equals(compiled), 'The complete source archive must reproduce the distributed application')
+})
+
+test('PH317-52 · explicit Vue station launcher, preview, name collision and ordinary components', async (t) => {
+  const dir = await scratch(t)
+  const cli = (...args) =>
+    exec(process.execPath, [path.join(root, 'bin/vuefi.js'), 'new', ...args, '--network', 'acer9560', '-y'], {
+      cwd: dir
+    })
+  await assert.rejects(
+    cli('wrong', '-t', 'http-client'),
+    (e) => e.code === 1 && /wifi starter/.test(e.stdout + e.stderr)
+  )
+  const created = (await cli('wifi-station')).stdout
+  assert.match(created, /PH317-52/)
+  assert.match(created, /F2 again.*Enter.*scan/)
+  const app = path.join(dir, 'wifi-station')
+  assert.match(await fs.readFile(path.join(app, 'README.md'), 'utf8'), /network --acer9560/)
+  const program = compile(app)
+  assert.ok(program.acer9560 && !program.intel9560 && !program.network)
+  const ui = await preview(app, 1024, 768)
+  try {
+    assert.ok(ui.texts().includes('Station Wi-Fi'))
+    ui.tap('station')
+    assert.ok(ui.texts().includes('Test image launch in QEMU'))
+  } finally {
+    ui.close?.()
+  }
+  const output = await build(app)
+  const entry = output.assets.find((name) => path.basename(name) === 'ACER9560.EFI')
+  assert.ok(entry && inspectEFI(await fs.readFile(entry)).entry)
+  assert.equal(output.assets.length, 5)
+  const before = await fs.readFile(output.iso)
+  const folder = path.join(app, 'apps', 'acer9560')
+  await fs.mkdir(folder, { recursive: true })
+  await fs.writeFile(path.join(folder, 'App.vue'), '<template><p>Reserved</p></template>')
+  await assert.rejects(build(app), /reserves the companion name ACER9560/)
+  assert.ok(before.equals(await fs.readFile(output.iso)))
+  const write = (call) =>
+    fs.writeFile(
+      path.join(app, 'App.vue'),
+      '<template><button @click="' + call + '">Wi-Fi</button></template>'
+    )
+  await write("uefi.launchWifiStation('other')")
+  assert.throws(() => compile(app), /launchWifiStation.*acer9560/)
+  await write("uefi.launch('/EFI/ACER9560.EFI')")
+  assert.equal(compile(app).acer9560, false)
+})
+
+test('PH317-52 · add the station to an existing Intel Wi-Fi project without duplicating firmware', async (t) => {
+  const dir = await scratch(t)
+  await exec(
+    process.execPath,
+    [path.join(root, 'bin/vuefi.js'), 'new', 'radio', '--network', 'intel9560', '-y'],
+    {
+      cwd: dir
+    }
+  )
+  const app = path.join(dir, 'radio')
+  const file = path.join(app, 'App.vue')
+  const source = await fs.readFile(file, 'utf8')
+  const original = compile(app)
+  assert.ok(original.intel9560 && !original.acer9560)
+  const button = `<button v-if="wifi.needsAction" @click="uefi.launchWifiStation('acer9560')">Station ACPI</button>`
+  await fs.writeFile(file, source.replace('</article>', button + '</article>'))
+  const result = await build(app)
+  assert.ok(result.intel9560 && result.acer9560 && result.network)
+  const files = result.assets.map((name) => path.basename(name)).sort()
+  assert.deepEqual(files, [
+    'ACER9560.EFI',
+    'INTEL.TXT',
+    'IWM9.UC',
+    'IWM9560.EFI',
+    'IWMINFO.TXT',
+    'IWMSRC.TGZ'
+  ])
+  const image = await fs.readFile(result.iso)
+  const microcode = await fs.readFile(firmware)
+  for (const [file, type] of [
+    ['ACER9560.EFI', 10],
+    ['IWM9560.EFI', 11]
+  ]) {
+    const data = await fs.readFile(path.join(app, 'dist/EFI', file))
+    assert.ok(inspectEFI(data, type).entry && image.includes(data))
+  }
+  assert.ok(image.includes(microcode))
+  assert.equal(image.indexOf(microcode), image.lastIndexOf(microcode))
+})

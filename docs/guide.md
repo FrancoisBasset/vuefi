@@ -20,7 +20,7 @@ npm install FrancoisBasset/vuefi
 npx vuefi doctor
 ```
 
-La commande courte utilise Git. Sans Git, remplacez la ligne d’installation par `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master`. Si vous avez déjà l’archive, utilisez `npm install ./vuefi-0.88.1.tgz`, en adaptant son chemin. Avec un clone Git, utilisez `npm ci` à la racine du dépôt puis `npm run dev` pour ouvrir le serveur de l’exemple compteur, ou `node bin/vuefi.js help` pour voir toutes les commandes.
+La commande courte utilise Git. Sans Git, remplacez la ligne d’installation par `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master`. Si vous avez déjà l’archive, utilisez `npm install ./vuefi-0.89.0.tgz`, en adaptant son chemin. Avec un clone Git, utilisez `npm ci` à la racine du dépôt puis `npm run dev` pour ouvrir le serveur de l’exemple compteur, ou `node bin/vuefi.js help` pour voir toutes les commandes.
 
 **Installation globale.** Pour utiliser la commande `vuefi` depuis plusieurs dossiers sur Linux, installez l’archive GitHub dans le préfixe de la version active de Node. Cette commande inclut les dépendances facultatives de la chaîne de compilation.
 
@@ -143,6 +143,7 @@ Installez les outils facultatifs [QEMU et OVMF](uefi.md), puis utilisez `npx vue
 | `new --list` | Affiche les modèles par catégorie et les besoins en FFmpeg, sans créer de dossier. |
 | `new [nom] [-t modèle] [-y]` | Assistant interactif. `--template` choisit le modèle. `--yes` ou une entrée non interactive utilise `my-first-app` et `minimal` par défaut. |
 | `new ma-cle -t pc-kit` | [Crée un menu et quinze applications EFI](pc-kit.md) pour les essais sur PC. |
+| `new station --network acer9560` | Crée un lanceur Vue pour la [station ACPI du PH317-52](acer9560.md). |
 | `new station --network intel9560` | Ajoute le [pilote expérimental Intel Wireless-AC 9560](intel9560.md) au modèle Wi-Fi interactif. |
 | `new salle -t streaming --network wifi` | [Configure le réseau du projet](network.md#choisir-la-connexion-à-la-création-du-projet). Les modèles connectés acceptent `wifi`, `usb`, `ethernet` et `intel9560`. |
 | `dev --network slow` | [Simulez une liaison lente ou une panne](network.md#tester-un-réseau-lent-ou-interrompu) avec `slow` ou `offline`. `auto` suit le navigateur. |
@@ -151,6 +152,7 @@ Installez les outils facultatifs [QEMU et OVMF](uefi.md), puis utilisez `npx vue
 | `build [dossier] [--no-iso]` | Produit les EFI et l’ISO. `--no-iso` produit les EFI et leurs éventuels fichiers de médias et laisse toute ISO existante inchangée. |
 | `media fichier [--quality hd] [--fps 30] [--compression h264]` | Prépare un média VFM ou MP4. `--vfm1` cible les anciens lecteurs. `--inspect` contrôle [un film](large-video.md) sans le convertir. `--split` seul vérifie et fractionne un film compatible. |
 | `network --demo [--port 8181] [--video film.mp4]` | Lance le serveur local pour [tester fetch](fetch.md) depuis QEMU et la prévisualisation. `--video` ajoute [un film de votre choix](streaming.md#lire-votre-propre-film). |
+| `network --acer9560` | Produit l’[ISO autonome pour Acer PH317-52](acer9560.md) dans `dist/acer9560/`. |
 | `network --prepare` | Prépare un [profil Wi-Fi privé](wifi.md) dans `.vuefi/WIFI.CFG` à partir de `.env`. |
 | `run --network nat` | Fournit une carte Ethernet virtuelle à l’application. Consultez le [guide réseau](network.md). |
 | `devices`, `audio`, `network` | [Identifiez les contrôleurs de la machine hôte](devices.md) sous Linux. |

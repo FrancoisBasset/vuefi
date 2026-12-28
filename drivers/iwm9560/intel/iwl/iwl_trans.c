@@ -10,7 +10,7 @@
  * iwm_firmware_load_chunk, iwm_load_cpu_sections_8000, iwm_send_cmd, iwm_update_sched, iwm_intr,
  * iwm_notif_intr, iwm_rx_pkt - cross-checked with Linux iwlwifi pcie/trans.c, rx.c, tx.c.
  *
- * Differences from iwm, because this is a 16-bit OS/2 driver:
+ * Differences from iwm in this polled UEFI transport:
  *   - no ICT table: the interrupt causes are read from CSR_INT / CSR_FH_INT_STATUS (the mode the hardware
  *     starts in, which iwlwifi uses until ALIVE);
  *   - 64 receive buffers of 4 KB are posted in the 256-entry descriptor ring (Linux posts as many as it has);
@@ -22,14 +22,29 @@
 /* ---- registers -------------------------------------------------------------------------------------- */
 ULONG iwl_rd(USHORT reg)            { return mmio_rd((ULONG)reg); }
 void  iwl_wr(USHORT reg, ULONG v)   { mmio_wr((ULONG)reg, v); }
-void  iwl_set(USHORT reg, ULONG b)  { mmio_wr((ULONG)reg, mmio_rd((ULONG)reg) | b); }
-void  iwl_clr(USHORT reg, ULONG b)  { mmio_wr((ULONG)reg, mmio_rd((ULONG)reg) & ~b); }
+
+static int update_csr(USHORT reg, ULONG clear, ULONG set)
+{
+   ULONG value = iwl_rd(reg);
+
+   if (iwl_invalid_read(value)) {
+      dd_err("invalid register read at", reg);
+      dd_bus_fault();
+      return -1;
+   }
+   iwl_wr(reg, (value & ~clear) | set);
+   return 0;
+}
+
+void iwl_set(USHORT reg, ULONG b) { update_csr(reg, 0, b); }
+void iwl_clr(USHORT reg, ULONG b) { update_csr(reg, b, 0); }
 
 /* 1 when (reg & mask) == (bits & mask) within about us microseconds (polled every 10 us). */
 int iwl_poll(USHORT reg, ULONG bits, ULONG mask, USHORT us)
 {
    for (;;) {
-      if ((iwl_rd(reg) & mask) == (bits & mask))
+      ULONG value = iwl_rd(reg);
+      if (!iwl_invalid_read(value) && (value & mask) == (bits & mask))
          return 1;
       if (us < 10)
          return 0;
@@ -57,11 +72,12 @@ int iwl_nic_lock(void)
       g_nic_locks++;
       return 1;
    }
-   iwl_set(CSR_GP_CNTRL, CSR_GP_CNTRL_REG_FLAG_MAC_ACCESS_REQ);
+   if (update_csr(CSR_GP_CNTRL, 0, CSR_GP_CNTRL_REG_FLAG_MAC_ACCESS_REQ))
+      return 0;
    if (g_cfg->family >= IWL_FAM_8000)
       dd_iodelay(2);
    if (poll_long(CSR_GP_CNTRL, CSR_GP_CNTRL_REG_VAL_MAC_ACCESS_EN,
-                 CSR_GP_CNTRL_REG_FLAG_MAC_CLOCK_READY | CSR_GP_CNTRL_REG_FLAG_GOING_TO_SLEEP, 150)) {
+                 CSR_GP_CNTRL_REG_FLAG_MAC_CLOCK_READY | CSR_GP_CNTRL_REG_FLAG_GOING_TO_SLEEP, 15)) {
       g_nic_locks++;
       return 1;
    }
@@ -180,6 +196,7 @@ ULONG  g_sched_base, g_hw_rev, g_hw_rf_id, g_err_table, g_umac_err_table;
 ULONG  g_sku_id[3];
 ULONG  g_intmask;
 static USHORT g_trans_on;                       /* registers mapped, device powered: interrupts may be ours */
+static USHORT parked;                           /* owned, DMA stopped, only RF-kill is armed */
 USHORT g_irq_masked;
 static USHORT g_auxq, g_dataq;
 void   iwl_cmd_answer(USHORT code, UCHAR idx, UCHAR flags, UCHAR FAR *p, USHORT len);                  /* DQA: aux 1, data 5..8; legacy: aux 15, data 0..3       */
@@ -396,7 +413,7 @@ static int sample_radio(ULONG gp)
 {
    /* Bit 27 is an active-low input. A missing or sleeping device cannot
     * report the switch position, even when a floating bus reads all ones. */
-   if (!gp || gp == 0xFFFFFFFFUL || (gp & 0xFFFFFFF0UL) == 0xA5A5A5A0UL) {
+   if (!gp || iwl_invalid_read(gp)) {
       g_rfkill = 1;
       return IWL_RADIO_UNREADABLE;
    }
@@ -406,14 +423,19 @@ static int sample_radio(ULONG gp)
 
 int iwl_check_rfkill(void)
 {
-   return sample_radio(iwl_rd(CSR_GP_CNTRL));
+   ULONG gp = iwl_rd(CSR_GP_CNTRL);
+   int state = sample_radio(gp);
+   if (state < 0)
+      dd_err("cannot read radio status", gp);
+   return state;
 }
 
-int iwl_wait_radio(void)
+static int wait_radio(int idle)
 {
-   /* Reset and firmware loading can mask the edge interrupt. Read the
-    * switch directly, allowing up to 25 short retries for it to settle.
-    * Never issue a PHY command on a blocked or indeterminate reading. */
+   /* In the gap between probe and interface startup the firmware is
+    * stopped. Poll only the always-accessible CSR, without servicing old
+    * DMA rings. Bound the wait even if the device or timer stalls. */
+   const int retries = idle ? 300 : 25;
    ULONG gp;
    int i, state;
 
@@ -431,15 +453,28 @@ int iwl_wait_radio(void)
          if (!state)
             return 0;
       }
-      if (i == 25)
+      if (state < 0 || i == retries)
          break;
-      dd_msleep(10);
+      if (idle)
+         dd_parked_sleep(10);
+      else
+         dd_msleep(10);
    }
    if (state < 0)
       dd_err("cannot read radio status", gp);
    else
-      dd_err("radio blocked - check airplane mode, then Scan", gp);
+      dd_err(idle ? "radio blocked after probe" : "radio blocked", gp);
    return state;
+}
+
+int iwl_wait_radio(void)
+{
+   return wait_radio(0);
+}
+
+int iwl_wait_idle_radio(void)
+{
+   return wait_radio(1);
 }
 
 /* Interrupt time: is the (shared) line ours? Then mask the device until the context hook has serviced it. */
@@ -452,7 +487,7 @@ USHORT hw_irq(void)
    if (!g_trans_on)
       return 0;
    r = iwl_rd(CSR_INT);
-   if (r == 0xFFFFFFFFUL || (r & 0xFFFFFFF0UL) == 0xA5A5A5A0UL)
+   if (iwl_invalid_read(r))
       return 0;
    if (!(r & g_intmask))
       return 0;
@@ -598,8 +633,8 @@ static void service_once(void)
 
    r1 = iwl_rd(CSR_INT);
    r2 = iwl_rd(CSR_FH_INT_STATUS);
-   if (r1 == 0xFFFFFFFFUL || (r1 & 0xFFFFFFF0UL) == 0xA5A5A5A0UL)
-      return;                                     /* device gone, powered down or asleep (the 9000 family answers 0xA5A5A5Ax while its MAC sleeps; the interrupt stays pending) */
+   if (iwl_invalid_read(r1) || iwl_invalid_read(r2))
+      return;                                     /* Leave the interrupt pending if the device is asleep. */
    if (r1 | r2) {
       g_svc_work++;
       iwl_wr(CSR_INT, r1);
@@ -657,7 +692,7 @@ USHORT hw_pending(void)
    if (!g_trans_on)
       return 0;
    r = iwl_rd(CSR_INT);
-   if (r == 0xFFFFFFFFUL || (r & 0xFFFFFFF0UL) == 0xA5A5A5A0UL)
+   if (iwl_invalid_read(r))
       return 0;
    return (USHORT)((r & g_intmask) != 0UL);
 }
@@ -715,49 +750,67 @@ int hw_wait(USHORT *flag, USHORT ms)
 }
 
 /* ---- power-up ------------------------------------------------------------------------------------------- */
+/* A missed ownership deadline is retryable. An invalid bus is not. */
 static int set_hw_ready(void)
 {
-   iwl_set(CSR_HW_IF_CONFIG_REG, CSR_HW_IF_CONFIG_REG_BIT_NIC_READY);
-   if (iwl_poll(CSR_HW_IF_CONFIG_REG, CSR_HW_IF_CONFIG_REG_BIT_NIC_READY, CSR_HW_IF_CONFIG_REG_BIT_NIC_READY, 50)) {
-      iwl_set(CSR_MBOX_SET_REG, CSR_MBOX_SET_REG_OS_ALIVE);
-      return 1;
-   }
-   return 0;
+   if (update_csr(CSR_HW_IF_CONFIG_REG, 0, CSR_HW_IF_CONFIG_REG_BIT_NIC_READY))
+      return -1;
+   if (!iwl_poll(CSR_HW_IF_CONFIG_REG, CSR_HW_IF_CONFIG_REG_BIT_NIC_READY,
+                 CSR_HW_IF_CONFIG_REG_BIT_NIC_READY, 50))
+      return 0;
+   return update_csr(CSR_MBOX_SET_REG, 0, CSR_MBOX_SET_REG_OS_ALIVE) ? -1 : 1;
 }
 
 int iwl_prepare_card_hw(void)
 {
    USHORT n, t;
+   int ready = set_hw_ready();
 
-   if (set_hw_ready())
-      return 0;
-   iwl_set(CSR_DBG_LINK_PWR_MGMT_REG, CSR_RESET_LINK_PWR_MGMT_DISABLED);
+   if (ready)
+      return ready < 0 ? -1 : 0;
+   if (update_csr(CSR_DBG_LINK_PWR_MGMT_REG, 0, CSR_RESET_LINK_PWR_MGMT_DISABLED))
+      return -1;
    dd_msleep(1);
    for (n = 0; n < 10; n++) {
-      iwl_set(CSR_HW_IF_CONFIG_REG, CSR_HW_IF_CONFIG_REG_PREPARE);
-      for (t = 0; t < 750; t++) {                 /* 150 ms in 200 us steps                                */
-         if (set_hw_ready())
-            return 0;
+      if (update_csr(CSR_HW_IF_CONFIG_REG, 0, CSR_HW_IF_CONFIG_REG_PREPARE))
+         return -1;
+      for (t = 0; t < 750; t++) {                 /* 150 ms in 200 us steps */
+         ready = set_hw_ready();
+         if (ready)
+            return ready < 0 ? -1 : 0;
          dd_iodelay(200);
       }
       dd_msleep(25);
    }
+   dd_err("PCI ownership unavailable", iwl_rd(CSR_HW_IF_CONFIG_REG));
+   dd_bus_fault();
    return -1;
+}
+
+/* Linux iwl_trans_pcie_sw_reset: regain ownership and signal OS_ALIVE
+ * before APM touches a newly reset device. Do not retake it on departure. */
+static int sw_reset(int retake)
+{
+   if (update_csr(CSR_RESET, 0, CSR_RESET_REG_FLAG_SW_RESET))
+      return -1;
+   dd_msleep(5);
+   return retake ? iwl_prepare_card_hw() : 0;
 }
 
 static int apm_init(void)
 {
    if (g_cfg->family < IWL_FAM_8000)
       iwl_set(CSR_GIO_CHICKEN_BITS, CSR_GIO_CHICKEN_BITS_REG_BIT_DIS_L0S_EXIT_TIMER);
-   iwl_set(CSR_GIO_CHICKEN_BITS, CSR_GIO_CHICKEN_BITS_REG_BIT_L1A_NO_L0S_RX);
-   iwl_set(CSR_DBG_HPET_MEM_REG, CSR_DBG_HPET_MEM_REG_VAL);
-   iwl_set(CSR_HW_IF_CONFIG_REG, CSR_HW_IF_CONFIG_REG_BIT_HAP_WAKE_L1A);
-   /* L0s is unstable on these devices; the driver turned ASPM off in PCI configuration space (pci_enable),
-    * so the device is told L0s is disabled (Linux iwl_pcie_apm_config: CSR_GIO_REG_VAL_L0S_DISABLED). */
-   iwl_set(CSR_GIO_REG, CSR_GIO_REG_VAL_L0S_DISABLED);
+   /* Disable L0s at the NIC. Preserve the platform's PCIe link policy. */
+   if (update_csr(CSR_GIO_CHICKEN_BITS, 0, CSR_GIO_CHICKEN_BITS_REG_BIT_L1A_NO_L0S_RX) ||
+       update_csr(CSR_DBG_HPET_MEM_REG, 0, CSR_DBG_HPET_MEM_REG_VAL) ||
+       update_csr(CSR_HW_IF_CONFIG_REG, 0, CSR_HW_IF_CONFIG_REG_BIT_HAP_WAKE_L1A) ||
+       update_csr(CSR_GIO_REG, 0, CSR_GIO_REG_VAL_L0S_DISABLED))
+      return -1;
    if (IWL_IS_GEN2(g_cfg->family))                /* bisr_workaround: the TOP FSM may still be in the previous reset */
       dd_msleep(2);
-   iwl_set(CSR_GP_CNTRL, CSR_GP_CNTRL_REG_FLAG_INIT_DONE);
+   if (update_csr(CSR_GP_CNTRL, 0, CSR_GP_CNTRL_REG_FLAG_INIT_DONE))
+      return -1;
    if (g_cfg->family == IWL_FAM_8000)
       dd_iodelay(2);
    if (!poll_long(CSR_GP_CNTRL, CSR_GP_CNTRL_REG_FLAG_MAC_CLOCK_READY, CSR_GP_CNTRL_REG_FLAG_MAC_CLOCK_READY, 25)) {
@@ -775,42 +828,62 @@ static int apm_init(void)
    return 0;
 }
 
-static void apm_stop(void)
+static int apm_stop(int leaving)
 {
-   iwl_set(CSR_DBG_LINK_PWR_MGMT_REG, CSR_RESET_LINK_PWR_MGMT_DISABLED);
-   iwl_set(CSR_HW_IF_CONFIG_REG, CSR_HW_IF_CONFIG_REG_PREPARE | 0x10000000UL);   /* | ENABLE_PME            */
-   dd_msleep(1);
-   iwl_clr(CSR_DBG_LINK_PWR_MGMT_REG, CSR_RESET_LINK_PWR_MGMT_DISABLED);
-   dd_msleep(5);
+   /* Linux iwl_pcie_apm_stop: notify the management engine only on
+    * departure, never during an INIT -> REGULAR or probe transition. */
+   if (leaving) {
+      iwl_set(CSR_DBG_LINK_PWR_MGMT_REG, CSR_RESET_LINK_PWR_MGMT_DISABLED);
+      iwl_set(CSR_HW_IF_CONFIG_REG, CSR_HW_IF_CONFIG_REG_PREPARE | 0x10000000UL);
+      dd_msleep(1);
+      iwl_clr(CSR_DBG_LINK_PWR_MGMT_REG, CSR_RESET_LINK_PWR_MGMT_DISABLED);
+      dd_msleep(5);
+   }
    iwl_set(CSR_RESET, CSR_RESET_REG_FLAG_STOP_MASTER);
-   if (!iwl_poll(CSR_RESET, CSR_RESET_REG_FLAG_MASTER_DISABLED, CSR_RESET_REG_FLAG_MASTER_DISABLED, 100))
-      tstr("[iwl: timeout waiting for the bus master to stop]");
-   iwl_clr(CSR_GP_CNTRL, CSR_GP_CNTRL_REG_FLAG_INIT_DONE);
+   if (!iwl_poll(CSR_RESET, CSR_RESET_REG_FLAG_MASTER_DISABLED, CSR_RESET_REG_FLAG_MASTER_DISABLED, 100)) {
+      dd_err("DMA stop timed out", iwl_rd(CSR_RESET));
+      dd_bus_fault();
+      return -1;
+   }
+   if (sw_reset(0))
+      return -1;
+   return update_csr(CSR_GP_CNTRL, CSR_GP_CNTRL_REG_FLAG_INIT_DONE, 0);
 }
 
-static void enable_rfkill_int(void)
+static int enable_rfkill_int(void)
 {
    set_mask(CSR_INT_BIT_RF_KILL);
    /* Allow a switch change to wake the 9000-series PCI link. This is
     * separate from the read-only HW_RF_KILL_SW input. */
    if (g_cfg->family == IWL_FAM_9000)
-      iwl_set(CSR_GP_CNTRL, CSR_GP_CNTRL_REG_FLAG_RFKILL_WAKE_L1A_EN);
+      return update_csr(CSR_GP_CNTRL, 0, CSR_GP_CNTRL_REG_FLAG_RFKILL_WAKE_L1A_EN);
+   return 0;
 }
 
 /* 9000 family (Linux iwl_trans_pcie_clear_persistence_bit): firmware left running by an earlier driver (Linux on the same
  * machine without a power cycle) sets a "persistence" bit that makes the boot ROM refuse a new image. HPM_DEBUG bit 12. */
 ULONG g_hpm, g_wprot;
-static void clear_persistence_bit(void)
+static int clear_persistence_bit(void)
 {
    g_hpm = prph_rd_unlocked(0xA03440UL);
    g_wprot = 0UL;
-   if (g_hpm != 0xA5A5A5A0UL && (g_hpm & 0x1000UL)) {
-      g_wprot = prph_rd_unlocked(g_cfg->family == IWL_FAM_22000 ? 0xA04D00UL : 0xA04CE0UL);   /* PREG_PRPH_WPROT_22000 / _9000 */
-      if (g_wprot & 0x1000UL)
-         dd_err("cannot clear the persistence bit (write protected)", g_wprot);
-      else
-         prph_wr_unlocked(0xA03440UL, g_hpm & ~0x1000UL);
+   if (g_hpm == 0xFFFFFFFFUL) {
+      dd_err("cannot read persistence status", g_hpm);
+      dd_bus_fault();
+      return -1;
    }
+   /* HPM may be asleep before reset. Like iwlwifi, leave it untouched
+    * unless the register is readable and the persistence bit is set. */
+   if (iwl_invalid_read(g_hpm) || !(g_hpm & 0x1000UL))
+      return 0;
+   g_wprot = prph_rd_unlocked(g_cfg->family == IWL_FAM_22000 ? 0xA04D00UL : 0xA04CE0UL);
+   if (iwl_invalid_read(g_wprot) || (g_wprot & 0x1000UL)) {
+      dd_err("cannot clear the persistence bit (write protected or unreadable)", g_wprot);
+      dd_bus_fault();
+      return -1;
+   }
+   prph_wr_unlocked(0xA03440UL, g_hpm & ~0x1000UL);
+   return 0;
 }
 
 static int force_power_gating(void)               /* integrated 22000 (AX201): OpenBSD iwx_force_power_gating */
@@ -828,14 +901,12 @@ static int force_power_gating(void)               /* integrated 22000 (AX201): O
 
 int iwl_start_hw(void)
 {
-   if (iwl_prepare_card_hw()) {
-      dd_err("the adapter did not become ready (owned by the management engine?)", iwl_rd(CSR_HW_IF_CONFIG_REG));
+   if (iwl_prepare_card_hw())
       return -1;
-   }
-   if (g_cfg->family == IWL_FAM_9000 || g_cfg->family == IWL_FAM_22000)
-      clear_persistence_bit();
-   iwl_wr(CSR_RESET, CSR_RESET_REG_FLAG_SW_RESET);
-   dd_msleep(5);
+   if ((g_cfg->family == IWL_FAM_9000 || g_cfg->family == IWL_FAM_22000) && clear_persistence_bit())
+      return -1;
+   if (sw_reset(1))
+      return -1;
    if (g_cfg->family == IWL_FAM_22000 && g_cfg->integrated) {   /* AX201 CNVi: force power gating + second reset */
       iwl_set(CSR_GP_CNTRL, CSR_GP_CNTRL_REG_FLAG_INIT_DONE);
       dd_iodelay(20);
@@ -845,23 +916,41 @@ int iwl_start_hw(void)
       }
       if (force_power_gating())
          return -2;
-      iwl_wr(CSR_RESET, CSR_RESET_REG_FLAG_SW_RESET);
-      dd_msleep(5);
+      if (sw_reset(1))
+         return -1;
    }
    if (apm_init())
       return -2;
    if (g_cfg->family >= IWL_FAM_9000)             /* multi-queue receive hardware: interrupts as MSI / legacy (UREG_CHICK) */
       iwl_umac_prph_wr(0xA05C00UL, 0x01000000UL);  /* UREG_CHICK_MSI_ENABLE (AX210: +0x300000 UMAC offset)   */
+   if (enable_rfkill_int())
+      return -1;
+   if (iwl_check_rfkill() < 0) {
+      dd_bus_fault();
+      return -1;
+   }
+   parked = 0;
    g_trans_on = 1;
-   enable_rfkill_int();
-   iwl_check_rfkill();
    return 0;
 }
 
-void iwl_stop_device(void)
+int iwl_stop_device(int leaving)
 {
    USHORT ch, n;
 
+   if (!g_trans_on) {
+      /* The probe stopped the queues but kept RF-kill armed. On a
+       * final unload, return ownership without stopping DMA twice. */
+      if (leaving && parked) {
+         parked = 0;
+         disable_interrupts();
+         if (apm_init() || apm_stop(1))
+            return -1;
+         disable_interrupts();
+      }
+      return 0;
+   }
+   g_trans_on = 0;
    disable_interrupts();
    if (!IWL_IS_AX210(g_cfg->family)) {
       if (iwl_nic_lock()) {
@@ -897,38 +986,46 @@ void iwl_stop_device(void)
    }
    iwl_clr(CSR_GP_CNTRL, CSR_GP_CNTRL_REG_FLAG_MAC_ACCESS_REQ);
    g_nic_locks = 0;
-   apm_stop();
-   iwl_wr(CSR_RESET, CSR_RESET_REG_FLAG_SW_RESET);
-   dd_msleep(5);
+   if (apm_stop(leaving))
+      return -1;
+   if (leaving) {
+      disable_interrupts();
+      return 0;
+   }
+   /* Reclaim the device and arm the hardware switch while powered down.
+    * This station uses polling. No MSI-X table needs to be restored. */
+   if (sw_reset(1))
+      return -1;
    disable_interrupts();
-   enable_rfkill_int();
-   iwl_check_rfkill();
-   iwl_prepare_card_hw();
+   if (enable_rfkill_int())
+      return -1;
+   parked = 1;
+   return 0;
 }
 
 /* Radio type/step/dash from the firmware's PHY_SKU and the MAC step/dash from the hardware revision. */
-static void nic_config(void)
+static int nic_config(void)
 {
-   ULONG pc = g_fw.phy_config, v, mask, reg = 0;
+   ULONG pc = g_fw.phy_config, mask, reg;
 
    if (IWL_IS_DVM(g_cfg->family)) {
       iwl6_nic_config();
-      return;
+      return 0;
    }
 
-   reg |= ((g_hw_rev >> 2) & 3UL) << 2;           /* MAC step                                              */
-   reg |= (g_hw_rev & 3UL);                       /* MAC dash                                              */
+   /* Gen 9000 encodes the MAC revision directly in the low nibble. */
+   reg = g_hw_rev & (CSR_HW_IF_CONFIG_REG_MSK_MAC_DASH | CSR_HW_IF_CONFIG_REG_MSK_MAC_STEP);
    reg |= (pc & 3UL) << 10;                       /* radio type                                            */
    reg |= ((pc >> 2) & 3UL) << 14;                /* radio step                                            */
    reg |= ((pc >> 4) & 3UL) << 12;                /* radio dash                                            */
    mask = CSR_HW_IF_CONFIG_REG_MSK_MAC_DASH | CSR_HW_IF_CONFIG_REG_MSK_MAC_STEP | CSR_HW_IF_CONFIG_REG_MSK_PHY_STEP |
           CSR_HW_IF_CONFIG_REG_MSK_PHY_DASH | CSR_HW_IF_CONFIG_REG_MSK_PHY_TYPE |
           CSR_HW_IF_CONFIG_REG_BIT_RADIO_SI | CSR_HW_IF_CONFIG_REG_BIT_MAC_SI;
-   v = iwl_rd(CSR_HW_IF_CONFIG_REG);
-   v = (v & ~mask) | reg;
-   iwl_wr(CSR_HW_IF_CONFIG_REG, v);
+   if (update_csr(CSR_HW_IF_CONFIG_REG, mask, reg))
+      return -1;
    if (g_cfg->family == IWL_FAM_7000)             /* early PCIe power-off work-around                      */
       iwl_prph_set(PRPH_APMG_PS_CTRL_REG, 0x00000020UL);
+   return 0;
 }
 
 static int tx_init(void)
@@ -963,8 +1060,8 @@ static int nic_init(void)
       return -1;
    if (g_cfg->family <= IWL_FAM_7000)
       iwl_prph_wr(PRPH_APMG_PS_CTRL_REG, (iwl_prph_rd(PRPH_APMG_PS_CTRL_REG) & ~0x03000000UL));   /* VMAIN */
-   if (!IWL_IS_AX210(g_cfg->family))
-      nic_config();
+   if (!IWL_IS_AX210(g_cfg->family) && nic_config())
+      return -1;
    if (IWL_IS_GEN2(g_cfg->family)) {              /* gen2/gen3: no scheduler or ring registers; the command queue is described in the context information */
       iwl22_rx_init();
       iwl_set(CSR_MAC_SHADOW_REG_CTRL, 0x800FFFFFUL);
@@ -1052,6 +1149,9 @@ static int load_cpu_sections_8000(fwimg_t *im, USHORT cpu, USHORT *first)
       iwl_nic_unlock();
    }
    *first = last;
+   /* Arm ALIVE and RF-kill before publishing each CPU completion. */
+   set_mask(CSR_INI_SET_MASK);
+   g_intmask_on = 1;
    if (!iwl_nic_lock())
       return -3;
    iwl_wr(FH_UCODE_LOAD_STATUS, cpu == 1 ? 0x0000FFFFUL : 0xFFFFFFFFUL);
@@ -1069,8 +1169,6 @@ static int load_firmware_8000(USHORT type)
       return -1;
    if (load_cpu_sections_8000(im, 2, &first))
       return -2;
-   set_mask(CSR_INI_SET_MASK);
-   g_intmask_on = 1;
    return 0;
 }
 
@@ -1094,20 +1192,48 @@ static int load_firmware_7000(USHORT type)
    return 0;
 }
 
+/* Only INIT may run under a confirmed RF-kill, to read factory data.
+ * A missing switch reading never authorizes a firmware transfer. */
+static int firmware_radio(USHORT type)
+{
+   ULONG gp = iwl_rd(CSR_GP_CNTRL);
+   int state = sample_radio(gp);
+
+   if (state < 0) {
+      dd_err("cannot read radio status", gp);
+      dd_bus_fault();
+      return IWL_RADIO_UNREADABLE;
+   }
+   if (state && type != UCODE_INIT) {
+      dd_err("radio blocked", gp);
+      return IWL_RADIO_BLOCKED;
+   }
+   return 0;
+}
+
 int iwl_load_ucode(USHORT type)
 {
+   int rc;
+
    g_alive = g_alive_ok = 0;
    g_fw_error = 0;
-   if (g_cfg->family >= IWL_FAM_9000)             /* Linux iwl_trans_pcie_start_fw: prepare the card again (sets the OS_ALIVE mailbox bit, cleared by the reset) */
-      iwl_prepare_card_hw();
+   if (g_cfg->family >= IWL_FAM_9000) {
+      if (iwl_prepare_card_hw() || enable_rfkill_int())
+         return -1;
+      iwl_wr(CSR_INT, 0xFFFFFFFFUL);
+      disable_interrupts();
+      if ((rc = firmware_radio(type)) != 0)
+         return rc;
+   }
+   /* Acknowledge the firmware handshake before NIC setup. These writes
+    * target UCODE_DRV_GP1, never the hardware radio input in GP_CNTRL. */
+   iwl_wr(CSR_UCODE_DRV_GP1_CLR, CSR_UCODE_SW_BIT_RFKILL);
+   iwl_wr(CSR_UCODE_DRV_GP1_CLR, CSR_UCODE_DRV_GP1_BIT_CMD_BLOCKED);
    iwl_wr(CSR_INT, 0xFFFFFFFFUL);
    if (nic_init()) {
       dd_err("NIC init failed", 0UL);
       return -1;
    }
-   iwl_wr(CSR_UCODE_DRV_GP1_CLR, CSR_UCODE_SW_BIT_RFKILL);
-   iwl_wr(CSR_UCODE_DRV_GP1_CLR, CSR_UCODE_DRV_GP1_BIT_CMD_BLOCKED);
-   iwl_wr(CSR_INT, 0xFFFFFFFFUL);
    set_mask(CSR_INT_BIT_FH_TX);                   /* only the chunk-done interrupt while loading           */
    iwl_wr(CSR_UCODE_DRV_GP1_CLR, CSR_UCODE_SW_BIT_RFKILL);
    iwl_wr(CSR_UCODE_DRV_GP1_CLR, CSR_UCODE_SW_BIT_RFKILL);
@@ -1118,9 +1244,12 @@ int iwl_load_ucode(USHORT type)
       if (load_firmware_7000(type))
          return -3;
    } else if (g_cfg->family != IWL_FAM_8000 && g_cfg->family != IWL_FAM_9000)
-      return -2;
+      return -6;
    else if (load_firmware_8000(type))             /* 8000 and 9000: the secured CPU1 / CPU2 sections          */
       return -3;
+   /* The switch could have changed while only FH_TX was unmasked. */
+   if (g_cfg->family == IWL_FAM_9000 && (rc = firmware_radio(type)) != 0)
+      return rc;
    if (hw_wait(&g_alive, (USHORT)(g_cfg->family >= IWL_FAM_9000 ? 3000 : 1000)) || !g_alive_ok) {
       dd_err(g_alive ? "firmware ALIVE with bad status" : "no ALIVE from the firmware", iwl_rd(CSR_INT));
       return -4;

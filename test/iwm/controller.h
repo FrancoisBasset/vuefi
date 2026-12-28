@@ -2,6 +2,8 @@
 // No driver symbols or CPU addresses are used to locate the rings. This
 // same fixture runs on Linux and inside OVMF, below the production .EFI.
 #pragma once
+#include <stdint.h>
+enum { DENY_NONE, DENY_FIRST, DENY_PROBE, DENY_START_HW, DENY_RESET, DENY_FW, DENY_STOP };
 static struct {
     Boot *fw;
     u8 config[256], mac[6], bssid[6], queue[16];
@@ -9,10 +11,17 @@ static struct {
     int writes, fault, dma_maps, unmaps, freed, images, interrupts, chunks, bytes;
     int scans, auth, assoc, keys, tx, data, rx, nvm, calibration, paging, leaves;
     int wrong_dma, short_dma, no_clock, no_alive, radio_off, no_scan, reject, no_mac, no_nvm;
-    int power_writes, stuck_power;
+    int power_writes, stuck_power, abort_scan, short_scan, iteration_only, other_uid;
+    int resets, os_alive, apm, handshake, refused, deny, protected_hpm, hpm_writes;
+    int rf_id_read, owner_requests, hpm_reads;
+    int phy_groups, phy_seen, phy_bad, bad_calibration, no_calibration;
+    int idle_reads, reload, antennas, smart_fifo, bad_rf_id, dma_stuck;
+    int departures, no_access;
+    u8 antenna_mask;
     int country, bad_profile, changed, no_claim, no_stop, no_unmap, no_key, no_memory, no_channel, bad_read,
         invalid_nvm;
     void *blocks[16];
+    u8 *contiguous; // Only the standalone fixture uses identity-mapped DMA.
     void (*sent)(const u8 *frame, unsigned length, int protected);
     void (*poll)(void);
     u32 (*read_gp)(u32 value);
@@ -48,32 +57,40 @@ static void new_chip(Boot *fw) {
     w32(chip.config + 4, 0x00100002);
     w32(chip.config + 8, 0x02800010);
     w32(chip.config + 0x2c, 0x00348086);
-    chip.config[0x34] = 0x50;
-    chip.config[0x41] = 0x55;
-    chip.config[0x50] = 0x10;
-    chip.config[0x60] = 3;
+    // A370:0034 rev 10. C8 PM -> D0 MSI -> 40 Express -> 80 MSI-X.
+    // Model the preboot state with both message interrupt modes disabled.
+    chip.config[0x34] = 0xc8;
+    w32(chip.config + 0xc8, 0xc823d001);
+    w32(chip.config + 0xcc, 0x0d000008);
+    w32(chip.config + 0xd0, 0x00804005);
+    w32(chip.config + 0x40, 0x00928010);
+    w32(chip.config + 0x80, 0x000f0011);
+    chip.antenna_mask = 0x33;
+    chip.bar[0x9c / 4] = 0x105110;
 }
 
 // OVMF probes every PCI function with bulk reads during ConnectController.
 // A positive EFI warning would leave other drivers looking at stale IDs.
 #define MODEL_ERROR(code) ((1ULL << 63) | (code))
 static Status config_read(PciIo *io, u32 width, u32 offset, u64 n, void *out) {
+    HW_CHECK(offset != 0x50); // The integrated 9560 needs no PCIe Link Control access.
     if (!out || width > 2 || offset >= sizeof chip.config || n > (sizeof chip.config - offset) >> width)
         return MODEL_ERROR(2);
     memcpy(out, chip.config + offset, n << width);
     return 0;
 }
 static Status config_write(PciIo *io, u32 width, u32 offset, u64 n, void *value) {
-    if (offset == 0x74) {
+    if (offset == 0xcc) {
         u16 pm;
         memcpy(&pm, value, sizeof pm);
         HW_CHECK(width == 1 && n == 1 && !(pm & 0x8100) && (pm & 8) && !(chip.config[4] & 4));
         chip.power_writes++;
-        if (!chip.stuck_power) w16(chip.config + offset, (chip.config[0x75] & 0x80) << 8 | pm);
+        if (!chip.stuck_power) w16(chip.config + offset, (chip.config[0xcd] & 0x80) << 8 | pm);
         return 0;
     }
-    HW_CHECK((offset == 4 || offset == 0x60) ? width == 1 : offset == 0x41 && width == 0);
-    HW_CHECK(!(chip.config[0x74] & 3));
+    // Capability headers (including PCIe NEXT at 0x41) are read-only.
+    HW_CHECK(offset == 4 && width == 1);
+    HW_CHECK(!(chip.config[0xcc] & 3));
     if (width > 2 || n != 1 || offset > 256 - (1u << width)) return MODEL_ERROR(2);
     memcpy(chip.config + offset, value, 1u << width);
     chip.writes++;
@@ -96,6 +113,15 @@ static Status attributes(PciIo *io, u32 which, u64 bits, u64 *out) {
 
 enum { STRIDE = 0x40000, BASE = 0x24000000 };
 static u8 *device_memory(u32 addr, u32 length) {
+    if (chip.contiguous) {
+        u32 offset = addr - (u32)(uintptr_t)chip.contiguous;
+        if (offset >= 16 * STRIDE || length > 16 * STRIDE - offset) {
+            HW_CHECK(0);
+            return NULL;
+        }
+        HW_CHECK(chip.config[4] & 4);
+        return chip.contiguous + offset;
+    }
     u32 id = (addr - BASE) / STRIDE, offset = (addr - BASE) % STRIDE;
     if (id >= 16 || !chip.blocks[id] || length > STRIDE - offset) {
         HW_CHECK(0);
@@ -296,7 +322,7 @@ static void nvm_read(const u8 *cmd, u8 *p, unsigned *n) {
     else if (section == 1)
         w16(p + 8, 0xe39);
     else if (section == 12) {
-        p[11] = 0x33;
+        p[11] = chip.antenna_mask;
         p[12] = 15;
     } else if (section == 3) {
         *n = 110;
@@ -326,6 +352,7 @@ static void firmware_command(const u8 *cmd, unsigned n) {
     if (cmd[1]) HW_CHECK((cmd[4] + 256u * cmd[5]) + 8 == n);
     switch (code) {
     case 0x88:
+        HW_CHECK(chip.images == 1 && chip.nvm < 5);
         HW_CHECK(chip.bar[0x24 / 4] & 0x04000000); // RF-kill wake, independent of switch state
         nvm_read(cmd, p, &bytes);
         break;
@@ -353,22 +380,73 @@ static void firmware_command(const u8 *cmd, unsigned n) {
         HW_CHECK(n >= 24 && rd(cmd + 16) > 0 && device_memory(rd(cmd + 20) << 12, 4096));
         chip.paging++;
         break;
+    case 0xd1: // SF_INIT_OFF is sent after paging in runtime.
+        HW_CHECK(chip.paging && chip.calibration && !chip.radio_off);
+        if (!chip.smart_fifo) HW_CHECK(rd(cmd + 4) == 3 && chip.antennas == 1);
+        chip.smart_fifo++;
+        break;
+    case 0x98:
+        HW_CHECK(chip.nvm == 5 && chip.antennas == chip.calibration);
+        HW_CHECK((chip.antennas == 0) == (chip.smart_fifo == 0));
+        HW_CHECK(rd(cmd + 4) == (chip.antenna_mask == 0x21 ? 1 : 3));
+        chip.antennas++;
+        break;
+    case 0x6c: // Runtime must receive the latest version of every group, in numerical order.
+        if (chip.phy_groups && n >= 8 && cmd[4] >= 4) {
+            unsigned i = chip.phy_seen++;
+            if (n != 1032 || cmd[4] != 4 + i / 9 || cmd[5] || cmd[6] || cmd[7] != 4 || cmd[8] != i % 9 ||
+                cmd[9] || cmd[1031] != 0xa0 + i)
+                chip.phy_bad++;
+        }
+        break;
     case 0x6a: // PHY_CONFIGURATION, once in INIT and once in runtime
+        HW_CHECK(chip.antennas == chip.calibration + 1);
+        HW_CHECK(rd(cmd + 4) == (chip.antenna_mask == 0x21 ? 0x00210018 : 0x00330018));
         chip.calibration++;
         break;
     case 0x10d:
-        HW_CHECK(chip.images == 2 && (cmd[20] & 8)); // UMAC, passive only
+        if (chip.phy_groups) HW_CHECK(chip.phy_seen == 18 && !chip.phy_bad);
+        HW_CHECK(chip.images == 2 + chip.reload && (cmd[20] & 8)); // UMAC, passive only
         HW_CHECK(n > 76 && cmd[57] == (chip.changed ? 1 : 2));
         HW_CHECK(cmd[64] == (chip.changed ? 36 : 6) && (chip.changed || cmd[72] == 36));
         chip.scans++;
         break;
     }
     deliver(code, q, idx, p, bytes, 0);
-    if (code == 0x6a && chip.images == 1) {
+    if (code == 0x6a && chip.calibration == 1) {
+        if (chip.no_calibration) {
+            deliver(4, 128, 0, NULL, 0, 0);
+            return;
+        }
         u8 calibration[8] = {1, 0, 4, 0, 1, 2, 3, 4};
         deliver(0x6b, 128, 0, calibration, 8, 0);
         calibration[0] = 2;
         deliver(0x6b, 128, 0, calibration, 8, 0);
+        if (chip.phy_groups) {
+            // Descending IDs, more than 16 KiB, and a short record superseded by a longer one.
+            u8 section[1028] = {4, 0, 2, 0, 8};
+            deliver(0x6b, 128, 0, section, 6, 0);
+            w16(section + 2, 1024);
+            for (int type = 4; type <= 5; type++) {
+                w16(section, type);
+                for (int group = 8; group >= 0; group--) {
+                    w16(section + 4, group);
+                    section[1027] = 0xa0 + (type - 4) * 9 + group;
+                    deliver(0x6b, 128, 0, section, sizeof section, 0);
+                }
+            }
+        }
+        if (chip.bad_calibration == 2) {
+            calibration[0] = 5;
+            for (int group = 0; group < 23; ++group) {
+                w16(calibration + 4, group);
+                deliver(0x6b, 128, 0, calibration, 8, 0);
+            }
+        } else if (chip.bad_calibration) {
+            calibration[0] = 4;
+            calibration[2] = 5; // Only four bytes actually follow the header.
+            deliver(0x6b, 128, 0, calibration, 8, 0);
+        }
         deliver(4, 128, 0, NULL, 0, 0);
     } else if (code == 0x10d && !chip.no_scan) {
         announce(sample_ap, "Aurora", 1, 6);
@@ -377,7 +455,11 @@ static void firmware_command(const u8 *cmd, unsigned n) {
         announce(other, "SAE", 2, 36);
         const u8 foreign[6] = {2, 3, 4, 5, 6, 10};
         announce(foreign, "Unavailable", 0, 13);
-        deliver(0x10f, 128, 0, NULL, 0, 0);
+        u8 complete[16] = {0};
+        deliver(0x1b5, 128, 0, complete, sizeof complete, 0);
+        complete[0] = !!chip.other_uid;
+        complete[6] = chip.abort_scan ? 2 : 1;
+        if (!chip.iteration_only) deliver(0x10f, 128, 0, complete, chip.short_scan ? 6 : sizeof complete, 0);
     }
 }
 
@@ -423,13 +505,50 @@ static Status bar_write(PciIo *io, u32 width, u8 bar, u64 offset, u64 n, void *d
     }
     HW_CHECK(width == 2 && !(offset & 3));
     u32 value = *(u32 *)data;
+    if (chip.refused) HW_CHECK(offset == 0 || offset == 0x250);
+    if (offset == 0 && (value & 0x400000)) {
+        if (!chip.resets) chip.owner_requests++;
+        if ((chip.deny == DENY_FIRST && !chip.resets) ||
+            (chip.deny == DENY_PROBE && chip.rf_id_read && !chip.resets) ||
+            (chip.deny == DENY_START_HW && chip.os_alive == 2 && !chip.resets) ||
+            (chip.deny == DENY_RESET && chip.resets) ||
+            (chip.deny == DENY_FW && chip.apm && chip.bar[3] == 128) ||
+            (chip.deny == DENY_STOP && chip.calibration)) {
+            chip.refused = 1;
+            value &= ~0x400000u;
+        }
+    }
     if (offset == 8 || offset == 0x10)
         chip.bar[offset / 4] &= ~value;
     else
         chip.bar[offset / 4] = value;
     switch (offset) {
+    case 0:
+        if (value & 0x10000000) chip.departures++;
+        break;
+    case 0x88: // OS_ALIVE must be reasserted with ownership after each reset.
+        HW_CHECK((chip.bar[0] & 0x400000) && (value & 0x20));
+        chip.os_alive++;
+        if (!chip.resets) HW_CHECK(chip.owner_requests == chip.os_alive);
+        break;
+    case 0x100: // First APM access, once at start_hw, again at nic_init.
+        HW_CHECK(chip.os_alive && (chip.bar[0] & 0x400000));
+        if (++chip.apm == 2) HW_CHECK(chip.handshake == 2 && chip.os_alive >= 2);
+        break;
+    case 0x5c:
+        HW_CHECK(value == (chip.handshake == 1 ? 4 : 2));
+        chip.handshake++;
+        break;
     case 0x20:
         if (value & 0x80) {
+            if (!chip.resets) HW_CHECK(chip.rf_id_read && chip.os_alive == 3 && chip.hpm_reads == 1);
+            chip.resets++;
+            chip.os_alive = chip.apm = chip.handshake = 0;
+            chip.bar[0] &= ~0x10400000u;
+            chip.bar[0x88 / 4] = 0;
+            chip.bar[0x20 / 4] = 0;
+            chip.bar[0x24 / 4] &= 0x00040000;
+            chip.bar[0x0c / 4] = 0;
             chip.next_rx = 0;
             memset(chip.queue, 0, sizeof chip.queue);
             chip.bar[0x1af0 / 4] = 0;
@@ -438,6 +557,10 @@ static Status bar_write(PciIo *io, u32 width, u8 bar, u64 offset, u64 n, void *d
         break;
     case 0x44c:
         switch (chip.bar[0x444 / 4] & 0xfffff) {
+        case 0x3440:
+            chip.hpm_writes++;
+            HW_CHECK(!chip.protected_hpm);
+            break;
         case 0x8000:
             chip.free_ring = value;
             break;
@@ -454,6 +577,9 @@ static Status bar_write(PciIo *io, u32 width, u8 bar, u64 offset, u64 n, void *d
         break;
     case 0x1e20: // FH transmit channel 9, completion requested
         if (value & 0x100000) {
+            HW_CHECK((chip.bar[0] & 0xf) == 2); // 0x312 on Cannon Lake
+            HW_CHECK(chip.apm == 2 && chip.handshake == 4);
+            HW_CHECK(!(chip.bar[0] & 0x10000000)); // WAKE_ME_PCIE_OWNER_EN only on departure
             u32 addr = chip.bar[0x1948 / 4], bytes = chip.bar[0x194c / 4];
             HW_CHECK(bytes && bytes <= 32768 && device_memory(addr, bytes));
             chip.chunks++;
@@ -484,19 +610,39 @@ static Status bar_read(PciIo *io, u32 width, u8 bar, u64 offset, u64 n, void *da
     u32 value = chip.bar[offset / 4];
     switch (offset) {
     case 0x20:
-        if (value & 512) value |= 256;
+        if ((value & 512) && !chip.dma_stuck) value |= 256;
         break;
     case 0x24:
         value &= ~0x08000001u;
-        if (!chip.no_clock) value |= 1;
+        // After reset the MAC clock stays off until INIT_DONE. The RF
+        // input on the always-accessible CSR remains valid while parked.
+        if (!chip.no_clock && (value & 4)) value |= 1;
+        if (chip.no_access && (value & 8)) value |= 16;
         if (!chip.radio_off) value |= 0x08000000;
         if (chip.read_gp) value = chip.read_gp(value);
         break;
     case 0x28:
         value = 0x312;
         break;
+    case 0x9c:
+        // The early claim brackets MAC access. RF_ID is read after releasing the MAC.
+        HW_CHECK(chip.os_alive == 1 && (chip.bar[0x24 / 4] & 12) == 4);
+        chip.rf_id_read = 1;
+        if (chip.bad_rf_id) value = 0x5a5a5a50;
+        break;
     case 0x450:
+        if ((chip.bar[0x448 / 4] & 0xfffff) == 0x3440) {
+            // End of probe and start_hw each reclaim PCI before checking persistence.
+            if (!chip.resets) HW_CHECK(chip.rf_id_read && chip.os_alive == 3);
+            chip.hpm_reads++;
+        }
         value = (chip.bar[0x448 / 4] & 0xfffff) == 0x2c00 ? 0x80000 : 0;
+        if ((chip.bar[0x448 / 4] & 0xfffff) == 0x29600) value = 0x2816;
+        if ((chip.bar[0x448 / 4] & 0xfffff) == 0x200b0) value = 0x01000100;
+        if ((chip.bar[0x448 / 4] & 0xfffff) == 0x3098) value = 0x80000000;
+        if (chip.protected_hpm &&
+            ((chip.bar[0x448 / 4] & 0xfffff) == 0x3440 || (chip.bar[0x448 / 4] & 0xfffff) == 0x4ce0))
+            value = 0x1000;
         break;
     case 0x1eb0:
         value = 0xffff0000;

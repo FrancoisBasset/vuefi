@@ -315,6 +315,7 @@ async function targetBuild(
     network: program.network,
     networkAdapter: program.networkAdapter,
     intel9560: program.intel9560,
+    acer9560: program.acer9560,
     audio: program.audio,
     ranges,
     external
@@ -400,6 +401,7 @@ export async function build(
         network,
         networkAdapter,
         intel9560,
+        acer9560,
         external: files
       } = await linkProject(dir, { onStage, storage: mediaStorage, prefix: path.relative(project, dir) })
       for (const [name, file] of files) {
@@ -408,6 +410,7 @@ export async function build(
         external.set(name, file)
       }
       main.intel9560 ||= intel9560
+      main.acer9560 ||= acer9560
       main.audio ||= audio
       main.network ||= network
       if (networkAdapter)
@@ -415,14 +418,24 @@ export async function build(
           main.networkAdapter && main.networkAdapter !== networkAdapter ? 'both' : networkAdapter
       children.push({ name: name + '.efi', data })
     }
-    if (main.intel9560) {
-      onStage('Building Intel Wireless-AC 9560 driver')
-      if (children.some((app) => app.name.toUpperCase() === 'IWM9560.EFI'))
+    if (main.intel9560 || main.acer9560) {
+      const names = new Set(children.map((app) => app.name.toUpperCase()))
+      if (main.intel9560 && names.has('IWM9560.EFI'))
         throw new Error('The intel9560 driver reserves the companion name IWM9560.')
-      const { intelFiles } = await import('./intel9560.js')
-      const files = await intelFiles(toolchain())
-      inspectEFI(files[0].data, 11)
-      for (const file of files) external.set(file.name, file)
+      if (main.acer9560 && names.has('ACER9560.EFI'))
+        throw new Error('The PH317-52 station reserves the companion name ACER9560.')
+      onStage(
+        main.acer9560 ? 'Building Wi-Fi station for Acer PH317-52' : 'Building Intel Wireless-AC 9560 driver'
+      )
+      const { intelFiles, acerFiles } = await import('./intel9560.js')
+      const files = main.acer9560
+        ? await acerFiles(toolchain(), main.intel9560)
+        : await intelFiles(toolchain())
+      for (const file of files) {
+        if (file.name.endsWith('.EFI')) inspectEFI(file.data, file.name === 'IWM9560.EFI' ? 11 : 10)
+        if (external.has(file.name)) throw new Error('Conflicting Wi-Fi attachment named ' + file.name)
+        external.set(file.name, file)
+      }
     }
     let image
     if (iso) {
@@ -438,4 +451,19 @@ export async function build(
     }
   }
   return { ...main, outputs, assets }
+}
+
+// Keep the one-way experimental loader in a separate output directory.
+// No user project, environment file or existing dist directory is packed.
+export async function buildAcerStation(project, onStage = () => {}) {
+  const { acerFiles } = await import('./intel9560.js')
+  onStage('Building Wi-Fi station for Acer PH317-52')
+  const [entry, ...assets] = await acerFiles(toolchain())
+  inspectEFI(entry.data)
+  onStage('Building hybrid UEFI ISO')
+  const image = planISO(entry.data, assets)
+  for (const { name, data } of assets) await save(project, 'acer9560/EFI/' + name, data)
+  const output = await save(project, 'acer9560/EFI/BOOT/BOOTX64.EFI', entry.data)
+  const iso = await save(project, 'acer9560/vuefi.iso', image)
+  return { output, iso, isoBytes: image.length }
 }

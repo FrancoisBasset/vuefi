@@ -65,6 +65,8 @@ intel/iwl/iwl_trans.c
 intel/wlan/hw.h
 intel/wlan/sta.c
 intel/wlan/wlan.h
+port/activation.c
+port/diagnostic.c
 port/driver.h
 port/drv.h
 port/host.c

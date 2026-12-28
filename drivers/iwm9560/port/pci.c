@@ -14,8 +14,8 @@ static struct {
     PciIo *io;
     Handle controller;
     u64 original;
-    u16 command, link, power;
-    u8 retry, link_offset, power_offset, awakened;
+    u16 command, power;
+    u8 power_offset, awakened;
     int configured, active, stopped, failed;
     Arena buffers[16];
     unsigned count;
@@ -63,7 +63,7 @@ static Status snapshot(void) {
     u16 status;
     u8 cap;
     if (io->attrs(io, 0, 0, &pci.original) || io->config(io, 1, 4, 1, &pci.command) ||
-        io->config(io, 1, 6, 1, &status) || io->config(io, 0, 0x41, 1, &pci.retry))
+        io->config(io, 1, 6, 1, &status))
         return FAULT;
     if (!(status & 16)) return 0;
     if (io->config(io, 0, 0x34, 1, &cap)) return FAULT;
@@ -85,10 +85,10 @@ static Status snapshot(void) {
                 pci.power = pm & ~0x8000u; // PME_Status is write-one-to-clear.
             }
         }
-        if (id == 0x10) {
-            if (cap > 0xec || io->config(io, 1, cap + 16, 1, &pci.link)) return FAULT;
-            pci.link_offset = cap + 16;
-        }
+        // Keep the capability bounds check, but leave PCIe Link Control
+        // untouched. Like Linux iwl9000_base, the 9560 allows L1. The
+        // device-side L0s workaround is applied in apm_init().
+        if (id == 0x10 && cap > 0xec) return FAULT;
         cap = (u8)(value >> 8);
     }
     return 0;
@@ -105,18 +105,15 @@ static Status power_state(int wake) {
     return (observed & 3) == (value & 3) ? 0 : NOT_READY;
 }
 
-static Status enable_device(void) {
+Status enable_device(void) {
     PciIo *io = pci.io;
     Status s = snapshot();
     if (s) return s;
     if (pci.power_offset && (s = power_state(1))) return s;
-    u16 mask = pci.command | INTX_OFF, link = pci.link & ~3u;
-    u8 zero = 0;
+    u16 mask = pci.command | INTX_OFF;
+    // 0x41 is the PCIe NEXT pointer on this SKU. Leave capability headers untouched.
     pci.configured = 1;
-    if (io->set_config(io, 1, 4, 1, &mask) || io->set_config(io, 0, 0x41, 1, &zero) ||
-        (pci.link_offset && io->set_config(io, 1, pci.link_offset, 1, &link)) ||
-        io->attrs(io, 2, MEMORY | MASTER, NULL))
-        return FAULT;
+    if (io->set_config(io, 1, 4, 1, &mask) || io->attrs(io, 2, MEMORY | MASTER, NULL)) return FAULT;
     u16 check;
     if (io->config(io, 1, 4, 1, &check) || (check & 0x406) != 0x406) return FAULT;
     pci.active = 1;
@@ -127,6 +124,11 @@ static Status enable_device(void) {
 
 int io_fault(void) {
     return pci.failed || pci.stopped;
+}
+// Ownership can be lost when resetting the MAC. After that, teardown must
+// use the PCI protocol to stop DMA, without issuing any more BAR commands.
+void dd_bus_fault(void) {
+    pci.failed = 1;
 }
 ULONG mmio_rd(ULONG offset) {
     u32 value;
@@ -195,7 +197,7 @@ ULONG dma_free_bytes(void) {
 // or start an asynchronous operation in this path.
 void quiesce(void) {
     if (!pci.active || pci.stopped) return;
-    if (g_hw_state >= 7) {
+    if (!pci.failed && g_hw_state >= 7) {
         mmio_wr(CSR_INT_MASK, 0);
         mmio_wr(CSR_RESET, CSR_RESET_REG_FLAG_STOP_MASTER);
         (void)mmio_rd(CSR_RESET);
@@ -223,8 +225,6 @@ Status release_device(void) {
         // Leave bus mastering off after a device fault, even if the BIOS enabled it.
         u64 attrs = pci.failed ? pci.original & ~((u64)MASTER) : pci.original;
         u16 cmd = pci.failed ? pci.command & ~4u : pci.command;
-        if (pci.link_offset && io->set_config(io, 1, pci.link_offset, 1, &pci.link)) failed = 1;
-        if (io->set_config(io, 0, 0x41, 1, &pci.retry)) failed = 1;
         if (io->attrs(io, 1, attrs, NULL)) failed = 1;
         if (io->set_config(io, 1, 4, 1, &cmd)) failed = 1;
     }
@@ -234,53 +234,6 @@ Status release_device(void) {
     return failed ? FAULT : 0;
 }
 
-// A switch event can be missed while the service timer is idle between
-// a survey and Join. Check the input again before either operation.
-Status check_radio(void) {
-    if (!g_hw_ready || io_fault() || g_fw_error || g_hw_err) return FAULT;
-    int state = iwl_check_rfkill();
-    if (state)
-        report(state < 0 ? L"9560 cannot read radio status"
-                         : L"9560 radio blocked - check airplane mode, then Scan");
-    return state ? FAULT : 0;
-}
-
-Status activate(void) {
-    if (g_hw_failed || !pci.io || pci.stopped) return NOT_READY;
-    if (g_hw_ready) return check_radio();
-    if (!g_fwblob.done) return NOT_READY;
-    reset_error();
-    Status s = enable_device();
-    if (!s && !clock_start()) s = TIMEOUT;
-    if (s)
-        report(s == DENIED      ? L"9560 already in use"
-               : s == NOT_READY ? L"9560 PCI power unavailable"
-                                : L"9560 PCI setup failed");
-    else {
-        int rc = hw_up();
-        if (pci.failed) {
-            report(L"9560 PCI or DMA error");
-            s = FAULT;
-        } else if (rc == IWL_RADIO_UNREADABLE) {
-            // Avoid further BAR writes on an unresponsive device. Quiesce
-            // through PCI attributes and leave bus mastering disabled.
-            pci.failed = 1;
-            s = FAULT;
-        } else if (rc == IWL_RADIO_BLOCKED)
-            s = NO_MEDIA;
-        else if (rc || hw_fw_dead())
-            s = FAULT;
-    }
-    drop_firmware();
-    if (s) {
-        g_hw_failed = 1;
-        if (release_device()) {
-            report(L"9560 cannot release PCI device");
-            return FAULT;
-        }
-        return s;
-    }
-    fmemcpy(mode.mac, g_hw_mac, 6);
-    fmemcpy(mode.permanent, g_hw_mac, 6);
-    return 0;
+int device_available(void) {
+    return pci.io && !pci.stopped;
 }

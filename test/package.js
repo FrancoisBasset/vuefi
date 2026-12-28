@@ -152,6 +152,11 @@ try {
     'runtime/net/wifi.h',
     'runtime/net/intel9560.h',
     'drivers/iwm9560/port/pci.c',
+    'drivers/iwm9560/acer/entry.c',
+    'drivers/iwm9560/acer/sources.list',
+    'tools/acer9560/App.vue',
+    'tools/acer9560/target.h',
+    'tools/acer9560/handoff.h',
     'drivers/iwm9560/hostap/LICENSE',
     'drivers/iwm9560/firmware/LICENCE.iwlwifi_firmware',
     'drivers/iwm9560/firmware/iwlwifi-9000-pu-b0-jf-b0-46.ucode',
@@ -188,6 +193,17 @@ try {
   assert.ok((await fs.stat(path.join(extra, 'IWMSRC.TGZ'))).size > 0)
   assert.ok(!(await fs.readdir(extra)).includes('WIFI.CFG'))
   console.log('✓ Installed CLI built the optional Intel driver from packaged source offline')
+  assert.ok(![...paths].some((file) => file.startsWith('tools/acer9560/out/') || file.includes('station-vm')))
+  await npm(cwd, 'exec', '--offline', '--', 'vuefi', 'new', 'acer-lab', '--network', 'acer9560', '-y')
+  const acer = path.join(cwd, 'acer-lab')
+  await npm(acer, 'exec', '--offline', '--', 'vuefi', 'build')
+  const station = await fs.readFile(path.join(acer, 'dist/EFI/ACER9560.EFI'))
+  inspectEFI(station)
+  await npm(acer, 'exec', '--offline', '--', 'vuefi', 'network', '--acer9560')
+  const bare = path.join(acer, 'dist/acer9560')
+  assert.ok(station.equals(await fs.readFile(path.join(bare, 'EFI/BOOT/BOOTX64.EFI'))))
+  assert.ok((await fs.readFile(path.join(bare, 'vuefi.iso'))).includes(station))
+  console.log('✓ Installed CLI built the PH317-52 Vue launcher and autonomous station offline')
   await npm(cwd, 'exec', '--offline', '--', 'vuefi', 'new', 'weather-lab', '-t', 'weather', '-y')
   const weather = path.join(cwd, 'weather-lab')
   await npm(weather, 'exec', '--offline', '--', 'vuefi', 'build')

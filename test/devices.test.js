@@ -151,6 +151,54 @@ test('audio APIs check types and report invalid indices without accessing device
   await assert.rejects(preview(dir), /boolean/)
 })
 
+test('only the exact PH317-52 board, BIOS and PCI function suggest the standalone station', async (t) => {
+  const dir = await scratch(t)
+  const pci = path.join(dir, 'sys/bus/pci/devices/0000:00:14.3')
+  const dmi = path.join(dir, 'sys/class/dmi/id')
+  await fs.mkdir(pci, { recursive: true })
+  await fs.mkdir(dmi, { recursive: true })
+  const hardware = {
+    class: '0x028000',
+    vendor: '0x8086',
+    device: '0xa370',
+    subsystem_vendor: '0x8086',
+    subsystem_device: '0x0034',
+    revision: '0x10'
+  }
+  const board = {
+    sys_vendor: 'Acer',
+    product_name: 'Predator PH317-52',
+    board_vendor: 'CFL',
+    board_name: 'Sienna_CFS',
+    bios_vendor: 'Insyde Corp.',
+    bios_version: 'V1.26'
+  }
+  const put = (folder, key, value) => fs.writeFile(path.join(folder, key), value + '\n')
+  for (const [field, value] of Object.entries(hardware)) await put(pci, field, value)
+  const hint = async () => (await inspectDevices('network', dir)).join('\n')
+  assert.match(await hint(), /--network intel9560/)
+  for (const [field, value] of Object.entries(board)) await put(dmi, field, value)
+  await put(dmi, 'product_serial', 'private-serial')
+  const result = await hint()
+  assert.match(result, /vuefi network --acer9560/)
+  assert.match(result, /vuefi new station --network acer9560/)
+  assert.match(result, /ends boot services/)
+  assert.doesNotMatch(result, /--network intel9560|private-serial/)
+  for (const [folder, fields] of [
+    [pci, hardware],
+    [dmi, board]
+  ]) {
+    for (const [field, value] of Object.entries(fields)) {
+      await put(folder, field, 'other-board')
+      assert.doesNotMatch(await hint(), /acer9560|other-board/, field)
+      await put(folder, field, value)
+    }
+  }
+  await fs.rename(pci, path.join(path.dirname(pci), '0000:00:14.0'))
+  assert.match(await hint(), /--network intel9560/)
+  assert.doesNotMatch(await hint(), /acer9560/)
+})
+
 test('network hints offer the Intel driver only on the exact subsystem and revision', async (t) => {
   const dir = await scratch(t)
   const pci = path.join(dir, 'sys/bus/pci/devices/test')

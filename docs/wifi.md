@@ -4,6 +4,8 @@ Le modèle `wifi` utilise le protocole UEFI **Wireless MAC Connection II**. La c
 
 **Intel Wireless-AC 9560**. Si `vuefi network` affiche `8086:A370`, sous-système `8086:0034`, révision `10`, vous pouvez essayer le [pilote natif expérimental de VueFI](intel9560.md) avec `vuefi new station --network intel9560`. Il prend le relais quand le firmware ne fournit pas Wi-Fi 2. Sa validation sur la puce physique reste à faire.
 
+**Acer Predator PH317-52, BIOS Insyde V1.26 et Intel 9560.** La [station ACPI autonome](acer9560.md) a obtenu une adresse IP sur ce modèle. Créez l’image avec `vuefi network --acer9560` ou un lanceur Vue avec `vuefi new station --network acer9560`. La station garde la liaison jusqu’à l’arrêt. Les fonctions HTTPS du modèle standard ci-dessous utilisent les services de démarrage du firmware.
+
 Pour le pilote fourni par le firmware, utilisez le modèle standard.
 
 ```sh
