@@ -80,6 +80,13 @@ static void wifi_release_supplicant(void) {
     radio.binding = 0;
     radio.supplicant = 0;
 }
+#if NET_INTEL9560
+static void wifi_release_intel(void) {
+    radio.driver = 0;
+    radio.controller = 0;
+    intel_unload();
+}
+#endif
 static int wifi_discover(void) {
     Handle *list = 0;
     u64 n = 0;
@@ -108,6 +115,10 @@ static int wifi_discover(void) {
 static int wifi_find(void) {
     if (!NET_ENABLED || NET_ETHERNET_ONLY) return 0;
     if (radio.driver) return 1;
+#if NET_INTEL9560
+    // An unsuccessful unload may already have removed some protocols.
+    if (intel_image && intel_problem) return 0;
+#endif
     network_drivers(1);
     if (wifi_discover()) return 1;
 #if NET_INTEL9560
@@ -298,6 +309,22 @@ static int wifi_poll(int ms) {
         }
         if (result) bs->free(result);
         radio.survey.result = 0;
+#if NET_INTEL9560
+        // The companion completes the startup scan with EFI_NO_MEDIA only
+        // after RF-kill and a clean PCI teardown, before publishing SNP.
+        // Copy its diagnostic above, then release the image at application
+        // priority. The next Scan can start a fresh driver on this volume.
+        if (intel_image && radio.controller == intel_image && !radio.active &&
+            radio.survey.token.status == 0x800000000000000cULL) {
+            // Do not reload and reset a blocked radio every five seconds,
+            // or initiate a connection as a side effect of fetch().
+            net.needs_action = 1;
+            net.retry = 0;
+            wifi_release_supplicant();
+            wifi_release_intel();
+            if (intel_image) wifi_failed(intel_problem);
+        }
+#endif
         if (cancelled && radio.active && !net.connected) wifi_leave();
         net.pending |= NET_SCAN;
         if (!cancelled && joining && !radio.failed) {
@@ -348,9 +375,7 @@ static void wifi_shutdown(void) {
     }
     wifi_release_supplicant();
 #if NET_INTEL9560
-    radio.driver = 0;
-    radio.controller = 0;
-    intel_unload();
+    wifi_release_intel();
 #endif
 }
 static int wifi_open(void) {

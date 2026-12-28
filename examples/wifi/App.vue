@@ -33,7 +33,7 @@ function selectNetwork(i) {
 </script>
 
 <template>
-  <main @keydown.f5="wifi.reconnect()" @keydown.f6="checkInternet">
+  <main @keydown.f4="wifi.scan()" @keydown.f5="wifi.reconnect()" @keydown.f6="checkInternet">
     <article>
       <header><h1>{{ wifi.wifiDriver === 'intel9560' ? 'Wi-Fi · Intel 9560' : 'Wi-Fi' }}</h1><p class="label">{{ wifi.status }}</p></header>
       <p v-if="wifi.wifiError" class="warn" id="diagnostic">{{ wifi.wifiError }}</p>
@@ -44,6 +44,7 @@ function selectNetwork(i) {
 
       <section :class="{ compact: wifi.connected }">
         <p v-if="!wifi.wifiAvailable">No compatible Wi-Fi driver. Check the controller and boot files.</p>
+        <p v-else-if="!wifi.networks.length && wifi.wifiError !== ''">Check the message above, then press F4 to retry the scan.</p>
         <p v-else-if="!wifi.networks.length && !wifi.scanning">No networks found. Check your radio and scan again.</p>
         <button v-for="(ap, i) in wifi.networks" :key="i" :disabled="!ap.supported"
           :class="{ active: choice === i }" @click="selectNetwork(i)">
@@ -60,7 +61,7 @@ function selectNetwork(i) {
       <input id="key" type="password" maxlength="63" v-model="password" />
       <footer>
         <button id="join" :disabled="choice < 0" @click="wifi.connect(choice, password)">Join</button>
-        <button id="scan" @click="wifi.scan()">Scan</button>
+        <button id="scan" :disabled="wifi.scanning" @click="wifi.scan()">F4   Scan</button>
         <button id="saved" @click="wifi.reconnect()">F5   USB profile</button>
         <button class="stop" @click="wifi.disconnect()">Disconnect</button>
       </footer>

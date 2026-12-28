@@ -138,8 +138,9 @@ function networkGuide(kind, template) {
       '',
       'Build for PCI 8086:A370, subsystem 8086:0034, revision 10. Keep the whole dist/EFI directory together on a FAT32 drive.',
       'Use a visible WPA2-Personal (AES) or open network. The browser and QEMU cannot test a physical radio.',
+      'If the radio is blocked, check airplane mode. On Linux, `vuefi network` shows Wi-Fi switches. Their state can change at UEFI startup.',
       template === 'wifi'
-        ? 'Select your network on the PC. The following file is optional for F5.'
+        ? 'Use Scan to retry after the switch opens, then select your network. The following file is optional for F5.'
         : 'Prepare a private network profile on the USB drive.',
       ...privateWifiGuide
     ]

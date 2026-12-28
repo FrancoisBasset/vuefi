@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* Modified for the polled UEFI Intel 9560 driver, 2026-12-27. See ../../ORIGINS.md. */
+/* Modified for the polled UEFI Intel 9560 driver, 2026-12-28. See ../../ORIGINS.md. */
 /*
  * iwl.h - the Intel iwlwifi back end: registers, firmware command interface, device table, internal API.
  *
@@ -128,6 +128,7 @@ extern char *g_devname;
 #define CSR_GP_CNTRL_REG_FLAG_MAC_ACCESS_REQ 0x00000008UL
 #define CSR_GP_CNTRL_REG_FLAG_GOING_TO_SLEEP 0x00000010UL
 #define CSR_GP_CNTRL_REG_VAL_MAC_ACCESS_EN   0x00000001UL
+#define CSR_GP_CNTRL_REG_FLAG_RFKILL_WAKE_L1A_EN 0x04000000UL
 #define CSR_GP_CNTRL_REG_FLAG_HW_RF_KILL_SW  0x08000000UL
 
 #define CSR_GIO_REG_VAL_L0S_DISABLED         0x00000002UL   /* Linux: CSR_GIO_REG_VAL_L0S_DISABLED     */
@@ -923,7 +924,10 @@ void   iwl_stop_device(void);
 int    iwl_load_ucode(USHORT type);             /* NIC init, firmware download, wait for ALIVE           */
 int    iwl_post_alive(void);
 int    iwl_enable_txq(USHORT sta, USHORT qid, USHORT fifo, USHORT tid);
-void   iwl_check_rfkill(void);
+#define IWL_RADIO_BLOCKED    1
+#define IWL_RADIO_UNREADABLE (-2)
+int    iwl_check_rfkill(void);
+int    iwl_wait_radio(void);
 extern USHORT g_cmdq, g_alive, g_alive_ok, g_rfkill, g_fw_error, g_intmask_on;
 extern ULONG  g_sched_base, g_hw_rev, g_hw_rf_id, g_err_table, g_umac_err_table;
 extern ULONG  g_sku_id[3];

@@ -138,7 +138,7 @@ static net_t *select_ap(const Ssid *name, int kind) {
 }
 
 static Status associate(WirelessService *target) {
-    if (!g_hw_ready || hw_fw_dead() || io_fault() || abandoned) return NOT_READY;
+    if (abandoned || check_radio()) return NOT_READY;
     if (iwl_country_update()) return FAULT;
     const Ssid *name = &target->ssid;
     if (target->bss || !name->size || name->size > 32) return INVALID;

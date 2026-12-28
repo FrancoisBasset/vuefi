@@ -234,9 +234,20 @@ Status release_device(void) {
     return failed ? FAULT : 0;
 }
 
+// A switch event can be missed while the service timer is idle between
+// a survey and Join. Check the input again before either operation.
+Status check_radio(void) {
+    if (!g_hw_ready || io_fault() || g_fw_error || g_hw_err) return FAULT;
+    int state = iwl_check_rfkill();
+    if (state)
+        report(state < 0 ? L"9560 cannot read radio status"
+                         : L"9560 radio blocked - check airplane mode, then Scan");
+    return state ? FAULT : 0;
+}
+
 Status activate(void) {
     if (g_hw_failed || !pci.io || pci.stopped) return NOT_READY;
-    if (g_hw_ready) return hw_fw_dead() || pci.failed ? FAULT : 0;
+    if (g_hw_ready) return check_radio();
     if (!g_fwblob.done) return NOT_READY;
     reset_error();
     Status s = enable_device();
@@ -245,17 +256,28 @@ Status activate(void) {
         report(s == DENIED      ? L"9560 already in use"
                : s == NOT_READY ? L"9560 PCI power unavailable"
                                 : L"9560 PCI setup failed");
-    else if (hw_up() || pci.failed || hw_fw_dead()) {
-        if (pci.failed)
+    else {
+        int rc = hw_up();
+        if (pci.failed) {
             report(L"9560 PCI or DMA error");
-        else if (g_rfkill)
-            report(L"9560 radio switch off");
-        s = FAULT;
+            s = FAULT;
+        } else if (rc == IWL_RADIO_UNREADABLE) {
+            // Avoid further BAR writes on an unresponsive device. Quiesce
+            // through PCI attributes and leave bus mastering disabled.
+            pci.failed = 1;
+            s = FAULT;
+        } else if (rc == IWL_RADIO_BLOCKED)
+            s = NO_MEDIA;
+        else if (rc || hw_fw_dead())
+            s = FAULT;
     }
     drop_firmware();
     if (s) {
         g_hw_failed = 1;
-        release_device();
+        if (release_device()) {
+            report(L"9560 cannot release PCI device");
+            return FAULT;
+        }
         return s;
     }
     fmemcpy(mode.mac, g_hw_mac, 6);

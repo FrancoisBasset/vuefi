@@ -56,6 +56,7 @@ Status read_firmware(Handle volume);
 void drop_firmware(void);
 int firmware_valid(const u8 *data, size_t size);
 Status claim_device(void);
+Status check_radio(void);
 Status activate(void);
 Status publish_snp(void);
 int io_fault(void);

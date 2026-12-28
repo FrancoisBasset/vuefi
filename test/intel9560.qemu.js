@@ -50,7 +50,7 @@ test('OVMF · Intel 9560 boot driver, PCI I/O, network, unload', { timeout: 3000
       } catch(e) {message.value=e.message}
     }
     </script>
-    <template><main @keydown.j="wifi.connect(1,pass)" @keydown.f5="wifi.reconnect()" @keydown.f6="check">
+    <template><main @keydown.f4="wifi.scan()" @keydown.j="wifi.connect(1,pass)" @keydown.f5="wifi.reconnect()" @keydown.f6="check">
     <h1>Intel Wireless-AC 9560</h1>
     <p>{{ wifi.status }} · {{ wifi.ssid }} · {{ wifi.security }} · {{ wifi.ip }}</p>
     <p>{{ wifi.error }} {{ wifi.wifiError }} {{ message }}</p>
@@ -58,7 +58,8 @@ test('OVMF · Intel 9560 boot driver, PCI I/O, network, unload', { timeout: 3000
     <div v-if="wifi.wifiError==='Intel 9560 A370/0034 rev 10 not found'" class="missing"/>
     <div v-if="wifi.wifiError==='Missing EFI/IWM9.UC'" class="microcode"/>
     <div v-if="wifi.wifiError==='Invalid Intel firmware EFI/IWM9.UC'" class="invalid"/>
-    <div v-if="wifi.wifiDriver==='intel9560' && wifi.networks.length===3 && wifi.networks[0].supported && wifi.networks[0].secure && !wifi.networks[2].supported" class="scan"/>
+    <div v-if="wifi.wifiError==='9560 10 04000005 radio blocked - check airplane mode, then Scan' && !wifi.scanning && !wifi.networks.length" class="blocked"/>
+    <div v-if="!wifi.wifiError && wifi.wifiDriver==='intel9560' && wifi.networks.length===3 && wifi.networks[0].supported && wifi.networks[0].secure && !wifi.networks[2].supported" class="scan"/>
     <div v-if="wifi.connected && wifi.ip==='10.0.2.15' && wifi.ssid==='Lantern' && wifi.security==='Open'" class="online"/>
     <div v-if="wifi.connected && wifi.ip==='10.0.2.15' && wifi.ssid==='Aurora' && wifi.security==='WPA2'" class="wpa"/>
     <div v-if="message==='via radio'" class="fetch"/>
@@ -67,7 +68,7 @@ test('OVMF · Intel 9560 boot driver, PCI I/O, network, unload', { timeout: 3000
     main{background:#101f26;color:white;padding:40px}
     div{width:90px;height:20px}
     .missing{background:#d0924b}.microcode{background:#df838a}.invalid{background:#a53ad3}.scan{background:#5eacf9}
-    .wpa{background:#75dcab}.online{background:#4de187}.fetch{background:#4dded9}
+    .blocked{background:#ed432c}.wpa{background:#75dcab}.online{background:#4de187}.fetch{background:#4dded9}
     </style>`
   )
   await fs.writeFile(path.join(project, 'trust.pem'), certs.ca)
@@ -105,7 +106,7 @@ test('OVMF · Intel 9560 boot driver, PCI I/O, network, unload', { timeout: 3000
       path.join(disk, 'EFI', name)
     )
   await copy('IWM9560.EFI')
-  const boot = (t, name, secure = false) => {
+  const boot = (t, name, secure = false, retry = false) => {
     const vm = machine(disk, options, 'folder', 'nat')
     {
       // Avoid firmware MNP traffic on the fixture's VirtIO uplink. The
@@ -115,6 +116,7 @@ test('OVMF · Intel 9560 boot driver, PCI I/O, network, unload', { timeout: 3000
       assert.ok(rng > network && network > 0)
       vm.args.splice(rng - 1, 2)
       if (secure) vm.args[network] += ',mac=02:24:43:65:66:10'
+      if (retry) vm.args[network] += ',mac=02:24:43:65:66:11'
       // The open network exercises the CPU random source. The WPA2 lab uses
       // fixed test entropy, restricted to our disposable loopback servers.
       vm.args.push('-cpu', secure ? 'qemu64,-rdrand,-rdseed' : 'qemu64,+rdrand')
@@ -137,17 +139,27 @@ test('OVMF · Intel 9560 boot driver, PCI I/O, network, unload', { timeout: 3000
     )
   })
   await copy('IWM9.UC')
-  for (const secure of [false, true]) {
-    const tag = secure ? 'iwm-wpa2' : 'iwm-open'
+  for (const scenario of ['open', 'retry', 'wpa2']) {
+    const tag = 'iwm-' + scenario
+    const secure = scenario === 'wpa2'
+    const retry = scenario === 'retry'
     await t.test(
       'synthetic PCI controller, ' +
+        (retry ? 'RF-kill, second Scan, ' : '') +
         (secure ? 'WPA2 profile, DHCP and HTTP' : 'manual open network, DHCP and verified HTTPS'),
       async (t) => {
         if (secure) {
           await fs.writeFile(path.join(project, '.env'), 'WIFI_SSID=Aurora\nWIFI_PASSWORD=test-token!\n')
           await fs.copyFile(await prepareWifi(project), path.join(disk, 'EFI', 'WIFI.CFG'))
         }
-        const { until, capture, keys } = await boot(t, tag, secure)
+        const { until, capture, keys } = await boot(t, tag, secure, retry)
+        if (retry) {
+          await capture(
+            tag + '-blocked',
+            await until((f) => f.rgb.includes(0xed432c), 'radio blocked before calibration')
+          )
+          await keys('f4')
+        }
         await capture(
           tag + '-scan',
           await until((f) => f.rgb.includes(0x5eacf9), 'driver scan results and capabilities')
@@ -167,6 +179,54 @@ test('OVMF · Intel 9560 boot driver, PCI I/O, network, unload', { timeout: 3000
       }
     )
   }
+  await t.test('RF-kill suspends profile retries and fetch until explicit F5', async (t) => {
+    const app = await scratch(
+      t,
+      `<script setup>
+        const wifi = useNetwork()
+        const result = ref('')
+        async function check() {
+          try { await fetch('${endpoint}/blocked') } catch(e) { result.value = e.message }
+        }
+      </script>
+      <template><main @keydown.f5="wifi.reconnect()" @keydown.f6="check">
+        <p>{{ wifi.error }} {{ wifi.status }} {{ wifi.attempts }} {{ result }}</p>
+        <div v-if="wifi.needsAction && wifi.attempts===1 && wifi.status==='error'" class="blocked"/>
+        <div v-if="wifi.needsAction && wifi.attempts===1 && result==='Reconnect Wi-Fi explicitly'" class="idle"/>
+        <div v-if="wifi.connected && !wifi.needsAction && wifi.attempts===2 && wifi.ssid==='Lantern'" class="joined"/>
+      </main></template>
+      <style>
+        main{background:#101f26;color:white;padding:40px}
+        div{width:90px;height:20px}
+        .blocked{background:#ed432c}.idle{background:#f9ad55}.joined{background:#4de187}
+      </style>`
+    )
+    await fs.writeFile(
+      path.join(app, 'vuefi.config.json'),
+      JSON.stringify({
+        network: {
+          preferredInterface: 'wifi',
+          driver: 'intel9560',
+          autoConnect: true,
+          autoReconnect: true,
+          wifi: { ssid: 'Lantern', security: 'open' }
+        }
+      })
+    )
+    const { data } = await build(app, { write: false })
+    await fs.writeFile(station, data)
+    await fs.copyFile(await prepareWifi(app), path.join(disk, 'EFI', 'WIFI.CFG'))
+    const { until, keys, shot } = await boot(t, 'iwm-profile-retry', false, true)
+    await until((f) => f.rgb.includes(0xed432c), 'blocked profile')
+    await keys('f6')
+    await until((f) => f.rgb.includes(0xf9ad55), 'blocked implicit connection')
+    await delay(6000)
+    assert.ok((await shot()).rgb.includes(0xf9ad55), 'no automatic reset after five seconds')
+    assert.deepEqual(requests, [])
+    await keys('f5')
+    await until((f) => f.rgb.includes(0x4de187), 'explicit profile retry')
+    await quit(keys, until)
+  })
   // Optional, because this deliberately waits out the thirty-second beacon
   // deadline. Reuse the shipped UI with a private test CA and loopback URL.
   if (process.argv.includes('--starter'))

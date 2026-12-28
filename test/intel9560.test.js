@@ -73,6 +73,8 @@ test('Intel 9560 · firmware, PCI, DMA, 802.11, WPA2, SNP and cleanup', { skip: 
     'open protected keyfail noauth linkloss rescan stale regchange policy restricted',
     'wrong revision subsystem class claimed missing partial damaged trailing',
     'highdma shortdma bar memory asleep loop msi switch clock alive nvm invalid',
+    'switch-settles switch-flicker switch-restart switch-runtime switch-idle',
+    'switch-float switch-asleep switch-zero switch-alive switch-nvm',
     'wake wake-failure wake-stuck pme wake-msi',
     'channel reject timeout hidden nostop unmap mac profile exit killed ioerror'
   ]

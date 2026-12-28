@@ -293,10 +293,46 @@ static int is(const char *scenario) {
     return !strcmp(testcase, scenario);
 }
 
+// Model switch changes while interrupts are masked, without raising an IRQ.
+static u32 radio_read(u32 value) {
+    static int reads;
+    if (chip.nvm < 5) return value;
+    if (is("switch-settles") && ++reads == 12) chip.radio_off = 0;
+    if (is("switch-flicker") && ++reads == 12) return value | 0x08000000u;
+    if (is("switch-restart") && chip.calibration) chip.radio_off = 1;
+    if (is("switch-runtime") && chip.images == 2) chip.radio_off = 1;
+    if (is("switch-float")) return 0xffffffffu;
+    if (is("switch-asleep")) return 0xa5a5a5a5u;
+    if (is("switch-zero")) return 0;
+    return chip.radio_off ? value & ~0x08000000u : value | 0x08000000u;
+}
+
+static int starts_with(Text prefix) {
+    Text text = description();
+    while (*prefix)
+        if (*text++ != *prefix++) return 0;
+    return 1;
+}
+
 static void extra_cases(ScanToken *s) {
     survey_ok(s);
     JoinOptions opts = {&s->result->list[1].service, 5};
     JoinToken join = {.token = {&signalled, NOT_READY}, .options = &opts};
+    if (is("switch-idle")) {
+        chip.radio_off = 1;
+        assert(!radio.join(&radio, &join) && join.token.status == NOT_READY && !chip.auth);
+        assert(starts_with(L"9560 radio blocked") && signalled == 2);
+        ScanToken again = {.token = {&signalled, NOT_READY}};
+        assert(!radio.scan(&radio, &again) && again.token.status == FAULT && signalled == 3);
+        assert(!again.result && chip.scans == 1 && !chip.assoc && !chip.tx);
+        chip.radio_off = 0;
+        assert(!radio.scan(&radio, &again));
+        tick(5);
+        assert(again.result && !again.token.status && signalled == 4 && chip.scans == 2);
+        assert(starts_with(L"Intel Wireless-AC 9560"));
+        release(again.result);
+        return;
+    }
     if (is("policy")) {
         WirelessService *ap = &s->result->list[0].service;
         char invalid[] = "bad";
@@ -415,11 +451,13 @@ int main(int argc, char **argv) {
     }
     assert(claimed && published && loaded.unload);
     chip.no_clock = is("clock");
-    chip.radio_off = is("switch");
-    chip.no_alive = is("alive");
+    chip.read_gp = radio_read;
+    chip.radio_off = is("switch") || is("switch-settles") || is("switch-flicker") || is("switch-alive") ||
+                     is("switch-nvm");
+    chip.no_alive = is("alive") || is("switch-alive");
     chip.short_dma = is("shortdma");
     chip.wrong_dma = is("highdma");
-    chip.no_nvm = is("nvm");
+    chip.no_nvm = is("nvm") || is("switch-nvm");
     chip.no_memory = is("memory");
     chip.no_channel = is("channel");
     chip.invalid_nvm = is("invalid");
@@ -458,10 +496,11 @@ int main(int argc, char **argv) {
                !memcmp(s.result->list[0].service.ssid.raw, "SAE", 3));
         release(s.result);
     } else if (is("linkloss") || is("policy") || is("rescan") || is("regchange") || is("stale") ||
-               is("exit") || is("killed") || is("ioerror")) {
+               is("exit") || is("killed") || is("ioerror") || is("switch-idle")) {
         extra_cases(&s);
         release(s.result);
-    } else if (is("open") || is("wake") || is("reject") || secure || is("nostop") || is("unmap")) {
+    } else if (is("open") || is("wake") || is("reject") || secure || is("nostop") || is("unmap") ||
+               is("switch-settles")) {
         survey_ok(&s);
         JoinOptions opts = {&s.result->list[!secure].service, 5};
         if (secure) {
@@ -503,7 +542,26 @@ int main(int argc, char **argv) {
     } else {
         if (!s.token.status) show();
         assert(s.token.status && !s.result && !mode.present);
-        if (is("switch") || is("msi") || is("hidden") || is("asleep")) assert(!chip.chunks);
+        if (is("msi") || is("hidden") || is("asleep")) assert(!chip.chunks);
+        int before_phy = is("switch") || is("switch-flicker");
+        if (before_phy || is("switch-restart") || is("switch-runtime")) {
+            if (s.token.status != NO_MEDIA) show();
+            assert(s.token.status == NO_MEDIA && !installed && !claimed && !g_hw_ready);
+            assert(chip.images == (is("switch-runtime") ? 2 : 1) && chip.nvm == 5);
+            assert(chip.calibration == !before_phy && !chip.scans && !chip.auth && !chip.tx);
+            assert(chip.freed == chip.dma_maps && !(chip.config[4] & 4));
+            assert(starts_with(before_phy             ? L"9560 10 04000005 radio blocked"
+                               : is("switch-restart") ? L"9560 20 04000005 radio blocked"
+                                                      : L"9560 21 04000005 radio blocked"));
+        }
+        if (is("switch-float") || is("switch-asleep") || is("switch-zero")) {
+            assert(s.token.status == FAULT && chip.images == 1 && !chip.calibration && !chip.scans);
+            assert(starts_with(is("switch-float")    ? L"9560 10 FFFFFFFF cannot read radio"
+                               : is("switch-asleep") ? L"9560 10 A5A5A5A5 cannot read radio"
+                                                     : L"9560 10 00000000 cannot read radio"));
+        }
+        if (is("switch-alive")) assert(s.token.status == FAULT && starts_with(L"9560 08 "));
+        if (is("switch-nvm")) assert(s.token.status == FAULT && starts_with(L"9560 10 "));
         if (is("timeout")) assert(s.token.status == TIMEOUT);
         assert(!chip.auth && !chip.keys);
     }

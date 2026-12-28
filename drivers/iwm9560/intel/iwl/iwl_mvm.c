@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* Modified for the polled UEFI Intel 9560 driver, 2026-12-27. See ../../ORIGINS.md. */
+/* Modified for the polled UEFI Intel 9560 driver, 2026-12-28. See ../../ORIGINS.md. */
 /*
  * iwl_mvm.c - the firmware conversation of the iwlwifi "mvm" operation mode (7000/8000/9000 firmware):
  * bring-up (INIT image for NVM and calibration, then the runtime image), firmware paging, the global commands
@@ -483,6 +483,10 @@ static int run_init_image(void)
       return fail("Bluetooth coexistence command failed", 0UL);
    if (iwl_nvm_init())
       return fail("the NVM could not be read", 0UL);
+   /* INIT and the factory data reads are valid under RF-kill. Stop here
+    * before configuring antennas or starting PHY calibration. */
+   if ((rc = iwl_wait_radio()) != 0)
+      return rc;
    step(0x11);
    if (iwl_send_sf(SF_INIT_OFF, 0) || send_tx_ant() || send_phy_cfg(UCODE_INIT))
       return fail("INIT configuration commands failed", 0UL);
@@ -563,20 +567,22 @@ int hw_up(void)
    step(7);
    if (iwl_start_hw())
       return fail("the adapter could not be started", iwl_rd(CSR_GP_CNTRL));
-   if (g_rfkill)
-      return fail("the radio is switched off (hardware RF kill)", iwl_rd(CSR_GP_CNTRL));
    step(8);
-   if (run_init_image())
-      return -1;
+   if ((rc = run_init_image()) != 0)
+      return rc;
    step(0x20);
    iwl_stop_device();
    if (iwl_start_hw())
       return fail("the adapter could not be restarted after INIT", iwl_rd(CSR_GP_CNTRL));
+   if ((rc = iwl_wait_radio()) != 0)
+      return rc;
    step(0x21);
    if ((rc = iwl_load_ucode(UCODE_REGULAR)) != 0)
       return fail("the runtime firmware did not start (code: 2 family, 3 load, 4 no ALIVE)", (ULONG)(USHORT)(-rc));
    if (iwl_post_alive())
       return fail("post-ALIVE setup failed", 0UL);
+   if ((rc = iwl_wait_radio()) != 0)
+      return rc;
    step(0x22);
    if (setup_paging())
       return fail("firmware paging setup failed", g_fw.img[UCODE_REGULAR].paging_size);
@@ -624,6 +630,8 @@ int hw_up(void)
    iwl_mac_reset();
    fmemcpy(g_mymac, g_hw_mac, 6);
    g_hw_nss = (UCHAR)(((iwl_valid_rx_ant() & 3) == 3) ? 2 : 1);
+   if ((rc = iwl_wait_radio()) != 0)
+      return rc;
    step(0x64);
    g_hw_ready = 1;
    tstr("[iwl: ready, firmware "); tstr(g_fw.version); tstr("]"); tnl();

@@ -15,6 +15,8 @@ npx vuefi build
 
 Sous Linux, ces commandes d’inspection lisent les classes et identifiants PCI, les pilotes associés et, pour l’audio, les codecs HDA d’ALSA et les interfaces de contrôle audio USB. Aucun privilège spécial n’est nécessaire. Selon les droits, certains éléments peuvent manquer. Le pilote Linux reste sur le PC hôte.
 
+`vuefi network` lit aussi les indicateurs Wi-Fi disponibles dans `/sys/class/rfkill`, sans modifier leur état. Une ligne peut correspondre à un commutateur du portable ou à une interface radio. `hardware blocked` signale un blocage matériel et `software blocked` un blocage logiciel. Une valeur illisible apparaît comme `unknown`. Ces informations décrivent Linux au moment de la commande. Le firmware peut présenter un état différent au prochain démarrage. Voir [rfkill sous Linux](https://docs.kernel.org/driver-api/rfkill.html) et le [diagnostic Intel 9560](intel9560.md#si-la-radio-est-bloquée).
+
 ## Depuis une clé de test
 
 [Démarrez l’image](uefi.md) ou ouvrez **F6** puis **1** dans la galerie. Utilisez **←** et **→** pour parcourir les contrôleurs. L’identifiant se lit en hexadécimal, fabricant puis modèle. Le nom du pilote et son état indiquent l’étape atteinte. Une carte PCI visible peut être inutilisable par l’application. Une sortie à 48 000 Hz indique le format choisi, sans garantir qu’un haut-parleur soit relié.

@@ -90,6 +90,18 @@ static void bridge_rx(void) {
     }
 }
 
+// On this fixture alone the switch opens between driver instances. Only
+// permit another boot after validating the entire first DMA lifetime.
+static void unblock_radio(void) {
+    HW_CHECK(chip.radio_off && chip.images == 1 && chip.nvm == 5 && !chip.calibration);
+    HW_CHECK(!chip.scans && !chip.auth && !chip.tx && !chip.keys && !(chip.config[4] & 4));
+    HW_CHECK(chip.dma_maps && chip.unmaps == chip.dma_maps && chip.freed == chip.dma_maps);
+    if (chip.fault) return;
+    chip.images = chip.nvm = chip.dma_maps = chip.unmaps = chip.freed = 0;
+    chip.radio_off = 0;
+    chip.restored = NULL;
+}
+
 static int enable_uplink(void) {
     network_drivers(1);
     Snp *s = bridge.nic = protocol(0, &snp_id);
@@ -98,6 +110,11 @@ static int enable_uplink(void) {
     if (s->mode->state == 1 && s->init(s, 0, 0)) return 0;
     if (s->filters(s, 5, 0, 0, 0, 0)) return 0;
     memcpy(chip.mac, s->mode->mac, 6);
+    static const u8 retry_mac[] = {2, 0x24, 0x43, 0x65, 0x66, 0x11};
+    if (!memcmp(chip.mac, retry_mac, 6)) {
+        chip.radio_off = 1;
+        chip.restored = unblock_radio;
+    }
     // Only the isolated test VM with our fictional MAC has no hardware RNG.
     // Install a fixture provider there. Never replace a platform provider.
     if (!memcmp(chip.mac, sample_mac, 6)) {

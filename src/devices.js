@@ -24,6 +24,23 @@ async function hex(dir, attr, digits = 4) {
   return value.length === digits && /^[\da-f]+$/i.test(value) ? value.toUpperCase() : '?'
 }
 
+// Platform and adapter switches can both affect Wi-Fi. Group by rfkill
+// index rather than associating an unrelated platform switch with a PCI ID.
+async function wifiSwitches(root) {
+  const lines = []
+  const dir = path.join(root, 'sys/class/rfkill')
+  const state = (bit) => (bit === '0' ? 'unblocked' : bit === '1' ? 'blocked' : 'unknown')
+  for (const id of (await list(dir)).sort()) {
+    if (!/^rfkill\d+$/.test(id)) continue
+    const file = (attr) => read(path.join(dir, id, attr))
+    if ((await file('type')) !== 'wlan') continue
+    const [hard, soft] = await Promise.all([file('hard'), file('soft')])
+    lines.push(`Linux Wi-Fi   ${id} · hardware ${state(hard)} · software ${state(soft)}`)
+  }
+  if (lines.length) lines.push('             Radio state can change at UEFI startup.')
+  return lines
+}
+
 export async function inspectDevices(group, root = '/') {
   const lines = []
   const pci = path.join(root, 'sys/bus/pci/devices')
@@ -52,6 +69,7 @@ export async function inspectDevices(group, root = '/') {
         )
     }
   }
+  if (group === 'network') lines.push(...(await wifiSwitches(root)))
   if (group !== 'network') {
     const alsa = path.join(root, 'proc/asound')
     for (const card of (await list(alsa)).filter((c) => /^card\d+$/.test(c)).sort()) {

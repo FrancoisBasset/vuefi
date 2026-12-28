@@ -42,6 +42,32 @@ test('host inventory distinguishes PCI, USB and codec IDs and omits network and 
   assert.deepEqual(await inspectDevices('devices', path.join(root, 'missing')), [])
 })
 
+test('network shows only Linux Wi-Fi switches and keeps unavailable states distinct', async (t) => {
+  const root = await scratch(t)
+  for (const [id, type, hard, soft] of [
+    ['rfkill0', 'wlan', '1', '0'],
+    ['rfkill1', 'bluetooth', '0', '1'],
+    ['rfkill2', 'wlan', '0', '1'],
+    ['rfkill3', 'wlan', 'invalid', null],
+    ['rfkill4', 'wlan', '0', '0'],
+    ['other', 'wlan', '1', '1']
+  ]) {
+    const dir = path.join(root, 'sys/class/rfkill', id)
+    await fs.mkdir(dir, { recursive: true })
+    for (const [key, value] of Object.entries({ type, hard, soft, name: 'private' })) {
+      if (value !== null) await fs.writeFile(path.join(dir, key), value + '\n')
+    }
+  }
+  assert.deepEqual(await inspectDevices('network', root), [
+    'Linux Wi-Fi   rfkill0 · hardware blocked · software unblocked',
+    'Linux Wi-Fi   rfkill2 · hardware unblocked · software blocked',
+    'Linux Wi-Fi   rfkill3 · hardware unknown · software unknown',
+    'Linux Wi-Fi   rfkill4 · hardware unblocked · software unblocked',
+    '             Radio state can change at UEFI startup.'
+  ])
+  assert.deepEqual(await inspectDevices('audio', root), [])
+})
+
 test('the preview explicitly labels simulated devices and cannot write a report', async () => {
   const ui = await preview(example('devices'), 800, 600)
   assert.equal(ui.id('status').text, 'Simulated output')

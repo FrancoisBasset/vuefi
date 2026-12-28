@@ -12,7 +12,7 @@ cd wireless
 npx vuefi build
 ```
 
-Démarrez votre support. Le modèle demande un relevé des points d’accès. Choisissez un réseau, saisissez la phrase secrète dans le champ masqué puis sélectionnez **Join**. Laissez le champ vide pour un réseau ouvert. **Scan** actualise le relevé. **Disconnect** demande la déconnexion. Les paramètres de connexion sont limités à cette session.
+Démarrez votre support. Le modèle demande un relevé des points d’accès. Choisissez un réseau, saisissez la phrase secrète dans le champ masqué puis sélectionnez **Join**. Laissez le champ vide pour un réseau ouvert. **Scan** ou **F4** actualise le relevé. Si la 9560 indique `radio blocked`, vérifiez le mode avion avant de [relancer le relevé](intel9560.md#si-la-radio-est-bloquée). **Disconnect** demande la déconnexion. Les paramètres de connexion sont limités à cette session.
 
 **F5** charge le profil de la clé si vous en avez préparé un. Dès que l’adresse IP s’affiche, appuyez sur **F6** ou **Test HTTPS** pour appeler `https://example.com/` une seule fois. La réponse attendue est `HTTPS · HTTP 200 OK`. Une erreur de DNS ou de certificat après l’obtention d’une adresse indique l’étape à vérifier. Aucune requête HTTP de test ne part sans cette action.
 
@@ -88,7 +88,7 @@ Le modèle [wifi/App.vue](../examples/wifi/App.vue) contient l’interface compl
 
 Si le firmware annonce `Wi-Fi connection refused`, le point d’accès a refusé la connexion. Vérifiez le réseau choisi, son mode de sécurité et sa politique d’accès. Le message `Firmware refused Wi-Fi credentials` signifie que le pilote a rejeté les paramètres avant l’association. Une fois associé, le pilote doit également fournir une interface SNP utilisable sur la radio.
 
-Après un refus explicite ou la perte d’une connexion établie par saisie manuelle, `needsAction` vaut vrai. VueFI suspend les tentatives automatiques, y compris celles provenant de `fetch` et de la lecture de médias. Cette précaution évite de répéter les mêmes identifiants ou de basculer d’une saisie manuelle à un autre profil. En cas d’échec générique que le pilote ne précise pas, un profil automatique peut encore être réessayé.
+Après un refus explicite, la perte d’une connexion établie par saisie manuelle ou un blocage radio de l’Intel 9560 au démarrage, `needsAction` vaut vrai. VueFI suspend les tentatives automatiques, y compris celles provenant de `fetch` et de la lecture de médias. Cette précaution évite de répéter les mêmes identifiants ou de basculer d’une saisie manuelle à un autre profil. En cas d’échec générique que le pilote ne précise pas, un profil automatique peut encore être réessayé.
 
 Pour reprendre, corrigez le profil et demandez `reconnect()` ou sélectionnez un réseau et utilisez `connect(index, password)`. Le modèle propose ces actions avec **F5** et **Join**. Les appels programmés par votre propre composant à `connect()`, `refresh()` ou `reconnect()` constituent aussi des demandes explicites.
 

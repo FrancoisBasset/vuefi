@@ -187,7 +187,7 @@ Le compilateur active le module réseau à la demande. Un composant qui utilise 
 | `enabled`, `available` | Option de projet et présence de l’interface |
 | `connected`, `connecting`, `attempts`, `error` | État, nombre de tentatives et dernier diagnostic |
 | `wifiDriver` | Après la détection Wi-Fi, `firmware` indique le pilote existant, `intel9560` celui de VueFI. Chaîne vide tant qu’aucun pilote Wi-Fi n’est sélectionné. |
-| `needsAction` | Vrai après un [refus Wi-Fi ou la perte d’une liaison manuelle](wifi.md#reprendre-après-un-refus). Une nouvelle connexion doit être demandée explicitement. |
+| `needsAction` | Vrai après un [refus Wi-Fi ou la perte d’une liaison manuelle](wifi.md#reprendre-après-un-refus), ou un [blocage radio de l’Intel 9560 au démarrage](intel9560.md#si-la-radio-est-bloquée). Une nouvelle connexion doit être demandée explicitement. |
 | `interface`, `ip`, `ipv6`, `netmask`, `gateway`, `dns` | Chaînes vides quand l’information est indisponible |
 | `connect()`, `disconnect()`, `reconnect()`, `refresh()` | Connexion, fermeture, redémarrage ou nouvelle lecture de l’état |
 | `onConnecting(fn)`, `onOnline(fn)`, `onOffline(fn)`, `onNetworkError(fn)` | Callbacks sur la boucle de l’application. Les alias `onConnected` et `onDisconnected` sont aussi acceptés. |

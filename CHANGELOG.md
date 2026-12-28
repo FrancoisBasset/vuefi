@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.88.1 · Réessayer après un blocage radio de l’Intel 9560
+
+- Le pilote expérimental laisse le microcode d’initialisation lire les paramètres de la carte. Il vérifie ensuite le commutateur radio avant la calibration et autour du chargement du microcode principal. Une lecture indisponible et un blocage matériel ont des diagnostics distincts.
+- Après un blocage au démarrage, **Scan** permet une nouvelle tentative sans quitter l’application. Recompilez votre projet et recopiez le dossier `dist/EFI` complet. Les nouveaux modèles Wi-Fi proposent aussi **F4**.
+- Sous Linux, `vuefi network` affiche les blocages radio matériels et logiciels signalés par le système. Leur état peut changer au démarrage UEFI.
+- Le [guide Intel 9560](docs/intel9560.md) détaille les codes. Le scénario de reprise a été testé avec un contrôleur simulé sous OVMF. Les échanges radio sur PC physique restent à confirmer.
+
 ## 0.88.0 · Pilote Wi-Fi expérimental pour Intel Wireless-AC 9560
 
 - `vuefi network` reconnaît sous Linux la variante PCI `8086:A370`, sous-système `8086:0034`, révision `10`. Créez un projet avec `vuefi new station --network intel9560` pour essayer le [pilote UEFI natif](docs/intel9560.md).

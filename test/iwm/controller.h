@@ -15,6 +15,8 @@ static struct {
     void *blocks[16];
     void (*sent)(const u8 *frame, unsigned length, int protected);
     void (*poll)(void);
+    u32 (*read_gp)(u32 value);
+    void (*restored)(void);
 } chip;
 static const u8 sample_rsn[22] = {48, 20,  1, 0, 0, 15, 172, 4,   1, 0, 0,
                                   15, 172, 4, 1, 0, 0,  15,  172, 2, 0, 0};
@@ -88,6 +90,7 @@ static Status attributes(PciIo *io, u32 which, u64 bits, u64 *out) {
     flags = which == 1 ? bits : which == 2 ? flags | bits : flags & ~bits;
     chip.config[4] = (chip.config[4] & ~6u) | (flags >> 8);
     chip.writes++;
+    if (which == 1 && chip.restored) chip.restored();
     return 0;
 }
 
@@ -311,6 +314,7 @@ static void firmware_command(const u8 *cmd, unsigned n) {
         return;
     }
     u16 code = cmd[0] | (cmd[1] << 8);
+    HW_CHECK(!chip.radio_off || code == 0x88); // Only read NVM under RF-kill.
     u8 idx = cmd[2], q = cmd[3];
     if (code == 0x1c) {
         simulate_tx(q, idx, cmd, n);
@@ -322,6 +326,7 @@ static void firmware_command(const u8 *cmd, unsigned n) {
     if (cmd[1]) HW_CHECK((cmd[4] + 256u * cmd[5]) + 8 == n);
     switch (code) {
     case 0x88:
+        HW_CHECK(chip.bar[0x24 / 4] & 0x04000000); // RF-kill wake, independent of switch state
         nvm_read(cmd, p, &bytes);
         break;
     case 0xc8: // MCC_UPDATE v3, never widen the factory channel set
@@ -348,7 +353,7 @@ static void firmware_command(const u8 *cmd, unsigned n) {
         HW_CHECK(n >= 24 && rd(cmd + 16) > 0 && device_memory(rd(cmd + 20) << 12, 4096));
         chip.paging++;
         break;
-    case 0x6c:
+    case 0x6a: // PHY_CONFIGURATION, once in INIT and once in runtime
         chip.calibration++;
         break;
     case 0x10d:
@@ -485,6 +490,7 @@ static Status bar_read(PciIo *io, u32 width, u8 bar, u64 offset, u64 n, void *da
         value &= ~0x08000001u;
         if (!chip.no_clock) value |= 1;
         if (!chip.radio_off) value |= 0x08000000;
+        if (chip.read_gp) value = chip.read_gp(value);
         break;
     case 0x28:
         value = 0x312;

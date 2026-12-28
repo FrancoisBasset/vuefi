@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* Modified for the polled UEFI Intel 9560 driver, 2026-12-27. See ../../ORIGINS.md. */
+/* Modified for the polled UEFI Intel 9560 driver, 2026-12-28. See ../../ORIGINS.md. */
 /*
  * iwl_trans.c - the iwlwifi PCIe transport, generation 1 (7000 / 8000 / 9000 families with the legacy receive
  * queue): register access, power-up (APM), receive and transmit rings, the TX scheduler, firmware download
@@ -392,10 +392,54 @@ static void disable_interrupts(void)
    iwl_wr(CSR_FH_INT_STATUS, 0xFFFFFFFFUL);
 }
 
-void iwl_check_rfkill(void)
+static int sample_radio(ULONG gp)
 {
-   /* GP_CNTRL bit 27 (HW_RF_KILL_SW) reads 0 while the radio switch is OFF (iwm_check_rfkill). */
-   g_rfkill = (USHORT)((iwl_rd(CSR_GP_CNTRL) & CSR_GP_CNTRL_REG_FLAG_HW_RF_KILL_SW) == 0UL);
+   /* Bit 27 is an active-low input. A missing or sleeping device cannot
+    * report the switch position, even when a floating bus reads all ones. */
+   if (!gp || gp == 0xFFFFFFFFUL || (gp & 0xFFFFFFF0UL) == 0xA5A5A5A0UL) {
+      g_rfkill = 1;
+      return IWL_RADIO_UNREADABLE;
+   }
+   g_rfkill = (USHORT)((gp & CSR_GP_CNTRL_REG_FLAG_HW_RF_KILL_SW) == 0UL);
+   return g_rfkill;
+}
+
+int iwl_check_rfkill(void)
+{
+   return sample_radio(iwl_rd(CSR_GP_CNTRL));
+}
+
+int iwl_wait_radio(void)
+{
+   /* Reset and firmware loading can mask the edge interrupt. Read the
+    * switch directly, allowing up to 25 short retries for it to settle.
+    * Never issue a PHY command on a blocked or indeterminate reading. */
+   ULONG gp;
+   int i, state;
+
+   for (i = 0; ; ++i) {
+      gp = iwl_rd(CSR_GP_CNTRL);
+      state = sample_radio(gp);
+      if (g_fw_error || g_hw_err)
+         return -1;
+      if (!state) {
+         /* Confirm an open switch before proceeding, even if it changed
+          * exactly at the end of the polling window. */
+         dd_iodelay(1000);
+         gp = iwl_rd(CSR_GP_CNTRL);
+         state = sample_radio(gp);
+         if (!state)
+            return 0;
+      }
+      if (i == 25)
+         break;
+      dd_msleep(10);
+   }
+   if (state < 0)
+      dd_err("cannot read radio status", gp);
+   else
+      dd_err("radio blocked - check airplane mode, then Scan", gp);
+   return state;
 }
 
 /* Interrupt time: is the (shared) line ours? Then mask the device until the context hook has serviced it. */
@@ -747,6 +791,10 @@ static void apm_stop(void)
 static void enable_rfkill_int(void)
 {
    set_mask(CSR_INT_BIT_RF_KILL);
+   /* Allow a switch change to wake the 9000-series PCI link. This is
+    * separate from the read-only HW_RF_KILL_SW input. */
+   if (g_cfg->family == IWL_FAM_9000)
+      iwl_set(CSR_GP_CNTRL, CSR_GP_CNTRL_REG_FLAG_RFKILL_WAKE_L1A_EN);
 }
 
 /* 9000 family (Linux iwl_trans_pcie_clear_persistence_bit): firmware left running by an earlier driver (Linux on the same
@@ -1332,7 +1380,7 @@ static int cmd_queue(USHORT id, UCHAR FAR *d0, USHORT l0, UCHAR FAR *d1, USHORT 
    static ULONG  a[1];
    static USHORT n[1];
 
-   if (!g_trans_on)
+   if (!g_trans_on || (g_rfkill && id != CMD_NVM_ACCESS))
       return -1;
    if (pay > MAX_CMD_PAYLOAD_SIZE)
       return -2;
@@ -1482,7 +1530,7 @@ UCHAR FAR *iwl_txq_slot(USHORT qi, USHORT *idx, ULONG *phys)
          q->tail = (USHORT)((q->tail + 1) & (DQ_N - 1));
       }
    }
-   if (!g_trans_on || !q->ok || !q->nslot || q->qid == 0xFFFF || q->queued >= TX_SLOTS - 1)
+   if (!g_trans_on || g_rfkill || !q->ok || !q->nslot || q->qid == 0xFFFF || q->queued >= TX_SLOTS - 1)
       return 0;
    s = (USHORT)(q->cur & (TX_SLOTS - 1));
    if (q->busy[s])

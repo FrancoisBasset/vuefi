@@ -49,5 +49,9 @@ static int intel_load(void) {
     return 1;
 }
 static void intel_unload(void) {
-    if (intel_image && !bs->unload(intel_image)) intel_image = 0;
+    if (!intel_image) return;
+    if (bs->unload(intel_image))
+        intel_problem = L"9560 cannot unload driver - restart required";
+    else
+        intel_image = 0;
 }
