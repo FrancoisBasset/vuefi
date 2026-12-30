@@ -106,6 +106,28 @@ test('rejects unknown and FAT32-sized responses, changed tags, partial bodies an
     assert.match(display(), reason)
   }
 })
+test('CORS downloads require the decoded stream to match the size advertised by HEAD', async (t) => {
+  let data
+  const { ui, display, step } = await panel(t, source, async (_, { method }) => {
+    const body = method === 'HEAD' ? null : data
+    const response = new Response(body, { headers: { 'Content-Length': '4' } })
+    return Object.defineProperty(response, 'type', { value: 'cors' })
+  })
+  for (const [body, expected] of [
+    ['test', /verified/],
+    ['too long', /Download size changed/],
+    ['abc', /Incomplete download/]
+  ]) {
+    data = body
+    ui.click('Inspect')
+    await step()
+    assert.match(display(), /ready/)
+    ui.click('Verify')
+    await step()
+    assert.match(display(), expected)
+  }
+})
+
 test('download paths and executable extensions fail at compile time', async (t) => {
   const dir = await scratch(t, source)
   const program = compile(dir)

@@ -20,7 +20,7 @@ npm install FrancoisBasset/vuefi
 npx vuefi doctor
 ```
 
-La commande courte utilise Git. Sans Git, remplacez la ligne d’installation par `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master`. Si vous avez déjà l’archive, utilisez `npm install ./vuefi-0.91.0.tgz`, en adaptant son chemin. Avec un clone Git, utilisez `npm ci` à la racine du dépôt puis `npm run dev` pour ouvrir le serveur de l’exemple compteur, ou `node bin/vuefi.js help` pour voir toutes les commandes.
+La commande courte utilise Git. Sans Git, remplacez la ligne d’installation par `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master`. Si vous avez déjà l’archive, utilisez `npm install ./vuefi-0.91.1.tgz`, en adaptant son chemin. Avec un clone Git, utilisez `npm ci` à la racine du dépôt puis `npm run dev` pour ouvrir le serveur de l’exemple compteur, ou `node bin/vuefi.js help` pour voir toutes les commandes.
 
 **Installation globale.** Pour utiliser la commande `vuefi` depuis plusieurs dossiers sur Linux, installez l’archive GitHub dans le préfixe de la version active de Node. Cette commande inclut les dépendances facultatives de la chaîne de compilation.
 

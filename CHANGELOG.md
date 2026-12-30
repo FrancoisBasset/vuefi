@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.91.1 · Réponses compressées dans l’aperçu
+
+- `vuefi dev` lit désormais les réponses décompressées jusqu’à la fin du flux quand le navigateur masque `Content-Encoding` sur une requête CORS. Une réponse JSON valide pouvait être coupée à la taille compressée et provoquer `Invalid or oversized JSON`.
+- `maxBytes` et la progression comptent les octets décodés. Les téléchargements vérifient que le nombre d’octets reçus correspond à la taille annoncée.
+
 ## 0.91.0 · Profil Wi-Fi dans une ISO privée
 
 - `vuefi wifi` prépare [la configuration et le fichier local `.env`](docs/wifi.md) en conservant les valeurs et réglages existants. La commande ajoute les exclusions Git et active `network.wifi.embedInIso`.

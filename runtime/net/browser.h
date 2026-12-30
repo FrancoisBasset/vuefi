@@ -45,9 +45,10 @@ WEB_EXPORT(web_info) int web_info(int id, int token, int item) {
 WEB_EXPORT(web_input) int web_input(int id, int token, int count, int mode) {
     WebRequest *r = web_slot(id, token);
     if (!r || count < 0 || count > sizeof web_incoming) return 0;
-    if (mode == 0)
+    if (mode == 0 || mode == 4) {
+        if (mode == 4) r->browser_decoded = 1;
         web_feed(r, web_incoming, count);
-    else if (mode == 1)
+    } else if (mode == 1)
         web_eof(r);
     else if (mode == 2 && count < sizeof web_incoming) {
         web_incoming[count] = 0;

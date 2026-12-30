@@ -15,6 +15,9 @@ typedef struct {
 } WebField;
 typedef struct WebRequest {
     WebUrl url;
+#ifdef PREVIEW
+    int browser_decoded;
+#endif
 #if RECORD_TRAFFIC
     u64 reported;
     u32 began;
@@ -170,6 +173,11 @@ static int web_parse_headers(WebRequest *r) {
         r->state = HTTP_DONE;
         return 1;
     }
+#ifdef PREVIEW
+    // Keep the advertised length as metadata, never as a boundary or
+    // progress total for bytes the browser may have decompressed.
+    if (r->browser_decoded) r->has_size = 0;
+#endif
     for (int k = 0; k < r->fields; k++) {
         if (web_is(r->names[k], "Content-Encoding") && !web_is(r->values[k], "identity")) {
             web_fail(r, L"Server sent unsupported content encoding");

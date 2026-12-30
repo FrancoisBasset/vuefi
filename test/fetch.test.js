@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { setImmediate } from 'node:timers/promises'
+import { gzipSync } from 'node:zlib'
 import { preview, scratch } from './support.js'
 import { compile } from '../src/compiler/index.js'
 import { pollRequests, closeRequests } from '../src/dev/network.js'
@@ -75,6 +76,84 @@ test('real compiled fetch bridge, headers, upload, JSON tree, progress, finally 
     values: [true, 37, null]
   })
   assert.match(ui.texts().join(''), /^false\|201 Created YES café 1.25\|18\|true\|[1-9]\d+$/)
+})
+
+test('CORS preview reads all decoded JSON chunks and enforces maxBytes on decoded bytes', async (t) => {
+  const bytes = Buffer.from(JSON.stringify({ padding: 'x'.repeat(256), user: { name: 'André' } }))
+  const compressed = gzipSync(bytes).length
+  t.mock.method(globalThis, 'fetch', async () => {
+    // A browser can expose the compressed size but hide Content-Encoding under CORS.
+    const body = new ReadableStream({
+      start(controller) {
+        controller.enqueue(bytes.subarray(0, compressed))
+        controller.enqueue(bytes.subarray(compressed))
+        controller.close()
+      }
+    })
+    const headers = { 'Content-Type': 'application/json', 'Content-Length': String(compressed) }
+    return Object.defineProperty(new Response(body, { headers }), 'type', { value: 'cors' })
+  })
+  const ui = await load(
+    t,
+    `
+    const loaded=ref(0)
+    const known=ref(true)
+    async function read(limit){
+      try{
+        const response=await fetch('https://server.test/user',{
+          maxBytes:limit,
+          onProgress:e=>{loaded.value=e.loaded; known.value=e.lengthComputable}
+        })
+        if(response.headers.get('Content-Length')!=='${compressed}')throw new Error('Missing header')
+        const data=await response.json()
+        message.value=data.user.name+' '+loaded.value+' '+known.value
+      }catch(e){message.value=e.message}
+    }
+    onMounted(()=>read(${bytes.length}))
+    `,
+    `<main><p>{{ message }}</p><button @click="read(${bytes.length - 1})">Limit</button></main>`
+  )
+  await tick(ui)
+  await tick(ui)
+  assert.equal(ui.texts()[0], 'André ' + bytes.length + ' false')
+  ui.click('Limit')
+  await tick(ui)
+  await tick(ui)
+  assert.match(ui.texts()[0], /byte limit/)
+})
+
+test('preview distinguishes a wire length from a known body size on successive requests', async (t) => {
+  const replies = [
+    ['basic', { 'Content-Encoding': 'br', 'Content-Length': '8' }],
+    ['cors', { 'Content-Length': '8' }],
+    ['basic', { 'Content-Length': '3' }],
+    ['cors', { 'Content-Encoding': 'identity', 'Content-Length': '3' }]
+  ]
+  t.mock.method(globalThis, 'fetch', async () => {
+    const [type, headers] = replies.shift()
+    return Object.defineProperty(new Response('abc', { headers }), 'type', { value: type })
+  })
+  const ui = await load(
+    t,
+    `
+    const total=ref(0)
+    async function read(){
+      const response=await fetch('https://server.test/text',{
+        maxBytes:3, onProgress:e=>{total.value=e.total}
+      })
+      const text=await response.text()
+      message.value=text+' '+total.value
+    }
+    `,
+    '<main><p>{{ message }}</p><button @click="read">Read</button></main>'
+  )
+  for (const total of [0, 0, 3, 3]) {
+    ui.click('Read')
+    await tick(ui)
+    await tick(ui)
+    assert.equal(ui.texts()[0], 'abc ' + total)
+  }
+  assert.equal(replies.length, 0)
 })
 
 test('awaited handlers, try/catch/finally, abort, timeout and stale browser completions', async (t) => {

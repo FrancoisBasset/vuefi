@@ -184,7 +184,9 @@ static void download_describe(WebRequest *r) {
     download.ready = 1;
 }
 static Text download_validate(WebRequest *r) {
-    if (r->status != 200 || !r->has_size || r->length != download.total) return L"Download size changed";
+    // HEAD established a positive total. A missing GET length is zero,
+    // even when the preview reads the decoded stream through EOF.
+    if (r->status != 200 || r->length != download.total) return L"Download size changed";
     WebField tag = web_field(r, "ETag");
     int n = web_length(download.etag);
     if (n && (!tag.ptr || n != tag.len || memcmp(tag.ptr, download.etag, n)))
@@ -214,6 +216,10 @@ static int download_step(int ms) {
             return 1;
         }
         download.checked = 1;
+    }
+    if (r->received > download.total) {
+        download_fail(L"Download size changed");
+        return 1;
     }
     int count = min_i(DL_BLOCK, r->used);
     if (count) {

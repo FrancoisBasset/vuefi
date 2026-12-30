@@ -64,14 +64,17 @@ async function transfer(app, id, token, controller) {
     })
     if (!current()) return
     if (result.redirected && !send(utf8.encode(result.url), 2)) return
-    // Fetch exposes decoded entity bytes, never wire chunk delimiters.
+    // Fetch decodes the body. CORS can expose the compressed Content-Length
+    // while hiding Content-Encoding. Keep the header for the application,
+    // but let the reader signal EOF when the decoded length is unknown.
+    const encoding = result.headers.get('content-encoding')
+    const decoded = encoding === null ? result.type === 'cors' : encoding.toLowerCase() !== 'identity'
     let response = 'HTTP/1.1 ' + result.status + ' ' + result.statusText + '\r\n'
     for (const [key, value] of result.headers) {
       if (['transfer-encoding', 'content-encoding'].includes(key)) continue
-      if (key === 'content-length' && result.headers.has('content-encoding')) continue
       response += key + ': ' + value + '\r\n'
     }
-    if (!send(utf8.encode(response + '\r\n'))) return
+    if (!send(utf8.encode(response + '\r\n'), decoded ? 4 : 0)) return
     const reader = result.body?.getReader()
     if (reader) {
       for (;;) {

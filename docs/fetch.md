@@ -118,4 +118,6 @@ Le client natif lit HTTP/1.0 et HTTP/1.1, y compris `Content-Length`, les morcea
 
 La prévisualisation délègue le transport au navigateur. Les règles CORS et les restrictions de celui-ci sur les en-têtes et les redirections s’appliquent. Configurez par exemple `Access-Control-Expose-Headers: Content-Range` pour lire cet en-tête depuis une autre origine. Les redirections avec en-têtes personnalisés ou envoi de données sont refusées dans l’aperçu. Le serveur de développement ne contourne pas CORS. Testez le binaire final avec QEMU.
 
+Dans `vuefi dev`, le navigateur peut décompresser la réponse tout en exposant la taille compressée dans `Content-Length`. Quand le contenu est compressé ou que CORS masque `Content-Encoding`, VueFI lit le flux jusqu’à sa fin. Le champ `loaded` et la limite `maxBytes` portent sur les octets décompressés. La progression indique alors `lengthComputable === false` et `total === 0`. L’en-tête `Content-Length` reste consultable si le navigateur l’expose.
+
 Les tests de `npm run test:fetch` couvrent un serveur local, la prévisualisation et la lecture effective des réponses par le binaire sous OVMF. Le protocole est documenté par [HTTP Semantics](https://www.rfc-editor.org/rfc/rfc9110.html), [HTTP/1.1](https://www.rfc-editor.org/rfc/rfc9112.html) et [JSON](https://www.rfc-editor.org/rfc/rfc8259.html).
