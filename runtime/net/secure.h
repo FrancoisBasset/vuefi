@@ -1,7 +1,7 @@
 #pragma once
+#include "../buffers.h"
 #include "tls/link.h"
-// Allocate TLS objects from boot services. Limit concurrent allocations and
-// wipe live data before releasing the pool back to the firmware.
+// Limit concurrent TLS allocations and wipe live data before returning it.
 #define TLS_MEMORY (24u * 1024u * 1024u)
 typedef struct TlsBlock {
     usize bytes;
@@ -14,7 +14,7 @@ void *vf_calloc(usize count, usize width) {
     if (!width || !count || count > (TLS_MEMORY - sizeof(TlsBlock)) / width) return 0;
     usize n = sizeof(TlsBlock) + count * width;
     TlsBlock *block = 0;
-    if (n > TLS_MEMORY - tls_bytes || bs->alloc(2, n, (void **)&block)) return 0;
+    if (n > TLS_MEMORY - tls_bytes || buffer_alloc(n, (void **)&block)) return 0;
     memset(block, 0, n);
     block->bytes = n;
     if (tls_blocks) tls_blocks->prev = block;
@@ -33,7 +33,7 @@ void vf_free(void *ptr) {
     if (b->next) b->next->prev = b->prev;
     tls_bytes -= b->bytes;
     net_clear(b, b->bytes);
-    bs->free(b);
+    buffer_free(b);
 }
 int strcmp(const char *a, const char *b) {
     while (*a && *a == *b) {
@@ -50,7 +50,11 @@ char *strchr(const char *s, int c) {
 }
 int vf_calendar(int *year, int *month, int *day, int *hour, int *minute, int *second, int *zone) {
     Time t = {0};
+#if NET_ACER_APP
+    if (!session_time(&t)) return 0;
+#else
     if (!st->runtime || !st->runtime->time || st->runtime->time(&t, 0)) return 0;
+#endif
     *year = t.year;
     *month = t.month;
     *day = t.day;
@@ -65,6 +69,7 @@ unsigned vf_clock(void) {
     return net.now;
 }
 static void secure_drivers(void) {
+#if !NET_ACER_APP
     static int tried;
     if (tried) return;
     tried = 1;
@@ -80,6 +85,7 @@ static void secure_drivers(void) {
             bs->connect(list[i], 0, 0, 1);
     }
     bs->free(list);
+#endif
 }
 static int secure_connect(WebRequest *r) {
     secure_drivers();

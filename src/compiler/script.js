@@ -281,6 +281,8 @@ function firmwareCall(ctx, n) {
     return `export_report(${expect(ctx, args[0], expr(ctx, args[0]), 'number')});`
   }
   if (field === 'setPointerSpeed' && args.length === 2) {
+    if (ctx.build.acerApp)
+      ctx.source.fail(n, 'The Acer ACPI application only supports the internal keyboard.')
     const settings = args.map((p) => expect(ctx, p, expr(ctx, p), 'number'))
     return `pointer_tune(${settings.join(',')});`
   }

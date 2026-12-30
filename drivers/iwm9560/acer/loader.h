@@ -6,6 +6,9 @@
 #define net_clear wipe
 #include "net/profile-reader.h"
 #undef net_clear
+#ifdef IWM_APP
+#include "application.h"
+#endif
 
 typedef Status (*Reserve)(u32, u32, u64, u64 *);
 typedef Status (*ReturnPages)(u64, u64);
@@ -63,7 +66,12 @@ static Status decline(Text why) {
 }
 static void options(Text warning) {
     heading(L"Station Wi-Fi");
+#ifdef IWM_APP
+    line(0, 4, L"Après la connexion Wi-Fi, ton application VueFI démarrera.", TEAL);
+    line(0, 5, L"Clavier intégré après le passage ACPI. Pas de souris USB.", SUB);
+#else
     line(0, 4, L"Cette session autonome prend le contrôle de la carte Intel.", SUB);
+#endif
     option(7, L"F2", L"Rechercher les réseaux et choisir sur le clavier intégré");
     option(10, L"F3", L"Saisir le réseau avant de quitter les services UEFI");
     option(13, L"F5", L"Utiliser le profil privé EFI/WIFI.CFG de cette clé");
@@ -147,7 +155,12 @@ static int select_mode(void) {
         line(0, 10, L"Le PC s'éteindra au lieu de revenir au menu.", FG);
         line(0, 11, L"Arrêt après 5 minutes sans touche ou avec F10.", SUB);
         line(0, 13, L"Aucun réglage du BIOS ou fichier sur disque ne sera modifié.", SUB);
+#ifdef IWM_APP
+        line(0, 14, L"Appli    F2 AZERTY / QWERTY    F4 Réseaux    Échap Arrêt", TEAL);
+        option(16, L"Entrée", L"Activer la station puis lancer l'application");
+#else
         option(16, L"Entrée", L"Activer la station et rechercher les réseaux");
+#endif
         line(0, 19, L"Échap    Annuler", TEAL);
         if (firmware_key() == 13) return 1;
     }
@@ -200,6 +213,14 @@ static _Noreturn void finish_handoff(int success) {
     station_start();
     int last = -1;
     for (;;) {
+#ifdef IWM_APP
+        // The parent runs on this stack, with the station's live IP lease.
+        // It returns only to power off, or to let the user rejoin a network.
+        if (session_ready()) {
+            if (client.run(&link) != SESSION_PAUSE) break;
+            station.redraw = 1;
+        }
+#endif
         if (station.redraw) {
             station_view();
             last = -1;
@@ -239,6 +260,9 @@ Status efi_main(Handle handle, System *system) {
     Text problem = check_board();
     if (problem) return decline(problem);
     Loaded *app = protocol(handle, &loaded_id);
+#ifdef IWM_APP
+    if (!client_present(app)) return decline(L"Démarre EFI/BOOT/BOOTX64.EFI avec la station associée");
+#endif
     if (!app || !app->device || read_firmware(app->device))
         return decline(L"Microcode EFI/IWM9.UC absent ou invalide");
     if (!select_mode()) return decline(NULL);
@@ -254,5 +278,9 @@ Status efi_main(Handle handle, System *system) {
         return decline(L"Mémoire DMA indisponible");
     problem = check_board();
     if (problem) return decline(problem);
+#ifdef IWM_APP
+    problem = prepare_client();
+    if (problem) return decline(problem);
+#endif
     return handoff();
 }

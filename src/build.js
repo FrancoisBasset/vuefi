@@ -86,12 +86,15 @@ async function workspace(task) {
 
 // Reuse one decoder across the entry point and companion applications.
 // Syntax-only projects never start a native toolchain during a check.
-export async function check(project, { onStage = () => {} } = {}) {
+export async function check(project, { onStage = () => {}, acerApp = false } = {}) {
+  const extra = await companions(project)
+  if (acerApp && extra.length)
+    throw new Error('Build the Acer application as a single project without apps/.')
   const sources = new Set(),
     checks = []
-  for (const dir of [project, ...(await companions(project)).map((app) => app.dir)]) {
+  for (const dir of [project, ...extra.map((app) => app.dir)]) {
     onStage('Checking components')
-    const program = compile(dir, { check: true, prefix: path.relative(project, dir) })
+    const program = compile(dir, { check: true, acerApp, prefix: path.relative(project, dir) })
     for (const file of program.files) sources.add(file)
     checks.push(...program.checks)
   }
@@ -131,10 +134,10 @@ async function verifyOriginals(job, checks, onStage, input) {
   await checkDirect(checks, data, input)
 }
 
-async function linkProject(project, { preview = false, onStage, storage, previewCache, prefix }) {
+async function linkProject(project, { preview = false, onStage, storage, previewCache, prefix, acerApp }) {
   const mediaCache = previewCache?.media
   onStage('Compiling components')
-  const program = compile(project, { mediaCache, editable: !!previewCache, prefix })
+  const program = compile(project, { mediaCache, editable: !!previewCache, prefix, acerApp })
   return workspace(async (job) => {
     const { cwd } = job
     const notices = await Promise.all(
@@ -264,7 +267,7 @@ async function targetBuild(
         '/out:app.efi',
         'app.o'
       ]
-  if (program.network && !preview) {
+  if (program.network && !preview && !program.acerApp) {
     onStage('Compiling Ethernet, IPv4 and IPv6')
     const lwip = path.join(runtime, 'vendor', 'lwip')
     const port = path.join(runtime, 'net', 'port')
@@ -290,11 +293,11 @@ async function targetBuild(
       opts
     )
     link.push('stack.o')
-    if (program.tls) {
-      onStage('Compiling HTTPS and trusted certificates')
-      const { buildTls } = await import('./tls.js')
-      link.push(...(await buildTls({ runtime, tools, machine, opts, native, anchors: program.anchors })))
-    }
+  }
+  if (!preview && program.tls) {
+    onStage('Compiling HTTPS and trusted certificates')
+    const { buildTls } = await import('./tls.js')
+    link.push(...(await buildTls({ runtime, tools, machine, opts, native, anchors: program.anchors })))
   }
   if (styles?.length) link.push('values.o')
   if (program.movies) link.push('avc.o')
@@ -316,6 +319,7 @@ async function targetBuild(
     networkAdapter: program.networkAdapter,
     intel9560: program.intel9560,
     acer9560: program.acer9560,
+    acerApp: program.acerApp,
     audio: program.audio,
     ranges,
     external
@@ -377,14 +381,20 @@ export async function build(
     iso = true,
     onStage = () => {},
     include = [],
+    acerApp = false,
     mediaStorage,
     previewCache
   } = {}
 ) {
   if (mediaStorage !== undefined && !['auto', 'embedded', 'external'].includes(mediaStorage))
     throw new Error('Choose --media-storage auto, embedded or external.')
+  if (acerApp && (preview || include.length || (await companions(project)).length))
+    throw new Error(
+      'Build the Acer application as a single EFI project without apps/. Use the regular target for preview.'
+    )
   const { external, ...main } = await linkProject(project, {
     preview,
+    acerApp,
     onStage,
     storage: mediaStorage,
     previewCache: preview ? previewCache : undefined
@@ -418,35 +428,40 @@ export async function build(
           main.networkAdapter && main.networkAdapter !== networkAdapter ? 'both' : networkAdapter
       children.push({ name: name + '.efi', data })
     }
-    if (main.intel9560 || main.acer9560) {
+    if (main.intel9560 || main.acer9560 || main.acerApp) {
       const names = new Set(children.map((app) => app.name.toUpperCase()))
       if (main.intel9560 && names.has('IWM9560.EFI'))
         throw new Error('The intel9560 driver reserves the companion name IWM9560.')
       if (main.acer9560 && names.has('ACER9560.EFI'))
         throw new Error('The PH317-52 station reserves the companion name ACER9560.')
       onStage(
-        main.acer9560 ? 'Building Wi-Fi station for Acer PH317-52' : 'Building Intel Wireless-AC 9560 driver'
+        main.acer9560 || main.acerApp
+          ? 'Building Wi-Fi station for Acer PH317-52'
+          : 'Building Intel Wireless-AC 9560 driver'
       )
       const { intelFiles, acerFiles } = await import('./intel9560.js')
-      const files = main.acer9560
-        ? await acerFiles(toolchain(), main.intel9560)
-        : await intelFiles(toolchain())
+      const files =
+        main.acer9560 || main.acerApp
+          ? await acerFiles(toolchain(), { includeDriver: main.intel9560, application: main.acerApp })
+          : await intelFiles(toolchain())
       for (const file of files) {
         if (file.name.endsWith('.EFI')) inspectEFI(file.data, file.name === 'IWM9560.EFI' ? 11 : 10)
         if (external.has(file.name)) throw new Error('Conflicting Wi-Fi attachment named ' + file.name)
         external.set(file.name, file)
       }
     }
+    const outputRoot = main.acerApp ? 'acer-app/' : ''
     let image
     if (iso) {
       onStage('Building hybrid UEFI ISO')
       image = planISO(main.data, [...children, ...external.values()])
     }
-    for (const { name, data } of external.values()) assets.push(await save(project, 'EFI/' + name, data))
-    for (const { name, data } of children) outputs.push(await save(project, 'EFI/' + name, data))
-    main.output = await save(project, 'EFI/BOOT/BOOTX64.EFI', main.data)
+    for (const { name, data } of external.values())
+      assets.push(await save(project, outputRoot + 'EFI/' + name, data))
+    for (const { name, data } of children) outputs.push(await save(project, outputRoot + 'EFI/' + name, data))
+    main.output = await save(project, outputRoot + 'EFI/BOOT/BOOTX64.EFI', main.data)
     if (image) {
-      main.iso = await save(project, 'vuefi.iso', image)
+      main.iso = await save(project, outputRoot + 'vuefi.iso', image)
       main.isoBytes = image.length
     }
   }

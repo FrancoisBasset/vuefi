@@ -103,6 +103,9 @@ static void dhcp_reply(const u8 *frame, unsigned length, int secure) {
     memcpy(bootp + 236, options, sizeof options);
     receive_ethernet(reply, sizeof reply, secure, ++peer.packet_number, 0, secure ? 0xa43 : 3);
 }
+#ifdef IWM_APP
+#include "station-wire.h"
+#endif
 static void peer_frame(const u8 *frame, unsigned length, int protected) {
     HW_CHECK(length >= 14 && length <= 1514 && chip.assoc);
     if (length < 14 || length > 1514) return;
@@ -115,9 +118,15 @@ static void peer_frame(const u8 *frame, unsigned length, int protected) {
     }
     HW_CHECK(g_authorized && mode.present && protected == !memcmp(chip.bssid, sample_ap, 6));
     if (protected) HW_CHECK(peer.stage == 4 && chip.keys >= 2);
+#ifdef IWM_APP
+    if (wire_enabled) return wire_send(frame, length);
+#endif
     dhcp_reply(frame, length, protected);
 }
 static void peer_poll(void) {
+#ifdef IWM_APP
+    if (wire_enabled) wire_poll();
+#endif
     if (chip.assoc != peer.joins) {
         peer.joins = chip.assoc;
         peer.stage = 0;

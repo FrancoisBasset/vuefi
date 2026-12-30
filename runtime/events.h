@@ -893,6 +893,10 @@ static void redraw(void) {
 static void start_app(void) {
 #if USE_NETWORK
     network_init();
+#if NET_ACER_APP
+    // The station waited for a lease. Make it visible to setup/onMounted.
+    network_update(0);
+#endif
 #endif
     app_init();
 #if HAS_MOUNT

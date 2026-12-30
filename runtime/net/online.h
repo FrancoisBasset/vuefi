@@ -54,7 +54,11 @@ static void clear_address(void) {
 static void network_disconnect(void) {
     if (net.connected || net.connecting) net.pending |= NET_DISCONNECTED;
 #ifndef PREVIEW
-#if NET_USB
+#if NET_ACER_APP
+    // Release application channels, never tear down the station's IP lease.
+    for (int i = 0; i < VF_CHANNELS; ++i)
+        vf_socket_stop(i);
+#elif NET_USB
     adapter_close();
 #else
     vf_net_stop();
@@ -79,7 +83,7 @@ static void network_failed(Text error) {
     if (radio.manual || radio.rejected) net.needs_action = 1;
 #endif
     network_disconnect();
-#ifndef PREVIEW
+#if !defined(PREVIEW) && !NET_ACER_APP
     adapter_close();
 #endif
     net.pending |= NET_ERROR;
@@ -131,6 +135,9 @@ static void network_init(void) {
 #ifdef PREVIEW
     net.available = NET_ENABLED;
     net.interface_name = L"preview";
+#elif NET_ACER_APP
+    net.available = 1;
+    net.interface_name = L"wifi";
 #elif NET_USB
     net.available = 0;
     net.interface_name = L"usb";
@@ -172,6 +179,12 @@ static int network_update(int ms) {
     }
     if (net.connected) return 0;
     net.opening = 0;
+#else
+#if NET_ACER_APP
+    if (net.opening) {
+        net.opening = 0;
+        net.check = 0;
+    }
 #else
     vf_net_tick(net.now);
     if (net.opening) {
@@ -242,6 +255,7 @@ static int network_update(int ms) {
         }
         return 0;
     }
+#endif
     net.check -= ms;
     if (net.check > 0) return 0;
     net.check = net.connected ? 500 : 100;
@@ -249,7 +263,9 @@ static int network_update(int ms) {
     int assigned = vf_net_address(&address);
     // Give DHCP a chance before using an IPv6-only route. Routers often
     // advertise their prefix while conflict detection is still running.
-    if (!assigned || (!address.ip[0] && net.connecting && net.elapsed < min_i(12000, NET_TIMEOUT - 100))) {
+    int wait_ipv4 =
+        !NET_ACER_APP && !address.ip[0] && net.connecting && net.elapsed < min_i(12000, NET_TIMEOUT - 100);
+    if (!assigned || wait_ipv4) {
         if (net.connected || net.elapsed >= NET_TIMEOUT) {
             network_failed(net.connected ? L"Address expired" : L"Address configuration timed out");
             return 1;

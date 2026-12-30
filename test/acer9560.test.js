@@ -17,7 +17,7 @@ const exec = promisify(execFile)
 test('PH317-52 · ACPI guards and recorded transitions', { skip: !native }, async (t) => {
   const dir = await scratch(t)
   const { cc, env } = toolchain()
-  for (const part of ['qualify', 'pci', 'measure', 'handoff']) {
+  for (const part of ['qualify', 'pci', 'measure', 'handoff', 'app']) {
     await t.test(part, async () => {
       const exe = path.join(dir, part)
       await exec(
@@ -226,4 +226,102 @@ test('PH317-52 · add the station to an existing Intel Wi-Fi project without dup
   }
   assert.ok(image.includes(microcode))
   assert.equal(image.indexOf(microcode), image.lastIndexOf(microcode))
+})
+
+test('PH317-52 · ACPI app is explicit and rejects unavailable firmware APIs at check time', async (t) => {
+  const dir = await scratch(t)
+  const app = path.join(dir, 'App.vue')
+  const config = path.join(dir, 'vuefi.config.json')
+  const cli = (...args) => exec(process.execPath, [path.join(root, 'bin/vuefi.js'), ...args], { cwd: dir })
+  const base = '<script setup>const link = useNetwork()</script><template><main>{{ link.ip }}'
+  const source = (part = '') => base + part + '</main></template>'
+  for (const [part, error] of [
+    ['{{ link.ssid }}', /F2, F3 or F5/],
+    ['{{ uefi.memory }}', /memory map/],
+    ['{{ uefi.audioAvailable }}', /Audio devices/],
+    ['<button @click="uefi.launchWifiStation(\'acer9560\')">Launch</button>', /File access/],
+    ['<button @click="uefi.setPointerSpeed(100, 100)">Pointer</button>', /internal keyboard/],
+    ['<button @click="link.disconnect()">Disconnect</button>', /F4/]
+  ]) {
+    await fs.writeFile(app, source(part))
+    assert.throws(() => compile(dir, { acerApp: true, check: true }), error)
+    assert.equal(compile(dir, { check: true }).acerApp, false)
+  }
+  await fs.writeFile(app, '<template><p>No network</p></template>')
+  await assert.rejects(
+    cli('check', '--network', 'acer9560'),
+    (e) => e.code === 1 && /useNetwork/.test(e.stdout + e.stderr)
+  )
+  await fs.writeFile(app, source())
+  for (const network of [
+    { preferredInterface: 'usb' },
+    { enabled: false },
+    { autoConnect: false },
+    { dns: '10.0.2.3' },
+    { preferredInterface: 'wifi', driver: 'intel9560' },
+    { wifi: { ssid: 'sample', security: 'open', hidden: true } },
+    { wifi: { ssid: 'sample', security: 'wpa3', password: '${WIFI_PASSWORD}' } }
+  ]) {
+    await fs.writeFile(config, JSON.stringify({ network }))
+    assert.throws(() => compile(dir, { acerApp: true, check: true }), /acer9560|Acer station/)
+  }
+  await fs.writeFile(config, '{}')
+  const result = await cli('check', '--network', 'acer9560')
+  assert.match(result.stdout, /Checked/)
+  await assert.rejects(build(dir, { preview: true, acerApp: true }), /regular target/)
+  await fs.mkdir(path.join(dir, 'apps', 'extra'), { recursive: true })
+  await assert.rejects(build(dir, { acerApp: true }), /without apps/)
+  await assert.rejects(cli('check', '--network', 'acer9560'), (e) => /without apps/.test(e.stdout + e.stderr))
+})
+
+test('PH317-52 · native session build keeps credentials out and ships a reproducible child', async (t) => {
+  const dir = await scratch(
+    t,
+    '<script setup>const link=useNetwork()</script><template><div>{{ link.interface }} {{ link.ip }} {{ uefi.clock }}</div></template>'
+  )
+  const marker = 'private-marker-never-in-boot-media'
+  await fs.writeFile(path.join(dir, '.env'), 'WIFI_PASSWORD=' + marker)
+  await fs.mkdir(path.join(dir, '.vuefi'))
+  await fs.writeFile(path.join(dir, '.vuefi/WIFI.CFG'), marker)
+  await fs.mkdir(path.join(dir, 'dist'))
+  await fs.writeFile(path.join(dir, 'dist/vuefi.iso'), 'previous build')
+  const { stdout } = await exec(
+    process.execPath,
+    [path.join(root, 'bin/vuefi.js'), 'build', '--network', 'acer9560'],
+    { cwd: dir }
+  )
+  assert.match(stdout, /PH317-52.*F5/)
+  assert.equal(await fs.readFile(path.join(dir, 'dist/vuefi.iso'), 'utf8'), 'previous build')
+  const out = path.join(dir, 'dist/acer-app')
+  const read = (name) => fs.readFile(path.join(out, 'EFI', name))
+  const names = ['BOOT/BOOTX64.EFI', 'VNET9560.EFI', 'IWM9.UC', 'IWMSRC.TGZ', 'IWMINFO.TXT', 'INTEL.TXT']
+  const iso = await fs.readFile(path.join(out, 'vuefi.iso'))
+  assert.deepEqual(
+    (await fs.readdir(path.join(out, 'EFI'), { recursive: true })).map((x) => x.replaceAll('\\', '/')).sort(),
+    ['BOOT', ...names].sort()
+  )
+  for (const file of names) assert.ok(iso.includes(await read(file)), file)
+  const parent = await read(names[0]),
+    child = await read(names[1])
+  assert.ok(inspectEFI(parent).entry && inspectEFI(child).entry)
+  assert.ok(parent.includes(Buffer.from('\\EFI\\VNET9560.EFI', 'utf16le')))
+  for (const text of [marker, 'test-token!', 'Test TCG', 'Aurora', '192.0.2.42'])
+    for (const encoding of ['utf8', 'utf16le']) assert.ok(!iso.includes(Buffer.from(text, encoding)), text)
+  assert.deepEqual(await read('IWM9.UC'), await fs.readFile(firmware))
+  const manifest = (await fs.readFile(path.join(root, 'drivers/iwm9560/acer/sources.list'), 'utf8'))
+    .trim()
+    .split(/\r?\n/)
+  const atlas = await stationAtlas()
+  const extract = path.join(dir, 'source')
+  await verifySources(
+    await read('IWMSRC.TGZ'),
+    manifest,
+    new Map([
+      ['drivers/iwm9560/acer/generated/atlas.h', atlas],
+      ['INTER.TXT', await fs.readFile(createRequire(import.meta.url).resolve('@fontsource/inter/LICENSE'))]
+    ]),
+    extract
+  )
+  const rebuild = await import(pathToFileURL(path.join(extract, 'drivers/iwm9560/build.mjs')))
+  assert.ok(child.equals(await rebuild.buildStation(toolchain(), atlas, { application: true })))
 })

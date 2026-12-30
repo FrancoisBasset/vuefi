@@ -104,10 +104,40 @@ export function validateNetwork(config) {
   }
   return n
 }
+// A separate boot target, never enabled by an SSID or by host detection.
+// A filesystem, firmware device or second supplicant cannot outlive the
+// handoff. Fail at check time rather than producing a partially working app.
+function checkSession(build, n) {
+  if (!build.features.has('NETWORK'))
+    configError('The Acer application target needs fetch(), a remote image or useNetwork().')
+  if (
+    n.driver ||
+    n.enabled === false ||
+    n.autoConnect === false ||
+    ['usb', 'ethernet'].includes(n.preferredInterface)
+  )
+    configError('For --network acer9560 use auto or wifi, automatic connection and no other driver.')
+  if (n.dhcp === false || n.dns || n.wifi?.hidden || n.wifi?.security === 'wpa3')
+    configError('The Acer station needs automatic IP and DNS and a visible WPA2 or open network.')
+  const features = {
+    WIFI: 'Use F2, F3 or F5 in the station to manage Wi-Fi connections.',
+    DEVICES: 'Firmware device inventory requires boot services.',
+    AUDIO: 'Audio devices require boot services.',
+    MEDIA: 'Media players require boot services.',
+    DOWNLOAD: 'File downloads require a writable firmware volume.',
+    STORAGE: 'File access and launching another EFI require boot services.',
+    MEMORY: 'The firmware memory map is unavailable after handoff.',
+    REPORT: 'Hardware reports require boot services.',
+    STREAM: 'External streams require boot services.'
+  }
+  for (const [feature, reason] of Object.entries(features))
+    if (build.features.has(feature)) configError('Unsupported in the Acer ACPI application. ' + reason)
+}
 export function networkConfig(build) {
   const { config, file } = readConfig(build.root)
   if (file) build.dependencies.add(file)
   const n = validateNetwork(config)
+  if (build.acerApp) checkSession(build, n)
   if ('ca' in n) {
     const bundle = readAuthorities(build.root, n.ca)
     build.dependencies.add(bundle.path)
@@ -123,7 +153,8 @@ export function networkConfig(build) {
     RETRY: n.autoReconnect !== false,
     TIMEOUT: n.timeout ?? 30000,
     DHCP: n.dhcp !== false,
-    WIFI: build.features.has('WIFI') || !!n.wifi || n.preferredInterface === 'wifi',
+    ACER_APP: build.acerApp,
+    WIFI: !build.acerApp && (build.features.has('WIFI') || !!n.wifi || n.preferredInterface === 'wifi'),
     PREFER_WIFI: n.preferredInterface === 'wifi',
     ETHERNET_ONLY: n.preferredInterface === 'ethernet' || build.usbNetwork,
     USB: build.usbNetwork,
@@ -188,6 +219,8 @@ export function networkField(ctx, n, key) {
   )
 }
 export function networkAction(ctx, n, key) {
+  if (ctx.build.acerApp && (key === 'disconnect' || key === 'reconnect'))
+    ctx.source.fail(n, 'In the Acer ACPI application, use F4 to leave or change the Wi-Fi network.')
   if (key === 'scan' && !n.arguments.length) {
     ctx.build.features.add('WIFI')
     return 'network_scan();'

@@ -40,7 +40,7 @@ test('PH317-52 · real OVMF handoff, keyboard, simulated Intel/AP, network and s
   await boot('folder', 'ports', path.join(dir, 'disk'), 'PCI')
   const prod = await buildAcerStation(dir)
   for (const medium of ['cdrom', 'usb']) await boot(medium, 'reject', prod.iso)
-  const model = await buildStation(toolchain(), await stationAtlas(), true)
+  const model = await buildStation(toolchain(), await stationAtlas(), { fixture: true })
   assert.ok(inspectEFI(model).entry && model.includes(Buffer.from('Test TCG', 'utf16le')))
   const blob = await fs.readFile(firmware)
   const iso = path.join(dir, 'controller.iso')

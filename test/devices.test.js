@@ -180,6 +180,7 @@ test('only the exact PH317-52 board, BIOS and PCI function suggest the standalon
   for (const [field, value] of Object.entries(board)) await put(dmi, field, value)
   await put(dmi, 'product_serial', 'private-serial')
   const result = await hint()
+  assert.match(result, /vuefi build --network acer9560/)
   assert.match(result, /vuefi network --acer9560/)
   assert.match(result, /vuefi new station --network acer9560/)
   assert.match(result, /ends boot services/)

@@ -1,9 +1,13 @@
 #pragma once
 #include "stack.h"
 #include "../codec.h"
+#if !NET_ACER_APP
 #include "discovery.h"
 
 #include "../uefi/snp.h"
+#else
+#include "../afterboot/channel.h"
+#endif
 
 static int cpu_random(void) {
     u32 a = 1, b, c, d;
@@ -13,8 +17,10 @@ static int cpu_random(void) {
 
 // Secure consumers must propagate a failure. Never seed TLS from the clock.
 int vf_entropy(unsigned char *out, usize len) {
+#if !NET_ACER_APP
     RandomProtocol *rng = protocol(0, &random_id);
     if (rng && rng->fill && !rng->fill(rng, 0, len, out)) return 1;
+#endif
     if (!cpu_random()) return 0;
     while (len) {
         u64 v;
@@ -29,6 +35,7 @@ int vf_entropy(unsigned char *out, usize len) {
     }
     return 1;
 }
+#if !NET_ACER_APP
 unsigned vf_net_random(void) {
     u32 v;
     // lwIP identifiers and ephemeral ports also work on legacy firmware.
@@ -214,4 +221,5 @@ static int adapter_poll(int budget) {
     }
     return budget;
 }
+#endif
 #endif

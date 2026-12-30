@@ -54,8 +54,8 @@ jobs:
       - run: node bin/vuefi.js doctor
       - run: npm run test:uefi
       - run: npm run test:network
-      - name: Test the standalone Acer station with an isolated QEMU controller
-        run: node test/acer9560.qemu.js
+      - name: Test the Acer station and post-ACPI application with a simulated radio
+        run: node test/acer9560.qemu.js && node test/acer-app.qemu.js
         env:
           VUEFI_PYTHON: /usr/bin/python3
       - name: Build the standalone station without a Wi-Fi profile

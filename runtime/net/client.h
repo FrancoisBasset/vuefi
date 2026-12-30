@@ -315,7 +315,7 @@ static void web_poll(int ms) {
 #endif
         if (web_terminal(r)) web_close(r);
     }
-#if !defined(PREVIEW) && !NET_USB
+#if !defined(PREVIEW) && !NET_USB && !NET_ACER_APP
     // Send, then drain immediately. Firmware may also poll this SNP while
     // we wait for the next UI timer. This is especially important for ARP.
     if (net.connected && adapter.sent && adapter_poll(96) < 0)

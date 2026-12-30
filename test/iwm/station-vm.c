@@ -27,6 +27,9 @@ static Text check_board(void) {
     __asm__ volatile("cpuid" : "=a"(a), "=b"(b), "=c"(c), "=d"(d) : "a"(0x40000000u), "c"(0));
     if (b != 0x54474354 || c != 0x43544743 || d != 0x47435447) return L"TCG requis";
     __asm__ volatile("inb $0xe9, %0" : "=a"(scenario));
+#ifdef IWM_APP
+    wire_enabled = scenario == 0xb7;
+#endif
     hardware.bar = MOCK_BAR;
     model_init(hardware.dma);
     chip.phy_groups = 1;

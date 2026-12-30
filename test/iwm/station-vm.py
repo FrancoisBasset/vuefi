@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Boot UEFI media in a disposable VM with no network backend or passthrough."""
+"""Boot disposable UEFI media. Only the app test adds a NIC for loopback HTTPS."""
 
 import json
 import os
@@ -16,7 +16,7 @@ from PIL import Image
 medium, mode, image = sys.argv[1:4]
 assert mode in (
     "ports", "reject", "manual", "profile", "typed", "cancel", "invalid", "launcher",
-    "child", "blocked", "vtd", "active", "badcal", "nomaster", "retry",
+    "child", "blocked", "vtd", "active", "badcal", "nomaster", "retry", "app",
 )
 assert medium in ("folder", "usb", "cdrom")
 rom = os.environ.get("VUEFI_OVMF", "/usr/share/edk2/x64/OVMF.4m.fd")
@@ -103,6 +103,41 @@ def enter_secret(wrong=False):
     return field(masked)
 
 
+def vue_screen(name, color):
+    end = time.monotonic() + 24
+    while time.monotonic() < end:
+        frame = shot("")
+        if "!" in log.read_text() or count(frame, (182, 32, 98)) > 500:
+            break
+        if count(frame, color) > 1024:
+            shot(name)
+            return
+        time.sleep(0.25)
+    shot("failed-" + name)
+    raise AssertionError(name + " " + log.read_text()[:100])
+
+
+def connected_app():
+    vue_screen("https-png", (18, 239, 183))
+    assert log.read_text() == "SAJI"
+    keys("shift-1", "shift-5", "shift-0", "ret")
+    end = time.monotonic() + 15
+    while not Path("pending").exists():
+        if time.monotonic() > end:
+            shot("post-missing")
+            raise AssertionError("POST did not reach the server")
+        time.sleep(0.1)
+    keys("f4")
+    log_wait("rescan", "ISL")
+    keys("down", "ret")
+    log_wait("open", "LP")
+    keys("ret")
+    vue_screen("cancelled", (33, 183, 253))
+    keys("f2", "ctrl-a", "4", "2", "ret")
+    vue_screen("resumed", (249, 204, 51))
+    power_off()
+
+
 def power_off():
     keys("f10")
     assert p.wait(timeout=12) == 0
@@ -138,7 +173,7 @@ def session():
         keys("f3", "shift-a", "u", "r", "o", "r", "a", "ret")
         keys("t", "e", "s", "t", "minus", "t", "o", "k", "e", "n", "shift-1", "ret")
     else:
-        keys("f5" if mode == "profile" else "f2")
+        keys("f5" if mode in ("profile", "app") else "f2")
     screen_wait("confirm", lambda f: 5000 < count(f, panel) < count(menu, panel) // 2)
     if mode == "cancel":
         keys("esc")
@@ -177,6 +212,8 @@ def session():
         if mode == "retry":
             # Two different passwords with the same length must look identical.
             assert masked == wrong
+    if mode == "app":
+        return connected_app()
     log_wait("dhcp", "JI")
     if mode == "manual":
         keys("f4")
@@ -213,9 +250,15 @@ with tempfile.TemporaryDirectory() as tmp:
         ]
     readback = {
         "blocked": 0xb1, "vtd": 0xb2, "active": 0xb3, "badcal": 0xb4,
-        "nomaster": 0xb5, "ports": 0xb6,
+        "nomaster": 0xb5, "ports": 0xb6, "app": 0xb7,
     }.get(mode, 0xe9)
     devices = []
+    if mode == "app":
+        devices = [
+            "-netdev", "user,id=wire", "-device",
+            "virtio-net-pci,netdev=wire,disable-modern=on,disable-legacy=off,addr=05.0,"
+            "mac=02:24:43:65:66:10,romfile=,rx_queue_size=256,tx_queue_size=256",
+        ]
     if mode == "ports":
         # A separate, disconnected PCI endpoint at the exact bus/device/function.
         # No option ROM, network backend, radio or host PCI device.
@@ -239,7 +282,7 @@ with tempfile.TemporaryDirectory() as tmp:
     )
     try:
         signal.signal(signal.SIGALRM, on_timeout)
-        signal.alarm(80)
+        signal.alarm(105 if mode == "app" else 80)
         session()
         print(medium, mode, "ok", log.read_text()[:70], flush=True)
     finally:

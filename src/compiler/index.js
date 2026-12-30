@@ -51,7 +51,10 @@ function textCapacity(build, entry) {
   }
   return (limit + 4) & ~3
 }
-export function compile(project, { check = false, mediaCache, editable = false, prefix = '' } = {}) {
+export function compile(
+  project,
+  { check = false, mediaCache, editable = false, prefix = '', acerApp = false } = {}
+) {
   let root
   try {
     root = fs.realpathSync(project)
@@ -69,6 +72,7 @@ export function compile(project, { check = false, mediaCache, editable = false, 
   let counter = 0
   const build = {
     root,
+    acerApp,
     sourceName: (file) => path.join(prefix, path.relative(root, file)),
     id: (prefix) => prefix + ++counter,
     globals: [],
@@ -149,7 +153,7 @@ export function compile(project, { check = false, mediaCache, editable = false, 
   if (remotePictures) {
     build.features.add('REMOTE')
     build.features.add('ANIMATION')
-    build.features.add('VOLUMES')
+    if (!acerApp) build.features.add('VOLUMES')
   }
   if (build.features.has('REMOTE')) {
     build.features.add('NETWORK')
@@ -397,6 +401,7 @@ export function compile(project, { check = false, mediaCache, editable = false, 
     network: build.features.has('NETWORK'),
     intel9560: !!build.intel9560,
     acer9560: !!build.acer9560,
+    acerApp,
     networkAdapter: build.features.has('NETWORK') ? (build.usbNetwork ? 'usb' : 'virtio') : null,
     audio: build.features.has('AUDIO'),
     stream: build.features.has('STREAM'),

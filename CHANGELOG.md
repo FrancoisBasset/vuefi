@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.90.0 · Applications connectées après ACPI sur Acer PH317-52
+
+- `vuefi build --network acer9560` compile une [application VueFI avec la station ACPI](docs/acer9560.md) pour le PH317-52, BIOS Insyde V1.26. Les fichiers de démarrage et l’ISO sont dans `dist/acer-app/`. La cible standard et le lanceur de station restent disponibles.
+- Le composant réutilise la connexion IP, le DNS et les sockets de la station pour `fetch` et les images distantes. Le clavier intégré permet de changer de réseau avec F4 et d’éteindre le PC avec F10. Le profil privé reste hors des images.
+- `vuefi check --network acer9560` signale les incompatibilités avant le démarrage. Les tests sous OVMF utilisent une radio simulée et vérifient HTTPS, les images et la reprise après déconnexion. Sur le PC physique, seule l’obtention d’une adresse IP par la station est confirmée à ce stade.
+
 ## 0.89.0 · Station Wi-Fi autonome sur Acer Predator PH317-52
 
 - La [station ACPI](docs/acer9560.md) pour Intel Wireless-AC 9560 a obtenu une adresse IP sur un PH317-52 avec BIOS Insyde V1.26. Elle démarre sans système d’exploitation. L’accès à Internet et les autres configurations matérielles restent à vérifier.

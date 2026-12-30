@@ -12,6 +12,8 @@ drivers/iwm9560/acer/station.c
 drivers/iwm9560/acer/station.h
 drivers/iwm9560/acer/view.h
 runtime/efi.h
+runtime/uefi/session.h
+drivers/iwm9560/acer/application.h
 runtime/net/decode.h
 runtime/net/libc.h
 runtime/net/port/arch/cc.h

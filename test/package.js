@@ -153,6 +153,12 @@ try {
     'runtime/net/intel9560.h',
     'drivers/iwm9560/port/pci.c',
     'drivers/iwm9560/acer/entry.c',
+    'drivers/iwm9560/acer/application.h',
+    'runtime/uefi/session.h',
+    'runtime/afterboot/platform.h',
+    'runtime/afterboot/channel.h',
+    'runtime/afterboot/arena.h',
+    'runtime/afterboot/time.h',
     'drivers/iwm9560/acer/sources.list',
     'tools/acer9560/App.vue',
     'tools/acer9560/target.h',
@@ -211,6 +217,18 @@ try {
   inspectEFI(web)
   assert.ok(web.includes('Mbed TLS files'))
   console.log('✓ Installed CLI compiled HTTPS and its trust store offline')
+  const acpi = path.join(weather, 'dist/acer-app')
+  await npm(weather, 'exec', '--offline', '--', 'vuefi', 'check', '--network', 'acer9560')
+  await npm(weather, 'exec', '--offline', '--', 'vuefi', 'build', '--network', 'acer9560')
+  const client = await fs.readFile(path.join(acpi, 'EFI/BOOT/BOOTX64.EFI'))
+  const companion = await fs.readFile(path.join(acpi, 'EFI/VNET9560.EFI'))
+  const iso = await fs.readFile(path.join(acpi, 'vuefi.iso'))
+  inspectEFI(client)
+  inspectEFI(companion)
+  assert.ok(client.includes('Mbed TLS files') && iso.includes(client) && iso.includes(companion))
+  assert.ok(web.equals(await fs.readFile(path.join(weather, 'dist/EFI/BOOT/BOOTX64.EFI'))))
+  assert.ok(![...paths].some((file) => file.includes('station-wire') || file.startsWith('test/iwm/')))
+  console.log('✓ Packaged CLI built the connected PH317-52 target beside the original application')
   await npm(cwd, 'exec', '--offline', '--', 'vuefi', 'new', 'orbit', '-t', 'dashboard', '-y')
   const child = path.join(cwd, 'orbit')
   await checkDev(child)

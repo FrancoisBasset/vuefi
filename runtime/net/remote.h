@@ -1,4 +1,7 @@
 #pragma once
+#ifndef PREVIEW
+#include "../buffers.h"
+#endif
 // Each mounted URL shares one request and a set of independently evictable
 // pages. Decoders never pump the network recursively. On a miss they return
 // to the event loop and retry from a safe boundary once the page arrives.
@@ -35,7 +38,7 @@ static int cache_lookup(NetSource *s, u64 offset) {
 }
 static void cache_free(int i) {
 #ifndef PREVIEW
-    if (cache_pages[i].bytes) bs->free(cache_pages[i].bytes);
+    if (cache_pages[i].bytes) buffer_free(cache_pages[i].bytes);
     cache_pages[i].bytes = 0;
 #endif
     cache_pages[i].owner = 0;
@@ -54,7 +57,7 @@ static int cache_store(NetSource *s, u64 offset, const u8 *data, u32 count) {
 #ifndef PREVIEW
     if (!cache_pages[page].bytes) {
         void *block = 0;
-        if (bs->alloc(2, REMOTE_PAGE, &block)) return 0;
+        if (buffer_alloc(REMOTE_PAGE, &block)) return 0;
         cache_pages[page].bytes = block;
     }
 #endif

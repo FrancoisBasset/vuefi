@@ -1,5 +1,7 @@
 # Connecter son application
 
+Pour un Acer Predator PH317-52 avec BIOS Insyde V1.26 et Intel 9560, consultez le [guide du mode ACPI](acer9560.md). La commande `vuefi build --network acer9560` produit une ISO indépendante pour exécuter le composant sur la connexion de la station Wi-Fi.
+
 ## Une première adresse
 
 ```sh

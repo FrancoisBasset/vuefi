@@ -19,6 +19,38 @@ static void set_clock(int year, int month, int day, int hour, int minute, int se
 #include "preview.h"
 #else
 #include "efi.h"
+static int translate(Key key) {
+    switch (key.scan) {
+    case 1:
+        return KEY_UP;
+    case 2:
+        return KEY_DOWN;
+    case 3:
+        return KEY_RIGHT;
+    case 4:
+        return KEY_LEFT;
+    case 5:
+        return KEY_HOME;
+    case 6:
+        return KEY_END;
+    case 7:
+        return KEY_INSERT;
+    case 8:
+        return KEY_DELETE;
+    case 9:
+        return 65541;
+    case 10:
+        return 65542;
+    case 23:
+        return KEY_ESCAPE;
+    default:
+        if (key.scan >= 11 && key.scan <= 22) return KEY_F1 + key.scan - 11;
+        return key.character == 27 ? KEY_ESCAPE : key.character;
+    }
+}
+#if NET_ACER_APP
+#include "afterboot/platform.h"
+#else
 #include "pointer.h"
 #if USE_DEVICES
 #include "devices.h"
@@ -110,35 +142,6 @@ static int conventional_memory(void) {
     }
     bs->free(buffer);
     return result;
-}
-static int translate(Key key) {
-    switch (key.scan) {
-    case 1:
-        return KEY_UP;
-    case 2:
-        return KEY_DOWN;
-    case 3:
-        return KEY_RIGHT;
-    case 4:
-        return KEY_LEFT;
-    case 5:
-        return KEY_HOME;
-    case 6:
-        return KEY_END;
-    case 7:
-        return KEY_INSERT;
-    case 8:
-        return KEY_DELETE;
-    case 9:
-        return 65541;
-    case 10:
-        return 65542;
-    case 23:
-        return KEY_ESCAPE;
-    default:
-        if (key.scan >= 11 && key.scan <= 22) return KEY_F1 + key.scan - 11;
-        return key.character == 27 ? KEY_ESCAPE : key.character;
-    }
 }
 #include "cursor.h"
 static Status run(void) {
@@ -348,4 +351,5 @@ Status efi_main(Handle handle, System *system) {
     }
     return result;
 }
+#endif
 #endif

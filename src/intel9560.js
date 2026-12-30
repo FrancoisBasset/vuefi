@@ -1,5 +1,5 @@
 // The application and the optional driver are separate UEFI images. Only
-// public UEFI headers are shared. Never collect files from the user's project.
+// interface declarations are shared. Never collect files from the user's project.
 import { createHash } from 'node:crypto'
 import fs from 'node:fs/promises'
 import { gzipSync } from 'node:zlib'
@@ -86,7 +86,7 @@ export async function stationAtlas() {
   )
 }
 
-export async function acerFiles(tools, includeDriver = false) {
+export async function acerFiles(tools, { includeDriver = false, application = false } = {}) {
   const atlas = await stationAtlas()
   const manifest = (await read(folder + 'acer/sources.list')).toString('utf8').trim().split(/\r?\n/)
   const { createRequire } = await import('node:module')
@@ -101,5 +101,6 @@ export async function acerFiles(tools, includeDriver = false) {
   )
   // Both entry points share one copy of the complete sources and firmware.
   if (includeDriver) assets.unshift({ name: 'IWM9560.EFI', data: await buildDriver(tools) })
-  return [{ name: 'ACER9560.EFI', data: await buildStation(tools, atlas) }, ...assets]
+  const name = application ? 'VNET9560.EFI' : 'ACER9560.EFI'
+  return [{ name, data: await buildStation(tools, atlas, { application }) }, ...assets]
 }

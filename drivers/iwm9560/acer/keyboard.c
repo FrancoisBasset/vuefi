@@ -22,10 +22,14 @@ static const char azerty_shift[128] = {[2] = '1', '2',        '3', '4', '5',    
                                        [43] = 1,  [50] = '?', '.', '/', 1,        [86] = '>'};
 static const char altgr[128] = {[3] = '~', '#', '{', '[', '|', 96, '\\', '^', '@', ']', '}', [27] = 1};
 
-int translate_key(int code, int fr) {
-    static int extended, shifts, alt, skip, held;
+// Preserve modifier state across the transition from the station to the app.
+// Only the application receives extended editing keys and modifier bits.
+static int shifts, alt, ctrl;
+enum { EDIT_SCAN = 512 };
+static int decode_key(int code, int fr, int app) {
+    static int extended, skip, held;
     if (code < 0 || code > 255) {
-        if (code == -2) shifts = alt = extended = skip = held = 0;
+        if (code == -2) shifts = alt = ctrl = extended = skip = held = 0;
         return 0;
     }
     if (skip) {
@@ -45,6 +49,14 @@ int translate_key(int code, int fr) {
     int released = code & 0x80;
     code &= 127;
     if (ext && code == 56) alt = !released;
+    if (code == 29) {
+        int mask = ext ? 2 : 1;
+        if (released)
+            ctrl &= ~mask;
+        else
+            ctrl |= mask;
+        return 0;
+    }
     if (!ext && (code == 42 || code == 54)) {
         int mask = code == 42 ? 1 : 2;
         if (released)
@@ -63,6 +75,10 @@ int translate_key(int code, int fr) {
     held |= latch;
     if (code == 28) return 13;
     if (ext) {
+        if (app) {
+            static const u8 edit[13] = {5, 1, 9, 0, 4, 0, 3, 0, 6, 2, 10, 7, 8};
+            if (code >= 71 && code <= 83 && edit[code - 71]) return EDIT_SCAN + edit[code - 71];
+        }
         if (code == 72) return UP;
         if (code == 80) return DOWN;
         if (code == 73) return PAGE_UP;
@@ -71,7 +87,9 @@ int translate_key(int code, int fr) {
     }
     if (code == 1) return 27;
     if (code == 14) return 8;
-    if (code == 15) return DOWN;
+    if (code == 15) return app ? 9 : DOWN;
+    if (app && code >= 59 && code <= 68) return EDIT_SCAN + code - 48;
+    if (app && (code == 87 || code == 88)) return EDIT_SCAN + code - 66;
     if (code == 60) return LAYOUT;
     if (code == 62) return RESCAN;
     if (code == 68) return EXIT_KEY;
@@ -87,3 +105,17 @@ int translate_key(int code, int fr) {
     }
     return key == 1 ? INVALID_CHAR : key;
 }
+int translate_key(int code, int fr) {
+    return decode_key(code, fr, 0);
+}
+#ifdef IWM_APP
+void application_key(int code, int fr, Key *key, u32 *mods) {
+    int k = decode_key(code, fr, 1);
+    *key = (Key){0};
+    *mods = !!shifts | (ctrl ? 2 : 0) | (alt ? 4 : 0);
+    if (k >= EDIT_SCAN)
+        key->scan = k - EDIT_SCAN;
+    else if (k > 0 && k < 128)
+        key->character = k;
+}
+#endif

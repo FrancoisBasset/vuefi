@@ -85,6 +85,7 @@ export async function inspectDevices(group, root = '/') {
         if (await isAcerStation(root, entry)) {
           lines.push(
             '             Intel Wireless-AC 9560 · Acer Predator PH317-52 · Insyde V1.26',
+            '             Vue app with fetch · vuefi build --network acer9560',
             '             Standalone ACPI station · vuefi network --acer9560',
             '             Vue launcher · vuefi new station --network acer9560',
             '             Confirming the handoff ends boot services. The station shuts down the PC on exit.'

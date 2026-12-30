@@ -29,6 +29,7 @@ ${badge}     From a Vue component to bare metal.
   ${mint('vuefi audio')}                            Inspect audio devices and codecs
   ${mint('vuefi network')}                          Inspect network controllers
   ${mint('vuefi network --demo')} [--port 8181]     Serve the local network examples
+  ${mint('vuefi build --network acer9560')}       Build a connected Vue app for PH317-52 after ACPI
   ${mint('vuefi network --acer9560')}              Build a standalone ACPI Wi-Fi station for PH317-52
   ${mint('vuefi network --prepare')}                Prepare a local Wi-Fi file from .env
   ${mint('vuefi doctor')}                           Check installed tools
@@ -48,6 +49,7 @@ ${badge}     From a Vue component to bare metal.
   --vfm1           Create media for players built before VueFI 0.25
   --media          Boot the ISO as usb (default) or cdrom, or use folder to expose dist
   --network        new: wifi, usb, ethernet, intel9560 or acer9560 (PH317-52)
+                   build, check: acer9560 (post-ACPI application in dist/acer-app/)
                    run: QEMU networking (nat or none, default none)
                    dev: simulate auto, slow or offline (default auto)
   --audio          Choose a QEMU sound card for run (auto, ac97, hda or none)
@@ -144,6 +146,7 @@ async function main() {
     }
   })
   const [command = 'help', arg] = positionals
+  const acerApp = (command === 'build' || command === 'check') && values.network === 'acer9560'
   if (values.version) return log(version)
   if (values.help || command === 'help') return help()
   if (positionals.length > 2 || (['doctor', 'network', 'audio', 'devices'].includes(command) && arg))
@@ -164,7 +167,7 @@ async function main() {
         values.split ||
         values.inspect)) ||
     (command !== 'run' && (values.media !== undefined || values.audio !== undefined)) ||
-    (!['dev', 'run', 'new'].includes(command) && values.network !== undefined) ||
+    (!['dev', 'run', 'new'].includes(command) && !acerApp && values.network !== undefined) ||
     (!['run', 'build'].includes(command) && values['media-storage'] !== undefined)
   )
     throw new Error('Option unavailable for ' + command + '. See vuefi help.')
@@ -401,7 +404,7 @@ async function main() {
     const spinner = progress()
     let result
     try {
-      result = await check(root, { onStage: spinner.set })
+      result = await check(root, { onStage: spinner.set, acerApp })
     } finally {
       spinner.stop()
     }
@@ -423,7 +426,7 @@ async function main() {
   let result
   try {
     const iso = command === 'build' ? !values['no-iso'] : media !== 'folder'
-    result = await build(root, { onStage: spinner.set, iso, mediaStorage: values['media-storage'] })
+    result = await build(root, { onStage: spinner.set, iso, acerApp, mediaStorage: values['media-storage'] })
   } finally {
     spinner.stop()
   }
@@ -432,7 +435,11 @@ async function main() {
   )
   for (const file of result.outputs) log(`  ${mint('✓')}  ${path.relative(process.cwd(), file)}`)
   for (const file of result.assets) log(`  ${mint('✓')}  ${path.relative(process.cwd(), file)}`)
-  if (result.acer9560)
+  if (result.acerApp)
+    log(
+      '  PH317-52 · Insyde V1.26 · Copy dist/acer-app/EFI in full. F2 scan, F3 enter Wi-Fi, F5 private profile. Confirming ends boot services. Keyboard only. F10 powers off.'
+    )
+  else if (result.acer9560)
     log(
       '  Experimental PH317-52 station. Keep all of dist/EFI. Confirming the ACPI handoff ends boot services.'
     )

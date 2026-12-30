@@ -67,9 +67,14 @@ int vf_net_send(const unsigned char *frame, unsigned bytes) {
     return !nic.status(&nic, NULL, &sent) && sent == frame;
 }
 unsigned vf_net_random(void) {
-    unsigned value = 0;
+    // lwIP retries until it finds an unused DNS port >=1024 and a fresh
+    // transaction ID. Even a stuck RNG must let our event loop regain
+    // control. On failure vf_net_send drops all traffic and poll_ip stops
+    // the link. This counter is never used by the supplicant or TLS.
+    static u32 sequence;
+    u32 value = 0;
     if (!entropy((u8 *)&value, sizeof value)) op.random_failed = 1;
-    return value;
+    return value + (sequence += 0x9e3779b9u);
 }
 static int start_ip(void) {
     if (!mode.present || !g_authorized || nic.start(&nic) || nic.init(&nic, 0, 0) ||

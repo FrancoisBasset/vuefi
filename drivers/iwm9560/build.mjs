@@ -20,12 +20,16 @@ export const shared = [
 export function buildDriver(tools) {
   return compileIntel(tools)
 }
-export function buildStation(tools, atlas, fixture = false) {
+export function buildStation(tools, atlas, options = {}) {
   if (!atlas) throw new Error('Station font atlas missing.')
-  return compileIntel(tools, atlas, fixture)
+  return compileIntel(tools, atlas, options)
 }
 
-async function compileIntel({ cc = ['clang'], efi = ['lld-link'], env = process.env } = {}, atlas, fixture) {
+async function compileIntel(
+  { cc = ['clang'], efi = ['lld-link'], env = process.env } = {},
+  atlas,
+  { fixture = false, application = false } = {}
+) {
   const cwd = await fs.mkdtemp(path.join(tmpdir(), 'iwm9560-'))
   const invoke = async ([bin, ...command], args) => {
     try {
@@ -79,6 +83,7 @@ async function compileIntel({ cc = ['clang'], efi = ['lld-link'], env = process.
       path.join(here, '../../tools/acer9560')
     )
     files.push('acer/bus.c', 'acer/pool.c', 'acer/station.c', 'acer/keyboard.c', '../../runtime/net/stack.c')
+    if (application) flags.push('-DIWM_APP')
     if (fixture) {
       flags.push('-DIWM_TEST_ENTROPY')
       files.push('../../test/iwm/station-vm.c')
@@ -127,7 +132,12 @@ async function compileIntel({ cc = ['clang'], efi = ['lld-link'], env = process.
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url))
-  if (process.argv[2] === '--acer9560') {
+  if (['--acer9560', '--acer-app'].includes(process.argv[2])) {
+    const application = process.argv[2] === '--acer-app'
     const atlas = await fs.readFile(path.join(here, 'acer/generated/atlas.h'))
-    await fs.writeFile('ACER9560.EFI', await buildStation(undefined, atlas), { flag: 'wx' })
+    await fs.writeFile(
+      application ? 'VNET9560.EFI' : 'ACER9560.EFI',
+      await buildStation(undefined, atlas, { application }),
+      { flag: 'wx' }
+    )
   } else await fs.writeFile('IWM9560.EFI', await buildDriver(), { flag: 'wx' })

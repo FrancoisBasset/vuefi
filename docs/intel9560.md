@@ -4,7 +4,7 @@
 
 Si votre application affiche `No UEFI Wi-Fi 2 driver`, vous pouvez essayer le pilote natif expérimental de VueFI sur une variante précise de l’Intel Wireless-AC 9560. Le pilote s’exécute dans les services de démarrage UEFI x64, sans Linux. **Le pilote qui reste dans les services de démarrage est testé en simulation.** La connexion sur le PH317-52 a été obtenue avec la station autonome décrite ci-dessous. Utilisez un support de test et un réseau de confiance.
 
-**Acer Predator PH317-52 avec BIOS Insyde V1.26.** Si le pilote affiche `radio blocked after probe`, utilisez la [station autonome après le passage ACPI](acer9560.md). La commande `vuefi network --acer9560` produit une ISO dédiée. Les étapes ci-dessous concernent le pilote qui reste dans les services de démarrage.
+**Acer Predator PH317-52 avec BIOS Insyde V1.26.** Si le pilote affiche `radio blocked after probe`, utilisez la [station autonome après le passage ACPI](acer9560.md). La commande `vuefi network --acer9560` produit une ISO de la station seule. Pour exécuter un composant avec `fetch`, utilisez `vuefi build --network acer9560` dans son projet. Les étapes ci-dessous concernent le pilote qui reste dans les services de démarrage.
 
 ## Vérifier la carte et créer la clé
 
