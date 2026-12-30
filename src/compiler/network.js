@@ -82,7 +82,9 @@ export function validateNetwork(config) {
     configError('Use an IPv4 or IPv6 address for network.dns.')
   if ('wifi' in n) {
     const w = n.wifi
-    record(w, ['ssid', 'password', 'security', 'hidden'], 'network.wifi')
+    record(w, ['ssid', 'password', 'security', 'hidden', 'embedInIso'], 'network.wifi')
+    if ('embedInIso' in w && typeof w.embedInIso !== 'boolean')
+      configError('wifi.embedInIso must be true or false.')
     if ('hidden' in w && typeof w.hidden !== 'boolean') configError('wifi.hidden must be true or false.')
     if ('security' in w && !['open', 'wpa2', 'wpa3'].includes(w.security))
       configError('Choose open, wpa2 or wpa3 for wifi.security.')

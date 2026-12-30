@@ -38,7 +38,7 @@ Sélectionnez le mode dans le menu, puis appuyez sur **4**. Le mode change aussi
 | **F2** Wi-Fi | Sélectionnez un point d’accès puis **Join**, ou appuyez sur **F5** pour le profil de la clé. **F6** teste HTTPS. Le service [Wi-Fi 2](wifi.md) vient du firmware ou du pilote Intel optionnel. |
 | **F3** USB | Activez le partage [RNDIS](network.md#adaptateur-usb-rndis) d’un appareil de confiance. **C** demande une adresse et **T** teste HTTPS. Le forfait de données de l’appareil peut être utilisé. |
 
-Chaque programme initialise et ferme sa propre connexion. Un mot de passe tapé dans l’outil **4** ne passe à aucun autre programme. Pour les outils **5 à 7** en Wi-Fi, copiez `.env.example` dans `.env` **à la racine du projet**, renseignez les valeurs et lancez `npx vuefi network --prepare`. Placez le fichier produit `.vuefi/WIFI.CFG` dans `EFI/WIFI.CFG` sur la clé privée. **Le mot de passe est en clair sur ce support.** Ne partagez pas le profil et ne le mettez pas dans une ISO. Consultez le [guide Wi-Fi](wifi.md) pour le choix du mode de sécurité et les réseaux invisibles.
+Chaque programme initialise et ferme sa propre connexion. Un mot de passe tapé dans l’outil **4** reste dans ce programme. Pour les outils **5 à 7** en Wi-Fi, lancez `npx vuefi wifi` **à la racine du projet**, renseignez `.env` puis lancez `npx vuefi build`. Démarrez `dist/vuefi-private.iso`. **Le mot de passe est lisible en clair sur ce support.** Pour partager le kit, utilisez `npx vuefi build --public` et uniquement `dist/vuefi.iso`. Consultez le [guide Wi-Fi](wifi.md) pour le choix du mode de sécurité et les réseaux invisibles.
 
 ## Essayer Internet
 

@@ -104,9 +104,9 @@ Pour une application interactive qui utilise `useNetwork()`, adaptez la section 
 
 Reprenez les appels `scan()` et `connect()` du [composant Wi-Fi](../examples/wifi/App.vue). Après la détection, `wifi.wifiDriver` vaut `intel9560` ou `firmware`. La propriété `wifi.connected` indique si la pile réseau est prête. Retirez la seule propriété `driver` pour retrouver le comportement standard.
 
-Pour une application qui se connecte au lancement, essayez `vuefi new client -t http-client --network intel9560`. Préparez le [profil privé](wifi.md#profil-facultatif-sur-une-clé-privée) sur une clé inscriptible. Conservez `"driver": "intel9560"` dans le JSON du projet. Ce profil est facultatif pour le modèle interactif, où **F5** lance sa lecture.
+Pour une application qui se connecte au lancement, essayez `vuefi new client -t http-client --network intel9560`. Dans le projet, lancez `vuefi wifi`, renseignez `.env` puis lancez `vuefi build`. La commande garde `"driver": "intel9560"` dans le JSON du projet. Démarrez `dist/vuefi-private.iso`. Le [profil privé](wifi.md) est facultatif pour le modèle interactif, où **F5** lance sa lecture.
 
-**Le fichier `EFI/WIFI.CFG` contient le mot de passe en clair.** Le build n’intègre jamais le profil dans l’ISO ou les exécutables. Ne partagez ni le profil ni une copie de la clé qui le contient.
+**Le mot de passe est lisible en clair dans l’ISO privée et sur la clé créée avec cette image.** Pour partager l’application, lancez `vuefi build --public` et utilisez uniquement `dist/vuefi.iso`.
 
 ## Lire les diagnostics
 

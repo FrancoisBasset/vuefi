@@ -15,6 +15,9 @@ test(
   { timeout: 20000 },
   async (t) => {
     const dir = await scratch(t, '<template><p>First</p></template>')
+    await fs.mkdir(path.join(dir, 'dist'))
+    await fs.writeFile(path.join(dir, '.env'), 'WIFI_PASSWORD=local-test-only\n')
+    await fs.writeFile(path.join(dir, 'dist/vuefi-private.iso'), 'private data')
     const events = new EventEmitter()
     const server = await serve(dir, {
       port: 0,
@@ -31,7 +34,8 @@ test(
     assert.equal((await get('/network.js')).status, 200)
     assert.equal((await get('/state.js')).status, 200)
     assert.equal((await get('/frames.js')).status, 200)
-    assert.equal((await get('/App.vue')).status, 404)
+    for (const local of ['/App.vue', '/.env', '/dist/vuefi-private.iso'])
+      assert.equal((await get(local)).status, 404)
     assert.equal((await fetch(server.url, { headers: { Origin: 'https://other.invalid' } })).status, 403)
     const stream = await get('/events')
     const reader = stream.body.getReader()

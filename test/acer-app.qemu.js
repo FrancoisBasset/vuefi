@@ -15,8 +15,9 @@ import { build, toolchain } from '../src/build.js'
 import { stationAtlas } from '../src/intel9560.js'
 import { firmware as findOVMF, executable } from '../src/qemu.js'
 import { buildStation } from '../drivers/iwm9560/build.mjs'
-import { prepareWifi } from '../src/wifi.js'
-import { firmware } from './iwm/native.js'
+import { setupWifi } from '../src/wifi.js'
+import { createISO } from '../src/media/iso.js'
+import { efiFiles } from './iso.js'
 
 const exec = promisify(execFile)
 test('PH317-52 · transfer a live IP link to a Vue app, HTTPS, PNG, F4 and reconnect', async (t) => {
@@ -58,13 +59,12 @@ test('PH317-52 · transfer a live IP link to a Vue app, HTTPS, PNG, F4 and recon
     path.join(dir, 'vuefi.config.json'),
     JSON.stringify({
       network: {
-        ca: 'trust.pem',
-        wifi: { ssid: '${WIFI_SSID}', password: '${WIFI_PASSWORD}', security: 'wpa2' }
+        ca: 'trust.pem'
       }
     })
   )
   await fs.writeFile(path.join(dir, '.env'), 'WIFI_SSID=Aurora\nWIFI_PASSWORD=test-token!\n')
-  await prepareWifi(dir)
+  await setupWifi(dir)
   const prod = await build(dir, { acerApp: true })
   const env = { ...process.env, VUEFI_OVMF: rom.code, VUEFI_VARS: rom.vars || '', VUEFI_QEMU: executable }
   async function boot(medium, mode, image, markers = '') {
@@ -76,23 +76,31 @@ test('PH317-52 · transfer a live IP link to a Vue app, HTTPS, PNG, F4 and recon
     assert.equal(stdout.trim(), [medium, mode, 'ok', markers].join(' ').trim())
   }
   await boot('usb', 'reject', prod.iso)
-  assert.ok(!(await fs.readFile(prod.iso)).includes('test-token!'))
-  const media = path.join(dir, 'test-drive')
-  const efi = path.join(media, 'EFI')
-  await fs.mkdir(path.join(efi, 'BOOT'), { recursive: true })
-  // Byte-identical parent with only its station dependency replaced.
-  await fs.copyFile(prod.output, path.join(efi, 'BOOT/BOOTX64.EFI'))
-  await fs.copyFile(firmware, path.join(efi, 'IWM9.UC'))
-  await fs.copyFile(path.join(dir, '.vuefi/WIFI.CFG'), path.join(efi, 'WIFI.CFG'))
-  await fs.writeFile(
-    path.join(efi, 'VNET9560.EFI'),
+  assert.ok(prod.privateIso)
+  const files = efiFiles(await fs.readFile(prod.iso))
+  assert.ok(files.get('WIFI.CFG').includes('password=test-token!'))
+  const app = files.get('BOOT').get('BOOTX64.EFI')
+  assert.ok(app.equals(prod.data) && !app.includes('test-token!'))
+  // Replace only the station dependency. The parent, profile and firmware
+  // come from the production ISO. F5 reads the profile from the boot FAT.
+  files.delete('BOOT')
+  files.set(
+    'VNET9560.EFI',
     await buildStation(toolchain(), await stationAtlas(), { fixture: true, application: true })
   )
-  await boot('folder', 'cancel', media)
-  await boot('folder', 'blocked', media, 'B')
+  const media = path.join(dir, 'test-drive.iso')
+  await fs.writeFile(
+    media,
+    createISO(
+      app,
+      Array.from(files, ([name, data]) => ({ name, data }))
+    )
+  )
+  await boot('usb', 'cancel', media)
+  await boot('usb', 'blocked', media, 'B')
   assert.deepEqual(calls, [])
   try {
-    await boot('folder', 'app', media, 'SAJISLPAJI')
+    await boot('usb', 'app', media, 'SAJISLPAJI')
   } finally {
     t.diagnostic(JSON.stringify(calls))
   }

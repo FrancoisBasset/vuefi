@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.91.0 · Profil Wi-Fi dans une ISO privée
+
+- `vuefi wifi` prépare [la configuration et le fichier local `.env`](docs/wifi.md) en conservant les valeurs et réglages existants. La commande ajoute les exclusions Git et active `network.wifi.embedInIso`.
+- `vuefi build` intègre le profil au volume de démarrage de `vuefi-private.iso`. Les fichiers EFI séparés restent sans identifiants. Le même parcours fonctionne avec `build --network acer9560` et `network --acer9560`. Sur l’Acer, utilisez **F5** puis **Entrée**.
+- **Le mot de passe est lisible en clair sur l’image et le support privé.** Utilisez `--public` pour produire `vuefi.iso` sans profil. Les projets existants conservent leur comportement tant que l’option reste désactivée.
+
 ## 0.90.0 · Applications connectées après ACPI sur Acer PH317-52
 
 - `vuefi build --network acer9560` compile une [application VueFI avec la station ACPI](docs/acer9560.md) pour le PH317-52, BIOS Insyde V1.26. Les fichiers de démarrage et l’ISO sont dans `dist/acer-app/`. La cible standard et le lanceur de station restent disponibles.

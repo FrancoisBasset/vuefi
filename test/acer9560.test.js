@@ -10,6 +10,7 @@ import { build, inspectEFI, toolchain } from '../src/build.js'
 import { stationAtlas } from '../src/intel9560.js'
 import { compile } from '../src/compiler/index.js'
 import { root, scratch, preview } from './support.js'
+import { efiFiles } from './iso.js'
 import { firmware, native, testDriver, verifySources } from './iwm/native.js'
 
 const exec = promisify(execFile)
@@ -140,6 +141,19 @@ test('PH317-52 · CLI builds an isolated, reproducible hybrid ISO with complete 
     await fs.readFile(path.join(extract, 'drivers/iwm9560/acer/generated/atlas.h'))
   )
   assert.ok(efi.equals(compiled), 'The complete source archive must reproduce the distributed application')
+
+  // Setup is explicit even for the standalone station, which has no Vue entry point.
+  await cli('wifi')
+  await fs.writeFile(path.join(dir, '.env'), 'WIFI_SSID=Lab\nWIFI_PASSWORD=' + secret + '\n')
+  const privateBuild = await cli('network', '--acer9560')
+  assert.match(privateBuild.stdout, /vuefi-private\.iso/)
+  assert.ok(!(privateBuild.stdout + privateBuild.stderr).includes(secret))
+  const volume = efiFiles(await fs.readFile(path.join(dist, 'acer9560/vuefi-private.iso')))
+  assert.ok(volume.get('WIFI.CFG').includes('password=' + secret + '\n'))
+  assert.ok(volume.get('BOOT').get('BOOTX64.EFI').equals(efi))
+  assert.ok(!(await fs.readdir(path.join(dist, 'acer9560/EFI'))).includes('WIFI.CFG'))
+  await cli('network', '--acer9560', '--public')
+  assert.ok((await fs.readFile(path.join(dist, 'acer9560/vuefi.iso'))).equals(iso))
 })
 
 test('PH317-52 · explicit Vue station launcher, preview, name collision and ordinary components', async (t) => {

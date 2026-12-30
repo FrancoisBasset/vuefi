@@ -4,7 +4,7 @@ const mode = ref(0)
 const adapters = ['Ethernet', 'Wi-Fi', 'USB']
 const notes = [
   'Connect a cable. The firmware needs a Simple Network driver.',
-  'Check the radio in 4. Tools 5–7 read EFI/WIFI.CFG on your private drive.',
+  'Check the radio in 4. Tools 5–7 use the profile in your private ISO.',
   'Enable RNDIS tethering on your phone. Mobile data charges may apply.'
 ]
 const tools = [

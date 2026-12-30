@@ -8,7 +8,7 @@ import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { root, scratch } from './support.js'
-import { buildFixture } from './firmware-fixture.js'
+import { wifiFixture } from './firmware-fixture.js'
 import { machine } from '../src/qemu.js'
 import { openVM } from './ovmf.js'
 import { listen, press } from './net-fixture.js'
@@ -68,13 +68,12 @@ export function checkProjects(issue) {
       await fs.writeFile(path.join(project, '.env'), 'WIFI_SSID=Beacon\nWIFI_PASSWORD=test-token!\n', {
         mode: 0o600
       })
-      await cli(project, 'network', '--prepare')
-      await buildFixture(project, 'wifi')
-      const disk = path.join(project, 'disk')
-      await fs.copyFile(path.join(project, '.vuefi/WIFI.CFG'), path.join(disk, 'EFI/WIFI.CFG'))
-      const vm = await openVM(t, machine(disk, args, 'folder', 'nat'), {
+      await cli(project, 'wifi')
+      await cli(project, 'build')
+      const disk = await wifiFixture(project, path.join(project, 'dist/vuefi-private.iso'))
+      const vm = await openVM(t, machine(disk, args, 'cdrom', 'nat'), {
         name: 'client-wifi',
-        media: 'folder',
+        media: 'cdrom',
         project,
         background: 0x101927
       })

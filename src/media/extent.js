@@ -88,9 +88,9 @@ export async function writeExtent(output, data, at) {
   if (hash && hash.digest('hex') !== data.digest) throw changed()
 }
 
-export async function writePayload(file, data) {
-  if (Buffer.isBuffer(data)) return fs.writeFile(file, data, { flag: 'wx' })
-  const out = await fs.open(file, 'wx')
+export async function writePayload(file, data, mode = 0o666) {
+  if (Buffer.isBuffer(data)) return fs.writeFile(file, data, { flag: 'wx', mode })
+  const out = await fs.open(file, 'wx', mode)
   try {
     await out.truncate(data.length)
     if (data.write) await data.write(out)

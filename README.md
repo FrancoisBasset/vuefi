@@ -39,7 +39,7 @@ cd my-first-app
 npx vuefi dev
 ```
 
-Without Git, use `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master` or `npm install ./vuefi-0.90.0.tgz` at the installation step. For an existing app, run `npm install -D FrancoisBasset/vuefi` inside the project and check `npx vuefi --version`.
+Without Git, use `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master` or `npm install ./vuefi-0.91.0.tgz` at the installation step. For an existing app, run `npm install -D FrancoisBasset/vuefi` inside the project and check `npx vuefi --version`.
 
 To install the CLI globally, use `npm install --global --include=optional https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master`. Run `vuefi doctor` and `vuefi new --list`. With a global install, use `vuefi` directly for each command. See the [installation guide](docs/guide.md#1-installer-le-framework) for PATH and local version checks.
 
@@ -91,7 +91,8 @@ const count = ref(0)
 | `vuefi new theatre -t streaming --network wifi` | Configure a Connected starter for `wifi`, `ethernet` or USB tethering (`usb`). See [firmware interfaces](docs/network.md#choisir-la-connexion-à-la-création-du-projet). |
 | `vuefi dev [dir] [--port 5173] [--network auto]` | Preview the shared C renderer on localhost with live reload and optional `slow` or `offline` network simulation. |
 | `vuefi check [dir]` | Check syntax, types, assets and companion apps. Verify direct media with the native readers without writing build outputs. |
-| `vuefi build [dir] [--no-iso]` | Compile the native EFI files and build a hybrid ISO. Use `--no-iso` to skip packaging. |
+| `vuefi wifi [dir]` | Set up `vuefi.config.json` and `.env` for a [private Wi-Fi ISO](docs/wifi.md). |
+| `vuefi build [dir]` | Compile native EFI files and a hybrid ISO. Use `--public` to omit the Wi-Fi profile or `--no-iso` to skip packaging. |
 | `vuefi run [dir] [--media usb]` | Test the image as `usb` (default) or `cdrom`. Use `folder` to boot the loose files in `dist`. |
 | `vuefi asset <https-url> [--sha256 digest]` | Save an [SVG or font](docs/remote.md#svg-et-polices-hors-ligne) inside the project. Offline builds verify the saved content. |
 | `vuefi media <file> --inspect` | Check MP4, MOV or M4V with the VueFI decoder. Use `--split` separately for [FAT32](docs/large-video.md). |
@@ -128,9 +129,13 @@ For a standalone signal check, run `npx vuefi new signal -t testcard -y`. Inside
 
 **USB Ethernet.** For systems with USB I/O and no firmware network driver, opt into [USB RNDIS](docs/network.md#adaptateur-usb-rndis) with `"preferredInterface": "usb"` or start with `vuefi new tether -t usb-network`. Press C for a local address and T for a manual HTTPS check. QEMU tests cover DHCP, DNS, HTTP, HTTPS and removal. Physical tethering remains unverified.
 
-**Wi-Fi.** The [Wi-Fi starter](docs/wifi.md) uses the system's UEFI Wi-Fi 2 protocols. For Intel Wireless-AC 9560 with PCI ID `8086:A370`, subsystem `8086:0034` and revision `10`, try `vuefi new station --network intel9560`. The [experimental x64 driver](docs/intel9560.md) supports visible open and WPA2-Personal (CCMP) networks in tests with a simulated controller. Keep the entire `dist/EFI` directory together. Credentials stay outside the ISO. The boot service driver still needs hardware validation.
+**Wi-Fi.** The [Wi-Fi starter](docs/wifi.md) uses the system's UEFI Wi-Fi 2 protocols. For Intel Wireless-AC 9560 with PCI ID `8086:A370`, subsystem `8086:0034` and revision `10`, try `vuefi new station --network intel9560`. The [experimental x64 driver](docs/intel9560.md) supports visible open and WPA2-Personal (CCMP) networks in tests with a simulated controller. The boot service driver still needs hardware validation.
 
-**Acer Predator PH317-52.** The [standalone Wi-Fi station](docs/acer9560.md) connected to a real access point and obtained an IP address on this model with Insyde V1.26 and the Intel 9560. Run `vuefi network --acer9560` to build `dist/acer9560/vuefi.iso`, or use `vuefi new station --network acer9560` for a Vue launcher. Confirmation ends UEFI boot services and switches the platform to ACPI mode if needed. For a Vue component using `fetch`, `useNetwork()` or remote images, run **`vuefi build --network acer9560`** in the project. Boot **`dist/acer-app/vuefi.iso`** or use its complete `EFI` directory. On this target the station starts the component on the existing IP connection. Use the built-in keyboard, F4 to change networks and F10 to shut down. The post-ACPI application fetched live JSON and images in QEMU with simulated Wi-Fi. Internet access on the physical Acer still needs verification.
+**Build with your own Wi-Fi profile.** Inside a network project, run `npx vuefi wifi` once. Set `WIFI_SSID` and `WIFI_PASSWORD` in the generated `.env`, then run `npx vuefi build`. Boot **`dist/vuefi-private.iso`**. The build reads the current values each time and places the profile in the boot volume automatically.
+
+**Anyone with the private image or USB drive can read the password in plain text.** For sharing, run `npx vuefi build --public` and select only `dist/vuefi.iso`. A public build leaves any previous private ISO in place.
+
+**Acer Predator PH317-52.** The [standalone Wi-Fi station](docs/acer9560.md) connected to a real access point and obtained an IP address on this model with Insyde V1.26 and the Intel 9560. Run `vuefi network --acer9560` to build `dist/acer9560/vuefi.iso`, or use `vuefi new station --network acer9560` for a Vue launcher. Confirmation ends UEFI boot services and switches the platform to ACPI mode if needed. For a Vue component using `fetch`, `useNetwork()` or remote images, run **`vuefi build --network acer9560`** in the project. After Wi-Fi setup, boot **`dist/acer-app/vuefi-private.iso`** and press **F5**, then **Enter**. With the default `dist/acer-app/vuefi.iso`, use F2 or F3 to pick a network. On this target the station starts the component on the existing IP connection. Use the built-in keyboard, F4 to change networks and F10 to shut down. The post-ACPI application fetched live JSON and images in QEMU with simulated Wi-Fi. Internet access on the physical Acer still needs verification.
 
 **Storage.** Small clips are embedded by default. Larger ones stream from `dist/EFI`. The [large video guide](docs/large-video.md) covers automatic H.264 conversion, native MP4 playback and FAT32 splitting beyond 4 GiB. Try `vuefi new player -t large-video`. Use `vuefi build --media-storage embedded` to require a single binary per app, or `--media-storage external` to stream every clip. See [controls, events, refs and limits](docs/media.md).
 

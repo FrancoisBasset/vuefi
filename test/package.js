@@ -172,7 +172,9 @@ try {
   ])
     assert.ok(paths.has(name), 'Missing network file ' + name)
   assert.ok(
-    [...paths].every((name) => !['.env', 'wifi.cfg'].includes(path.posix.basename(name).toLowerCase()))
+    [...paths].every(
+      (name) => !['.env', 'wifi.cfg', 'vuefi-private.iso'].includes(path.posix.basename(name).toLowerCase())
+    )
   )
   const base = path.join(root, 'examples')
   for (const file of await fs.readdir(base, { recursive: true, withFileTypes: true })) {
@@ -190,6 +192,18 @@ try {
   inspectEFI(await fs.readFile(path.join(radio, 'dist/EFI/BOOT/BOOTX64.EFI')))
   assert.ok(!(await fs.readdir(path.join(radio, 'dist/EFI'))).includes('IWM9560.EFI'))
   console.log('✓ Installed CLI built Wi-Fi and the native TCP/IP stack without credentials')
+  await npm(radio, 'run', 'wifi')
+  const profile = path.join(radio, '.env')
+  assert.match(await fs.readFile(profile, 'utf8'), /WIFI_PASSWORD=/)
+  await fs.writeFile(profile, "WIFI_SSID='Fixture'\nWIFI_PASSWORD='package-test-only'\n")
+  await npm(radio, 'exec', '--offline', '--', 'vuefi', 'build')
+  assert.ok(
+    (await fs.readFile(path.join(radio, 'dist/vuefi-private.iso'))).includes('password=package-test-only\n')
+  )
+  await npm(radio, 'exec', '--offline', '--', 'vuefi', 'build', '--public')
+  assert.ok(!(await fs.readFile(path.join(radio, 'dist/vuefi.iso'))).includes('package-test-only'))
+  assert.ok(!(await fs.readdir(path.join(radio, 'dist/EFI'))).includes('WIFI.CFG'))
+  console.log('✓ Installed CLI creates private Wi-Fi and shareable images separately')
   await npm(cwd, 'exec', '--offline', '--', 'vuefi', 'new', 'intel-lab', '--network', 'intel9560', '-y')
   const intel = path.join(cwd, 'intel-lab')
   await npm(intel, 'exec', '--offline', '--', 'vuefi', 'build')

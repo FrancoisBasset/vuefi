@@ -8,7 +8,7 @@ Un projet VueFI commence par un fichier `App.vue`. Le compilateur transforme sa 
 | --- | --- |
 | Voir et entendre une application sans compiler | [Téléchargez le kit](kit.md). Démarrez `testcard.iso` et appuyez sur **V**. |
 | Créer et modifier votre premier écran | [Suivez le guide](guide.md) pour installer la CLI, essayer un composant et construire l’ISO. |
-| Se connecter en Wi-Fi | [Détection et profil privé sur clé USB](wifi.md). |
+| Se connecter en Wi-Fi | [Détection et création d’une ISO Wi-Fi privée](wifi.md). |
 | Tester une Intel Wireless-AC 9560 sans Wi-Fi 2 dans le firmware | [Pilote UEFI expérimental et diagnostics](intel9560.md). |
 | Activer la radio et rechercher des réseaux sur un Acer Predator PH317-52 | [Station Wi-Fi autonome et transfert ACPI](acer9560.md). |
 | Télécharger un fichier | [Contrôler la taille ou enregistrer une nouvelle copie](downloads.md). |

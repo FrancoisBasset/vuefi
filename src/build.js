@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { compile } from './compiler/index.js'
 import { bytes } from './compiler/font.js'
 import { planISO } from './media/iso.js'
+import { isoProfile } from './wifi.js'
 import { sameData, writePayload } from './media/extent.js'
 import { embedMedia } from './media/convert.js'
 import { checkDirect, decoderProgram } from './media/probe.js'
@@ -351,7 +352,7 @@ function validateApps(apps) {
   return apps
 }
 
-async function save(project, file, data) {
+async function save(project, file, data, mode) {
   const output = path.resolve(project, 'dist', file)
   let dir = path.resolve(project)
   for (const part of ['dist', ...file.split('/').slice(0, -1)]) {
@@ -365,12 +366,47 @@ async function save(project, file, data) {
   }
   const tmp = await fs.mkdtemp(path.join(dir, '.vuefi-'))
   try {
-    await writePayload(path.join(tmp, 'image'), data)
+    await writePayload(path.join(tmp, 'image'), data, mode)
     await fs.rename(path.join(tmp, 'image'), output)
   } finally {
     await fs.rm(tmp, { recursive: true, force: true })
   }
   return output
+}
+
+// The private profile belongs exclusively to the ISO file list. Never walk
+// dist/ or .vuefi/ for inputs, even when replacing an older private image.
+async function writeBootMedia(project, main, root, assets, children, { iso, publicImage, onStage }) {
+  const profile =
+    iso && !publicImage
+      ? await isoProfile(project, {
+          network: main.network,
+          acer: main.acerApp || main.acer9560
+        })
+      : undefined
+  let image
+  try {
+    if (iso) {
+      onStage(profile ? 'Building private Wi-Fi ISO' : 'Building hybrid UEFI ISO')
+      const files = [...children, ...assets]
+      if (profile) files.push({ name: 'WIFI.CFG', data: profile })
+      image = planISO(main.data, files)
+    }
+    for (const { name, data } of assets) main.assets.push(await save(project, root + 'EFI/' + name, data))
+    for (const { name, data } of children) main.outputs.push(await save(project, root + 'EFI/' + name, data))
+    main.output = await save(project, root + 'EFI/BOOT/BOOTX64.EFI', main.data)
+    if (image) {
+      main.privateIso = !!profile
+      const name = profile ? 'vuefi-private.iso' : 'vuefi.iso'
+      main.iso = await save(project, root + name, image, profile ? 0o600 : undefined)
+      main.isoBytes = image.length
+    }
+  } finally {
+    if (profile) {
+      profile.fill(0)
+      if (Buffer.isBuffer(image)) image.fill(0)
+    }
+  }
 }
 
 export async function build(
@@ -379,6 +415,7 @@ export async function build(
     preview = false,
     write = !preview,
     iso = true,
+    public: publicImage = false,
     onStage = () => {},
     include = [],
     acerApp = false,
@@ -399,8 +436,8 @@ export async function build(
     storage: mediaStorage,
     previewCache: preview ? previewCache : undefined
   })
-  const assets = []
-  const outputs = []
+  main.assets = []
+  main.outputs = []
   if (write && !preview) {
     // Validate and link all companions before replacing any working image.
     const children = []
@@ -451,34 +488,23 @@ export async function build(
       }
     }
     const outputRoot = main.acerApp ? 'acer-app/' : ''
-    let image
-    if (iso) {
-      onStage('Building hybrid UEFI ISO')
-      image = planISO(main.data, [...children, ...external.values()])
-    }
-    for (const { name, data } of external.values())
-      assets.push(await save(project, outputRoot + 'EFI/' + name, data))
-    for (const { name, data } of children) outputs.push(await save(project, outputRoot + 'EFI/' + name, data))
-    main.output = await save(project, outputRoot + 'EFI/BOOT/BOOTX64.EFI', main.data)
-    if (image) {
-      main.iso = await save(project, outputRoot + 'vuefi.iso', image)
-      main.isoBytes = image.length
-    }
+    await writeBootMedia(project, main, outputRoot, [...external.values()], children, {
+      iso,
+      publicImage,
+      onStage
+    })
   }
-  return { ...main, outputs, assets }
+  return main
 }
 
 // Keep the one-way experimental loader in a separate output directory.
-// No user project, environment file or existing dist directory is packed.
-export async function buildAcerStation(project, onStage = () => {}) {
+// It shares only the optional Wi-Fi profile with the user's application.
+export async function buildAcerStation(project, onStage = () => {}, { public: publicImage = false } = {}) {
   const { acerFiles } = await import('./intel9560.js')
   onStage('Building Wi-Fi station for Acer PH317-52')
   const [entry, ...assets] = await acerFiles(toolchain())
   inspectEFI(entry.data)
-  onStage('Building hybrid UEFI ISO')
-  const image = planISO(entry.data, assets)
-  for (const { name, data } of assets) await save(project, 'acer9560/EFI/' + name, data)
-  const output = await save(project, 'acer9560/EFI/BOOT/BOOTX64.EFI', entry.data)
-  const iso = await save(project, 'acer9560/vuefi.iso', image)
-  return { output, iso, isoBytes: image.length }
+  const main = { data: entry.data, acer9560: true, outputs: [], assets: [] }
+  await writeBootMedia(project, main, 'acer9560/', assets, [], { iso: true, publicImage, onStage })
+  return main
 }

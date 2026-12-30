@@ -89,7 +89,9 @@ function writeTree({ image, extents, blocks }, firstBlock, joliet) {
     // and VFAT preserve every original filename, including long app names.
     const upper = file.name.toUpperCase()
     const base =
-      attachmentName.test(upper) || /^[A-Z0-9_]{1,25}\.(EFI|VFS|V[0-7][A-F0-9]|UC|TXT|TGZ)$/.test(upper)
+      upper === 'WIFI.CFG' ||
+      attachmentName.test(upper) ||
+      /^[A-Z0-9_]{1,25}\.(EFI|VFS|V[0-7][A-F0-9]|UC|TXT|TGZ)$/.test(upper)
         ? upper
         : '_VF' + i + '.EFI'
     return { ...file, id: encode(joliet ? file.name : base + ';1') }

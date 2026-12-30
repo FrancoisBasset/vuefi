@@ -32,7 +32,7 @@ const apps = [
   { name: 'Sound check', note: 'Outputs and volume', tint: '#f5bc8d' },
   { name: 'Long distance', note: 'Multi-part movie player', tint: '#8ce5c8' },
   { name: 'Network', note: 'DHCP, IPv6 and DNS', tint: '#92cafd' },
-  { name: 'Wi-Fi', note: 'Networks and USB profile', tint: '#92cafd' },
+  { name: 'Wi-Fi', note: 'Networks and Wi-Fi profile', tint: '#92cafd' },
   { name: 'HTTP client', note: 'Requests & JSON', tint: '#92cafd' },
   { name: 'Weather', note: 'Live HTTPS or demo', tint: '#92cafd' },
   { name: 'Photo journal', note: 'Remote PNG collection', tint: '#92cafd' },

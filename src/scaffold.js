@@ -111,11 +111,14 @@ function dedicatedInterface(template) {
 
 const privateWifiGuide = [
   '',
-  '1. Copy .env.example to .env and fill in the two variables on your own computer.',
-  '2. Run `npx vuefi network --prepare`. The resulting `.vuefi/WIFI.CFG` contains the password **in plain text**.',
-  '3. Build the project. Copy the whole `dist/EFI` directory to a private FAT32 test drive and add the profile at `EFI/WIFI.CFG`.',
+  '### Optional private Wi-Fi ISO',
   '',
-  'Never share the profile or commit it to source control. See the [Wi-Fi guide](https://github.com/FrancoisBasset/vuefi/blob/master/docs/wifi.md).',
+  '1. Run `npx vuefi wifi` once. It sets up `vuefi.config.json` and `.env` and keeps existing values.',
+  '2. Edit `WIFI_SSID` and `WIFI_PASSWORD` in `.env`. Keep the quotes around values containing # or spaces.',
+  '3. Run `npx vuefi build` and boot `dist/vuefi-private.iso`. Rebuild after changing networks.',
+  '',
+  '**The private ISO and any drive made from it contain your password in plain text.** Keep both private.',
+  'For sharing, run `npx vuefi build --public` and use only `dist/vuefi.iso`. See the [Wi-Fi guide](https://github.com/FrancoisBasset/vuefi/blob/master/docs/wifi.md).',
   ''
 ]
 
@@ -127,7 +130,7 @@ function networkGuide(kind, template) {
       'Build once. Copy all of `dist/EFI` to an empty FAT32 test drive. The menu opens the applications in `apps/`.',
       'Use 1 for hardware (F8 checks drivers), 2 for sound and 3 for local films. Esc returns to the menu.',
       'F1 selects Ethernet, F2 Wi-Fi and F3 USB tethering (RNDIS). Then press 4 to test the connection, 5 for HTTP, 6 for video or 7 for radio.',
-      'For Wi-Fi, manual input stays in tool 4. Tools 5–7 need a private profile on the USB drive. Each tool starts its own connection.',
+      'For Wi-Fi, manual input stays in tool 4. Tools 5–7 use the profile from the private ISO. Each tool starts its own connection.',
       'Use `npx vuefi dev apps/usb-video` to preview a single tool. Use `npx vuefi run --network nat --audio hda` for the whole kit with virtual Ethernet and USB.',
       '',
       ...networkGuide(kind ?? 'wifi', 'wifi')
@@ -140,7 +143,7 @@ function networkGuide(kind, template) {
       'The Vue component launches a separate EFI application. Confirmation ends UEFI boot services.',
       'On the Acer, press F2 to open the station, then F2 and Enter to scan for nearby networks.',
       'F3 takes a name and password before handoff. F5 reads the optional profile below.',
-      'For direct boot, run `npx vuefi network --acer9560` and use `dist/acer9560/vuefi.iso`.',
+      'For direct boot, run `npx vuefi network --acer9560` and use `dist/acer9560/vuefi.iso` or `dist/acer9560/vuefi-private.iso` after Wi-Fi setup.',
       'See the [hardware guide](https://github.com/FrancoisBasset/vuefi/blob/master/docs/acer9560.md) for the USB layout.',
       'Choose a visible open or WPA2-Personal (CCMP) network. F10 powers off. The session ends after five minutes without a key.',
       'The connection belongs to the station. The Vue launcher cannot use it for fetch.',
@@ -155,8 +158,8 @@ function networkGuide(kind, template) {
       'If the radio is blocked, check airplane mode. On Linux, `vuefi network` shows Wi-Fi switches. Their state can change at UEFI startup.',
       'Acer PH317-52 with Insyde V1.26 can use the separate [ACPI station](https://github.com/FrancoisBasset/vuefi/blob/master/docs/acer9560.md).',
       template === 'wifi'
-        ? 'Use Scan to retry after the switch opens, then select your network. The following file is optional for F5.'
-        : 'Prepare a private network profile on the USB drive.',
+        ? 'Use Scan to retry after the switch opens, then select your network. F5 uses the optional profile.'
+        : 'You can include a private network profile in the ISO.',
       ...privateWifiGuide
     ]
   if (kind === 'wifi')
@@ -185,7 +188,10 @@ function networkGuide(kind, template) {
 function starterFile(file) {
   const name = path.basename(file).toLowerCase()
   if (name === '.env.example') return true
-  return !['dist', 'node_modules', '.vuefi', '.env', 'wifi.cfg'].includes(name) && !name.startsWith('.env.')
+  return (
+    !['dist', 'node_modules', '.vuefi', '.env', 'wifi.cfg', 'vuefi-private.iso'].includes(name) &&
+    !name.startsWith('.env.')
+  )
 }
 
 async function copyStarter(dir, template, adapter) {
@@ -208,8 +214,7 @@ async function copyStarter(dir, template, adapter) {
     await fs.writeFile(file, JSON.stringify(config, null, 2) + '\n')
   }
   if (adapter && !dedicatedInterface(template)) {
-    // Do not resolve credentials at creation time. The only operation
-    // allowed to read the user's variables is network --prepare.
+    // Templates carry variable references only. Wi-Fi setup is explicit.
     const options = intel ? { preferredInterface: 'wifi', driver: adapter } : { preferredInterface: adapter }
     if (options.preferredInterface === 'wifi') {
       options.autoReconnect = false
@@ -319,12 +324,14 @@ export async function scaffold(name, template, { yes = false, log = console.log,
     scripts: { dev: 'vuefi dev', build: 'vuefi build', check: 'vuefi check', qemu: 'vuefi run' },
     devDependencies: { vuefi: 'https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master' }
   }
+  if (template === 'pc-kit' || (connected.includes(template) && !['usb', 'ethernet'].includes(adapter)))
+    manifest.scripts.wifi = 'vuefi wifi'
   if (template === 'pc-kit') await copyPcKit(dir, network)
   else await copyStarter(dir, template, adapter)
   await fs.writeFile(path.join(dir, 'package.json'), JSON.stringify(manifest, null, 2) + '\n')
   await fs.writeFile(
     path.join(dir, '.gitignore'),
-    'dist/\nnode_modules/\n.vuefi/\n.env\n.env.*\n!.env.example\nWIFI.CFG\n'
+    'node_modules/\n.env.*\n!.env.example\n.env\n.vuefi/\nWIFI.CFG\ndist/\nvuefi-private.iso\n'
   )
   await fs.writeFile(
     path.join(dir, 'README.md'),
@@ -337,7 +344,7 @@ export async function scaffold(name, template, { yes = false, log = console.log,
       '',
       '- `npm run dev` starts the live preview server. Compatible style edits preserve refs.',
       '- `npm run check` checks components, styles and original media.',
-      '- `npm run build` writes `dist/EFI/BOOT/BOOTX64.EFI` and the hybrid UEFI image `dist/vuefi.iso`.',
+      '- `npm run build` writes `dist/EFI/BOOT/BOOTX64.EFI` and a hybrid UEFI image. By default the image is `dist/vuefi.iso`.',
       '- `npm run qemu -- --media usb` boots the ISO as a virtual USB drive in QEMU with OVMF.',
       '- `npm run qemu -- --media cdrom` uses the optical boot path.',
       '',

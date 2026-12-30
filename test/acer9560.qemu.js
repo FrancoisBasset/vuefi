@@ -8,6 +8,7 @@ import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { build, buildAcerStation, inspectEFI, toolchain } from '../src/build.js'
 import { createISO } from '../src/media/iso.js'
+import { efiFiles } from './iso.js'
 import { stationAtlas } from '../src/intel9560.js'
 import { firmware as findOVMF, executable } from '../src/qemu.js'
 import { buildStation } from '../drivers/iwm9560/build.mjs'
@@ -59,10 +60,11 @@ test('PH317-52 · real OVMF handoff, keyboard, simulated Intel/AP, network and s
   const cli = (cwd, ...args) => exec(process.execPath, [path.join(root, 'bin/vuefi.js'), ...args], { cwd })
   await cli(dir, 'new', 'launcher', '--network', 'acer9560', '-y')
   await fs.writeFile(path.join(vue, '.env'), 'WIFI_SSID=Aurora\nWIFI_PASSWORD=test-token!\n')
-  await cli(vue, 'network', '--prepare')
-  const profile = path.join(vue, '.vuefi/WIFI.CFG')
+  await cli(vue, 'wifi')
   const launcher = await build(vue)
-  assert.ok(!(await fs.readFile(launcher.iso)).includes('test-token!'))
+  assert.ok(launcher.privateIso)
+  const profile = efiFiles(await fs.readFile(launcher.iso)).get('WIFI.CFG')
+  assert.ok(profile.includes('password=test-token!'))
   await boot('usb', 'launcher', launcher.iso)
   const child = path.join(dir, 'child.iso')
   await fs.writeFile(
@@ -78,10 +80,17 @@ test('PH317-52 · real OVMF handoff, keyboard, simulated Intel/AP, network and s
   await fs.writeFile(path.join(media, 'EFI/BOOT/BOOTX64.EFI'), model)
   await fs.writeFile(path.join(media, 'EFI/IWM9.UC'), blob)
   const config = path.join(media, 'EFI/WIFI.CFG')
-  const valid = await fs.readFile(profile, 'utf8')
+  const valid = profile.toString('utf8')
   assert.match(valid, /security=wpa2/)
   await fs.writeFile(config, valid.replace('security=wpa2', 'security=wpa3'))
   await boot('folder', 'invalid', media)
-  await fs.copyFile(profile, config)
-  await boot('folder', 'profile', media, 'SAJI')
+  const optical = path.join(dir, 'profile.iso')
+  await fs.writeFile(
+    optical,
+    createISO(model, [
+      { name: 'IWM9.UC', data: blob },
+      { name: 'WIFI.CFG', data: profile }
+    ])
+  )
+  await boot('cdrom', 'profile', optical, 'SAJI')
 })

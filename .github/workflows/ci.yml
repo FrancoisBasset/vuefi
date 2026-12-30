@@ -60,7 +60,7 @@ jobs:
           VUEFI_PYTHON: /usr/bin/python3
       - name: Build the standalone station without a Wi-Fi profile
         run: |
-          node bin/vuefi.js network --acer9560
+          node bin/vuefi.js network --acer9560 --public
           cd dist/acer9560
           sha256sum vuefi.iso EFI/BOOT/BOOTX64.EFI EFI/IWM9.UC EFI/INTEL.TXT EFI/IWMINFO.TXT EFI/IWMSRC.TGZ > SHA256SUMS
       - uses: actions/upload-artifact@v4

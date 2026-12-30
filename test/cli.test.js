@@ -50,6 +50,7 @@ test('help, version, diagnostics and invalid options work without a project', as
     'check',
     'doctor',
     'devices',
+    'wifi',
     'network',
     'audio',
     'asset',
@@ -131,6 +132,8 @@ test('PC Kit · one menu, three interfaces and no files with private credentials
     )
   )
   assert.ok(files.includes('.env.example'))
+  const pkg = JSON.parse(await fs.readFile(path.join(project, 'package.json'), 'utf8'))
+  assert.equal(pkg.scripts.wifi, 'vuefi wifi')
   const targets = (await fs.readdir(path.join(project, 'apps'))).sort()
   const source = await fs.readFile(path.join(project, 'App.vue'), 'utf8')
   assert.deepEqual(
@@ -143,7 +146,7 @@ test('PC Kit · one menu, three interfaces and no files with private credentials
     [1280, 800]
   ]) {
     const ui = await preview(project, w, h)
-    for (const [index, note] of [/Simple Network/, /WIFI\.CFG/, /RNDIS/].entries()) {
+    for (const [index, note] of [/Simple Network/, /profile in your private ISO/, /RNDIS/].entries()) {
       ui.tap('mode' + index)
       assert.match(ui.id('note').text, note)
       assert.ok(ui.nodes().every((n) => n.x >= 0 && n.y >= 0 && n.x + n.w <= w && n.y + n.h <= h))
@@ -237,12 +240,17 @@ test('new · choose a physical interface, preserve the starter and keep credenti
     const paths = await fs.readdir(destination)
     assert.ok(!paths.includes('.env') && !paths.includes('WIFI.CFG') && !paths.includes('.vuefi'))
     if (adapter === 'wifi') {
+      assert.equal(JSON.parse(await read('package.json')).scripts.wifi, 'vuefi wifi')
       assert.equal(network.wifi.ssid, '${WIFI_SSID}')
       assert.equal(network.wifi.password, '${WIFI_PASSWORD}')
       assert.equal(network.autoReconnect, false)
       assert.equal(network.autoConnect === false, source === 'wifi')
       assert.match(stdout, /plain text/i)
-      assert.match(await read('README.md'), /EFI\/WIFI\.CFG/)
+      const guide = await read('README.md')
+      assert.match(guide, /vuefi wifi/)
+      assert.match(guide, /vuefi-private\.iso/)
+      assert.match(guide, /vuefi build --public/)
+      assert.doesNotMatch(guide, /WIFI\.CFG/)
       assert.match(await read('.env.example'), /WIFI_PASSWORD=\s*$/)
       assert.match(await read('.gitignore'), /WIFI\.CFG/)
     } else {

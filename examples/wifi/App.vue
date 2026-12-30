@@ -40,7 +40,7 @@ function selectNetwork(i) {
       <p v-else-if="wifi.connected" id="link">{{ wifi.ssid }} · {{ wifi.security }} · {{ wifi.signal }}% · {{ wifi.ip }}</p>
       <p v-else-if="wifi.scanning">Scanning nearby networks…</p>
       <p v-else-if="wifi.error" class="warn">{{ wifi.error }}</p>
-      <p v-else>{{ wifi.networks.length }} networks · choose one below or use your USB profile.</p>
+      <p v-else>{{ wifi.networks.length }} networks · choose one below or use your Wi-Fi profile.</p>
 
       <section :class="{ compact: wifi.connected }">
         <p v-if="!wifi.wifiAvailable">No compatible Wi-Fi driver. Check the controller and boot files.</p>
@@ -62,7 +62,7 @@ function selectNetwork(i) {
       <footer>
         <button id="join" :disabled="choice < 0" @click="wifi.connect(choice, password)">Join</button>
         <button id="scan" :disabled="wifi.scanning" @click="wifi.scan()">F4   Scan</button>
-        <button id="saved" @click="wifi.reconnect()">F5   USB profile</button>
+        <button id="saved" @click="wifi.reconnect()">F5   Wi-Fi profile</button>
         <button class="stop" @click="wifi.disconnect()">Disconnect</button>
       </footer>
     </article>

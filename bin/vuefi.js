@@ -21,7 +21,8 @@ ${badge}     From a Vue component to bare metal.
   ${mint('vuefi new --list')}                       Browse starter projects by category
   ${mint('vuefi dev')} [dir] [--port 5173]          Start the local live preview
   ${mint('vuefi check')} [dir]                      Check syntax, types and assets
-  ${mint('vuefi build')} [dir] [--no-iso]           Write dist/EFI/BOOT/BOOTX64.EFI and dist/vuefi.iso
+  ${mint('vuefi build')} [dir] [--no-iso]           Write dist/EFI/BOOT/BOOTX64.EFI and a hybrid ISO
+  ${mint('vuefi wifi')} [dir]                       Set up vuefi.config.json and .env for a private ISO
   ${mint('vuefi run')} [dir] [--media usb]          Build and boot under QEMU + OVMF
   ${mint('vuefi media')} <file>                     Prepare a VFM or MP4 for a file picker
   ${mint('vuefi asset')} <https-url>               Pin an SVG or font for offline builds
@@ -31,12 +32,13 @@ ${badge}     From a Vue component to bare metal.
   ${mint('vuefi network --demo')} [--port 8181]     Serve the local network examples
   ${mint('vuefi build --network acer9560')}       Build a connected Vue app for PH317-52 after ACPI
   ${mint('vuefi network --acer9560')}              Build a standalone ACPI Wi-Fi station for PH317-52
-  ${mint('vuefi network --prepare')}                Prepare a local Wi-Fi file from .env
+  ${mint('vuefi network --prepare')}                Export a loose profile for a FAT folder
   ${mint('vuefi doctor')}                           Check installed tools
   ${mint('vuefi help')}                             Show this guide
 
   -t, --template   Choose a starter by name, e.g. testcard for video and sound
   -y, --yes        Skip questions (defaults to my-first-app and ${defaultTemplate})
+  --public         Build vuefi.iso without a Wi-Fi profile (build or network --acer9560)
   --no-iso         Write EFI files and sidecars, leaving an existing ISO untouched
   --media-storage  Override video and audio placement for build/run (auto, embedded or external)
   --video          Offer one local MP4, MOV or M4V with network --demo
@@ -63,6 +65,11 @@ ${badge}     From a Vue component to bare metal.
 
   ${dim('Tab to focus · Enter to activate · Esc to leave the app')}
 `)
+}
+
+function privateNotice() {
+  log('  Private ISO · Wi-Fi credentials are stored in plain text. Keep the image and drive private.')
+  log('  Use --public to build vuefi.iso without the Wi-Fi profile.')
 }
 
 function progress() {
@@ -126,6 +133,7 @@ async function main() {
       yes: { type: 'boolean', short: 'y' },
       port: { type: 'string' },
       'no-iso': { type: 'boolean' },
+      public: { type: 'boolean' },
       media: { type: 'string' },
       audio: { type: 'string' },
       network: { type: 'string' },
@@ -159,6 +167,7 @@ async function main() {
     [values.prepare, values.demo, values.acer9560].filter(Boolean).length > 1 ||
     (command !== 'dev' && !values.demo && values.port !== undefined) ||
     (command !== 'build' && values['no-iso']) ||
+    (values.public && (values['no-iso'] || (command !== 'build' && !values.acer9560))) ||
     (command !== 'media' &&
       (values.quality !== undefined ||
         values.fps !== undefined ||
@@ -187,18 +196,34 @@ async function main() {
     log('  SHA-256  ' + result.hash)
     return
   }
+  if (command === 'wifi') {
+    const { setupWifi } = await import('../src/wifi.js')
+    const { pending } = await setupWifi(path.resolve(arg ?? '.'))
+    log(badge + '   ' + mint('✓') + '  Wi-Fi setup · vuefi.config.json + .env')
+    log(
+      pending.length
+        ? '  Fill in ' + pending.join(' and ') + ' in .env. Existing values are preserved.'
+        : '  Existing settings preserved. Edit .env to change networks.'
+    )
+    log('  Run vuefi build in the project to create vuefi-private.iso.')
+    privateNotice()
+    return
+  }
   if (command === 'network' && values.acer9560) {
     const { buildAcerStation } = await import('../src/build.js')
     const spinner = progress()
     let result
     try {
-      result = await buildAcerStation(process.cwd(), spinner.set)
+      result = await buildAcerStation(process.cwd(), spinner.set, { public: values.public })
     } finally {
       spinner.stop()
     }
     log(badge + '   Experimental Intel 9560 station · Acer Predator PH317-52 · Insyde V1.26')
     log('  ' + mint('✓') + '  ' + path.relative(process.cwd(), result.iso))
-    log('  Boot the ISO or copy dist/acer9560/EFI to a test USB drive. No profile included.')
+    if (result.privateIso) {
+      privateNotice()
+      log('  Boot the private ISO. Press F5 and confirm with Enter to use its Wi-Fi profile.')
+    } else log('  Boot the ISO or copy dist/acer9560/EFI to a test USB drive. No profile included.')
     log('  Press F2 in the station and confirm with Enter to scan. F10 powers off.')
     log('  Confirmation ends UEFI boot services. The station shuts down the PC on exit.')
     return
@@ -224,7 +249,7 @@ async function main() {
     const { prepareWifi } = await import('../src/wifi.js')
     await prepareWifi(process.cwd())
     log('  Wi-Fi profile saved locally in .vuefi/WIFI.CFG')
-    log('  Contains plaintext credentials. Keep it private. Copy to EFI/WIFI.CFG on your own USB device.')
+    log('  Contains plaintext credentials. Keep it private. For an ISO, use vuefi wifi and vuefi build.')
     return
   }
   if (['devices', 'audio', 'network'].includes(command)) {
@@ -346,19 +371,21 @@ async function main() {
       log('  Experimental Wi-Fi station · Acer Predator PH317-52 · Insyde V1.26')
       log('  The preview shows the launcher. On the Acer, press F2 to open the station.')
       log('  Press F2 again and confirm with Enter to scan. The station shuts down the PC on exit.')
+      log(
+        '  For F5, run vuefi wifi, edit .env and build. The private ISO contains the password in plain text.'
+      )
     } else if (project.network === 'intel9560') {
       log('  Experimental Intel Wireless-AC 9560 · PCI 8086:A370 / 8086:0034 rev 10')
       if (project.template === 'wifi')
         log('  Acer PH317-52 with Insyde V1.26 and a blocked radio? Try vuefi network --acer9560.')
       log(
         project.template === 'wifi'
-          ? '  Choose a visible open or WPA2 network on the PC. No profile required.'
-          : '  Run vuefi network --prepare after setting up .env. Keep WIFI.CFG private. It contains the password in plain text.'
+          ? '  Choose a visible open or WPA2 network on the PC. Use vuefi wifi for an optional private ISO.'
+          : '  Run vuefi wifi, edit .env and build. The private ISO contains the password in plain text.'
       )
     } else if (project.network === 'wifi') {
-      log('  Wi-Fi needs firmware support. Copy .env.example to .env and fill in the values locally.')
-      log('  Run vuefi network --prepare. Keep EFI/WIFI.CFG private. It contains the password in plain text.')
-      log('  See README.md for the USB drive layout.')
+      log('  Wi-Fi needs firmware support. Run vuefi wifi, edit .env and build.')
+      log('  Keep vuefi-private.iso private. It contains the password in plain text.')
     } else if (project.network) {
       log(
         '  ' +
@@ -426,7 +453,13 @@ async function main() {
   let result
   try {
     const iso = command === 'build' ? !values['no-iso'] : media !== 'folder'
-    result = await build(root, { onStage: spinner.set, iso, acerApp, mediaStorage: values['media-storage'] })
+    result = await build(root, {
+      onStage: spinner.set,
+      iso,
+      acerApp,
+      public: command === 'run' || values.public,
+      mediaStorage: values['media-storage']
+    })
   } finally {
     spinner.stop()
   }
@@ -435,9 +468,15 @@ async function main() {
   )
   for (const file of result.outputs) log(`  ${mint('✓')}  ${path.relative(process.cwd(), file)}`)
   for (const file of result.assets) log(`  ${mint('✓')}  ${path.relative(process.cwd(), file)}`)
-  if (result.acerApp)
+  if (result.privateIso) {
+    privateNotice()
+    if (result.acerApp || result.acer9560)
+      log(
+        '  PH317-52 · Insyde V1.26 · In the station, press F5 then Enter. Confirmation ends boot services. Keyboard only. F10 powers off.'
+      )
+  } else if (result.acerApp)
     log(
-      '  PH317-52 · Insyde V1.26 · Copy dist/acer-app/EFI in full. F2 scan, F3 enter Wi-Fi, F5 private profile. Confirming ends boot services. Keyboard only. F10 powers off.'
+      '  PH317-52 · Insyde V1.26 · F2 scan, F3 enter Wi-Fi. For F5, use vuefi wifi and build a private ISO. Confirming ends boot services. Keyboard only. F10 powers off.'
     )
   else if (result.acer9560)
     log(
@@ -455,7 +494,10 @@ async function main() {
       `  ${mint('✓')}  ${path.relative(process.cwd(), result.iso)}  ${dim('UEFI · USB / CD · ' + size + ' MiB')}`
     )
   }
+  if (values.public) log('  Share only vuefi.iso. Earlier private images are kept separately.')
   if (command === 'run') {
+    if (media === 'folder')
+      log('  Folder mode exposes all of dist to the guest, including any previous private ISO.')
     if (result.network && values.network !== 'nat')
       log('  Network disabled. Use vuefi run --network nat for Internet access.')
     const nic =

@@ -74,7 +74,7 @@ static void options(Text warning) {
 #endif
     option(7, L"F2", L"Rechercher les réseaux et choisir sur le clavier intégré");
     option(10, L"F3", L"Saisir le réseau avant de quitter les services UEFI");
-    option(13, L"F5", L"Utiliser le profil privé EFI/WIFI.CFG de cette clé");
+    option(13, L"F5", L"Utiliser le profil Wi-Fi intégré à cette ISO ou à la clé");
     if (warning) line(0, 15, warning, WARN);
     line(0, 17, L"Réseaux visibles uniquement. WPA2-Personal ou ouvert.", SUB);
     line(0, 19, L"Échap    Quitter sans modifier le mode ACPI", TEAL);
@@ -135,7 +135,7 @@ static int select_mode(void) {
         if (k == 27) return 0;
         if (k == 261 || k == '5') {
             if (!wifi_read(p) || p->hidden || p->mode == WIFI_SAE) {
-                warning = L"Profil absent, invalide ou incompatible.";
+                warning = L"Profil absent ou incompatible. Lance vuefi wifi puis recompile.";
                 continue;
             }
         } else if (k == 259 || k == '3') {

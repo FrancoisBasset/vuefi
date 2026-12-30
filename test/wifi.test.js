@@ -7,10 +7,12 @@ import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { build } from '../src/build.js'
 import { compile } from '../src/compiler/index.js'
-import { prepareWifi } from '../src/wifi.js'
+import { isoProfile, prepareWifi, setupWifi } from '../src/wifi.js'
+import { efiFiles } from './iso.js'
+import { parseEnv } from 'node:util'
 import { example, scratch, preview, root } from './support.js'
 
-test('Wi-Fi · one private sidecar, no secret in compiled code, previews, logs or boot media', async (t) => {
+test('Wi-Fi · legacy sidecar alone never opts a project into a private ISO', async (t) => {
   const dir = await scratch(t)
   for (const name of ['App.vue', 'vuefi.config.json'])
     await fs.copyFile(path.join(example('wifi'), name), path.join(dir, name))
@@ -69,4 +71,159 @@ test('Wi-Fi · preview distinguishes its browser transport from firmware Wi-Fi',
   ui.tap('scan')
   assert.match(ui.id('diagnostic').text, /EFI/)
   assert.equal(ui.fault(), '')
+})
+
+const cli = (dir, ...args) =>
+  promisify(execFile)(process.execPath, [path.join(root, 'bin', 'vuefi.js'), ...args], { cwd: dir })
+
+test('Wi-Fi · one command creates an editable profile and keeps existing data on repeated setup', async (t) => {
+  const dir = await scratch(t)
+  const read = (name) => fs.readFile(path.join(dir, name), 'utf8')
+  await cli(root, 'wifi', dir)
+  const config = JSON.parse(await read('vuefi.config.json'))
+  assert.equal(config.network.wifi.embedInIso, true)
+  assert.equal(config.network.wifi.security, 'wpa2')
+  assert.deepEqual(parseEnv(await read('.env')), { WIFI_SSID: '', WIFI_PASSWORD: '' })
+  const ignore = await read('.gitignore')
+  for (const rule of ['.env', '.vuefi/', 'dist/', 'WIFI.CFG', 'vuefi-private.iso'])
+    assert.ok(ignore.split('\n').includes(rule))
+  await assert.rejects(isoProfile(dir, { network: true }), /Fill in.*\.env.*--public/)
+
+  const secret = randomUUID()
+  const original = '# Local values\r\nAPI_KEY=' + secret + "\r\nHOME_SSID='Université #3'"
+  const network = {
+    preferredInterface: 'wifi',
+    timeout: 4567,
+    autoConnect: false,
+    ca: 'cert.pem',
+    wifi: { ssid: '${HOME_SSID}', password: '${WIFI_KEY}', hidden: true, security: 'wpa3' }
+  }
+  await fs.writeFile(path.join(dir, 'vuefi.config.json'), JSON.stringify({ network }))
+  await fs.writeFile(path.join(dir, '.env'), original)
+  await fs.writeFile(path.join(dir, '.gitignore'), '# My files\r\ncache/\r\n.env')
+  const { stdout, stderr } = await cli(dir, 'wifi')
+  assert.doesNotMatch(stdout + stderr, new RegExp(secret + '|Université'))
+  assert.match(stdout, /plain text/)
+  assert.equal(await read('.env'), original + "\r\nWIFI_KEY=''\r\n")
+  network.wifi.embedInIso = true
+  assert.deepEqual(JSON.parse(await read('vuefi.config.json')), { network })
+  const before = await Promise.all(['.env', 'vuefi.config.json', '.gitignore'].map(read))
+  assert.ok(before[2].startsWith('# My files\r\ncache/\r\n.env\r\n'))
+  await cli(dir, 'wifi')
+  assert.deepEqual(await Promise.all(['.env', 'vuefi.config.json', '.gitignore'].map(read)), before)
+  assert.deepEqual((await fs.readdir(dir)).sort(), ['.env', '.gitignore', 'vuefi.config.json'])
+  if (process.platform !== 'win32') assert.equal((await fs.stat(path.join(dir, '.env'))).mode & 0o777, 0o600)
+})
+
+test('Wi-Fi · reject unsafe setup before writing, avoid process secrets and respect open profiles', async (t) => {
+  const dir = await scratch(t)
+  const write = (name, data) => fs.writeFile(path.join(dir, name), data)
+  const config = (network) => write('vuefi.config.json', JSON.stringify({ network }))
+  const ssid = '${WIFI_SSID}'
+  const password = '${WIFI_PASSWORD}'
+  await config({ preferredInterface: 'ethernet' })
+  await assert.rejects(setupWifi(dir), /disabled/)
+  await config({ wifi: { ssid, password, embedInIso: 'true' } })
+  await assert.rejects(setupWifi(dir), /embedInIso/)
+  assert.deepEqual(await fs.readdir(dir), ['vuefi.config.json'])
+  await config({ wifi: { security: 'wpa2' } })
+  await write('.env', 'x'.repeat(65537))
+  await assert.rejects(setupWifi(dir), /64 KiB/)
+  await fs.unlink(path.join(dir, '.env'))
+  if (process.platform !== 'win32') {
+    await write('other', 'unrelated')
+    for (const file of ['.env', '.gitignore']) {
+      await fs.symlink(path.join(dir, 'other'), path.join(dir, file))
+      await assert.rejects(setupWifi(dir), /regular/)
+      await fs.unlink(path.join(dir, file))
+    }
+    assert.equal(await fs.readFile(path.join(dir, 'other'), 'utf8'), 'unrelated')
+    assert.deepEqual((await fs.readdir(dir)).sort(), ['other', 'vuefi.config.json'])
+  }
+  await setupWifi(dir)
+  await write('.env', 'WIFI_SSID=Lab\n')
+  const previous = process.env.WIFI_PASSWORD
+  try {
+    process.env.WIFI_PASSWORD = randomUUID()
+    await assert.rejects(isoProfile(dir, { network: true }), /\.env/)
+  } finally {
+    if (previous === undefined) delete process.env.WIFI_PASSWORD
+    else process.env.WIFI_PASSWORD = previous
+  }
+  await config({ wifi: { ssid, security: 'open' } })
+  await setupWifi(dir)
+  assert.equal(await fs.readFile(path.join(dir, '.env'), 'utf8'), 'WIFI_SSID=Lab\n')
+  assert.equal(
+    (await isoProfile(dir, { network: true })).toString(),
+    'VUEFI-WIFI-1\nsecurity=open\nhidden=0\nssid=Lab\npassword=\n'
+  )
+  await assert.rejects(isoProfile(dir, {}), /network application/)
+  await config({ wifi: { ssid, password, security: 'wpa3', embedInIso: true } })
+  await assert.rejects(isoProfile(dir, { acer: true }), /visible WPA2/)
+  for (const args of [
+    ['wifi', '--public'],
+    ['build', '--public', '--no-iso'],
+    ['run', '--public'],
+    ['network', '--public']
+  ])
+    await assert.rejects(cli(dir, ...args), /Option unavailable/)
+})
+
+test('Wi-Fi · a private boot ISO is the only output with the selected local credentials', async (t) => {
+  const dir = await scratch(
+    t,
+    '<script setup>const net=useNetwork()</script><template><p>{{ net.status }}</p></template>'
+  )
+  const read = (name) => fs.readFile(path.join(dir, name))
+  const ssid = 'Café #' + randomUUID().slice(-8)
+  const key = randomUUID() + ' $ # ='
+  const other = randomUUID()
+  const env = path.join(dir, '.env')
+  await fs.writeFile(env, 'EXTRA=' + other + "\nWIFI_SSID='" + ssid + "'\nWIFI_PASSWORD='" + key + "'\n")
+  await fs.mkdir(path.join(dir, '.vuefi'))
+  await fs.writeFile(path.join(dir, '.vuefi/WIFI.CFG'), other)
+  await cli(dir, 'wifi')
+  const result = await cli(dir, 'build')
+  assert.match(result.stdout, /vuefi-private\.iso/)
+  assert.match(result.stdout, /plain text/)
+  const name = 'dist/vuefi-private.iso'
+  const iso = await read(name)
+  assert.ok(!iso.includes(other))
+  const expected = 'VUEFI-WIFI-1\nsecurity=wpa2\nhidden=0\nssid=' + ssid + '\npassword=' + key + '\n'
+  assert.equal(efiFiles(iso, false).get('WIFI.CFG;1').toString(), expected)
+  assert.equal(efiFiles(iso).get('WIFI.CFG').toString(), expected)
+  const fat = iso.subarray(iso.readUInt32LE(454) * 512)
+  assert.ok(fat.includes('WIFI    CFG') && fat.includes(expected))
+  if (process.platform !== 'win32') {
+    for (const file of ['.env', name]) assert.equal((await fs.stat(path.join(dir, file))).mode & 0o777, 0o600)
+  }
+  assert.deepEqual((await fs.readdir(path.join(dir, 'dist'))).sort(), ['EFI', 'vuefi-private.iso'])
+  assert.deepEqual(await fs.readdir(path.join(dir, 'dist/EFI')), ['BOOT'])
+  assert.equal((await read('.vuefi/WIFI.CFG')).toString(), other)
+  const efi = await read('dist/EFI/BOOT/BOOTX64.EFI')
+  assert.ok(efiFiles(iso).get('BOOT').get('BOOTX64.EFI').equals(efi))
+
+  // Invalid/missing credentials cannot overwrite a working ISO. Other targets skip .env entirely.
+  await fs.writeFile(env, 'WIFI_SSID=Lab\nWIFI_PASSWORD=short\n')
+  await assert.rejects(cli(dir, 'build'), (e) => /8–63/.test(e.stderr) && !e.stderr.includes('short'))
+  await fs.unlink(env)
+  await fs.mkdir(env)
+  const clean = await cli(dir, 'build', '--public')
+  const plain = await read('dist/vuefi.iso')
+  assert.match(clean.stdout, /vuefi\.iso/)
+  assert.ok(!efiFiles(plain).has('WIFI.CFG'))
+  assert.ok(efiFiles(plain).get('BOOT').get('BOOTX64.EFI').equals(efi))
+  await cli(dir, 'build', '--no-iso')
+  assert.ok((await read(name)).equals(iso))
+  const preview = await build(dir, { preview: true })
+  const logs = Buffer.from(result.stdout + result.stderr + clean.stdout + clean.stderr)
+  for (const data of [logs, efi, preview.data, plain, await read('vuefi.config.json')])
+    for (const secret of [key, ssid, other])
+      for (const encoding of ['utf8', 'utf16le']) assert.ok(!data.includes(Buffer.from(secret, encoding)))
+  await fs.rmdir(env)
+  await fs.writeFile(env, 'WIFI_SSID=Second\nWIFI_PASSWORD=' + other + '\n')
+  await cli(dir, 'build')
+  const changed = await read(name)
+  assert.ok(changed.includes('password=' + other + '\n') && !changed.includes(key))
+  assert.ok((await read('dist/vuefi.iso')).equals(plain))
 })

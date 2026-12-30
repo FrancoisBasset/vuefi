@@ -5,6 +5,8 @@ import { promisify } from 'node:util'
 import { toolchain } from '../src/build.js'
 import { compile } from '../src/compiler/index.js'
 import { root } from './support.js'
+import { createISO } from '../src/media/iso.js'
+import { efiFiles } from './iso.js'
 
 // This deliberately uses a separate build, so the double can never be
 // selected in the compiler or included in the release binary.
@@ -16,6 +18,18 @@ export async function buildFixture(project, fixture) {
     '#define efi_main ' + fixture + '_test_entry\n' + app.body + '\n#include "' + fixture + '-firmware.h"\n'
   )
   return buildLauncher(project, 'app.c', app)
+}
+
+// Reuse the production profile on the same hybrid media with only the
+// application rebuilt to register the simulated firmware Wi-Fi service.
+export async function wifiFixture(project, iso) {
+  const profile = efiFiles(await fs.readFile(iso)).get('WIFI.CFG')
+  if (!profile) throw new Error('Missing private profile in the production ISO')
+  await buildFixture(project, 'wifi')
+  const entry = await fs.readFile(path.join(project, 'disk/EFI/BOOT/BOOTX64.EFI'))
+  const disk = path.join(project, 'fixture.iso')
+  await fs.writeFile(disk, createISO(entry, [{ name: 'WIFI.CFG', data: profile }]), { mode: 0o600 })
+  return disk
 }
 
 // A standalone launcher can register a test device before starting an

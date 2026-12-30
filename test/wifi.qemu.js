@@ -3,12 +3,12 @@ import { setTimeout as delay } from 'node:timers/promises'
 import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { buildFixture } from './firmware-fixture.js'
+import { buildFixture, wifiFixture } from './firmware-fixture.js'
 import { machine } from '../src/qemu.js'
 import { build } from '../src/build.js'
 import { example, scratch } from './support.js'
 import { openVM } from './ovmf.js'
-import { prepareWifi } from '../src/wifi.js'
+import { prepareWifi, setupWifi } from '../src/wifi.js'
 
 const options = ['-display', 'none', '-qmp', 'stdio', '-monitor', 'none']
 test('OVMF · the standard Wi-Fi starter distinguishes a missing radio driver', async (t) => {
@@ -67,14 +67,14 @@ test('OVMF · scripted Wi-Fi 2 and supplicant tokens, real events, boot-side pro
     })
   )
   await fs.writeFile(path.join(project, '.env'), 'WIFI_SSID=Beacon\nWIFI_PASSWORD=test-token!\n')
-  await buildFixture(project, 'wifi')
-  const disk = path.join(project, 'disk')
-  await fs.copyFile(await prepareWifi(project), path.join(disk, 'EFI', 'WIFI.CFG'))
-  const vm = machine(disk, options, 'folder', 'nat')
+  await setupWifi(project)
+  const { iso } = await build(project)
+  const disk = await wifiFixture(project, iso)
+  const vm = machine(disk, options, 'usb', 'nat')
   const { until, capture, keys } = await openVM(t, vm, {
     name: 'wifi-double',
     background: 0x101f26,
-    media: 'folder',
+    media: 'usb',
     project
   })
   const marker = async (key, color, name) => {

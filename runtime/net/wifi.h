@@ -404,7 +404,7 @@ static int wifi_open(void) {
         }
     } else {
         if (!NET_PROFILE || !wifi_read(&radio.profile)) {
-            wifi_failed(L"Choose a network or provide EFI/WIFI.CFG");
+            wifi_failed(L"Choose a network or run vuefi wifi and rebuild");
             return -1;
         }
         Text error = wifi_search(1);

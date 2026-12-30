@@ -5,6 +5,7 @@ import path from 'node:path'
 import { createISO } from '../src/media/iso.js'
 import { build } from '../src/build.js'
 import { scratch } from './support.js'
+import { efiFiles } from './iso.js'
 
 // Inspect disk structures from their on-disk pointers, without importing
 // layout constants or helpers from the writer.
@@ -44,35 +45,6 @@ function partition(image) {
   return fat
 }
 
-function entries(image, record, joliet) {
-  const start = image.readUInt32LE(record + 2) * 2048
-  const end = start + image.readUInt32LE(record + 10)
-  const contents = new Map()
-  for (let pos = start; pos < end;) {
-    const length = image[pos]
-    if (!length) {
-      pos += 2048 - (pos % 2048)
-      continue
-    }
-    assert.ok(length >= 34 && (pos % 2048) + length <= 2048)
-    if (image[pos + 32] > 1) {
-      const id = image.subarray(pos + 33, pos + 33 + image[pos + 32])
-      const name = joliet ? Buffer.from(id).swap16().toString('utf16le') : id.toString('ascii')
-      const lba = image.readUInt32LE(pos + 2)
-      const size = image.readUInt32LE(pos + 10)
-      assert.equal(image.readUInt32BE(pos + 6), lba)
-      assert.equal(image.readUInt32BE(pos + 14), size)
-      assert.ok(!contents.has(name))
-      contents.set(
-        name,
-        image[pos + 25] & 2 ? entries(image, pos, joliet) : image.subarray(lba * 2048, lba * 2048 + size)
-      )
-    }
-    pos += length
-  }
-  return contents
-}
-
 test('one USB / El Torito partition, two ISO views, multi-block directories and long names', () => {
   const main = Buffer.alloc(4539, 0xab)
   const children = Array.from({ length: 95 }, (_, i) => ({
@@ -82,10 +54,10 @@ test('one USB / El Torito partition, two ISO views, multi-block directories and 
   const image = createISO(main, children)
   const fat = partition(image)
   assert.ok(fat.includes(main))
-  const primary = entries(image, 16 * 2048 + 156, false).get('EFI')
+  const primary = efiFiles(image, false)
   assert.ok(primary.get('BOOT').get('BOOTX64.EFI;1').equals(main))
   assert.equal(primary.size, children.length + 1)
-  const joliet = entries(image, 18 * 2048 + 156, true).get('EFI')
+  const joliet = efiFiles(image)
   assert.ok(joliet.get('BOOT').get('BOOTX64.EFI').equals(main))
   for (const { name, data } of children) assert.ok(joliet.get(name).equals(data), name)
   assert.ok(createISO(main, children).equals(image))
