@@ -17,7 +17,7 @@ medium, mode, image = sys.argv[1:4]
 assert mode in (
     "ports", "reject", "manual", "profile", "typed", "cancel", "invalid", "launcher",
     "child", "blocked", "vtd", "active", "badcal", "nomaster", "retry", "app",
-    "app-blocked", "app-mismatch", "app-denied",
+    "app-blocked", "app-mismatch", "app-denied", "app-rescan",
 )
 assert medium in ("folder", "usb", "cdrom")
 rom = os.environ.get("VUEFI_OVMF", "/usr/share/edk2/x64/OVMF.4m.fd")
@@ -119,9 +119,15 @@ def vue_screen(name, color):
 
 
 def connected_app():
+    # The background scan has not started yet. A key must reach Vue while
+    # the radio is still inhibited, even alongside a pending mounted fetch.
+    assert not log.read_text()
+    keys("shift-9")
+    vue_screen("editing-offline", (32, 139, 202))
+    assert not log.read_text()
     vue_screen("https-png", (18, 239, 183))
     assert log.read_text() == "SAJI"
-    keys("shift-1", "shift-5", "shift-0", "ret")
+    keys("backspace", "shift-1", "shift-5", "shift-0", "ret")
     end = time.monotonic() + 15
     while not Path("pending").exists():
         if time.monotonic() > end:
@@ -165,17 +171,19 @@ def session():
             screen_wait("returned", lambda f: count(f, teal) > 5000)
         return
     if mode.startswith("app"):
-        # No keyboard input before the app or a recoverable error. The
-        # loading view has no station banner, choice panel or credentials.
-        quiet = screen_wait("loading", lambda f: count(f, (236, 245, 246)) > 20)
-        assert not count(quiet, panel) and not count(quiet, teal)
+        # Vue is the first UI, including on an eventual connection error.
+        vue_screen("mounted", (42, 153, 116))
+        assert not count(shot(""), panel)
         if mode == "app":
             return connected_app()
         if mode == "app-blocked":
             screen_wait("inhibited", lambda f: count(f, warning) > 40 and not count(f, panel))
             assert log.read_text() == "B"
             return
-        if mode == "app-denied":
+        if mode == "app-rescan":
+            keys("f4")
+            log_wait("early-rescan", "SL")
+        elif mode == "app-denied":
             log_wait("denied", "SAF", delay=42)
             keys("f4")
             log_wait("retry", "FSL")
@@ -271,6 +279,7 @@ with tempfile.TemporaryDirectory() as tmp:
     readback = {
         "blocked": 0xb1, "app-blocked": 0xb1, "vtd": 0xb2, "active": 0xb3, "badcal": 0xb4,
         "nomaster": 0xb5, "ports": 0xb6, "app": 0xb7,
+        "app-mismatch": 0xb8, "app-denied": 0xb8, "app-rescan": 0xb8,
     }.get(mode, 0xe9)
     devices = []
     if mode == "app":

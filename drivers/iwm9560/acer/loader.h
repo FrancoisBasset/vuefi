@@ -27,6 +27,10 @@ void dd_iodelay(ULONG us) {
         __asm__ volatile("pause");
 }
 void dd_msleep(USHORT ms) {
+#ifdef IWM_APP
+    // Only yield on whole-millisecond waits, never on a register delay.
+    if (waiting) idle_app();
+#endif
     dd_iodelay((ULONG)ms * 1000);
 }
 static int firmware_key(void) {
@@ -216,44 +220,66 @@ static _Noreturn void finish_handoff(int success) {
     st = NULL;
     if (!success) stopped(L"Échec de la sortie UEFI");
     if (!bus_start(hardware)) stopped(description());
-    trace.trial = ACTIVE;
+    station_start();
+    trace.trial = STARTUP;
+#ifdef IWM_APP
+    if (automatic) enter_app();
+    measure_with_progress(&trace, visible ? app_step : NULL);
+#else
     measure(&trace);
+#endif
     if (!stable_radio(&trace))
         stopped(!trace.ack.seen      ? L"Le firmware n'a pas confirmé le mode ACPI"
                 : !trace.opened.seen ? L"Le mode ACPI est actif, la radio reste bloquée"
                                      : L"État ACPI ou radio instable");
     if (!translation_idle()) stopped(L"Protection DMA active ou inconnue. Arrêt par précaution.");
-    station_start();
     int last = -1;
     for (;;) {
 #ifdef IWM_APP
-        // The parent runs on this stack, with the station's live IP lease.
-        // It returns only to power off, or to let the user rejoin a network.
-        if (session_ready()) {
-            automatic = 0;
-            if (client.run(&link) != SESSION_PAUSE) break;
-            station.redraw = 1;
-        }
-        // Keep the quiet loading screen until the component can take over.
-        // On a missing AP, rejection or DHCP timeout, show recovery controls.
-        if (station.phase == CHOOSE || station.phase == FAILURE || station.no_dhcp) automatic = 0;
-#endif
-        if (!automatic) {
-            if (station.redraw) {
-                station_view();
-                last = -1;
+        if (!visible && session_ready()) enter_app();
+        if (visible) {
+            app_step();
+            if (control == EXIT_KEY) break;
+            if (control == RESCAN) {
+                pause_app();
+                control = 0;
+                station_tick(RESCAN);
+            } else {
+                // Scan, associate and obtain a lease between UI frames.
+                // Long Intel waits may yield to the UI only before IP setup.
+                waiting = station.phase == SEARCH || station.phase == ASSOCIATING;
+                station_tick(0);
+                waiting = 0;
+                // A driver wait can deliver F4 or a shutdown request in the
+                // same tick as a failure. Handle it before hiding the app.
+                if (control == EXIT_KEY || station.phase == TURN_OFF) break;
+                if (control == RESCAN) continue;
+                if (station.phase == CHOOSE || station.phase == FAILURE ||
+                    (station.no_dhcp && !session_ready()))
+                    pause_app();
             }
-            u32 elapsed = dd_ms() - station.activity;
-            int left = elapsed >= IDLE_MS ? 0 : (IDLE_MS - elapsed + 999) / 1000;
-            if (left != last) footer(left);
-            last = left;
+            last = -1;
+            if (station.phase == TURN_OFF) break;
+            dd_iodelay(500);
+            continue;
         }
+#endif
+        if (station.redraw) {
+            station_view();
+            last = -1;
+        }
+        u32 elapsed = dd_ms() - station.activity;
+        int left = elapsed >= IDLE_MS ? 0 : (IDLE_MS - elapsed + 999) / 1000;
+        if (left != last) footer(left);
+        last = left;
         int key = translate_key(read_keyboard(), station.fr);
-        if (key == RESCAN && station.phase == CONNECTED) automatic = 0;
         station_tick(key);
         if (station.phase == TURN_OFF) break;
         dd_iodelay(500);
     }
+#ifdef IWM_APP
+    if (mounted) client.step(&link, SESSION_STOP, (Key){0}, 0);
+#endif
     station_close();
     power_down();
 }
@@ -286,13 +312,10 @@ Status efi_main(Handle handle, System *system) {
     if (!app || !app->device || read_firmware(app->device))
         return decline(L"Microcode EFI/IWM9.UC absent ou invalide");
     if (!select_mode()) return decline(NULL);
-    if (automatic) {
-        rect(0, 0, fb.width, fb.height, BG);
-        line(16, 10, L"Connexion Wi-Fi...", FG);
-    } else {
+    if (!automatic) {
         heading(L"Préparation de la radio");
         line(0, 6, L"Vérification de la carte et de la mémoire réservée.", FG);
-        line(0, 8, L"Passage en mode ACPI et observation du signal pendant 5 s.", SUB);
+        line(0, 8, L"Passage en mode ACPI et vérification de la stabilité radio.", SUB);
     }
     if (!calibrate()) return decline(L"Horloge instable");
     u64 address = 0xffffffffull;

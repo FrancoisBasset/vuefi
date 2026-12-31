@@ -5,6 +5,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import { isoName } from '../src/media/name.js'
 import { inspectEFI } from '../src/build.js'
 import { machine } from '../src/qemu.js'
 import { openVM } from './ovmf.js'
@@ -47,7 +48,7 @@ test(
   { timeout: 300000 },
   async (t) => {
     const vm = machine(
-      path.join(dist, 'vuefi.iso'),
+      path.join(dist, await isoName(project)),
       ['-display', 'none', '-qmp', 'stdio', '-monitor', 'none'],
       'usb',
       'nat',

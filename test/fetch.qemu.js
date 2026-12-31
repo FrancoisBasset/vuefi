@@ -531,7 +531,7 @@ if (suite('pins'))
       await run(false, 'build')
       assert.deepEqual(log, ['/moved.svg', '/ring.svg', '/ring.svg', '/board.otf'])
       const qemu = machine(
-        path.join(project, 'dist/vuefi.iso'),
+        path.join(project, 'dist', path.basename(project) + '.iso'),
         ['-display', 'none', '-qmp', 'stdio', '-monitor', 'none'],
         'usb'
       )

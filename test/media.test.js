@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { createISO } from '../src/media/iso.js'
+import { isoName } from '../src/media/name.js'
 import { build } from '../src/build.js'
 import { scratch } from './support.js'
 import { efiFiles } from './iso.js'
@@ -45,6 +46,36 @@ function partition(image) {
   return fat
 }
 
+test('ISO names follow the project, without using package metadata as a path', async (t) => {
+  const dir = await scratch(t)
+  const file = path.join(dir, 'package.json')
+  const fallback = path.basename(dir) + '.iso'
+  assert.equal(await isoName(dir), fallback)
+  for (const [name, expected] of [
+    ['pokemon', 'pokemon.iso'],
+    ['@studio/hello-world', 'hello-world.iso'],
+    ['Écran 1', 'Écran 1.iso'],
+    ['../private/overwritten', fallback],
+    ['/tmp/path', fallback],
+    ['x\\y', fallback],
+    ['.hidden', fallback],
+    ['CON', fallback],
+    ['x'.repeat(220), fallback],
+    [false, fallback]
+  ]) {
+    await fs.writeFile(file, JSON.stringify({ name }))
+    assert.equal(await isoName(dir), expected)
+  }
+  await fs.writeFile(file, 'not JSON')
+  assert.equal(await isoName(dir), fallback)
+  if (process.platform !== 'win32') {
+    await fs.rename(file, path.join(dir, 'unrelated'))
+    await fs.writeFile(path.join(dir, 'unrelated'), '{"name":"unrelated"}')
+    await fs.symlink('unrelated', file)
+    assert.equal(await isoName(dir), fallback)
+  }
+})
+
 test('one USB / El Torito partition, two ISO views, multi-block directories and long names', () => {
   const main = Buffer.alloc(4539, 0xab)
   const children = Array.from({ length: 95 }, (_, i) => ({
@@ -73,7 +104,7 @@ test('large volumes use the UEFI end-of-medium convention without truncating the
 
 test('an ISO contains only this build, never stale EFI files or other contents of dist', async (t) => {
   const dir = await scratch(t, '<template><p>Hello</p></template>')
-  const iso = path.join(dir, 'dist/vuefi.iso')
+  const iso = path.join(dir, 'dist', path.basename(dir) + '.iso')
   await build(dir, { write: false })
   await build(dir, { preview: true })
   await assert.rejects(fs.stat(path.join(dir, 'dist')), { code: 'ENOENT' })

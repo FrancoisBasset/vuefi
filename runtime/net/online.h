@@ -266,7 +266,9 @@ static int network_update(int ms) {
     int wait_ipv4 =
         !NET_ACER_APP && !address.ip[0] && net.connecting && net.elapsed < min_i(12000, NET_TIMEOUT - 100);
     if (!assigned || wait_ipv4) {
-        if (net.connected || net.elapsed >= NET_TIMEOUT) {
+        // The post-ACPI station bounds scan, association and DHCP separately
+        // and returns control to its recovery UI on failure.
+        if (net.connected || (!NET_ACER_APP && net.elapsed >= NET_TIMEOUT)) {
             network_failed(net.connected ? L"Address expired" : L"Address configuration timed out");
             return 1;
         }
@@ -308,9 +310,12 @@ static int network_step(int ms) {
 #if NET_WIFI && !defined(PREVIEW)
     changed |= wifi_poll(ms);
 #endif
+#if USE_WEB
+    int transfer_ms = web_elapsed(ms);
+#endif
     changed |= network_update(ms);
 #if USE_WEB
-    web_poll(ms);
+    web_poll(transfer_ms);
 #if USE_DOWNLOAD
     changed |= download_step(ms);
 #endif

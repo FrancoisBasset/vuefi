@@ -5,7 +5,10 @@
 #include "net/stack.h"
 #define NET_TIMEOUT 30000
 #define NET_DHCP 1
-#define NET_USB 1
+#ifndef NET_ACER_APP
+#define NET_ACER_APP 0
+#endif
+#define NET_USB (!NET_ACER_APP)
 
 static struct {
     int enabled, connected, connecting, needs_action, generation;
@@ -13,6 +16,9 @@ static struct {
 } net = {1, 1, 0, 0, 0, L"", L"", L"2001:db8::1", L"192.0.2.1"};
 
 static int started, stopped;
+static void read_dir(void) {
+    assert(!"the HTTP queue does not access the filesystem");
+}
 static void network_connect(void) {
     assert(!"already connected");
 }
@@ -98,5 +104,44 @@ int main(void) {
     assert(equal(redirect->error, L"Timed out waiting for IPv4"));
     web_shutdown();
     assert(stopped == 7);
+    // The app can queue a request at mount and receive keyboard input
+    // while the station waits for its first address. The transfer still
+    // has its entire deadline. Aborted and stale requests never go out.
+    net.connected = 0;
+    net.connecting = 1;
+    name = request(L"http://example.org/first");
+    cancelled = request(L"http://example.org/cancel");
+    cancelled->signal = &abort;
+    web_poll(web_elapsed(14000));
+    assert(equal(cancelled->error, L"Request aborted"));
+#if NET_ACER_APP
+    assert(name->state == HTTP_QUEUE && name->ms == 0 && started == 7);
+    int elapsed = web_elapsed(2000);
+    net.ip = L"192.0.2.15";
+    net.dns = L"192.0.2.1";
+    net.connected = 1;
+    net.connecting = 0;
+    web_poll(elapsed);
+    assert(name->state == HTTP_DIAL && started == 8 && name->ms == 0);
+    web_poll(web_elapsed(1499));
+    assert(name->state == HTTP_DIAL);
+    web_poll(web_elapsed(1));
+    assert(equal(name->error, L"Request timed out"));
+    web_shutdown();
+    net.connected = 0;
+    net.connecting = 1;
+    WebRequest *post = request(L"http://example.org/send");
+    post->method = WEB_POST;
+    web_poll(web_elapsed(5000));
+    ++net.generation;
+    net.connected = 1;
+    net.connecting = 0;
+    web_poll(1);
+    assert(post->state == HTTP_FAILED && started == 8);
+    web_shutdown();
+#else
+    assert(equal(name->error, L"Request timed out") && started == 7);
+    web_shutdown();
+#endif
     return 0;
 }

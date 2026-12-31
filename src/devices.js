@@ -25,7 +25,7 @@ async function hex(dir, attr, digits = 4) {
 }
 
 // Use the same non-unique board identifiers as the station's SMBIOS
-// preflight. This only selects a CLI hint. The EFI repeats all checks.
+// preflight. Only "vuefi wifi" saves the selection. The EFI repeats all checks.
 async function isAcerStation(root, slot) {
   if (slot !== '0000:00:14.3') return false
   const dmi = path.join(root, 'sys/class/dmi/id')
@@ -40,6 +40,30 @@ async function isAcerStation(root, slot) {
   for (const [file, expected] of Object.entries(board))
     if ((await read(path.join(dmi, file))) !== expected) return false
   return true
+}
+
+async function intelTarget(root, entry, dir) {
+  const sub = (await hex(dir, 'subsystem_vendor')) + ':' + (await hex(dir, 'subsystem_device'))
+  const rev = await hex(dir, 'revision', 2)
+  let driver
+  if (sub === '8086:0034' && rev === '10')
+    driver = (await isAcerStation(root, entry)) ? 'acer9560' : 'intel9560'
+  return { sub, rev, driver }
+}
+
+// Use a native target only for a unique, supported wireless controller.
+// Cross builds and machines without readable PCI/DMI data can set driver
+// explicitly. Generic hardware uses the firmware's Wi-Fi 2 protocol.
+export async function detectWifiDriver(root = '/') {
+  const pci = path.join(root, 'sys/bus/pci/devices')
+  const radios = []
+  for (const entry of await list(pci)) {
+    const dir = path.join(pci, entry)
+    if ((await hex(dir, 'class', 6)) !== '028000') continue
+    const id = (await hex(dir, 'vendor')) + ':' + (await hex(dir, 'device'))
+    radios.push(id === '8086:A370' ? (await intelTarget(root, entry, dir)).driver : undefined)
+  }
+  return radios.length === 1 && radios[0] ? radios[0] : 'firmware'
 }
 
 // Platform and adapter switches can both affect Wi-Fi. Group by rfkill
@@ -78,14 +102,13 @@ export async function inspectDevices(group, root = '/') {
       `${kind.padEnd(12)} ${id}   class ${code}   ${/^[\w.-]+$/.test(driver) ? driver : 'no host driver'}`
     )
     if (id === '8086:A370' && code === '028000') {
-      const sub = (await hex(dir, 'subsystem_vendor')) + ':' + (await hex(dir, 'subsystem_device'))
-      const rev = await hex(dir, 'revision', 2)
+      const { sub, rev, driver: target } = await intelTarget(root, entry, dir)
       lines.push('             Subsystem ' + sub + ' · revision ' + rev)
-      if (sub === '8086:0034' && rev === '10') {
-        if (await isAcerStation(root, entry)) {
+      if (target) {
+        if (target === 'acer9560') {
           lines.push(
             '             Intel Wireless-AC 9560 · Acer Predator PH317-52 · Insyde V1.26',
-            '             Vue app with fetch · vuefi build --network acer9560',
+            '             Vue app with fetch · vuefi wifi, then vuefi build (acer9560)',
             '             Standalone ACPI station · vuefi network --acer9560',
             '             Vue launcher · vuefi new station --network acer9560',
             '             Confirming the handoff ends boot services. The station shuts down the PC on exit.'

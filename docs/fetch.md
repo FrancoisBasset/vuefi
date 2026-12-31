@@ -37,7 +37,9 @@ onMounted(async () => {
 <template><main><p>{{ message }}</p></main></template>
 ```
 
-Une requête demande la connexion si elle est nécessaire. Si `needsAction` est vrai après un [échec Wi-Fi](wifi.md#reprendre-après-un-refus), rétablissez explicitement la connexion avant de recommencer. L’appel explicite à `connect()` permet de traiter une erreur de liaison avant le premier envoi. `network.enabled: false` dans `vuefi.config.json` interdit les connexions. Les délais incluent la configuration du réseau si elle est encore en cours.
+Une requête demande la connexion si elle est nécessaire. Si `needsAction` est vrai après un [échec Wi-Fi](wifi.md#reprendre-après-un-refus), rétablissez explicitement la connexion avant de recommencer. L’appel explicite à `connect()` permet de traiter une erreur de liaison avant le premier envoi. `network.enabled: false` dans `vuefi.config.json` interdit les connexions. Avec les services du firmware, le délai de la requête inclut la configuration du réseau.
+
+Sur l’[Acer PH317-52](acer9560.md) avec le pilote `acer9560` et un profil intégré, vous pouvez appeler `fetch` dès `onMounted`. Les requêtes attendent la connexion Wi-Fi et l’adresse IP sans entamer leur délai HTTP. Le composant reste interactif. Les contrôles de routage et de DNS s’appliquent ensuite. Un changement de réseau avec **F4** annule aussi les requêtes en attente. Un `POST` interrompu ne repart jamais automatiquement.
 
 Dans le programme EFI, une interface peut obtenir son adresse IPv6 avant son adresse IPv4 ou inversement. Chaque requête attend l’adresse nécessaire à son serveur ou à son résolveur DNS, dans le délai d’origine. Les autres requêtes peuvent démarrer entre-temps. En cas de message `Timed out waiting for IPv4` ou `Timed out waiting for IPv6`, vérifiez les deux adresses dans [Network](network.md). Pour un nom de domaine, contrôlez aussi le DNS. L’annulation reste disponible pendant cette attente.
 

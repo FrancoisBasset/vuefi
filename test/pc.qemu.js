@@ -68,9 +68,9 @@ export function checkProjects(issue) {
       await fs.writeFile(path.join(project, '.env'), 'WIFI_SSID=Beacon\nWIFI_PASSWORD=test-token!\n', {
         mode: 0o600
       })
-      await cli(project, 'wifi')
+      await cli(project, 'wifi', '--network', 'firmware')
       await cli(project, 'build')
-      const disk = await wifiFixture(project, path.join(project, 'dist/vuefi-private.iso'))
+      const disk = await wifiFixture(project, path.join(project, 'dist/private/sample.iso'))
       const vm = await openVM(t, machine(disk, args, 'cdrom', 'nat'), {
         name: 'client-wifi',
         media: 'cdrom',
@@ -105,7 +105,7 @@ export function checkProjects(issue) {
           )
       )
       await cli(project, 'build')
-      const image = path.join(project, 'dist/vuefi.iso')
+      const image = path.join(project, 'dist/sample.iso')
       const vm = await openVM(t, machine(image, args, 'usb', 'nat', 'usb'), {
         name: 'screening-usb',
         media: 'usb',

@@ -42,7 +42,10 @@ static Text check_board(void) {
 }
 static u32 read_gp(void) {
     if (requests > 1) return 0;
-    if (requests && scenario != HOLD_RADIO && now_us() - trigger >= 10000) chip.radio_off = 0;
+    // Keep the simulated radio closed long enough to type into the real
+    // component before its first network operation. Other cases boot fast.
+    u64 delay = scenario == 0xb7 ? 2200000 : scenario == 0xb8 ? 1900000 : 10000;
+    if (requests && scenario != HOLD_RADIO && now_us() - trigger >= delay) chip.radio_off = 0;
     return chip.radio_off ? 0x40000 : 0x8040000;
 }
 static u16 read_pm(void) {
@@ -61,6 +64,10 @@ static void enable_acpi(void) {
 // keys or network frames to the console.
 int read_keyboard(void) {
     static int last = -1, last_ip;
+    if (!trace.result) {
+        HW_CHECK(!chip.writes && !chip.images && !chip.scans && !peer.dhcp);
+        return ps2_read();
+    }
     if (station.phase == FAILURE) {
         HW_CHECK(!mode.present && !g_authorized && !peer.dhcp);
         HW_CHECK(!station.target.ssid.size && !station.length);

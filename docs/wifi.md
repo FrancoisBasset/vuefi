@@ -4,7 +4,7 @@ Le modèle `wifi` utilise le protocole UEFI **Wireless MAC Connection II**. La c
 
 **Intel Wireless-AC 9560**. Si `vuefi network` affiche `8086:A370`, sous-système `8086:0034`, révision `10`, vous pouvez essayer le [pilote natif expérimental de VueFI](intel9560.md) avec `vuefi new station --network intel9560`. Il prend le relais quand le firmware ne fournit pas Wi-Fi 2. Sa validation sur la puce physique reste à faire.
 
-**Acer Predator PH317-52, BIOS Insyde V1.26 et Intel 9560.** La [station ACPI autonome](acer9560.md) a obtenu une adresse IP sur ce modèle. Créez l’image avec `vuefi network --acer9560` ou un lanceur Vue avec `vuefi new station --network acer9560`. Pour une application utilisant `fetch` ou des images distantes, compilez-la avec `vuefi build --network acer9560`. L’application utilise directement la connexion de la station. Le modèle Wi-Fi interactif décrit ci-dessous utilise les services de démarrage du firmware.
+**Acer Predator PH317-52, BIOS Insyde V1.26 et Intel 9560.** La [station ACPI autonome](acer9560.md) a obtenu une adresse IP sur ce modèle. Pour une application avec `fetch`, préparez le profil ci-dessous puis lancez `vuefi build`. Pour le diagnostic seul, `vuefi network --acer9560` produit la station avec son propre menu.
 
 Pour le pilote fourni par le firmware, utilisez le modèle standard.
 
@@ -41,28 +41,40 @@ WIFI_PASSWORD='Votre phrase secrète'
 
 Les guillemets simples préservent les espaces et les caractères comme `#`. Si une valeur contient une apostrophe, utilisez des guillemets doubles. Gardez les identifiants dans le fichier local. Les saisir dans une commande risque de les laisser dans l’historique du terminal.
 
-Compilez avec la commande qui correspond à votre projet.
+### Pilote enregistré dans le projet
+
+Lors de la première configuration, `vuefi wifi` complète `network.driver`. Sous Linux, la CLI utilise les identifiants PCI et, pour l’Acer, les identifiants de carte mère et de BIOS. La compilation utilise toujours le choix enregistré. Un projet déjà configuré avant la version 0.93.0 peut relancer `vuefi wifi` sans perdre les valeurs de `.env`.
+
+- `acer9560` sélectionne le [composant avec Wi-Fi en arrière-plan](acer9560.md) pour le PH317-52 exact, en connexion automatique, avec DHCP et DNS automatiques.
+- `intel9560` sélectionne le [pilote Intel](intel9560.md) pour la 9560 prise en charge hors de cette configuration Acer.
+- `firmware` utilise le pilote fourni par le firmware. C’est le choix de repli quand les données manquent, quand plusieurs contrôleurs sont présents ou quand le profil est incompatible avec le pilote natif. Cela ne garantit pas la présence d’un protocole Wi-Fi 2.
+
+Pour redétecter la carte, utilisez `vuefi wifi --network auto`. Pour compiler sur un autre ordinateur, vous pouvez sélectionner une fois `vuefi wifi --network acer9560`, `--network intel9560` ou `--network firmware`. Les valeurs du profil restent locales.
+
+### Image de démarrage
+
+Le nom du fichier reprend celui du projet. Remplacez `<projet>` par ce nom.
 
 | Cible | Commande | Image à démarrer |
 | --- | --- | --- |
-| Application standard, pilote Intel classique, PC Kit ou lanceur de station | `npx vuefi build` | `dist/vuefi-private.iso` |
-| Application connectée sur [Acer PH317-52](acer9560.md) | `npx vuefi build --network acer9560` | `dist/acer-app/vuefi-private.iso` |
-| Station Acer seule | `npx vuefi network --acer9560` | `dist/acer9560/vuefi-private.iso` |
+| Application standard, pilote Intel classique, PC Kit ou lanceur de station | `npx vuefi build` | `dist/private/<projet>.iso` |
+| Application connectée sur [Acer PH317-52](acer9560.md) | `npx vuefi build` | `dist/acer-app/private/<projet>.iso` |
+| Station Acer seule | `npx vuefi network --acer9560` | `dist/acer9560/private/<projet>.iso` |
 
 Le build place le profil dans le volume de démarrage de l’image. Vous pouvez [écrire l’ISO sur votre support](uefi.md) directement. La copie du seul dossier `dist/EFI` ne transporte pas le profil. Pour changer de réseau, modifiez `.env` puis recompilez.
 
 - Les applications avec connexion automatique utilisent le profil au démarrage si le pilote Wi-Fi est disponible.
 - Dans le modèle interactif `wifi`, appuyez sur **F5** ou choisissez **Wi-Fi profile**.
-- Avec `vuefi build --network acer9560`, [l’application Acer](acer9560.md) utilise automatiquement le profil de l’ISO privée. Un profil valide déclenche le transfert ACPI sans confirmation. Le menu revient si le profil est absent ou incompatible. Utilisez **F4** pour changer de réseau.
+- Avec `network.driver` réglé sur `acer9560`, l’application [démarre avant la connexion](acer9560.md). Un profil valide déclenche le transfert ACPI sans confirmation. Le menu reste disponible en l’absence de profil utilisable ou en cas d’échec. **F4** permet de changer de réseau.
 - La station autonome `vuefi network --acer9560` conserve le choix **F5** puis **Entrée**. Le lanceur Vue demande d’abord **F2** pour ouvrir la station.
 
 ### Préparer une image à partager
 
 **Le nom du réseau et le mot de passe sont en clair dans l’ISO privée et sur toute clé créée avec cette image.** Toute personne ayant accès au support peut les lire. Gardez ces fichiers hors des dépôts, des archives et des publications.
 
-Ajoutez `--public` à votre commande de compilation, par exemple `npx vuefi build --public` ou `npx vuefi build --network acer9560 --public`. Partagez uniquement le fichier **`vuefi.iso`** de la cible. Une image privée créée précédemment reste dans le même dossier. Évitez de publier tout `dist/`. Une application qui demande une connexion automatique aura besoin d’un autre moyen de connexion sans profil.
+Ajoutez `--public` à la commande de compilation. Pour un projet `pokemon` sur Acer, `vuefi build --public` crée `dist/acer-app/pokemon.iso` et conserve l’image privée sous `dist/acer-app/private/pokemon.iso`. Partagez uniquement le fichier que la commande vient d’indiquer. Si vous avez renommé le projet ou changé de version, les anciennes images restent en place.
 
-La commande `vuefi wifi` ajoute les exclusions de `.env`, `.vuefi/`, `WIFI.CFG`, `dist/` et `vuefi-private.iso` dans `.gitignore`. Git continue de suivre les fichiers déjà ajoutés avant ces exclusions. Vérifiez `git status` avant tout envoi. Sous Unix, VueFI crée `.env` et l’image privée avec les droits `0600`. Cette protection locale disparaît sur un support FAT.
+La commande `vuefi wifi` ajoute les exclusions de `.env`, `.vuefi/`, `WIFI.CFG`, `dist/` et `*.iso` dans `.gitignore`. Git continue de suivre les fichiers déjà ajoutés avant ces exclusions. Vérifiez `git status` avant tout envoi. Sous Unix, VueFI crée `.env` et l’image privée avec les droits `0600`. Cette protection locale disparaît sur un support FAT.
 
 ### Ce que fait la commande
 
@@ -71,6 +83,7 @@ Voici un exemple de configuration pour un nouveau profil WPA2. Vous pouvez conse
 ```json
 {
   "network": {
+    "driver": "firmware",
     "preferredInterface": "auto",
     "autoReconnect": false,
     "wifi": {
@@ -92,7 +105,7 @@ L’ancienne commande `vuefi network --prepare` reste disponible pour exporter u
 
 ## Réseaux et API
 
-Les possibilités ci-dessous dépendent du pilote du firmware. Avec `driver: "intel9560"`, limitez les profils aux réseaux visibles, ouverts ou WPA2-Personal avec AES-CCMP.
+Les possibilités ci-dessous dépendent du pilote du firmware. Avec `driver: "intel9560"` ou `driver: "acer9560"`, limitez les profils aux réseaux visibles, ouverts ou WPA2-Personal avec AES-CCMP.
 
 - `ssid` peut aussi être le nom du réseau, sur 1 à 32 octets UTF-8. Conservez une référence de variable pour garder le nom privé. Utilisez `hidden: true` pour demander explicitement sa recherche.
 - `security` accepte `open` (sans propriété `password`), `wpa2` et `wpa3`. Les profils protégés demandent une phrase secrète de 8 à 63 caractères ASCII imprimables. VueFI délègue l’authentification au firmware. Il exige CCMP et refuse une association ouverte si un profil protégé a été demandé.

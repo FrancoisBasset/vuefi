@@ -24,7 +24,7 @@ Si votre application affiche `No UEFI Wi-Fi 2 driver`, vous pouvez essayer le pi
    vuefi build
    ```
 
-3. Copiez **tout le dossier `dist/EFI` à la racine d’une clé de test FAT32 vide**. Vérifiez la présence de `EFI/BOOT/BOOTX64.EFI`, `EFI/IWM9560.EFI` et `EFI/IWM9.UC`. Gardez les notices et les sources avec les exécutables. Vous pouvez aussi écrire l’image hybride `dist/vuefi.iso` avec un outil d’écriture d’image. Une simple copie du fichier ISO sur la clé ne la rend pas amorçable.
+3. Copiez **tout le dossier `dist/EFI` à la racine d’une clé de test FAT32 vide**. Vérifiez la présence de `EFI/BOOT/BOOTX64.EFI`, `EFI/IWM9560.EFI` et `EFI/IWM9.UC`. Gardez les notices et les sources avec les exécutables. Vous pouvez aussi écrire l’image hybride `dist/station.iso` avec un outil d’écriture d’image. Une simple copie du fichier ISO sur la clé ne la rend pas amorçable.
 4. Dans le menu de démarrage du PC, choisissez l’entrée UEFI de la clé. Le firmware doit accepter l’application et le pilote, qui sont tous deux non signés. Aucun composant ne s’installe dans le BIOS ou sur le disque interne.
 
 ## Essayer la connexion
@@ -104,9 +104,9 @@ Pour une application interactive qui utilise `useNetwork()`, adaptez la section 
 
 Reprenez les appels `scan()` et `connect()` du [composant Wi-Fi](../examples/wifi/App.vue). Après la détection, `wifi.wifiDriver` vaut `intel9560` ou `firmware`. La propriété `wifi.connected` indique si la pile réseau est prête. Retirez la seule propriété `driver` pour retrouver le comportement standard.
 
-Pour une application qui se connecte au lancement, essayez `vuefi new client -t http-client --network intel9560`. Dans le projet, lancez `vuefi wifi`, renseignez `.env` puis lancez `vuefi build`. La commande garde `"driver": "intel9560"` dans le JSON du projet. Démarrez `dist/vuefi-private.iso`. Le [profil privé](wifi.md) est facultatif pour le modèle interactif, où **F5** lance sa lecture.
+Pour une application qui se connecte au lancement, essayez `vuefi new client -t http-client --network intel9560`. Dans le projet, lancez `vuefi wifi`, renseignez `.env` puis lancez `vuefi build`. La commande garde `"driver": "intel9560"` dans le JSON du projet. Démarrez `dist/private/client.iso`. Le [profil privé](wifi.md) est facultatif pour le modèle interactif, où **F5** lance sa lecture.
 
-**Le mot de passe est lisible en clair dans l’ISO privée et sur la clé créée avec cette image.** Pour partager l’application, lancez `vuefi build --public` et utilisez uniquement `dist/vuefi.iso`.
+**Le mot de passe est lisible en clair dans l’ISO privée et sur la clé créée avec cette image.** Pour partager l’application, lancez `vuefi build --public` et utilisez uniquement `dist/client.iso`.
 
 ## Lire les diagnostics
 

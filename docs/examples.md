@@ -6,7 +6,7 @@ Pour les essais sur un ordinateur physique, le [PC Kit](pc-kit.md) associe quinz
 
 Pour essayer la galerie sans la compiler, décompressez l’archive `vuefi-showcase-x64` depuis [GitHub Actions](kit.md#retrouver-les-fichiers-sur-github). Pour une seule application, le [kit de démarrage](kit.md) contient les ISO de Cue Studio et de Signal check.
 
-Depuis le dépôt, exécutez `npm ci` puis `npm run showcase` avec FFmpeg et ffprobe installés. L’image hybride se trouve dans `tools/showcase/dist/vuefi.iso`. Pour la lancer sur une clé USB virtuelle dans QEMU avec OVMF, utilisez `npm run showcase -- --run`. Le dossier `tools/showcase/dist/EFI` peut aussi être copié **en entier** sur un volume FAT32 préparé pour [le démarrage UEFI](uefi.md). Il contient le menu, les 39 applications, quatre utilitaires et les ressources de la bibliothèque.
+Depuis le dépôt, exécutez `npm ci` puis `npm run showcase` avec FFmpeg et ffprobe installés. L’image hybride se trouve dans `tools/showcase/dist/showcase.iso`. Pour la lancer sur une clé USB virtuelle dans QEMU avec OVMF, utilisez `npm run showcase -- --run`. Le dossier `tools/showcase/dist/EFI` peut aussi être copié **en entier** sur un volume FAT32 préparé pour [le démarrage UEFI](uefi.md). Il contient le menu, les 39 applications, quatre utilitaires et les ressources de la bibliothèque.
 
 Dans [le menu](../tools/showcase/App.vue), choisissez un onglet avec **F1**, **F2**, **F3**, **F6** ou **F7**, puis une application avec **1** à **8**. Les flèches changent de page. **F4** ouvre directement [Cue Studio](studio.md) depuis chaque page. **F5** ouvre la [mire de diagnostic](testcard.md). Tab et Entrée ou la souris fonctionnent aussi. **Échap** revient au menu quand aucun dialogue ni écran plein format n’est ouvert. Essayez **F1 puis 2** pour la vidéo, **F1 puis 3** pour le son et **F1 puis 7** pour le jeu.
 
@@ -58,7 +58,7 @@ Les noms de modèles sont ceux de `npx vuefi new mon-projet -t modèle`. Dans un
 
 Avec [QEMU et OVMF](uefi.md), lancez `npm run gallery -- --run` à la racine du dépôt. Dans la [galerie écrite en VueFI](../tools/gallery/App.vue), tapez un chiffre de 1 à 8 ou choisissez un bouton avec Tab et Entrée. Échap quitte l’application en cours et ramène au menu qui l’a lancée. Une seconde pression depuis la galerie rend la main au firmware.
 
-`npm run gallery` prépare `tools/gallery/dist/vuefi.iso` et le dossier `tools/gallery/dist/EFI`. Ce volume contient onze exécutables autonomes, dont la galerie, les huit modèles et les deux outils du menu de démarrage. Le [script d’assemblage](../tools/gallery.js) utilise les sources des exemples directement. L’option `--run` démarre l’ISO comme clé USB virtuelle. Pour un support physique, suivez le [guide de démarrage USB](uefi.md#démarrer-sur-une-clé-usb).
+`npm run gallery` prépare `tools/gallery/dist/gallery.iso` et le dossier `tools/gallery/dist/EFI`. Ce volume contient onze exécutables autonomes, dont la galerie, les huit modèles et les deux outils du menu de démarrage. Le [script d’assemblage](../tools/gallery.js) utilise les sources des exemples directement. L’option `--run` démarre l’ISO comme clé USB virtuelle. Pour un support physique, suivez le [guide de démarrage USB](uefi.md#démarrer-sur-une-clé-usb).
 
 ![Galerie native des huit applications sous OVMF](images/gallery.png)
 

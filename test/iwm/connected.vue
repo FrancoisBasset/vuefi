@@ -7,7 +7,7 @@ const picture = ref('')
 
 async function reject(url, reason) {
   try {
-    await fetch(url)
+    await fetch(url, { timeout: 1800 })
   } catch (e) {
     if (!e.message.includes(reason)) throw e
     return
@@ -23,7 +23,7 @@ async function load(id) {
 }
 onMounted(async () => {
   try {
-    if (!net.connected || net.ip === '') throw new Error('No IP at mount')
+    if (net.connected || !net.connecting || net.ip !== '') throw new Error('Expected background Wi-Fi')
     await reject('https://wrong.invalid/private', 'hostname mismatch')
     await reject('https://unknown.invalid/private', 'Untrusted HTTPS')
     await load('25')
@@ -70,6 +70,8 @@ async function submit() {
       @load="phase = 'ready'"
     />
     <div v-if="error" class="bad">{{ error }}</div>
+    <div v-else-if="net.connecting && query === '9'" class="typing" />
+    <div v-else-if="net.connecting" class="mounted" />
     <div v-else-if="phase === 'closed' && net.connected" class="closed" />
     <div v-else-if="phase === 'resumed'" class="resumed" />
   </main>
@@ -86,6 +88,12 @@ div {
 }
 .bad {
   background: #b62062;
+}
+.mounted {
+  background: #2a9974;
+}
+.typing {
+  background: #208bca;
 }
 .closed {
   background: #21b7fd;

@@ -2,6 +2,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { parseEnv } from 'node:util'
 import { readConfig, validateNetwork } from './compiler/network.js'
+import { detectWifiDriver } from './devices.js'
 
 const envLimit = 65536
 const reference = /^\$\{([A-Z_][A-Z_0-9]*)\}$/
@@ -58,7 +59,7 @@ function checkWifi(n) {
     throw new Error('Wi-Fi is disabled by this project. Enable networking and select auto or wifi.')
 }
 
-export async function setupWifi(root) {
+export async function setupWifi(root, { driver, host = '/' } = {}) {
   const { file, config = {} } = readConfig(root)
   const original = JSON.stringify(config)
   const current = config.network?.wifi
@@ -66,6 +67,10 @@ export async function setupWifi(root) {
     if (!('ssid' in current)) current.ssid = '${WIFI_SSID}'
     if (current.security !== 'open' && !('password' in current)) current.password = '${WIFI_PASSWORD}'
   }
+  // An explicit switch must also work if the profile was edited and is
+  // no longer supported by the previously selected driver.
+  if (driver !== undefined && config.network && typeof config.network === 'object')
+    delete config.network.driver
   const network = validateNetwork(config)
   checkWifi(network)
   if (!network.wifi) {
@@ -74,6 +79,21 @@ export async function setupWifi(root) {
     network.wifi = { ssid: '${WIFI_SSID}', password: '${WIFI_PASSWORD}', security: 'wpa2', hidden: false }
   }
   network.wifi.embedInIso = true
+  // Only setup inspects the host. A saved selection survives subsequent
+  // builds, including cross-compilation and machines without sysfs.
+  driver ??= network.driver ?? 'auto'
+  if (driver === 'auto') {
+    driver = await detectWifiDriver(host)
+    if (
+      network.wifi.hidden ||
+      network.wifi.security === 'wpa3' ||
+      (driver === 'acer9560' && (network.autoConnect === false || network.dhcp === false || network.dns))
+    )
+      driver = 'firmware'
+  }
+  network.driver = driver
+  if (driver === 'intel9560') network.preferredInterface = 'wifi'
+  validateNetwork({ network })
   const changed = JSON.stringify({ network }) !== original
   const configMode = file ? (await fs.lstat(file)).mode & 0o777 : 0o644
   const json = JSON.stringify({ network }, null, 2) + '\n'
@@ -95,7 +115,7 @@ export async function setupWifi(root) {
   const completed = environment(env)
   if (missing.some((key) => !Object.hasOwn(completed, key)))
     throw new Error('Check unfinished quotes in .env before running vuefi wifi again.')
-  const rules = ['.env', '.vuefi/', 'WIFI.CFG', 'dist/', 'vuefi-private.iso']
+  const rules = ['.env', '.vuefi/', 'WIFI.CFG', 'dist/', '*.iso']
   // A later Git negation could have undone an earlier ignore rule.
   const lines = ignore.split(/\r?\n/)
   const protectedRules = new Set(
@@ -109,7 +129,7 @@ export async function setupWifi(root) {
   if (env !== text || mode === undefined || (process.platform !== 'win32' && mode !== 0o600))
     await replaceLocal(root, '.env', env, 0o600)
   if (changed) await replaceLocal(root, 'vuefi.config.json', json, configMode)
-  return { pending: keys.filter((key) => !completed[key]) }
+  return { driver, pending: keys.filter((key) => !completed[key]) }
 }
 
 function resolve(value, env, allowShell) {

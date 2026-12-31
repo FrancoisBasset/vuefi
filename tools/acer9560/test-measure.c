@@ -21,7 +21,7 @@ static Scenario sim;
 static unsigned cases;
 
 static void reset(Trial trial) {
-    u64 mark = trial == DELAYED ? 8000000 : 2000000;
+    u64 mark = trial == STARTUP ? 10000 : trial == DELAYED ? 8000000 : 2000000;
     sim = (Scenario){.trial = trial,
                      .pre = LOW,
                      .mark = mark,
@@ -67,7 +67,7 @@ static u32 read_gp(void) {
 }
 static void enable_acpi(void) {
     // Check at the point of issue, independently of the final verdict.
-    assert(sim.commands == 0 && (sim.trial == ACTIVE || sim.trial == DELAYED));
+    assert(sim.commands == 0 && (sim.trial == ACTIVE || sim.trial == DELAYED || sim.trial == STARTUP));
     assert(sim.us == sim.mark && sim.pre == LOW && sim.last_was_low);
     assert(sim.sci_on > sim.us && sim.rf_on > sim.us);
     assert(!sim.changed_control && sim.pm_at_mark == 3 && sim.gp_at_mark == 2);
@@ -201,6 +201,54 @@ static void inhibit(Trial trial) {
     }
 }
 
+static void startup_tests(void) {
+    reset(STARTUP);
+    Trace t = run(OPEN_AFTER, 1);
+    assert(t.mark == 10000 && t.last.us == 115015);
+    assert(t.last.us - t.opened.us == 100000);
+    reset(STARTUP);
+    sim.sci_on = sim.rf_on = 0;
+    t = run(OPEN_BEFORE, 0);
+    assert(stable_radio(&t) && t.last.us == 100000);
+    reset(STARTUP);
+    sim.rf_on = 0;
+    sim.sci_on = sim.mark + 2901000;
+    t = run(OPEN_BEFORE, 0);
+    assert(!stable_radio(&t) && t.last.us - t.ack.us == 99000);
+    reset(STARTUP);
+    sim.rf_on = 0;
+    sim.sci_on = sim.mark + 2900000;
+    t = run(OPEN_BEFORE, 0);
+    assert(stable_radio(&t) && t.last.us - t.ack.us == 100000);
+    reset(STARTUP);
+    sim.sci_on = sim.rf_on = sim.mark + 2500000;
+    t = run(SAME_SAMPLE, 1);
+    assert(t.last.us - t.ack.us == 100000);
+    reset(STARTUP);
+    sim.sci_on = NEVER;
+    run(NO_ACK, 1);
+    reset(STARTUP);
+    sim.rf_on = NEVER;
+    t = run(STILL_LOW, 1);
+    assert(t.last.us - t.returned.us == 3000000);
+    reset(STARTUP);
+    sim.rf_off = sim.rf_on + 99000;
+    sim.rf_return = sim.rf_off + 1000;
+    run(UNSTABLE, 1);
+    reset(STARTUP);
+    sim.sci_off = sim.rf_on + 90000;
+    run(UNCERTAIN, 1);
+    reset(STARTUP);
+    sim.handler_us = 100001;
+    run(UNCERTAIN, 1);
+    reset(STARTUP);
+    sim.bad_gp_at = sim.mark + sim.handler_us + 10000;
+    run(UNCERTAIN, 1);
+    reset(STARTUP);
+    sim.freeze_at = sim.mark + sim.handler_us;
+    run(UNCERTAIN, 1);
+}
+
 static void failure_tests(void) {
     const u32 bad[] = {0, 0xffffffff, 0xa5a5a5a0, 0xa5a5a5af, 0x5a5a5a50, 0x5a5a5a5f};
     for (unsigned i = 0; i < sizeof bad / sizeof *bad; ++i) {
@@ -330,6 +378,8 @@ int main(void) {
     transitions(DELAYED);
     inhibit(ACTIVE);
     inhibit(DELAYED);
+    inhibit(STARTUP);
+    startup_tests();
     failure_tests();
     printf("%u synthetic SCI / radio decisions passed, zero or one request per run\n", cases);
 }

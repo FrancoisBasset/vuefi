@@ -8,6 +8,8 @@ import { fileURLToPath } from 'node:url'
 import { compile } from './compiler/index.js'
 import { bytes } from './compiler/font.js'
 import { planISO } from './media/iso.js'
+import { isoName } from './media/name.js'
+import { readConfig } from './compiler/network.js'
 import { isoProfile } from './wifi.js'
 import { sameData, writePayload } from './media/extent.js'
 import { embedMedia } from './media/convert.js'
@@ -87,7 +89,8 @@ async function workspace(task) {
 
 // Reuse one decoder across the entry point and companion applications.
 // Syntax-only projects never start a native toolchain during a check.
-export async function check(project, { onStage = () => {}, acerApp = false } = {}) {
+export async function check(project, { onStage = () => {}, acerApp } = {}) {
+  acerApp ??= readConfig(project).config?.network?.driver === 'acer9560'
   const extra = await companions(project)
   if (acerApp && extra.length)
     throw new Error('Build the Acer application as a single project without apps/.')
@@ -397,7 +400,9 @@ async function writeBootMedia(project, main, root, assets, children, { iso, publ
     main.output = await save(project, root + 'EFI/BOOT/BOOTX64.EFI', main.data)
     if (image) {
       main.privateIso = !!profile
-      const name = profile ? 'vuefi-private.iso' : 'vuefi.iso'
+      // Separate locations keep --public and private builds from ever
+      // replacing one another, even for the same project name.
+      const name = (profile ? 'private/' : '') + (await isoName(project))
       main.iso = await save(project, root + name, image, profile ? 0o600 : undefined)
       main.isoBytes = image.length
     }
@@ -418,13 +423,14 @@ export async function build(
     public: publicImage = false,
     onStage = () => {},
     include = [],
-    acerApp = false,
+    acerApp,
     mediaStorage,
     previewCache
   } = {}
 ) {
   if (mediaStorage !== undefined && !['auto', 'embedded', 'external'].includes(mediaStorage))
     throw new Error('Choose --media-storage auto, embedded or external.')
+  acerApp ??= !preview && readConfig(project).config?.network?.driver === 'acer9560'
   if (acerApp && (preview || include.length || (await companions(project)).length))
     throw new Error(
       'Build the Acer application as a single EFI project without apps/. Use the regular target for preview.'
@@ -450,7 +456,12 @@ export async function build(
         intel9560,
         acer9560,
         external: files
-      } = await linkProject(dir, { onStage, storage: mediaStorage, prefix: path.relative(project, dir) })
+      } = await linkProject(dir, {
+        onStage,
+        storage: mediaStorage,
+        prefix: path.relative(project, dir),
+        acerApp: false
+      })
       for (const [name, file] of files) {
         if (external.has(name) && !sameData(external.get(name).data, file.data))
           throw new Error('Multiple applications provide different attachments named ' + name)

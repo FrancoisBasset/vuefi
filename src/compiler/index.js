@@ -1,4 +1,4 @@
-import { networkConfig } from './network.js'
+import { networkConfig, readConfig } from './network.js'
 import { geometryProgram } from './lengths.js'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -51,10 +51,7 @@ function textCapacity(build, entry) {
   }
   return (limit + 4) & ~3
 }
-export function compile(
-  project,
-  { check = false, mediaCache, editable = false, prefix = '', acerApp = false } = {}
-) {
+export function compile(project, { check = false, mediaCache, editable = false, prefix = '', acerApp } = {}) {
   let root
   try {
     root = fs.realpathSync(project)
@@ -68,6 +65,10 @@ export function compile(
   const filename = path.join(root, 'App.vue')
   if (!fs.existsSync(filename))
     throw new Error('No App.vue in ' + root + '. Run vuefi new to create a project.')
+  const settings = readConfig(root)
+  if (prefix && settings.config?.network?.driver === 'acer9560')
+    throw new Error('Build the Acer application as a single project, outside apps/.')
+  acerApp ??= settings.config?.network?.driver === 'acer9560'
   const sources = new Map()
   let counter = 0
   const build = {
@@ -269,7 +270,7 @@ export function compile(
   const body =
     [
       ...flags,
-      ...networkConfig(build),
+      ...networkConfig(build, settings),
       ...relationFlags(build),
       '#define MAX_NODES ' + limit,
       '#define MOVIE_COUNT ' + Math.min(build.movies, build.players + repeated),

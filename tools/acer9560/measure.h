@@ -15,7 +15,7 @@ typedef struct {
     u16 pm;
     int seen;
 } Sample;
-typedef enum { PASSIVE, ACTIVE, DELAYED } Trial;
+typedef enum { PASSIVE, ACTIVE, DELAYED, STARTUP } Trial;
 typedef enum {
     UNCERTAIN,
     OPEN_BEFORE,
@@ -73,15 +73,28 @@ static int sample(Trace *t) {
     return 1;
 }
 
-// Nominal period 1 ms. Bound both the clock wait and number of samples.
-// No graphics, firmware callbacks, or NIC writes in either window.
-static int window(Trace *t, u64 span) {
+// The same minimum applies at early exit and at the hard deadline, even
+// if the radio was already on before the first ACPI acknowledgement.
+static int confirmed_for_100ms(const Trace *t) {
+    return t->ack.seen && t->opened.seen && (t->last.pm & 1) && allowed(t->last.gp) &&
+           t->ack.us <= t->last.us && t->last.us - t->ack.us >= 100000 && t->high_since <= t->last.us &&
+           t->last.us - t->high_since >= 100000;
+}
+
+// Nominal period 1 ms. Diagnostic trials always take the full window.
+// Only the application can draw frames in the post-request window.
+// No boot services or NIC writes are permitted until qualification.
+static int window(Trace *t, u64 span, void (*progress)(void)) {
     u64 end = t->last.us + span;
     for (unsigned n = 0; t->last.us < end; ++n) {
         u64 next = t->last.us + 1000;
         if (n > span / 1000 + 1 || !wait_until(next > end ? end : next) || !sample(t)) {
             t->incomplete = 1;
             return 0;
+        }
+        if (t->trial == STARTUP && t->returned.seen) {
+            if (confirmed_for_100ms(t)) break;
+            if (progress) progress();
         }
     }
     return 1;
@@ -106,26 +119,28 @@ static Verdict classify(const Trace *t) {
 // input was already high. Never use a fixed delay as evidence of success.
 static inline int stable_radio(const Trace *t) {
     return t->result == classify(t) &&
-           (t->result == OPEN_AFTER || t->result == SAME_SAMPLE || t->result == OPEN_BEFORE) && t->ack.seen &&
-           t->opened.seen && (t->last.pm & 1) && allowed(t->last.gp) && !t->ever_low_again &&
-           t->high_since <= t->last.us && t->last.us - t->high_since >= 100000;
+           (t->result == OPEN_AFTER || t->result == SAME_SAMPLE || t->result == OPEN_BEFORE) &&
+           !t->ever_low_again && confirmed_for_100ms(t);
 }
 
 // Zero-initialized Trace. The application cannot use this path until
 // ExitBootServices has succeeded. There is no retry of the ACPI request.
-static void measure(Trace *t) {
+static void measure_with_progress(Trace *t, void (*progress)(void)) {
     if (t->requested || t->entry.seen) return;
     if (!valid_gp(t->pre_gp) || !sample(t)) {
         t->incomplete = 1;
         goto done;
     }
     t->entry = t->last;
-    if (!window(t, t->trial == DELAYED ? 8000000 : 2000000)) goto done;
+    // Keep a short baseline and the immediate pre-command recheck at boot.
+    // The 2 s and 8 s delays belong to the comparison trials only.
+    u64 baseline = t->trial == STARTUP ? 10000 : t->trial == DELAYED ? 8000000 : 2000000;
+    if (!window(t, baseline, NULL)) goto done;
     if (!sample(t)) goto done;
     t->before = t->last;
     t->mark = t->before.us;
-    if ((t->trial == ACTIVE || t->trial == DELAYED) && !allowed(t->pre_gp) && !t->opened.seen &&
-        !t->ack.seen && !t->mode_lost && t->gap <= 100000) {
+    if ((t->trial == ACTIVE || t->trial == DELAYED || t->trial == STARTUP) && !allowed(t->pre_gp) &&
+        !t->opened.seen && !t->ack.seen && !t->mode_lost && t->gap <= 100000) {
         // Last check on the boot processor, with interrupts disabled.
         u16 control = read_pm();
         if (control == t->before.pm && !(control & 1)) {
@@ -136,7 +151,10 @@ static void measure(Trace *t) {
     }
     if (!sample(t)) goto done;
     t->returned = t->last;
-    window(t, 3000000);
+    window(t, 3000000, progress);
 done:
     t->result = classify(t);
+}
+static inline void measure(Trace *t) {
+    measure_with_progress(t, NULL);
 }

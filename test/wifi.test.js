@@ -82,10 +82,11 @@ test('Wi-Fi · one command creates an editable profile and keeps existing data o
   await cli(root, 'wifi', dir)
   const config = JSON.parse(await read('vuefi.config.json'))
   assert.equal(config.network.wifi.embedInIso, true)
+  assert.ok(['firmware', 'intel9560', 'acer9560'].includes(config.network.driver))
   assert.equal(config.network.wifi.security, 'wpa2')
   assert.deepEqual(parseEnv(await read('.env')), { WIFI_SSID: '', WIFI_PASSWORD: '' })
   const ignore = await read('.gitignore')
-  for (const rule of ['.env', '.vuefi/', 'dist/', 'WIFI.CFG', 'vuefi-private.iso'])
+  for (const rule of ['.env', '.vuefi/', 'dist/', 'WIFI.CFG', '*.iso'])
     assert.ok(ignore.split('\n').includes(rule))
   await assert.rejects(isoProfile(dir, { network: true }), /Fill in.*\.env.*--public/)
 
@@ -106,6 +107,7 @@ test('Wi-Fi · one command creates an editable profile and keeps existing data o
   assert.match(stdout, /plain text/)
   assert.equal(await read('.env'), original + "\r\nWIFI_KEY=''\r\n")
   network.wifi.embedInIso = true
+  network.driver = 'firmware'
   assert.deepEqual(JSON.parse(await read('vuefi.config.json')), { network })
   const before = await Promise.all(['.env', 'vuefi.config.json', '.gitignore'].map(read))
   assert.ok(before[2].startsWith('# My files\r\ncache/\r\n.env\r\n'))
@@ -121,6 +123,8 @@ test('Wi-Fi · reject unsafe setup before writing, avoid process secrets and res
   const config = (network) => write('vuefi.config.json', JSON.stringify({ network }))
   const ssid = '${WIFI_SSID}'
   const password = '${WIFI_PASSWORD}'
+  await assert.rejects(cli(dir, 'wifi', '--network', 'unsupported'), /network.driver/)
+  assert.deepEqual(await fs.readdir(dir), [])
   await config({ preferredInterface: 'ethernet' })
   await assert.rejects(setupWifi(dir), /disabled/)
   await config({ wifi: { ssid, password, embedInIso: 'true' } })
@@ -182,11 +186,11 @@ test('Wi-Fi · a private boot ISO is the only output with the selected local cre
   await fs.writeFile(env, 'EXTRA=' + other + "\nWIFI_SSID='" + ssid + "'\nWIFI_PASSWORD='" + key + "'\n")
   await fs.mkdir(path.join(dir, '.vuefi'))
   await fs.writeFile(path.join(dir, '.vuefi/WIFI.CFG'), other)
-  await cli(dir, 'wifi')
+  await cli(dir, 'wifi', '--network', 'firmware')
   const result = await cli(dir, 'build')
-  assert.match(result.stdout, /vuefi-private\.iso/)
+  assert.ok(result.stdout.includes(path.join('private', path.basename(dir) + '.iso')))
   assert.match(result.stdout, /plain text/)
-  const name = 'dist/vuefi-private.iso'
+  const name = path.join('dist/private', path.basename(dir) + '.iso')
   const iso = await read(name)
   assert.ok(!iso.includes(other))
   const expected = 'VUEFI-WIFI-1\nsecurity=wpa2\nhidden=0\nssid=' + ssid + '\npassword=' + key + '\n'
@@ -197,7 +201,7 @@ test('Wi-Fi · a private boot ISO is the only output with the selected local cre
   if (process.platform !== 'win32') {
     for (const file of ['.env', name]) assert.equal((await fs.stat(path.join(dir, file))).mode & 0o777, 0o600)
   }
-  assert.deepEqual((await fs.readdir(path.join(dir, 'dist'))).sort(), ['EFI', 'vuefi-private.iso'])
+  assert.deepEqual((await fs.readdir(path.join(dir, 'dist'))).sort(), ['EFI', 'private'])
   assert.deepEqual(await fs.readdir(path.join(dir, 'dist/EFI')), ['BOOT'])
   assert.equal((await read('.vuefi/WIFI.CFG')).toString(), other)
   const efi = await read('dist/EFI/BOOT/BOOTX64.EFI')
@@ -209,8 +213,8 @@ test('Wi-Fi · a private boot ISO is the only output with the selected local cre
   await fs.unlink(env)
   await fs.mkdir(env)
   const clean = await cli(dir, 'build', '--public')
-  const plain = await read('dist/vuefi.iso')
-  assert.match(clean.stdout, /vuefi\.iso/)
+  const plain = await read(path.join('dist', path.basename(dir) + '.iso'))
+  assert.ok(clean.stdout.includes(path.basename(dir) + '.iso'))
   assert.ok(!efiFiles(plain).has('WIFI.CFG'))
   assert.ok(efiFiles(plain).get('BOOT').get('BOOTX64.EFI').equals(efi))
   await cli(dir, 'build', '--no-iso')
@@ -225,5 +229,5 @@ test('Wi-Fi · a private boot ISO is the only output with the selected local cre
   await cli(dir, 'build')
   const changed = await read(name)
   assert.ok(changed.includes('password=' + other + '\n') && !changed.includes(key))
-  assert.ok((await read('dist/vuefi.iso')).equals(plain))
+  assert.ok((await read(path.join('dist', path.basename(dir) + '.iso'))).equals(plain))
 })

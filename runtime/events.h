@@ -894,7 +894,8 @@ static void start_app(void) {
 #if USE_NETWORK
     network_init();
 #if NET_ACER_APP
-    // The station waited for a lease. Make it visible to setup/onMounted.
+    // Manual selection can already have a lease. Automatic boots mount
+    // with net.connecting set, before the first radio operation.
     network_update(0);
 #endif
 #endif

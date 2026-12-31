@@ -71,7 +71,7 @@ test('Showcase · every starter and companion is a native image', async () => {
 
 test('OVMF · start and return from every app on the same USB image', { timeout: 300000 }, async (t) => {
   const vm = machine(
-    path.join(dist, 'vuefi.iso'),
+    path.join(dist, 'showcase.iso'),
     [
       '-display',
       'none',

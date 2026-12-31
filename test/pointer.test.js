@@ -6,7 +6,7 @@ import path from 'node:path'
 import { toolchain } from '../src/build.js'
 import { root, scratch, preview } from './support.js'
 
-async function runNative(t, name) {
+async function runNative(t, name, flags = []) {
   const dir = await scratch(t)
   const { cc, env } = toolchain()
   const run = promisify(execFile)
@@ -21,6 +21,7 @@ async function runNative(t, name) {
       '-fno-builtin',
       '-O1',
       '-UNDEBUG',
+      ...flags,
       '-I',
       path.join(root, 'runtime'),
       path.join(root, 'test', name + '.c'),
@@ -41,6 +42,8 @@ async function runNative(t, name) {
 test('HTTP framing, URL resolution, redirects and 64-bit ranges', (t) => runNative(t, 'http'))
 test('HTTP waits for the required address family without blocking other requests', (t) =>
   runNative(t, 'network-queue'))
+test('HTTP on Acer defers its timeout until Wi-Fi has an address and cancels stale work', (t) =>
+  runNative(t, 'network-queue', ['-DNET_ACER_APP=1']))
 test('HD Audio borrows only a free output and leaves inherited command rings alone', (t) =>
   runNative(t, 'hda'))
 

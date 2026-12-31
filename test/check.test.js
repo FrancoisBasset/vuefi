@@ -66,7 +66,7 @@ test('a faulty asset in a hidden branch reports the companion, line and column w
   const dir = await scratch(t, '<template><main>Home</main></template>')
   const app = path.join(dir, 'apps', 'Display')
   await fs.mkdir(app, { recursive: true })
-  const out = path.join(dir, 'dist', 'vuefi.iso')
+  const out = path.join(dir, 'dist', path.basename(dir) + '.iso')
   await fs.mkdir(path.dirname(out))
   await fs.writeFile(out, 'existing image')
   await fs.writeFile(

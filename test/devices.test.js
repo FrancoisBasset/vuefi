@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { compile } from '../src/compiler/index.js'
-import { inspectDevices } from '../src/devices.js'
+import { inspectDevices, detectWifiDriver } from '../src/devices.js'
+import { setupWifi } from '../src/wifi.js'
 import { example, scratch, preview } from './support.js'
 
 test('host inventory distinguishes PCI, USB and codec IDs and omits network and serial data', async (t) => {
@@ -177,14 +178,44 @@ test('only the exact PH317-52 board, BIOS and PCI function suggest the standalon
   for (const [field, value] of Object.entries(hardware)) await put(pci, field, value)
   const hint = async () => (await inspectDevices('network', dir)).join('\n')
   assert.match(await hint(), /--network intel9560/)
+  assert.equal(await detectWifiDriver(dir), 'intel9560')
   for (const [field, value] of Object.entries(board)) await put(dmi, field, value)
   await put(dmi, 'product_serial', 'private-serial')
   const result = await hint()
-  assert.match(result, /vuefi build --network acer9560/)
+  assert.match(result, /vuefi wifi, then vuefi build/)
   assert.match(result, /vuefi network --acer9560/)
   assert.match(result, /vuefi new station --network acer9560/)
   assert.match(result, /ends boot services/)
   assert.doesNotMatch(result, /--network intel9560|private-serial/)
+  assert.equal(await detectWifiDriver(dir), 'acer9560')
+  const project = await scratch(
+    t,
+    '<script setup>const net = useNetwork()</script><template><p>{{net.status}}</p></template>'
+  )
+  const setup = (driver) => setupWifi(project, { host: dir, driver })
+  assert.equal((await setup()).driver, 'acer9560')
+  assert.ok(compile(project).acerApp)
+  const extra = path.join(path.dirname(pci), '0000:01:00.0')
+  await fs.mkdir(extra)
+  await put(extra, 'class', '0x028000')
+  assert.equal(await detectWifiDriver(dir), 'firmware')
+  assert.equal((await setup()).driver, 'acer9560')
+  assert.equal((await setup('auto')).driver, 'firmware')
+  assert.equal(compile(project).acerApp, false)
+  await fs.rm(extra, { recursive: true })
+  assert.equal((await setup('intel9560')).driver, 'intel9560')
+  assert.equal(compile(project).intel9560, true)
+  assert.equal((await setup('auto')).driver, 'acer9560')
+  const persisted = JSON.parse(await fs.readFile(path.join(project, 'vuefi.config.json'), 'utf8'))
+  assert.equal(persisted.network.driver, 'acer9560')
+  assert.equal(persisted.network.wifi.password, '${WIFI_PASSWORD}')
+  assert.ok(compile(project).acerApp)
+  assert.throws(() => compile(project, { acerApp: false, prefix: 'apps/child' }), /outside apps/)
+  persisted.network.wifi.security = 'wpa3'
+  await fs.writeFile(path.join(project, 'vuefi.config.json'), JSON.stringify(persisted))
+  await assert.rejects(setup(), /WPA2/)
+  assert.equal((await setup('firmware')).driver, 'firmware')
+  assert.equal((await setup('auto')).driver, 'firmware')
   for (const [folder, fields] of [
     [pci, hardware],
     [dmi, board]
@@ -192,6 +223,7 @@ test('only the exact PH317-52 board, BIOS and PCI function suggest the standalon
     for (const [field, value] of Object.entries(fields)) {
       await put(folder, field, 'other-board')
       assert.doesNotMatch(await hint(), /acer9560|other-board/, field)
+      assert.notEqual(await detectWifiDriver(dir), 'acer9560', field)
       await put(folder, field, value)
     }
   }

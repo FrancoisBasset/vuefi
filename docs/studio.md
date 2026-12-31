@@ -14,7 +14,7 @@ cd mon-studio
 npx vuefi dev
 ```
 
-Cliquez une première fois sur **Play** pour autoriser le son dans l’aperçu. Arrêtez le serveur avec Ctrl+C ou ouvrez un second terminal dans `mon-studio`. Exécutez `npx vuefi build`. Par défaut, le film et le son tiennent dans `dist/EFI/BOOT/BOOTX64.EFI`. Vous pouvez aussi démarrer `dist/vuefi.iso` dans une VM x64 en mode UEFI. La commande `npx vuefi run --audio hda` lance l’application sous QEMU avec le contrôleur HD Audio.
+Cliquez une première fois sur **Play** pour autoriser le son dans l’aperçu. Arrêtez le serveur avec Ctrl+C ou ouvrez un second terminal dans `mon-studio`. Exécutez `npx vuefi build`. Par défaut, le film et le son tiennent dans `dist/EFI/BOOT/BOOTX64.EFI`. Vous pouvez aussi démarrer `dist/mon-studio.iso` dans une VM x64 en mode UEFI. La commande `npx vuefi run --audio hda` lance l’application sous QEMU avec le contrôleur HD Audio.
 
 Depuis le dépôt, **F4** dans la [galerie](examples.md) ouvre le studio. Les touches de fonction changent de rôle une fois l’application ouverte.
 

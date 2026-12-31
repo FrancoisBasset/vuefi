@@ -64,8 +64,9 @@ test('PH317-52 · automatic Wi-Fi, manual fallback, Vue app, HTTPS, PNG, F4 and 
     })
   )
   await fs.writeFile(path.join(dir, '.env'), 'WIFI_SSID=Aurora\nWIFI_PASSWORD=test-token!\n')
-  await setupWifi(dir)
-  const prod = await build(dir, { acerApp: true })
+  await setupWifi(dir, { driver: 'acer9560' })
+  const prod = await build(dir)
+  assert.ok(prod.acerApp)
   const env = { ...process.env, VUEFI_OVMF: rom.code, VUEFI_VARS: rom.vars || '', VUEFI_QEMU: executable }
   async function boot(medium, mode, image, markers = '') {
     t.diagnostic(medium + ' · ' + mode)
@@ -84,7 +85,7 @@ test('PH317-52 · automatic Wi-Fi, manual fallback, Vue app, HTTPS, PNG, F4 and 
   assert.ok(app.equals(prod.data) && !app.includes('test-token!'))
   // Replace only the station dependency. The parent, profile and firmware
   // come from the production ISO. Only the successful path gets a virtual
-  // NIC, and the test supplies no input until the Vue component is online.
+  // NIC. Type during radio startup, before the first socket can open.
   files.delete('BOOT')
   files.set(
     'VNET9560.EFI',
@@ -113,6 +114,7 @@ test('PH317-52 · automatic Wi-Fi, manual fallback, Vue app, HTTPS, PNG, F4 and 
   await prepare(Buffer.from(profile.toString().replace('test-token!', 'test-tokenX')))
   await boot('cdrom', 'app-denied', media, 'SAFSLP')
   await prepare(profile)
+  await boot('usb', 'app-rescan', media, 'SLP')
   await boot('usb', 'app-blocked', media, 'B')
   assert.deepEqual(calls, [])
   try {

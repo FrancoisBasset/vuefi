@@ -5,7 +5,7 @@
 
 Station station;
 static struct {
-    int submitted, done, stack, random_failed;
+    int submitted, done, stack, random_failed, rescan;
     u32 scanned, last_check;
     ScanToken scan;
     JoinToken join;
@@ -51,7 +51,7 @@ static void failure(Text reason, int retry) {
 }
 
 static void search(void) {
-    op.done = op.submitted = 0;
+    op.done = op.submitted = op.rescan = 0;
     station.count = station.selected = 0;
     station.retry = 0;
     change(SEARCH, NULL);
@@ -213,6 +213,12 @@ static void join_tick(void) {
         }
     }
     if (!op.done) return;
+    if (op.rescan) {
+        disconnect_station();
+        forget();
+        search();
+        return;
+    }
     if (op.join.token.status || op.join.result || !g_joined || !g_authorized || !mode.present) {
         failure(L"Connexion refusée ou interrompue", 1);
         return;
@@ -317,6 +323,20 @@ void station_tick(int key) {
             failure(L"Arrêt du contrôleur Intel", 0);
             return;
         }
+    }
+    if (key == RESCAN && station.phase == SEARCH) {
+        // Keep the in-flight scan token, but never join the stored profile.
+        forget();
+    }
+    if (key == RESCAN && station.phase == ASSOCIATING) {
+        // The driver owns the join token until completion. Do not start
+        // DHCP or another scan while it still references the caller.
+        forget();
+        if (op.submitted)
+            op.rescan = 1;
+        else
+            search();
+        return;
     }
     if (key == RESCAN &&
         (station.phase == CHOOSE || station.phase == CONNECTED || station.phase == FAILURE)) {

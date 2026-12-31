@@ -1,6 +1,6 @@
 # Connecter son application
 
-Pour un Acer Predator PH317-52 avec BIOS Insyde V1.26 et Intel 9560, consultez le [guide du mode ACPI](acer9560.md). La commande `vuefi build --network acer9560` produit une ISO indépendante pour exécuter le composant sur la connexion de la station Wi-Fi.
+Sur [Acer Predator PH317-52 avec BIOS Insyde V1.26 et Intel 9560](acer9560.md), `vuefi wifi` enregistre le pilote. Ensuite `vuefi build` suffit. Avec un profil valide, l’application démarre pendant la connexion et les requêtes attendent une adresse utilisable.
 
 ## Une première adresse
 
@@ -44,7 +44,7 @@ Le paramètre `--network` de **new** prépare le fichier `vuefi.config.json` des
 
 Sans `-t`, `wifi` et `intel9560` sélectionnent le modèle `wifi`. Les options `usb` et `ethernet` choisissent respectivement `usb-network` et `network`. Pour un choix interactif, lancez `vuefi new` puis adaptez les [options du projet](#options-du-projet).
 
-**Sur le PC**. Dans un projet Wi-Fi, lancez `vuefi wifi`, remplissez `.env` puis lancez `vuefi build`. Démarrez [l’ISO privée](wifi.md) `dist/vuefi-private.iso`. Le mot de passe est en clair dans l’image et sur la clé. Pour une image sans profil, utilisez `vuefi build --public`. Les applications ordinaires demandent la connexion au démarrage et évitent les nouvelles tentatives automatiques en cas d’erreur. Le modèle `wifi` attend votre action et permet également la saisie manuelle. Le service Wi-Fi 2 vient du firmware ou, avec `--network intel9560`, du pilote chargé depuis la clé sur la variante compatible.
+**Sur le PC**. Dans un projet Wi-Fi, lancez `vuefi wifi`, remplissez `.env` puis lancez `vuefi build`. Démarrez [l’ISO privée](wifi.md) indiquée par la commande, `dist/private/<projet>.iso` ou `dist/acer-app/private/<projet>.iso` pour `acer9560`. Le mot de passe est en clair dans l’image et sur la clé. Pour une image sans profil, utilisez `vuefi build --public`. Les applications ordinaires demandent la connexion au démarrage et évitent les nouvelles tentatives automatiques en cas d’erreur. Le modèle `wifi` attend votre action et permet également la saisie manuelle. Le service Wi-Fi 2 vient du firmware ou, avec `--network intel9560`, du pilote chargé depuis la clé sur la variante compatible.
 
 **Dans QEMU**. Pour une connexion filaire ou USB, utilisez `vuefi run --network nat`. Cette option donne une carte à la VM. QEMU ne simule pas de radio Wi-Fi. Pour tester la logique d’une application Wi-Fi sans radio, utilisez `vuefi dev`. L’aperçu utilise la connexion du navigateur et ne lit pas le profil privé.
 
@@ -164,7 +164,7 @@ Le compilateur active le module réseau à la demande. Un composant qui utilise 
 
 - `enabled: false` garde la connexion fermée même sur demande. `autoConnect: false` attend un appel explicite.
 - `timeout` fixe le délai d’attribution en millisecondes, de 1 000 à 300 000. Après une erreur, `autoReconnect` programme une tentative après cinq secondes, sauf quand `needsAction` est vrai. Une déconnexion volontaire annule ce délai.
-- `driver` est facultatif. Seul `"intel9560"` est reconnu et requiert `"preferredInterface": "wifi"`. Le [guide Intel 9560](intel9560.md) précise les identifiants PCI et les limites.
+- `driver` est facultatif. `vuefi wifi` enregistre `firmware` pour les protocoles UEFI, `intel9560` pour le [pilote Intel](intel9560.md) avec `preferredInterface` réglé sur `wifi`, ou `acer9560` pour la [cible ACPI du PH317-52](acer9560.md). L’aperçu utilise le navigateur. `vuefi run --network nat` utilise le réseau virtuel pour les applications Acer.
 - `preferredInterface` accepte `auto`, `ethernet`, `wifi` et `usb`. Consultez les guides [Wi-Fi](wifi.md) et [USB RNDIS](#adaptateur-usb-rndis). Le mode automatique utilise les interfaces réseau fournies par le firmware.
 - Le serveur DNS provient normalement de DHCP ou d’une annonce de routeur IPv6. `dns` permet d’indiquer une adresse IPv4 ou IPv6.
 - Pour une adresse statique, fournissez `dhcp: false`, `ip`, `netmask` et `gateway`. Utilisez les paramètres de votre réseau. L’exemple ci-dessous concerne exclusivement le NAT par défaut de QEMU.

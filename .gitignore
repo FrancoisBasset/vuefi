@@ -10,4 +10,4 @@ dist/
 .env.*
 !.env.example
 WIFI.CFG
-vuefi-private.iso
+*.iso

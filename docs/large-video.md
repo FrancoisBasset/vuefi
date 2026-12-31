@@ -8,7 +8,7 @@ cd player
 npx vuefi build
 ```
 
-Démarrez `dist/vuefi.iso` ou copiez le dossier **`dist/EFI` entier** sur un [support de test UEFI](uefi.md). Le [lecteur](../examples/large-video/App.vue) ouvre une courte mire fournie. Sélectionnez ensuite votre film avec le bouton de fichier. **J** et **L** reculent et avancent de dix secondes. **K** commande la lecture. **M** saute à mi-parcours. Les contrôles natifs permettent aussi de déplacer la tête de lecture.
+Démarrez `dist/player.iso` ou copiez le dossier **`dist/EFI` entier** sur un [support de test UEFI](uefi.md). Le [lecteur](../examples/large-video/App.vue) ouvre une courte mire fournie. Sélectionnez ensuite votre film avec le bouton de fichier. **J** et **L** reculent et avancent de dix secondes. **K** commande la lecture. **M** saute à mi-parcours. Les contrôles natifs permettent aussi de déplacer la tête de lecture.
 
 Pour commencer, prenez un MP4 H.264 Baseline sans images B, avec une piste AAC-LC stéréo, ou une vidéo Motion JPEG compatible. Vérifiez le [profil exact du lecteur](mp4.md). Si le fichier est en H.265, AV1, VP9, H.264 High ou dans un conteneur différent, passez par la conversion ci-dessous. Elle utilise les décodeurs installés sur l’ordinateur de développement.
 

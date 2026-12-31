@@ -8,8 +8,8 @@ static int session_time(Time *out) {
     return session_date(out, session->millis());
 }
 
-// The station already has one lwIP interface, an address and DNS servers.
-// All HTTP and TLS code uses those same sockets. No parallel DHCP client.
+// The station supplies the address once the lease is usable. All HTTP
+// and TLS code uses its sockets. No parallel DHCP client.
 int vf_net_address(NetAddress *out) {
     return session->address(out);
 }

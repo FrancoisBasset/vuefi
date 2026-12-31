@@ -113,12 +113,12 @@ const privateWifiGuide = [
   '',
   '### Optional private Wi-Fi ISO',
   '',
-  '1. Run `npx vuefi wifi` once. It sets up `vuefi.config.json` and `.env` and keeps existing values.',
+  '1. Run `npx vuefi wifi` once. It saves the driver in `vuefi.config.json` and keeps existing values in `.env`.',
   '2. Edit `WIFI_SSID` and `WIFI_PASSWORD` in `.env`. Keep the quotes around values containing # or spaces.',
-  '3. Run `npx vuefi build` and boot `dist/vuefi-private.iso`. Rebuild after changing networks.',
+  '3. Run `npx vuefi build` and boot `dist/private/<project>.iso`. For the Acer ACPI target use `dist/acer-app/private/<project>.iso`. Rebuild after changing networks.',
   '',
   '**The private ISO and any drive made from it contain your password in plain text.** Keep both private.',
-  'For sharing, run `npx vuefi build --public` and use only `dist/vuefi.iso`. See the [Wi-Fi guide](https://github.com/FrancoisBasset/vuefi/blob/master/docs/wifi.md).',
+  'For sharing, run `npx vuefi build --public` and use only the public image printed by the CLI. See the [Wi-Fi guide](https://github.com/FrancoisBasset/vuefi/blob/master/docs/wifi.md).',
   ''
 ]
 
@@ -143,7 +143,7 @@ function networkGuide(kind, template) {
       'The Vue component launches a separate EFI application. Confirmation ends UEFI boot services.',
       'On the Acer, press F2 to open the station, then F2 and Enter to scan for nearby networks.',
       'F3 takes a name and password before handoff. F5 reads the optional profile below.',
-      'For direct boot, run `npx vuefi network --acer9560` and use `dist/acer9560/vuefi.iso` or `dist/acer9560/vuefi-private.iso` after Wi-Fi setup.',
+      'For direct boot, run `npx vuefi network --acer9560` and use `dist/acer9560/<project>.iso` or `dist/acer9560/private/<project>.iso` after Wi-Fi setup.',
       'See the [hardware guide](https://github.com/FrancoisBasset/vuefi/blob/master/docs/acer9560.md) for the USB layout.',
       'Choose a visible open or WPA2-Personal (CCMP) network. F10 powers off. The session ends after five minutes without a key.',
       'The connection belongs to the station. The Vue launcher cannot use it for fetch.',
@@ -189,7 +189,8 @@ function starterFile(file) {
   const name = path.basename(file).toLowerCase()
   if (name === '.env.example') return true
   return (
-    !['dist', 'node_modules', '.vuefi', '.env', 'wifi.cfg', 'vuefi-private.iso'].includes(name) &&
+    !['dist', 'node_modules', '.vuefi', '.env', 'wifi.cfg'].includes(name) &&
+    !name.endsWith('.iso') &&
     !name.startsWith('.env.')
   )
 }
@@ -331,7 +332,7 @@ export async function scaffold(name, template, { yes = false, log = console.log,
   await fs.writeFile(path.join(dir, 'package.json'), JSON.stringify(manifest, null, 2) + '\n')
   await fs.writeFile(
     path.join(dir, '.gitignore'),
-    'node_modules/\n.env.*\n!.env.example\n.env\n.vuefi/\nWIFI.CFG\ndist/\nvuefi-private.iso\n'
+    'node_modules/\n.env.*\n!.env.example\n.env\n.vuefi/\nWIFI.CFG\ndist/\n*.iso\n'
   )
   await fs.writeFile(
     path.join(dir, 'README.md'),
@@ -344,11 +345,13 @@ export async function scaffold(name, template, { yes = false, log = console.log,
       '',
       '- `npm run dev` starts the live preview server. Compatible style edits preserve refs.',
       '- `npm run check` checks components, styles and original media.',
-      '- `npm run build` writes `dist/EFI/BOOT/BOOTX64.EFI` and a hybrid UEFI image. By default the image is `dist/vuefi.iso`.',
+      '- `npm run build` writes `dist/EFI/BOOT/BOOTX64.EFI` and a hybrid UEFI image. By default the image is `dist/' +
+        name +
+        '.iso`.',
       '- `npm run qemu -- --media usb` boots the ISO as a virtual USB drive in QEMU with OVMF.',
       '- `npm run qemu -- --media cdrom` uses the optical boot path.',
       '',
-      ...networkGuide(adapter, template),
+      ...networkGuide(adapter, template).map((line) => line.replaceAll('<project>', name)),
       'Writing an ISO to a USB drive erases it. Read the [firmware guide](https://github.com/FrancoisBasset/vuefi/blob/master/docs/uefi.md) first.',
       '',
       'Use Tab or the arrow keys to navigate, Enter to activate, Esc to exit.',

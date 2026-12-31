@@ -39,7 +39,7 @@ cd my-first-app
 npx vuefi dev
 ```
 
-Without Git, use `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master` or `npm install ./vuefi-0.92.0.tgz` at the installation step. For an existing app, run `npm install -D FrancoisBasset/vuefi` inside the project and check `npx vuefi --version`.
+Without Git, use `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master` or `npm install ./vuefi-0.93.0.tgz` at the installation step. For an existing app, run `npm install -D FrancoisBasset/vuefi` inside the project and check `npx vuefi --version`.
 
 To install the CLI globally, use `npm install --global --include=optional https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master`. Run `vuefi doctor` and `vuefi new --list`. With a global install, use `vuefi` directly for each command. See the [installation guide](docs/guide.md#1-installer-le-framework) for PATH and local version checks.
 
@@ -55,7 +55,7 @@ Each build produces two ways to boot the same app.
 | Output | Use |
 | --- | --- |
 | `dist/EFI/BOOT/BOOTX64.EFI` | Native x86-64 UEFI executable. Companion apps live alongside the `BOOT` directory. |
-| `dist/vuefi.iso` | Hybrid UEFI image containing this build’s executables and any external media. Boot it as a virtual CD or write it as a disk image to a test USB drive. |
+| `dist/my-first-app.iso` | Hybrid UEFI image containing this build’s executables and any external media. Boot it as a virtual CD or write it as a disk image to a test USB drive. |
 
 The CLI lists external media when a clip is too large to embed. In that case, keep the full `dist/EFI` directory or use the ISO. See [media packaging](#video-and-audio).
 
@@ -131,11 +131,11 @@ For a standalone signal check, run `npx vuefi new signal -t testcard -y`. Inside
 
 **Wi-Fi.** The [Wi-Fi starter](docs/wifi.md) uses the system's UEFI Wi-Fi 2 protocols. For Intel Wireless-AC 9560 with PCI ID `8086:A370`, subsystem `8086:0034` and revision `10`, try `vuefi new station --network intel9560`. The [experimental x64 driver](docs/intel9560.md) supports visible open and WPA2-Personal (CCMP) networks in tests with a simulated controller. The boot service driver still needs hardware validation.
 
-**Build with your own Wi-Fi profile.** Inside a network project, run `npx vuefi wifi` once. Set `WIFI_SSID` and `WIFI_PASSWORD` in the generated `.env`, then run `npx vuefi build`. Boot **`dist/vuefi-private.iso`**. The build reads the current values each time and places the profile in the boot volume automatically.
+**Set up Wi-Fi once.** Run `vuefi wifi` in your network project. The command records `network.driver` in `vuefi.config.json` and creates `.env` if needed. Set `WIFI_SSID` and `WIFI_PASSWORD`, then use `vuefi build`. The [Wi-Fi guide](docs/wifi.md) describes the driver options and how to switch targets.
 
-**Anyone with the private image or USB drive can read the password in plain text.** For sharing, run `npx vuefi build --public` and select only `dist/vuefi.iso`. A public build leaves any previous private ISO in place.
+**Keep private images and USB drives to yourself.** Anyone with access can read the Wi-Fi password in plain text. Both images use the project name. For `weather`, build `dist/private/weather.iso` for yourself or use `vuefi build --public` to create `dist/weather.iso` without credentials.
 
-**Acer Predator PH317-52.** The [standalone Wi-Fi station](docs/acer9560.md) connected to a real access point and obtained an IP address on this model with Insyde V1.26 and the Intel 9560. Run `vuefi network --acer9560` to build `dist/acer9560/vuefi.iso`, or use `vuefi new station --network acer9560` for a Vue launcher. Confirmation ends UEFI boot services and switches the platform to ACPI mode if needed. For a Vue component using `fetch`, `useNetwork()` or remote images, run **`vuefi build --network acer9560`** in the project. After Wi-Fi setup, boot **`dist/acer-app/vuefi-private.iso`**. The app uses the Wi-Fi profile automatically and exits UEFI boot services without prompting. The standalone station still requires confirmation. With the default `dist/acer-app/vuefi.iso`, use F2 or F3 to pick a network. On this target the station starts the component on the existing IP connection. Use the built-in keyboard, F4 to change networks and F10 to shut down. The post-ACPI application fetched live JSON and images in QEMU with simulated Wi-Fi. Internet access on the physical Acer still needs verification.
+**Acer Predator PH317-52.** On this model with Insyde V1.26 and the Intel 9560, `vuefi wifi` can select `acer9560` automatically. With a valid profile on the boot volume, `dist/acer-app/private/weather.iso` exits boot services without confirmation and shows your component before radio startup. Wi-Fi connects in the background. `fetch` waits for the connection, including in `onMounted`. F4 changes networks and F10 powers off. The [standalone station](docs/acer9560.md) keeps its confirmation step and has obtained an IP address on the physical Acer. Background startup and HTTPS have been tested with a simulated radio in QEMU.
 
 **Storage.** Small clips are embedded by default. Larger ones stream from `dist/EFI`. The [large video guide](docs/large-video.md) covers automatic H.264 conversion, native MP4 playback and FAT32 splitting beyond 4 GiB. Try `vuefi new player -t large-video`. Use `vuefi build --media-storage embedded` to require a single binary per app, or `--media-storage external` to stream every clip. See [controls, events, refs and limits](docs/media.md).
 
@@ -171,11 +171,11 @@ Each starter defines its own appearance. The eight captures below come from nati
 
 ## Boot the full collection
 
-**Boot all [39 apps](docs/examples.md) together.** With FFmpeg and ffprobe installed, run `npm ci` and `npm run showcase` from a checkout. Boot `tools/showcase/dist/vuefi.iso` in x64 UEFI mode. F1–F3, F6 and F7 switch pages, 1–8 launch an app, F4 opens Cue Studio, F5 opens Signal check and Esc returns to the menu. Try [Firefly ferry](examples/lantern/App.vue), [Frame monitor](examples/pulse/App.vue) and [Departures](examples/departure/App.vue) with its opening film and two EFI utilities.
+**Boot all [39 apps](docs/examples.md) together.** With FFmpeg and ffprobe installed, run `npm ci` and `npm run showcase` from a checkout. Boot `tools/showcase/dist/showcase.iso` in x64 UEFI mode. F1–F3, F6 and F7 switch pages, 1–8 launch an app, F4 opens Cue Studio, F5 opens Signal check and Esc returns to the menu. Try [Firefly ferry](examples/lantern/App.vue), [Frame monitor](examples/pulse/App.vue) and [Departures](examples/departure/App.vue) with its opening film and two EFI utilities.
 
 ![The VueFI application launcher running on OVMF](docs/images/showcase.png)
 
-**Try eight examples without FFmpeg.** From a checkout, run `npm ci` and `npm run gallery -- --run` with QEMU and OVMF installed. The [gallery](tools/gallery/App.vue) is itself a VueFI application. Type 1–8 to launch an example, then press Esc to return. `npm run gallery` alone builds `tools/gallery/dist/vuefi.iso` and its EFI files.
+**Try eight examples without FFmpeg.** From a checkout, run `npm ci` and `npm run gallery -- --run` with QEMU and OVMF installed. The [gallery](tools/gallery/App.vue) is itself a VueFI application. Type 1–8 to launch an example, then press Esc to return. `npm run gallery` alone builds `tools/gallery/dist/gallery.iso` and its EFI files.
 
 ## Learn the framework
 

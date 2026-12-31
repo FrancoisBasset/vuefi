@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.93.0 · L’application s’ouvre pendant la connexion Wi-Fi
+
+- Sur l’[Acer PH317-52](docs/acer9560.md) avec un profil valide, le composant démarre dès le transfert UEFI. Le clavier, le rendu et les temporisations restent actifs pendant la recherche du réseau. Les appels à `fetch` attendent la connexion avant de décompter leur délai HTTP. F4 annule aussi les requêtes en attente.
+- Après 10 ms de mesures initiales, la station demande le mode ACPI si nécessaire et poursuit dès que SCI_EN et l’autorisation radio sont stables depuis 100 ms. Le nouveau démarrage a été testé avec un contrôleur simulé et reste à confirmer sur le PC.
+- [`vuefi wifi`](docs/wifi.md) enregistre le pilote dans `vuefi.config.json`. Les anciens projets peuvent relancer cette commande sans perdre leur fichier `.env`. Les commandes `vuefi check` et `vuefi build` reprennent le choix du projet.
+- Le nom de l’ISO reprend le nom du projet. Les images avec profil Wi-Fi sont isolées dans `private/` et contiennent le mot de passe en clair. Pour partager une image sans profil, utilisez `vuefi build --public`.
+
 ## 0.92.0 · Connexion automatique sur Acer PH317-52
 
 - Avec `vuefi build --network acer9560`, le [composant connecté](docs/acer9560.md) démarre sans menu après la connexion au profil intégré. Un profil valide sur le volume de démarrage entraîne la sortie des services UEFI sans confirmation.

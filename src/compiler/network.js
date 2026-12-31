@@ -61,10 +61,21 @@ export function validateNetwork(config) {
     configError('Choose a network.timeout from 1000 to 300000 ms.')
   if ('preferredInterface' in n && !['auto', 'ethernet', 'wifi', 'usb'].includes(n.preferredInterface))
     configError('Choose auto, wifi, usb or ethernet for preferredInterface.')
-  if ('driver' in n && n.driver !== 'intel9560')
-    configError('The only optional network.driver is intel9560. Omit driver for firmware networking.')
-  if (n.driver && (n.enabled === false || n.preferredInterface !== 'wifi'))
+  if ('driver' in n && !['firmware', 'intel9560', 'acer9560'].includes(n.driver))
+    configError('Choose firmware, intel9560 or acer9560 for network.driver.')
+  if (n.driver === 'intel9560' && (n.enabled === false || n.preferredInterface !== 'wifi'))
     configError('The intel9560 driver needs networking enabled and preferredInterface set to "wifi".')
+  if (
+    n.driver === 'acer9560' &&
+    (n.enabled === false ||
+      n.autoConnect === false ||
+      ['usb', 'ethernet'].includes(n.preferredInterface) ||
+      n.dhcp === false ||
+      n.dns)
+  )
+    configError(
+      'acer9560 needs automatic Wi-Fi, DHCP and DNS. Use vuefi wifi --network firmware for a firmware application.'
+    )
   for (const name of ['ip', 'netmask', 'gateway']) {
     if (n.dhcp === false) {
       if (isIP(n[name]) !== 4) configError('With dhcp disabled, set network.' + name + ' to an IPv4 address.')
@@ -88,8 +99,8 @@ export function validateNetwork(config) {
     if ('hidden' in w && typeof w.hidden !== 'boolean') configError('wifi.hidden must be true or false.')
     if ('security' in w && !['open', 'wpa2', 'wpa3'].includes(w.security))
       configError('Choose open, wpa2 or wpa3 for wifi.security.')
-    if (n.driver && (w.hidden || w.security === 'wpa3'))
-      configError('The intel9560 driver needs a visible open or WPA2-Personal network with AES-CCMP.')
+    if (['intel9560', 'acer9560'].includes(n.driver) && (w.hidden || w.security === 'wpa3'))
+      configError('The ' + n.driver + ' driver needs a visible open or WPA2-Personal network with AES-CCMP.')
     const variable = /^\$\{[A-Z_][A-Z_0-9]*\}$/
     if (
       typeof w.ssid !== 'string' ||
@@ -106,14 +117,14 @@ export function validateNetwork(config) {
   }
   return n
 }
-// A separate boot target, never enabled by an SSID or by host detection.
+// Only an explicit driver in the project or a build flag chooses this target.
 // A filesystem, firmware device or second supplicant cannot outlive the
 // handoff. Fail at check time rather than producing a partially working app.
 function checkSession(build, n) {
   if (!build.features.has('NETWORK'))
     configError('The Acer application target needs fetch(), a remote image or useNetwork().')
   if (
-    n.driver ||
+    n.driver === 'intel9560' ||
     n.enabled === false ||
     n.autoConnect === false ||
     ['usb', 'ethernet'].includes(n.preferredInterface)
@@ -135,11 +146,15 @@ function checkSession(build, n) {
   for (const [feature, reason] of Object.entries(features))
     if (build.features.has(feature)) configError('Unsupported in the Acer ACPI application. ' + reason)
 }
-export function networkConfig(build) {
-  const { config, file } = readConfig(build.root)
+export function networkConfig(build, { config, file }) {
   if (file) build.dependencies.add(file)
-  const n = validateNetwork(config)
+  let n = validateNetwork(config)
   if (build.acerApp) checkSession(build, n)
+  else if (n.driver === 'acer9560') {
+    // Browser preview and QEMU use their own transport, without trying
+    // to drive a physical radio or open the private boot profile.
+    n = { ...n, preferredInterface: 'auto', wifi: undefined }
+  }
   if ('ca' in n) {
     const bundle = readAuthorities(build.root, n.ca)
     build.dependencies.add(bundle.path)

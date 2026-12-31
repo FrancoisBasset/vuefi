@@ -8,7 +8,7 @@ cd signal
 npx vuefi build
 ```
 
-Lancez `npx vuefi dev` pour un premier essai. Utilisez `npx vuefi run --audio hda` avec [QEMU et OVMF](uefi.md). Dans VirtualBox, montez `dist/vuefi.iso` comme DVD d’une machine x64 avec EFI et Intel HD Audio. Sur une clé, suivez le [guide de démarrage](uefi.md#démarrer-sur-une-clé-usb). Dans la [galerie complète](examples.md), la touche **F5** ouvre cette application.
+Lancez `npx vuefi dev` pour un premier essai. Utilisez `npx vuefi run --audio hda` avec [QEMU et OVMF](uefi.md). Dans VirtualBox, montez `dist/signal.iso` comme DVD d’une machine x64 avec EFI et Intel HD Audio. Sur une clé, suivez le [guide de démarrage](uefi.md#démarrer-sur-une-clé-usb). Dans la [galerie complète](examples.md), la touche **F5** ouvre cette application.
 
 ![Signal check en cours de lecture sur le contrôleur Intel HD Audio de QEMU](images/testcard.png)
 

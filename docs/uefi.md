@@ -50,7 +50,7 @@ Chaque mode recompile le projet et présente un seul support en lecture seule à
 
 | Commande | Support présenté au firmware |
 | --- | --- |
-| `npx vuefi run` ou `npx vuefi run --media usb` | `dist/vuefi.iso` comme clé USB virtuelle. Le firmware cherche la partition EFI. |
+| `npx vuefi run` ou `npx vuefi run --media usb` | `dist/<projet>.iso` comme clé USB virtuelle. Le firmware cherche la partition EFI. |
 | `npx vuefi run --media cdrom` | La même image comme disque optique. Le firmware utilise le catalogue El Torito. |
 | `npx vuefi run --media folder` | Tout le dossier `dist` comme volume FAT, y compris les fichiers ajoutés à la main et toute ISO privée précédente. Pour isoler le profil Wi-Fi, utilisez `--media usb` ou `--media cdrom`. |
 
@@ -73,7 +73,7 @@ Pour lire un clip avec sa bande-son, choisissez **Intel HD Audio** ou **ICH AC97
 1. Éteignez la VM de test, puis ouvrez sa configuration. Utilisez une machine x86-64.
 2. Sous **Système → Carte mère**, activez **EFI** et choisissez **Tablette USB** comme périphérique de pointage.
 3. Sous **USB**, activez le contrôleur **USB 3.0 (xHCI)**. La tablette est virtuelle. Laissez votre souris physique connectée à l’hôte, sans filtre USB.
-4. Sous **Stockage**, insérez `dist/vuefi.iso` dans le lecteur optique et démarrez la VM. Après une recompilation, éjectez puis réinsérez l’ISO si VirtualBox garde la version précédente.
+4. Sous **Stockage**, insérez `dist/<projet>.iso` dans le lecteur optique et démarrez la VM. Après une recompilation, éjectez puis réinsérez l’ISO si VirtualBox garde la version précédente.
 
 Avec ces réglages, nous avons testé la saisie, le survol et le clic dans le modèle `minimal` sous VirtualBox 7.2 à 1024 × 768. Sur la configuration testée, le firmware n’exposait pas la tablette avec les contrôleurs OHCI et EHCI. Le message *No bootable medium found* en mode BIOS invite à vérifier l’option EFI. Voir les [paramètres de la carte mère dans le manuel VirtualBox](https://docs.oracle.com/en/virtualization/virtualbox/7.2/user/working-with-vms.html).
 
@@ -89,7 +89,7 @@ Le pilote tactile de votre système habituel ne tourne pas à ce stade. Un pavé
 
 Utilisez un PC de test avec un firmware **UEFI x86-64**, une console d’entrée et le [Graphics Output Protocol](https://uefi.org/specs/UEFI/2.11/12_Protocols_Console_Support.html). La cible exclut le BIOS classique, l’UEFI 32 bits et ARM64. Les deux modes d’amorçage ont été testés sous QEMU et OVMF. La compatibilité avec un PC physique dépend de son firmware.
 
-1. Dans le dossier de l’application, lancez `npx vuefi build`. Relevez le nom de l’image à la fin du build. Par défaut, il s’agit de `dist/vuefi.iso`. Si vous avez préparé un [profil Wi-Fi](wifi.md), utilisez `vuefi-private.iso` dans le dossier de votre cible. **Le mot de passe est lisible en clair dans l’image privée et sur le support.** L’image contient le programme principal et ses applications secondaires.
+1. Dans le dossier de l’application, lancez `npx vuefi build`. Relevez le nom de l’image à la fin du build. Par défaut, il s’agit de `dist/<projet>.iso`. Si vous avez préparé un [profil Wi-Fi](wifi.md), utilisez `private/<projet>.iso` dans le dossier de votre cible. **Le mot de passe est lisible en clair dans l’image privée et sur le support.** L’image contient le programme principal et ses applications secondaires.
 2. **L’écriture de l’image efface le contenu de la clé.** Sauvegardez vos fichiers. Vérifiez le nom du périphérique, sa capacité et sa connexion USB. Si le choix est ambigu, arrêtez-vous et débranchez les autres supports amovibles.
 3. Écrivez l’image sur le périphérique USB entier. Sous Linux, ouvrez **Disques** (GNOME), sélectionnez la clé dans la colonne de gauche, puis ouvrez le menu **⋮** de la fenêtre et choisissez **Restaurer l’image disque…**. Sélectionnez l’ISO indiquée par le build, vérifiez une dernière fois la destination puis confirmez. Voir le [guide illustré pour Disques](https://ubuntu.com/os/docs/latest/tutorial/try-ubuntu-desktop/). Avec un autre outil, choisissez l’écriture brute (« DD ») s’il propose plusieurs modes. Une simple copie du fichier `.iso` ne crée pas la partition de démarrage.
 4. Attendez la fin de l’écriture, éjectez la clé proprement et branchez-la directement sur le PC éteint. Au démarrage, ouvrez le menu de démarrage ponctuel du constructeur et choisissez l’entrée UEFI de la clé. L’ordre de démarrage permanent peut rester inchangé.

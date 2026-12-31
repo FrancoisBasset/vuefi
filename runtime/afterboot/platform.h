@@ -63,41 +63,38 @@ static void app_clock(void) {
         copy(sys.clock, L"--:--:--", COUNT(sys.clock));
 }
 
-static int session_app(const SessionLink *link) {
-    // All state retained by this executable belongs to the loaded parent
-    // image or its private memory. No boot-services pointer is valid here.
-    int first = !session;
-    bs = 0;
-    st = 0;
-    image_handle = 0;
-    session = link;
-    retained = 0;
-    if (first) {
-        civil_time = link->clock;
-        app_clock();
-        start_app();
-    } else {
-        network_connect();
-        network_update(0);
-        app_clock();
-        redraw();
-    }
-    present_frame((Region){0});
-    u32 tick = session->millis(), frame = tick, second = tick;
-    while (!sys.exit_requested) {
-        Key key = {0};
-        u32 mods = 0;
-        int state = session->poll(&key, &mods);
-        if (state == SESSION_STOP) break;
-        if (state == SESSION_PAUSE) {
-            // Complete outstanding work as failed. Never replay a request,
-            // especially a POST, when the user chooses another network.
-            network_failed(L"Wi-Fi disconnected");
-#if USE_WEB
-            web_poll(0);
-#endif
-            return SESSION_PAUSE;
+static int session_app(const SessionLink *link, int state, Key key, u32 mods) {
+    static u32 tick, frame, second;
+    if (state == SESSION_ENTER) {
+        // Mount immediately after handoff. Re-entering from the picker
+        // preserves all component state and never replays onMounted.
+        int first = !session;
+        bs = 0;
+        st = 0;
+        image_handle = 0;
+        session = link;
+        retained = 0;
+        if (first) {
+            civil_time = link->clock;
+            app_clock();
+            start_app();
+        } else {
+            network_connect();
+            network_update(0);
+            app_clock();
+            redraw();
         }
+        present_frame((Region){0});
+        tick = frame = second = session->millis();
+    } else if (state == SESSION_PAUSE) {
+        // Abort even a queued request before switching networks. No POST
+        // or other request can be sent on the next access point.
+        network_failed(L"Wi-Fi disconnected");
+#if USE_WEB
+        web_poll(0);
+#endif
+        return SESSION_PAUSE;
+    } else if (state == SESSION_RUN) {
         int changed = 0;
         u32 now = session->millis();
         if (now - tick >= 20) {
@@ -125,20 +122,22 @@ static int session_app(const SessionLink *link) {
             changed = 1;
         }
         if (changed && !sys.exit_requested) present_frame((Region){0});
-    }
-    if (!fault) app_unmount();
+    } else {
+        if (!fault) app_unmount();
 #if PICTURE_COUNT
-    picture_begin();
-    picture_end();
+        picture_begin();
+        picture_end();
 #endif
 #if USE_REMOTE
-    remote_shutdown();
+        remote_shutdown();
 #endif
 #if USE_WEB
-    web_shutdown();
+        web_shutdown();
 #endif
-    network_disconnect();
-    return SESSION_STOP;
+        network_disconnect();
+        return SESSION_STOP;
+    }
+    return sys.exit_requested ? SESSION_STOP : SESSION_RUN;
 }
 
 // LoaderData, not BootServicesData. Keep the original addresses to release

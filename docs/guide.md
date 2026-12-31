@@ -20,7 +20,7 @@ npm install FrancoisBasset/vuefi
 npx vuefi doctor
 ```
 
-La commande courte utilise Git. Sans Git, remplacez la ligne d’installation par `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master`. Si vous avez déjà l’archive, utilisez `npm install ./vuefi-0.92.0.tgz`, en adaptant son chemin. Avec un clone Git, utilisez `npm ci` à la racine du dépôt puis `npm run dev` pour ouvrir le serveur de l’exemple compteur, ou `node bin/vuefi.js help` pour voir toutes les commandes.
+La commande courte utilise Git. Sans Git, remplacez la ligne d’installation par `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master`. Si vous avez déjà l’archive, utilisez `npm install ./vuefi-0.93.0.tgz`, en adaptant son chemin. Avec un clone Git, utilisez `npm ci` à la racine du dépôt puis `npm run dev` pour ouvrir le serveur de l’exemple compteur, ou `node bin/vuefi.js help` pour voir toutes les commandes.
 
 **Installation globale.** Pour utiliser la commande `vuefi` depuis plusieurs dossiers sur Linux, installez l’archive GitHub dans le préfixe de la version active de Node. Cette commande inclut les dépendances facultatives de la chaîne de compilation.
 
@@ -129,10 +129,10 @@ dist/
 ├── EFI/
 │   └── BOOT/
 │       └── BOOTX64.EFI
-└── vuefi.iso
+└── my-first-app.iso
 ```
 
-`BOOTX64.EFI` est le programme natif. `vuefi.iso` est une image amorçable pour CD et clé USB. Les programmes secondaires de `apps/` sont compilés dans `dist/EFI/` et inclus dans cette image. Les [films volumineux](large-video.md) peuvent aussi produire des fichiers MP4, des parties accompagnées d’un index `.VFS` ou des médias `.VFM` dans `dist/EFI`. Les [pièces jointes](images.md#fournir-les-fichiers-de-départ) telles que les photos ou les [MP3](audio.md#ouvrir-un-mp3-depuis-une-clé) et [Ogg Vorbis](audio.md#ouvrir-un-ogg-vorbis) y sont copiées intactes. Pour les gros volumes, le générateur écrit l’ISO par blocs à partir des exécutables et des médias de la compilation en cours. Les sources, les dépendances, les anciens fichiers EFI et les autres documents de `dist` en sont exclus.
+`BOOTX64.EFI` est le programme natif. `my-first-app.iso` est une image amorçable pour CD et clé USB. Le nom vient du champ `name` de `package.json`, sans le préfixe `@organisation/`. VueFI utilise sinon le nom du dossier puis `vuefi` si aucun nom ne convient au système de fichiers. Une [image avec profil Wi-Fi](wifi.md) garde le même nom dans un sous-dossier `private/`. Les programmes secondaires de `apps/` sont compilés dans `dist/EFI/` et inclus dans cette image. Les [films volumineux](large-video.md) peuvent aussi produire des fichiers MP4, des parties accompagnées d’un index `.VFS` ou des médias `.VFM` dans `dist/EFI`. Les [pièces jointes](images.md#fournir-les-fichiers-de-départ) telles que les photos ou les [MP3](audio.md#ouvrir-un-mp3-depuis-une-clé) et [Ogg Vorbis](audio.md#ouvrir-un-ogg-vorbis) y sont copiées intactes. Pour les gros volumes, le générateur écrit l’ISO par blocs à partir des exécutables et des médias de la compilation en cours. Les sources, les dépendances, les anciens fichiers EFI et les autres documents de `dist` en sont exclus.
 
 Installez les outils facultatifs [QEMU et OVMF](uefi.md), puis utilisez `npx vuefi run`. Cette commande recompile le projet et démarre l’ISO sur une clé USB virtuelle. Pour tester la voie optique, utilisez `npx vuefi run --media cdrom`. Pour un PC physique, lisez [Démarrer sur une clé USB](uefi.md#démarrer-sur-une-clé-usb) avant toute écriture.
 
@@ -149,9 +149,9 @@ Installez les outils facultatifs [QEMU et OVMF](uefi.md), puis utilisez `npx vue
 | `dev --network slow` | [Simulez une liaison lente ou une panne](network.md#tester-un-réseau-lent-ou-interrompu) avec `slow` ou `offline`. `auto` suit le navigateur. |
 | `dev [dossier] [--port 5173]` | Aperçu local. Sans option, le serveur essaie les ports 5173 à 5183. Une valeur explicite, entre 1 et 65535, impose le port. |
 | `check [dossier]` | Analyse les composants, styles et ressources, y compris les utilitaires de `apps/`. Vérifie les médias `direct` avec leurs décodeurs natifs sans créer de dossier `dist`. |
-| `check --network acer9560` et `build --network acer9560` | Vérifie ou construit le [composant connecté après ACPI](acer9560.md) pour le PH317-52 dans `dist/acer-app/`. Avec le profil privé, la connexion est automatique et le passage ACPI se fait sans confirmation. |
-| `wifi [dossier]` | Crée ou complète `vuefi.config.json` et `.env` pour une [ISO Wi-Fi privée](wifi.md). Renseignez les deux valeurs dans `.env` et lancez `build`. |
-| `build [dossier]` | Produit les EFI et l’ISO. Après `wifi`, démarrez `vuefi-private.iso`. **Le mot de passe est en clair.** Utilisez `--public` pour générer `vuefi.iso` sans profil. `--no-iso` produit les EFI et leurs éventuels fichiers de médias et laisse toute ISO existante inchangée. |
+| `wifi --network auto` | Relance la détection. Utilisez `firmware`, `intel9560` ou `acer9560` à la place de `auto` pour choisir la cible d’un autre PC. |
+| `wifi [dossier]` | Détecte le pilote et le mémorise dans `vuefi.config.json`. Complète `.env` pour une [ISO Wi-Fi privée](wifi.md). Renseignez vos identifiants puis lancez `build`. Sur [Acer PH317-52](acer9560.md) avec un profil valide, le passage ACPI est automatique. |
+| `build [dossier]` | Produit les EFI et l’ISO au nom du projet. Les images avec profil se trouvent sous `private/`. **Le mot de passe est en clair.** `--public` produit une image séparée sans profil. `--no-iso` laisse les ISO existantes intactes. |
 | `media fichier [--quality hd] [--fps 30] [--compression h264]` | Prépare un média VFM ou MP4. `--vfm1` cible les anciens lecteurs. `--inspect` contrôle [un film](large-video.md) sans le convertir. `--split` seul vérifie et fractionne un film compatible. |
 | `network --demo [--port 8181] [--video film.mp4]` | Lance le serveur local pour [tester fetch](fetch.md) depuis QEMU et la prévisualisation. `--video` ajoute [un film de votre choix](streaming.md#lire-votre-propre-film). |
 | `network --acer9560` | Produit l’[ISO autonome pour Acer PH317-52](acer9560.md) dans `dist/acer9560/`. |

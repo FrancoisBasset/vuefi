@@ -289,6 +289,12 @@ static void web_account(WebRequest *r, int closing) {
     net_stats.dirty = 1;
 }
 #endif
+// Capture the elapsed time before network_update can publish a lease.
+// The station bounds link setup separately. Even the tick that delivers
+// the address belongs to setup. Poll with zero to keep aborts responsive.
+static int web_elapsed(int ms) {
+    return NET_ACER_APP && net.connecting ? 0 : ms;
+}
 static void web_poll(int ms) {
     for (int i = 0; i < COUNT(web_channels); i++) {
         WebRequest *r = web_channels + i;
