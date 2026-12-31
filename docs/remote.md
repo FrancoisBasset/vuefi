@@ -75,6 +75,8 @@ Pour les images matricielles et les médias distants, une URL HTTP(S) absolue ou
 
 Le cache réseau en mémoire est partagé et limité à 32 Mio. Le lecteur procède par pages de 256 Kio. Un saut ou un accès à froid commence par une page. Un serveur peut renvoyer le fichier complet avec le statut 200 si sa taille ne dépasse pas 1 Mio. Au-delà, il doit accepter [Range](https://www.rfc-editor.org/rfc/rfc9110.html#name-range) et renvoyer 206 avec une plage et une taille totale cohérentes. VueFI contrôle la position et la taille, puis compare les identifiants de version fournis par le serveur. Il envoie `If-Range` avec un ETag fort ou, à défaut, la date de modification. Si le serveur ne fournit aucun identifiant, utilisez des URL immuables pour éviter de mélanger deux versions de même taille.
 
+Dans `vuefi dev`, certains serveurs autorisent la lecture d’une image mais le navigateur masque l’en-tête `Content-Range` de la réponse 206. Si cela arrive dès la première page d’une image ou d’un fond CSS, VueFI abandonne cette réponse et réessaie une fois sans `Range`. Le serveur doit alors renvoyer le fichier complet avec le statut 200, dans la limite de 1 Mio après décompression. Les images plus grandes nécessitent des plages accessibles. Cette seconde tentative ne s’applique ni aux pages suivantes, ni à l’audio, à la vidéo ou aux appels `fetch` du composant.
+
 Pour une source de plus de 16 Mio, VueFI adapte la lecture à la situation.
 
 - Pour une lecture consécutive ordinaire, il peut regrouper 512 Kio puis 1 Mio si la réponse précédente a pris moins de 600 ms et moins d’un tiers du délai autorisé. Une réponse lente rétablit une page par requête.

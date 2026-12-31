@@ -75,6 +75,91 @@ test('remote PNG, CSS background and dynamic src share one transfer, trigger loa
   assert.equal(requests.length, 2)
   assert.equal(pixel('pic'), waiting)
 })
+test('CORS preview retries a hidden first image range once and bounds the complete response', async (t) => {
+  const png = await fs.readFile(path.join(example('viewer'), 'lagoon.png'))
+  const requests = []
+  let cancelled = 0
+  const cors = (response) => Object.defineProperty(response, 'type', { value: 'cors' })
+  t.mock.method(globalThis, 'fetch', async (url, { headers, signal }) => {
+    requests.push([url, headers.get('Range'), signal])
+    if (url.endsWith('/visible')) return cors(page(png, headers))
+    if (headers.has('Range')) {
+      // The browser permits the request but hides Content-Range from JS.
+      const body = new ReadableStream({ cancel: () => cancelled++ })
+      return cors(new Response(body, { status: 206, headers: { 'Content-Type': 'image/png' } }))
+    }
+    if (url.endsWith('/large')) return cors(new Response(new Uint8Array(1048577)))
+    if (url.endsWith('/partial')) return cors(new Response(png, { status: 206 }))
+    return cors(new Response(png))
+  })
+  const ui = await open(
+    t,
+    `<script setup>
+ const src=ref('')
+ const img=ref(null)
+ const loads=ref(0)
+ const errors=ref(0)
+ const base='https://images.test/'
+ </script><template><main>
+ <img v-if="src" ref="img" :src="src" width="250" height="250" @load="loads++" @error="errors++"/>
+ <p>{{loads}} / {{errors}} / {{img.naturalWidth}} / {{img.error}}</p>
+ <button @click="src=base+'sprite'">Load</button><button @click="src=base+'visible'">Visible</button>
+ <button @click="src=base+'large'">Large</button><button @click="src=base+'partial'">Partial</button>
+ </main></template>`
+  )
+  for (const [button, expected] of [
+    ['Load', /^1 \/ 0 \/ 576/],
+    ['Visible', /^2 \/ 0 \/ 576/],
+    ['Large', /^2 \/ 1 \/ 0 \/ .*byte limit/],
+    ['Partial', /^2 \/ 2 \/ 0/]
+  ]) {
+    ui.click(button)
+    await advance(ui)
+    assert.match(ui.texts()[0], expected)
+  }
+  const first = 'bytes=0-262143'
+  assert.deepEqual(
+    requests.map(([, range]) => range),
+    [first, null, first, first, null, first, null]
+  )
+  assert.equal(cancelled, 3)
+  for (const i of [0, 3, 5]) {
+    assert.equal(requests[i][0], requests[i + 1][0])
+    assert.equal(requests[i][2], requests[i + 1][2])
+  }
+})
+test('a hidden range never restarts a later image page, media or an explicit fetch', async (t) => {
+  const gif = await fs.readFile(path.join(example('viewer'), 'aurora.gif'))
+  const requests = []
+  t.mock.method(globalThis, 'fetch', async (url, { headers }) => {
+    const range = headers.get('Range')
+    requests.push([url.split('/').pop(), range])
+    if (url.endsWith('/image') && range === 'bytes=0-262143') return page(gif, headers)
+    return Object.defineProperty(new Response('partial', { status: 206 }), 'type', { value: 'cors' })
+  })
+  const ui = await open(
+    t,
+    `<script setup>
+ const failures=ref(0)
+ onMounted(async()=>{
+   try { await fetch('https://images.test/data',{headers:{Range:'bytes=0-262143'}}) }
+   catch(e) { failures.value++ }
+ })
+ </script><template><main>
+ <img src="https://images.test/image" width="160" height="90" @error="failures++"/>
+ <audio src="https://images.test/tone.wav" controls autoplay @error="failures++"/>
+ <p>Errors {{failures}}</p>
+ </main></template>`
+  )
+  await advance(ui, 20)
+  assert.deepEqual(requests.sort(), [
+    ['data', 'bytes=0-262143'],
+    ['image', 'bytes=0-262143'],
+    ['image', 'bytes=262144-524287'],
+    ['tone.wav', 'bytes=0-262143']
+  ])
+  assert.ok(ui.find('Errors 3'), ui.texts())
+})
 test('three Range reads, If-Range, animation, changed validators and clean remount', async (t) => {
   const gif = await fs.readFile(path.join(example('viewer'), 'aurora.gif'))
   const sent = []
@@ -113,9 +198,14 @@ test('remote errors stay isolated, cancel stale URLs, and never fall through to 
   const png = await fs.readFile(path.join(example('viewer'), 'lagoon.png'))
   const logged = []
   const pending = {}
-  t.mock.method(globalThis, 'fetch', (url, { signal }) => {
+  t.mock.method(globalThis, 'fetch', (url, { headers, signal }) => {
     logged.push(url)
-    if (url.endsWith('/slow')) return new Promise((resolve) => Object.assign(pending, { resolve, signal }))
+    if (url.endsWith('/slow')) {
+      // Changing src must also cancel a full-image retry already in flight.
+      if (headers.has('Range'))
+        return Object.defineProperty(new Response('partial', { status: 206 }), 'type', { value: 'cors' })
+      return new Promise((resolve) => Object.assign(pending, { resolve, signal }))
+    }
     if (url.endsWith('/oversized'))
       return new Response(new Uint8Array(262144), {
         status: 206,
@@ -159,7 +249,7 @@ test('remote errors stay isolated, cancel stale URLs, and never fall through to 
     assert.match(ui.texts().join(''), new RegExp(i + 1 + ' / .*' + msg))
   }
   assert.ok(logged.every((url) => url.startsWith('https://images.test/')))
-  assert.equal(logged.length, 5)
+  assert.equal(logged.length, 6)
 })
 test('remote syntax errors identify conflicting sources and malformed URLs', async (t) => {
   for (const [tag, message] of [

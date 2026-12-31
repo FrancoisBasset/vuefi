@@ -52,7 +52,8 @@ async function transfer(app, id, token, controller) {
         headers.append(name, field.slice(colon + 1).trim())
     }
     const length = info(3)
-    const result = await fetch(text(info(0)), {
+    const url = text(info(0))
+    const options = {
       method,
       headers,
       body: length < 0 ? undefined : memory().slice(info(2), info(2) + length),
@@ -61,8 +62,20 @@ async function transfer(app, id, token, controller) {
       referrerPolicy: 'no-referrer',
       redirect: info(4) ? 'follow' : 'error',
       signal: controller.signal
-    })
+    }
+    let result = await fetch(url, options)
     if (!current()) return
+    // CORS may allow Range but hide Content-Range. Discard the unverifiable
+    // bytes and retry only a first image page, under the same token and limit.
+    if (result.type === 'cors' && result.status === 206 && !result.headers.has('content-range') && info(8)) {
+      await result.body?.cancel()
+      if (!current()) return
+      const full = new Headers(headers)
+      full.delete('range')
+      result = await fetch(url, { ...options, headers: full })
+      if (!current()) return
+      if (result.status === 206) throw new Error('Expected a complete image')
+    }
     if (result.redirected && !send(utf8.encode(result.url), 2)) return
     // Fetch decodes the body. CORS can expose the compressed Content-Length
     // while hiding Content-Encoding. Keep the header for the application,

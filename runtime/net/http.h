@@ -16,7 +16,7 @@ typedef struct {
 typedef struct WebRequest {
     WebUrl url;
 #ifdef PREVIEW
-    int browser_decoded;
+    int browser_decoded, browser_first_image;
 #endif
 #if RECORD_TRAFFIC
     u64 reported;

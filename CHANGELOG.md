@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.94.1 · Images distantes dans l’aperçu
+
+- Dans `vuefi dev`, si le navigateur masque `Content-Range` lors de la première lecture d’une [image distante](docs/remote.md#plages-http-cache-et-erreurs), VueFI redemande une fois le fichier entier, dans la limite de 1 Mio. Ce cas pouvait laisser une image vide après un appel à `fetch` réussi.
+- Les plages suivantes, les requêtes `fetch` de l’application et les flux audio et vidéo conservent leurs contrôles de plage. Le lecteur UEFI reste inchangé.
+
 ## 0.94.0 · Souris USB dans les applications connectées sur Acer
 
 - Sur le [PH317-52 avec le pilote `acer9560`](docs/acer9560.md#souris-usb-dans-lapplication), VueFI détecte la Logitech USB Laser Mouse `046d:c062` au démarrage ou en cours d’utilisation. Vous pouvez la rebrancher directement sur une autre prise sans relancer l’application. **F8** affiche le diagnostic sans interrompre le Wi-Fi.

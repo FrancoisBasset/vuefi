@@ -231,6 +231,14 @@ static int remote_step(void) {
             if (!(s->request = r = web_acquire())) continue;
             web_start(r, *s->final ? s->final : s->url, WEB_GET, NET_TIMEOUT, WEB_ENTITY, 5);
             r->range = 1;
+#if defined(PREVIEW) && (REMOTE_PICTURES || REMOTE_WALLS)
+            // Only a new image can restart as a bounded full GET. Never
+            // replace a later page or a media seek with the entire file.
+            if (!s->size && !s->wanted) {
+                for (int k = 0; k < COUNT(pictures); k++)
+                    if (pictures[k].remote == s) r->browser_first_image = 1;
+            }
+#endif
             if (s->span > WEB_ENTITY) {
                 r->flowing = 1;
                 // Some wire chunks straddle a cache page boundary.
