@@ -10,6 +10,8 @@ The station uses direct PCI access and an identity-mapped DMA arena only when th
 
 From a project that uses `fetch`, `useNetwork()` or a remote image, run `vuefi build --network acer9560`. Keep the complete `dist/acer-app/EFI` tree together. The parent, `BOOT/BOOTX64.EFI`, loads the station `VNET9560.EFI` from the same volume. They negotiate a versioned interface on the parent handle before any handoff. The station stays in control of ACPI, PCI access, Wi-Fi, lwIP and shutdown. It invokes the compiled application when the link has an address. The parent uses a reserved heap, the linear framebuffer, keyboard events and transport callbacks. HTTP, TLS and image decoding execute in the parent. There is no second DHCP negotiation.
 
+When launched by the connected application, the station reads `EFI/WIFI.CFG` from its boot volume before leaving boot services. A valid visible open or WPA2 profile starts the ACPI handoff without confirmation. With no compatible profile it offers the manual menu. The automatic path shows only a loading message until the application starts or a diagnostic or manual selection is needed. The standalone station and launcher keep their confirmation step.
+
 To rebuild the station from **application** media, extract `EFI/IWMSRC.TGZ` in an empty directory and run `node drivers/iwm9560/build.mjs --acer-app` with Node 20.19+, Clang and lld-link. Keep the resulting `VNET9560.EFI` beside `IWM9.UC`. The user component and any private credentials are outside the station archive. Rebuild the parent from the original application project using the same VueFI version.
 
 ## Hardware checks and rebuilding the standalone station

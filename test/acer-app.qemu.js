@@ -20,7 +20,7 @@ import { createISO } from '../src/media/iso.js'
 import { efiFiles } from './iso.js'
 
 const exec = promisify(execFile)
-test('PH317-52 · transfer a live IP link to a Vue app, HTTPS, PNG, F4 and reconnect', async (t) => {
+test('PH317-52 · automatic Wi-Fi, manual fallback, Vue app, HTTPS, PNG, F4 and reconnect', async (t) => {
   const dir = await scratch(t)
   const rom = findOVMF()
   assert.ok(rom, 'Install OVMF or set VUEFI_OVMF and VUEFI_VARS')
@@ -68,6 +68,7 @@ test('PH317-52 · transfer a live IP link to a Vue app, HTTPS, PNG, F4 and recon
   const prod = await build(dir, { acerApp: true })
   const env = { ...process.env, VUEFI_OVMF: rom.code, VUEFI_VARS: rom.vars || '', VUEFI_QEMU: executable }
   async function boot(medium, mode, image, markers = '') {
+    t.diagnostic(medium + ' · ' + mode)
     const { stdout } = await exec(
       process.env.VUEFI_PYTHON || 'python3',
       [path.join(root, 'test/iwm/station-vm.py'), medium, mode, image],
@@ -82,22 +83,37 @@ test('PH317-52 · transfer a live IP link to a Vue app, HTTPS, PNG, F4 and recon
   const app = files.get('BOOT').get('BOOTX64.EFI')
   assert.ok(app.equals(prod.data) && !app.includes('test-token!'))
   // Replace only the station dependency. The parent, profile and firmware
-  // come from the production ISO. F5 reads the profile from the boot FAT.
+  // come from the production ISO. Only the successful path gets a virtual
+  // NIC, and the test supplies no input until the Vue component is online.
   files.delete('BOOT')
   files.set(
     'VNET9560.EFI',
     await buildStation(toolchain(), await stationAtlas(), { fixture: true, application: true })
   )
   const media = path.join(dir, 'test-drive.iso')
-  await fs.writeFile(
-    media,
-    createISO(
-      app,
-      Array.from(files, ([name, data]) => ({ name, data }))
+  const profile = files.get('WIFI.CFG')
+  async function prepare(data) {
+    if (data) files.set('WIFI.CFG', data)
+    else files.delete('WIFI.CFG')
+    await fs.writeFile(
+      media,
+      createISO(
+        app,
+        Array.from(files, ([name, data]) => ({ name, data }))
+      )
     )
-  )
+  }
+  await prepare()
   await boot('usb', 'cancel', media)
-  await boot('usb', 'blocked', media, 'B')
+  await prepare(Buffer.from(profile.toString().replace('hidden=0', 'hidden=1')))
+  await boot('cdrom', 'invalid', media)
+  // Never downgrade to the open AP named Lantern for a WPA2 profile.
+  await prepare(Buffer.from(profile.toString().replace('Aurora', 'Lantern')))
+  await boot('usb', 'app-mismatch', media, 'SLP')
+  await prepare(Buffer.from(profile.toString().replace('test-token!', 'test-tokenX')))
+  await boot('cdrom', 'app-denied', media, 'SAFSLP')
+  await prepare(profile)
+  await boot('usb', 'app-blocked', media, 'B')
   assert.deepEqual(calls, [])
   try {
     await boot('usb', 'app', media, 'SAJISLPAJI')

@@ -124,9 +124,22 @@ static int prompt_profile(WirelessProfile *p) {
         if (!field) p->ssid.size = len;
     }
 }
+static int load_profile(WirelessProfile *p) {
+    if (wifi_read(p) && !p->hidden && (p->mode == WIFI_OPEN || p->mode == WIFI_PSK)) return 1;
+    wipe(p, sizeof *p);
+    return 0;
+}
+
+// Only the dedicated Vue application can skip the station. The standalone
+// diagnostic and the optional launcher still require explicit confirmation.
+static int automatic;
 static int select_mode(void) {
     Text warning = NULL;
     WirelessProfile *p = &station.target;
+#ifdef IWM_APP
+    automatic = load_profile(p);
+    if (automatic) return 1;
+#endif
     for (;;) {
         wipe(p, sizeof *p);
         options(warning);
@@ -134,7 +147,7 @@ static int select_mode(void) {
         warning = NULL;
         if (k == 27) return 0;
         if (k == 261 || k == '5') {
-            if (!wifi_read(p) || p->hidden || p->mode == WIFI_SAE) {
+            if (!load_profile(p)) {
                 warning = L"Profil absent ou incompatible. Lance vuefi wifi puis recompile.";
                 continue;
             }
@@ -217,19 +230,26 @@ static _Noreturn void finish_handoff(int success) {
         // The parent runs on this stack, with the station's live IP lease.
         // It returns only to power off, or to let the user rejoin a network.
         if (session_ready()) {
+            automatic = 0;
             if (client.run(&link) != SESSION_PAUSE) break;
             station.redraw = 1;
         }
+        // Keep the quiet loading screen until the component can take over.
+        // On a missing AP, rejection or DHCP timeout, show recovery controls.
+        if (station.phase == CHOOSE || station.phase == FAILURE || station.no_dhcp) automatic = 0;
 #endif
-        if (station.redraw) {
-            station_view();
-            last = -1;
+        if (!automatic) {
+            if (station.redraw) {
+                station_view();
+                last = -1;
+            }
+            u32 elapsed = dd_ms() - station.activity;
+            int left = elapsed >= IDLE_MS ? 0 : (IDLE_MS - elapsed + 999) / 1000;
+            if (left != last) footer(left);
+            last = left;
         }
-        u32 elapsed = dd_ms() - station.activity;
-        int left = elapsed >= IDLE_MS ? 0 : (IDLE_MS - elapsed + 999) / 1000;
-        if (left != last) footer(left);
-        last = left;
         int key = translate_key(read_keyboard(), station.fr);
+        if (key == RESCAN && station.phase == CONNECTED) automatic = 0;
         station_tick(key);
         if (station.phase == TURN_OFF) break;
         dd_iodelay(500);
@@ -266,9 +286,14 @@ Status efi_main(Handle handle, System *system) {
     if (!app || !app->device || read_firmware(app->device))
         return decline(L"Microcode EFI/IWM9.UC absent ou invalide");
     if (!select_mode()) return decline(NULL);
-    heading(L"Préparation de la radio");
-    line(0, 6, L"Vérification de la carte et de la mémoire réservée.", FG);
-    line(0, 8, L"Passage en mode ACPI et observation du signal pendant 5 s.", SUB);
+    if (automatic) {
+        rect(0, 0, fb.width, fb.height, BG);
+        line(16, 10, L"Connexion Wi-Fi...", FG);
+    } else {
+        heading(L"Préparation de la radio");
+        line(0, 6, L"Vérification de la carte et de la mémoire réservée.", FG);
+        line(0, 8, L"Passage en mode ACPI et observation du signal pendant 5 s.", SUB);
+    }
     if (!calibrate()) return decline(L"Horloge instable");
     u64 address = 0xffffffffull;
     if (((Reserve)bs->pages[0])(1, 2, DMA_PAGES, &address))

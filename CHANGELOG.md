@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.92.0 · Connexion automatique sur Acer PH317-52
+
+- Avec `vuefi build --network acer9560`, le [composant connecté](docs/acer9560.md) démarre sans menu après la connexion au profil intégré. Un profil valide sur le volume de démarrage entraîne la sortie des services UEFI sans confirmation.
+- Sans profil compatible, le choix manuel reste disponible. **F4** permet de changer de réseau. La station autonome `vuefi network --acer9560` conserve son menu et sa confirmation.
+
 ## 0.91.1 · Réponses compressées dans l’aperçu
 
 - `vuefi dev` lit désormais les réponses décompressées jusqu’à la fin du flux quand le navigateur masque `Content-Encoding` sur une requête CORS. Une réponse JSON valide pouvait être coupée à la taille compressée et provoquer `Invalid or oversized JSON`.

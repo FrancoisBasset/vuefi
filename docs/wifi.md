@@ -53,7 +53,8 @@ Le build place le profil dans le volume de démarrage de l’image. Vous pouvez 
 
 - Les applications avec connexion automatique utilisent le profil au démarrage si le pilote Wi-Fi est disponible.
 - Dans le modèle interactif `wifi`, appuyez sur **F5** ou choisissez **Wi-Fi profile**.
-- Sur l’Acer, choisissez **F5** dans la station puis **Entrée** pour autoriser le transfert ACPI. Le lanceur Vue demande d’abord **F2** pour ouvrir la station.
+- Avec `vuefi build --network acer9560`, [l’application Acer](acer9560.md) utilise automatiquement le profil de l’ISO privée. Un profil valide déclenche le transfert ACPI sans confirmation. Le menu revient si le profil est absent ou incompatible. Utilisez **F4** pour changer de réseau.
+- La station autonome `vuefi network --acer9560` conserve le choix **F5** puis **Entrée**. Le lanceur Vue demande d’abord **F2** pour ouvrir la station.
 
 ### Préparer une image à partager
 

@@ -17,6 +17,7 @@ medium, mode, image = sys.argv[1:4]
 assert mode in (
     "ports", "reject", "manual", "profile", "typed", "cancel", "invalid", "launcher",
     "child", "blocked", "vtd", "active", "badcal", "nomaster", "retry", "app",
+    "app-blocked", "app-mismatch", "app-denied",
 )
 assert medium in ("folder", "usb", "cdrom")
 rom = os.environ.get("VUEFI_OVMF", "/usr/share/edk2/x64/OVMF.4m.fd")
@@ -163,6 +164,27 @@ def session():
             keys("esc")
             screen_wait("returned", lambda f: count(f, teal) > 5000)
         return
+    if mode.startswith("app"):
+        # No keyboard input before the app or a recoverable error. The
+        # loading view has no station banner, choice panel or credentials.
+        quiet = screen_wait("loading", lambda f: count(f, (236, 245, 246)) > 20)
+        assert not count(quiet, panel) and not count(quiet, teal)
+        if mode == "app":
+            return connected_app()
+        if mode == "app-blocked":
+            screen_wait("inhibited", lambda f: count(f, warning) > 40 and not count(f, panel))
+            assert log.read_text() == "B"
+            return
+        if mode == "app-denied":
+            log_wait("denied", "SAF", delay=42)
+            keys("f4")
+            log_wait("retry", "FSL")
+        else:
+            log_wait("mismatch", "SL")
+        keys("ret")
+        log_wait("manual", "LP")
+        power_off()
+        return
     menu = screen_wait("menu", lambda f: count(f, panel) > 22000)
     if mode == "invalid":
         keys("f5")
@@ -173,7 +195,7 @@ def session():
         keys("f3", "shift-a", "u", "r", "o", "r", "a", "ret")
         keys("t", "e", "s", "t", "minus", "t", "o", "k", "e", "n", "shift-1", "ret")
     else:
-        keys("f5" if mode in ("profile", "app") else "f2")
+        keys("f5" if mode == "profile" else "f2")
     screen_wait("confirm", lambda f: 5000 < count(f, panel) < count(menu, panel) // 2)
     if mode == "cancel":
         keys("esc")
@@ -212,8 +234,6 @@ def session():
         if mode == "retry":
             # Two different passwords with the same length must look identical.
             assert masked == wrong
-    if mode == "app":
-        return connected_app()
     log_wait("dhcp", "JI")
     if mode == "manual":
         keys("f4")
@@ -249,7 +269,7 @@ with tempfile.TemporaryDirectory() as tmp:
             "-drive", "format=raw,if=pflash,unit=1,file=" + str(varstore),
         ]
     readback = {
-        "blocked": 0xb1, "vtd": 0xb2, "active": 0xb3, "badcal": 0xb4,
+        "blocked": 0xb1, "app-blocked": 0xb1, "vtd": 0xb2, "active": 0xb3, "badcal": 0xb4,
         "nomaster": 0xb5, "ports": 0xb6, "app": 0xb7,
     }.get(mode, 0xe9)
     devices = []

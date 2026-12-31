@@ -20,7 +20,7 @@ npm install FrancoisBasset/vuefi
 npx vuefi doctor
 ```
 
-La commande courte utilise Git. Sans Git, remplacez la ligne d’installation par `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master`. Si vous avez déjà l’archive, utilisez `npm install ./vuefi-0.91.1.tgz`, en adaptant son chemin. Avec un clone Git, utilisez `npm ci` à la racine du dépôt puis `npm run dev` pour ouvrir le serveur de l’exemple compteur, ou `node bin/vuefi.js help` pour voir toutes les commandes.
+La commande courte utilise Git. Sans Git, remplacez la ligne d’installation par `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master`. Si vous avez déjà l’archive, utilisez `npm install ./vuefi-0.92.0.tgz`, en adaptant son chemin. Avec un clone Git, utilisez `npm ci` à la racine du dépôt puis `npm run dev` pour ouvrir le serveur de l’exemple compteur, ou `node bin/vuefi.js help` pour voir toutes les commandes.
 
 **Installation globale.** Pour utiliser la commande `vuefi` depuis plusieurs dossiers sur Linux, installez l’archive GitHub dans le préfixe de la version active de Node. Cette commande inclut les dépendances facultatives de la chaîne de compilation.
 
@@ -149,7 +149,7 @@ Installez les outils facultatifs [QEMU et OVMF](uefi.md), puis utilisez `npx vue
 | `dev --network slow` | [Simulez une liaison lente ou une panne](network.md#tester-un-réseau-lent-ou-interrompu) avec `slow` ou `offline`. `auto` suit le navigateur. |
 | `dev [dossier] [--port 5173]` | Aperçu local. Sans option, le serveur essaie les ports 5173 à 5183. Une valeur explicite, entre 1 et 65535, impose le port. |
 | `check [dossier]` | Analyse les composants, styles et ressources, y compris les utilitaires de `apps/`. Vérifie les médias `direct` avec leurs décodeurs natifs sans créer de dossier `dist`. |
-| `check --network acer9560` et `build --network acer9560` | Vérifie ou construit le [composant connecté après ACPI](acer9560.md) pour le PH317-52 dans `dist/acer-app/`. |
+| `check --network acer9560` et `build --network acer9560` | Vérifie ou construit le [composant connecté après ACPI](acer9560.md) pour le PH317-52 dans `dist/acer-app/`. Avec le profil privé, la connexion est automatique et le passage ACPI se fait sans confirmation. |
 | `wifi [dossier]` | Crée ou complète `vuefi.config.json` et `.env` pour une [ISO Wi-Fi privée](wifi.md). Renseignez les deux valeurs dans `.env` et lancez `build`. |
 | `build [dossier]` | Produit les EFI et l’ISO. Après `wifi`, démarrez `vuefi-private.iso`. **Le mot de passe est en clair.** Utilisez `--public` pour générer `vuefi.iso` sans profil. `--no-iso` produit les EFI et leurs éventuels fichiers de médias et laisse toute ISO existante inchangée. |
 | `media fichier [--quality hd] [--fps 30] [--compression h264]` | Prépare un média VFM ou MP4. `--vfm1` cible les anciens lecteurs. `--inspect` contrôle [un film](large-video.md) sans le convertir. `--split` seul vérifie et fractionne un film compatible. |

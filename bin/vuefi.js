@@ -30,7 +30,7 @@ ${badge}     From a Vue component to bare metal.
   ${mint('vuefi audio')}                            Inspect audio devices and codecs
   ${mint('vuefi network')}                          Inspect network controllers
   ${mint('vuefi network --demo')} [--port 8181]     Serve the local network examples
-  ${mint('vuefi build --network acer9560')}       Build a connected Vue app for PH317-52 after ACPI
+  ${mint('vuefi build --network acer9560')}       PH317-52 ACPI app (automatic Wi-Fi with a private ISO)
   ${mint('vuefi network --acer9560')}              Build a standalone ACPI Wi-Fi station for PH317-52
   ${mint('vuefi network --prepare')}                Export a loose profile for a FAT folder
   ${mint('vuefi doctor')}                           Check installed tools
@@ -470,13 +470,17 @@ async function main() {
   for (const file of result.assets) log(`  ${mint('✓')}  ${path.relative(process.cwd(), file)}`)
   if (result.privateIso) {
     privateNotice()
-    if (result.acerApp || result.acer9560)
+    if (result.acerApp)
+      log(
+        '  PH317-52 · Insyde V1.26 · Automatic Wi-Fi. Booting this private ISO ends UEFI boot services without confirmation. F4 changes networks. F10 powers off.'
+      )
+    else if (result.acer9560)
       log(
         '  PH317-52 · Insyde V1.26 · In the station, press F5 then Enter. Confirmation ends boot services. Keyboard only. F10 powers off.'
       )
   } else if (result.acerApp)
     log(
-      '  PH317-52 · Insyde V1.26 · F2 scan, F3 enter Wi-Fi. For F5, use vuefi wifi and build a private ISO. Confirming ends boot services. Keyboard only. F10 powers off.'
+      '  PH317-52 · Insyde V1.26 · No profile included. F2 scan, F3 enter Wi-Fi. For automatic Wi-Fi, run vuefi wifi, edit .env and build a private ISO. F10 powers off.'
     )
   else if (result.acer9560)
     log(
