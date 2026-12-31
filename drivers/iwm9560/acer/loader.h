@@ -46,6 +46,12 @@ static int firmware_key(void) {
     }
 }
 static void cleanup_preboot(void) {
+#ifdef IWM_APP
+    if (mouse_host.dma) {
+        ((ReturnPages)bs->pages[1])(mouse_host.dma, MOUSE_PAGES);
+        mouse_host.dma = 0;
+    }
+#endif
     if (hardware.dma) {
         ((ReturnPages)bs->pages[1])(hardware.dma, DMA_PAGES);
         hardware.dma = 0;
@@ -72,7 +78,7 @@ static void options(Text warning) {
     heading(L"Station Wi-Fi");
 #ifdef IWM_APP
     line(0, 4, L"Après la connexion Wi-Fi, ton application VueFI démarrera.", TEAL);
-    line(0, 5, L"Clavier intégré après le passage ACPI. Pas de souris USB.", SUB);
+    line(0, 5, L"Clavier intégré pour la station. Souris USB selon modèle dans l'appli.", SUB);
 #else
     line(0, 4, L"Cette session autonome prend le contrôle de la carte Intel.", SUB);
 #endif
@@ -170,7 +176,7 @@ static int select_mode(void) {
             line(0, 5, L"Recherche passive, puis choix du réseau au clavier intégré.", TEAL);
         line(0, 9, L"Cette session quitte les services de démarrage UEFI.", FG);
         line(0, 10, L"Le PC s'éteindra au lieu de revenir au menu.", FG);
-        line(0, 11, L"Arrêt après 5 minutes sans touche ou avec F10.", SUB);
+        line(0, 11, L"Arrêt après 5 minutes sans activité ou avec F10.", SUB);
         line(0, 13, L"Aucun réglage du BIOS ou fichier sur disque ne sera modifié.", SUB);
 #ifdef IWM_APP
         line(0, 14, L"Appli    F2 AZERTY / QWERTY    F4 Réseaux    Échap Arrêt", TEAL);
@@ -233,9 +239,19 @@ static _Noreturn void finish_handoff(int success) {
                 : !trace.opened.seen ? L"Le mode ACPI est actif, la radio reste bloquée"
                                      : L"État ACPI ou radio instable");
     if (!translation_idle()) stopped(L"Protection DMA active ou inconnue. Arrêt par précaution.");
+#ifdef IWM_APP
+    // Optional. The UI is already mounted and the radio has passed the
+    // ACPI and remapping checks. A missing mouse must never block Wi-Fi.
+    if (mouse_host.mapped && !mouse_start()) mouse_stop();
+#endif
     int last = -1;
     for (;;) {
 #ifdef IWM_APP
+        // Never re-enter port configuration from an Intel wait callback.
+        // While waiting for a device, keep the app and DHCP running.
+        u32 old_stage = mouse_diag.stage;
+        mouse_service();
+        if (!visible && old_stage != mouse_diag.stage && station.phase == CHOOSE) station.redraw = 1;
         if (!visible && session_ready()) enter_app();
         if (visible) {
             app_step();
@@ -263,6 +279,8 @@ static _Noreturn void finish_handoff(int success) {
             dd_iodelay(500);
             continue;
         }
+        // Discard reports in the keyboard-only picker, including clicks.
+        if (mouse.sample.connected && !mouse_poll().connected && station.phase == CHOOSE) station.redraw = 1;
 #endif
         if (station.redraw) {
             station_view();
@@ -278,6 +296,7 @@ static _Noreturn void finish_handoff(int success) {
         dd_iodelay(500);
     }
 #ifdef IWM_APP
+    mouse_stop();
     if (mounted) client.step(&link, SESSION_STOP, (Key){0}, 0);
 #endif
     station_close();
@@ -287,6 +306,12 @@ static _Noreturn void finish_handoff(int success) {
 static Text check_final_map(const void *map, u64 size, u64 stride) {
     if (!dma_map_ok(map, size, stride, hardware, (u64)fb.base, 4ull * fb.stride * fb.height))
         return L"Réservation DMA invalide";
+#ifdef IWM_APP
+    mouse_host.mapped = mouse_host.dma && mouse_map_ok(map, size, stride);
+    if (mouse_host.dma && !mouse_host.mapped) {
+        mouse_stage(7, L"Souris USB / carte mémoire ou protection DMA incompatible");
+    }
+#endif
     return NULL;
 }
 #include "handoff.h"
@@ -324,11 +349,22 @@ Status efi_main(Handle handle, System *system) {
     hardware.dma = address;
     if (!address || address > 0x100000000ull - DMA_BYTES || (address & 4095))
         return decline(L"Mémoire DMA indisponible");
+#ifdef IWM_APP
+    int have_mouse_controller = mouse_probe();
+#endif
     problem = check_board();
     if (problem) return decline(problem);
 #ifdef IWM_APP
     problem = prepare_client();
     if (problem) return decline(problem);
+    if (have_mouse_controller) {
+        address = 0xffffffffull;
+        if (!((Reserve)bs->pages[0])(1, 2, MOUSE_PAGES, &address)) mouse_host.dma = address;
+        if (mouse_host.dma)
+            mouse_stage(6, L"Souris USB / en attente du passage ACPI");
+        else
+            mouse_stage(6, L"Souris USB / mémoire DMA indisponible");
+    }
 #endif
     return handoff();
 }

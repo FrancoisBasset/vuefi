@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.94.0 · Souris USB dans les applications connectées sur Acer
+
+- Sur le [PH317-52 avec le pilote `acer9560`](docs/acer9560.md#souris-usb-dans-lapplication), VueFI détecte la Logitech USB Laser Mouse `046d:c062` au démarrage ou en cours d’utilisation. Vous pouvez la rebrancher directement sur une autre prise sans relancer l’application. **F8** affiche le diagnostic sans interrompre le Wi-Fi.
+- Le pilote réserve la mémoire nécessaire au contrôleur Intel xHCI. La souris fonctionne sur l’Acer testé après la correction du blocage à l’étape 16. Les tests sous QEMU couvrent la reconnexion sur quatre prises virtuelles.
+- Dans ce mode, VueFI réinitialise le contrôleur USB au démarrage, même en l’absence de souris. Les autres périphériques du même contrôleur restent indisponibles pour la session. Le sélecteur Wi-Fi utilise le clavier intégré.
+
 ## 0.93.1 · Lecture HTTPS et HD Audio
 
 - Pendant le chargement d’une vidéo par HTTPS, le contrôleur HD Audio peut continuer à lire des échantillons entre deux remplissages du tampon. VueFI comptabilise cette avance même si elle dépasse la moitié du tampon. Une lecture valide pouvait auparavant déclencher `Audio unavailable`.

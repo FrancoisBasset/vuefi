@@ -39,7 +39,7 @@ cd my-first-app
 npx vuefi dev
 ```
 
-Without Git, use `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master` or `npm install ./vuefi-0.93.1.tgz` at the installation step. For an existing app, run `npm install -D FrancoisBasset/vuefi` inside the project and check `npx vuefi --version`.
+Without Git, use `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master` or `npm install ./vuefi-0.94.0.tgz` at the installation step. For an existing app, run `npm install -D FrancoisBasset/vuefi` inside the project and check `npx vuefi --version`.
 
 To install the CLI globally, use `npm install --global --include=optional https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master`. Run `vuefi doctor` and `vuefi new --list`. With a global install, use `vuefi` directly for each command. See the [installation guide](docs/guide.md#1-installer-le-framework) for PATH and local version checks.
 
@@ -137,6 +137,8 @@ For a standalone signal check, run `npx vuefi new signal -t testcard -y`. Inside
 
 **Acer Predator PH317-52.** On this model with Insyde V1.26 and the Intel 9560, `vuefi wifi` can select `acer9560` automatically. With a valid profile on the boot volume, `dist/acer-app/private/weather.iso` exits boot services without confirmation and shows your component before radio startup. Wi-Fi connects in the background. `fetch` waits for the connection, including in `onMounted`. F4 changes networks and F10 powers off. The [standalone station](docs/acer9560.md) keeps its confirmation step and has obtained an IP address on the physical Acer. Background startup and HTTPS have been tested with a simulated radio in QEMU.
 
+**USB mouse on the Acer.** Connected applications can use a directly attached [Logitech USB Laser Mouse](docs/acer9560.md#souris-usb-dans-lapplication) (`046d:c062`) after the ACPI handoff. Plug it in at startup or while the app runs. Press **F8** to check detection without disconnecting Wi-Fi. VueFI resets the USB controller at startup, even when no mouse is attached. Other USB devices on that controller are unavailable during the session.
+
 **Storage.** Small clips are embedded by default. Larger ones stream from `dist/EFI`. The [large video guide](docs/large-video.md) covers automatic H.264 conversion, native MP4 playback and FAT32 splitting beyond 4 GiB. Try `vuefi new player -t large-video`. Use `vuefi build --media-storage embedded` to require a single binary per app, or `--media-storage external` to stream every clip. See [controls, events, refs and limits](docs/media.md).
 
 **Sound.** Try the [audio-test starter](examples/audio-test/App.vue) to switch analog outputs, adjust master gain and test each channel. [Hardware reports](docs/devices.md) identify where a driver stopped. If an [Audio I/O revision 4 driver](docs/audio.md#si-le-firmware-fournit-déjà-une-sortie) is already present, VueFI can use its playback ports. The Intel HD Audio and AC97 drivers have been tested on emulated hardware in QEMU and VirtualBox. Try `npx vuefi run --audio hda`. Physical hardware remains unverified. Without a compatible output, video and input continue to work.
@@ -189,7 +191,7 @@ Start with the [compatibility tables](docs/compatibility.md) for HTML, inputs, C
 
 - Local components, typed props, scoped slots, component models, scalar event payloads, refs, reactive records, typed arrays, computed expressions, effects, integer math, strings, events, conditions, loops, forms, images, tables, Canvas, SVG and software media playback.
 - Firmware clock, graphics dimensions, available memory at startup, read-only browsing across [mounted volumes](docs/uefi.md#parcourir-le-volume), and launching a named EFI on the boot volume through firmware image services.
-- x64 only, unsigned, GOP required. Tested with OVMF in virtual machines. Hardware results for the standalone Wi-Fi station are specific to the [tested Acer configuration](docs/acer9560.md).
+- x64 only, unsigned, GOP required. Tested with OVMF in virtual machines. Hardware results for the Wi-Fi station and USB mouse are specific to the [tested Acer configuration](docs/acer9560.md).
 - No DOM, virtual DOM, general-purpose JavaScript, runtime npm packages or full CSS. The [reference](docs/syntax.md) lists the supported grammar and limits.
 
 ## From a checkout

@@ -116,6 +116,7 @@ test('PH317-52 · automatic Wi-Fi, manual fallback, Vue app, HTTPS, PNG, F4 and 
   await prepare(profile)
   await boot('usb', 'app-rescan', media, 'SLP')
   await boot('usb', 'app-blocked', media, 'B')
+  await boot('usb', 'app-direct', media, 'SAJI')
   assert.deepEqual(calls, [])
   try {
     await boot('usb', 'app', media, 'SAJISLPAJI')

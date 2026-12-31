@@ -18,7 +18,7 @@ const exec = promisify(execFile)
 test('PH317-52 · ACPI guards and recorded transitions', { skip: !native }, async (t) => {
   const dir = await scratch(t)
   const { cc, env } = toolchain()
-  for (const part of ['qualify', 'pci', 'measure', 'handoff', 'app']) {
+  for (const part of ['qualify', 'pci', 'mouse', 'measure', 'handoff', 'app']) {
     await t.test(part, async () => {
       const exe = path.join(dir, part)
       await exec(
@@ -32,6 +32,12 @@ test('PH317-52 · ACPI guards and recorded transitions', { skip: !native }, asyn
           '-no-pie',
           '-iquote',
           path.join(root, 'runtime'),
+          ...(part === 'mouse'
+            ? ['port', 'intel/iwl', 'intel/wlan'].flatMap((dir) => [
+                '-iquote',
+                path.join(root, 'drivers/iwm9560', dir)
+              ])
+            : []),
           path.join(root, 'tools/acer9560/test-' + part + '.c'),
           ...(process.env.VUEFI_SANITIZE
             ? ['-fsanitize=address,undefined', '-fno-sanitize-recover=all']
@@ -255,13 +261,17 @@ test('PH317-52 · ACPI app is explicit and rejects unavailable firmware APIs at 
     ['{{ uefi.memory }}', /memory map/],
     ['{{ uefi.audioAvailable }}', /Audio devices/],
     ['<button @click="uefi.launchWifiStation(\'acer9560\')">Launch</button>', /File access/],
-    ['<button @click="uefi.setPointerSpeed(100, 100)">Pointer</button>', /internal keyboard/],
     ['<button @click="link.disconnect()">Disconnect</button>', /F4/]
   ]) {
     await fs.writeFile(app, source(part))
     assert.throws(() => compile(dir, { acerApp: true, check: true }), error)
     assert.equal(compile(dir, { check: true }).acerApp, false)
   }
+  await fs.writeFile(
+    app,
+    source('<button @click="uefi.setPointerSpeed(100, 100)">{{ uefi.pointer }}</button>')
+  )
+  assert.ok(compile(dir, { acerApp: true, check: true }).acerApp)
   await fs.writeFile(app, '<template><p>No network</p></template>')
   await assert.rejects(
     cli('check', '--network', 'acer9560'),

@@ -17,7 +17,7 @@ medium, mode, image = sys.argv[1:4]
 assert mode in (
     "ports", "reject", "manual", "profile", "typed", "cancel", "invalid", "launcher",
     "child", "blocked", "vtd", "active", "badcal", "nomaster", "retry", "app",
-    "app-blocked", "app-mismatch", "app-denied", "app-rescan",
+    "app-blocked", "app-mismatch", "app-denied", "app-rescan", "app-direct",
 )
 assert medium in ("folder", "usb", "cdrom")
 rom = os.environ.get("VUEFI_OVMF", "/usr/share/edk2/x64/OVMF.4m.fd")
@@ -61,11 +61,11 @@ def count(screen, color):
     return sum(n for n, value in screen.getcolors(100000) if value == color)
 
 
-def screen_wait(name, match, delay=20):
+def screen_wait(name, match, delay=20, station=True):
     end = time.monotonic() + delay
     while time.monotonic() < end:
         frame = shot("")
-        if frame.getpixel((0, 0)) == bg and match(frame):
+        if (not station or frame.getpixel((0, 0)) == bg) and match(frame):
             time.sleep(0.25)
             return shot(name)
         time.sleep(0.2)
@@ -118,6 +118,67 @@ def vue_screen(name, color):
     raise AssertionError(name + " " + log.read_text()[:100])
 
 
+def cursor_at(name, moved=False, ink=255):
+    # The target is blank, so only the native cursor can add a dark outline
+    # and white (pressed: grey) fill. Check the original hotspot is restored.
+    def matches(frame):
+        if frame.getpixel((0, 0)) == bg:
+            return False  # The diagnostic page also has no cursor.
+        cx, cy = frame.width // 2, frame.height // 2
+        gain = max(1.5, min(4, max(frame.size) / 640))
+
+        def patch(x, y):
+            return frame.crop((x - 12, y - 5, x + 24, y + 28))
+
+        outline = (17, 17, 17)
+        center = patch(cx, cy)
+        if moved and count(center, outline):
+            return False
+        area = patch(cx + int(80 * gain), cy + int(32 * gain)) if moved else center
+        if not ink:
+            return not count(area, outline) and not count(area, (255, 255, 255))
+        return count(area, outline) > 10 and count(area, (ink,) * 3) > 20
+
+    screen_wait(name, matches, delay=5, station=False)
+
+
+def plug_mouse(port):
+    qmp("device_add", driver="usb-mouse", id=f"mouse{port}", bus="xhci.0",
+        port=str(port), usb_version=1)
+
+
+def check_motion(name):
+    cursor_at(name + "-center")
+    qmp("human-monitor-command", **{"command-line": "mouse_move 80 32"})
+    cursor_at(name + "-moved", moved=True)
+
+
+def hotplug_app():
+    # No mouse during firmware enumeration. Watch the first automatic
+    # attachment in F8, then switch ports from the running app itself.
+    keys("f8")
+    first = log_wait("mouse-absent", "SAJI")
+    assert count(first, warning) > 40 and not count(first, panel)
+    # A full-speed tablet also has an interrupt endpoint. It must not be
+    # accepted as a boot mouse or consume the only available slot forever.
+    qmp("device_add", driver="usb-tablet", id="tablet", bus="xhci.0", port="3", usb_version=1)
+    rejected = screen_wait("tablet", lambda f: f.tobytes() != first.tobytes())
+    assert count(rejected, warning) > 40
+    qmp("device_del", id="tablet")
+    screen_wait("tablet-removed", lambda f: f.tobytes() != rejected.tobytes())
+    plug_mouse(3)
+    screen_wait("mouse-ready", lambda f: not count(f, warning) and count(f, teal) > 30)
+    keys("f8")
+    check_motion("mouse-port3")
+    for current, following in ((3, 2), (2, 2), (2, 1)):
+        qmp("device_del", id=f"mouse{current}")
+        cursor_at(f"mouse-port{current}-removed", moved=True, ink=0)
+        plug_mouse(following)
+        check_motion(f"mouse-port{following}")
+    assert log.read_text() == "SAJI"
+    power_off()
+
+
 def connected_app():
     # The background scan has not started yet. A key must reach Vue while
     # the radio is still inhibited, even alongside a pending mounted fetch.
@@ -127,6 +188,20 @@ def connected_app():
     assert not log.read_text()
     vue_screen("https-png", (18, 239, 183))
     assert log.read_text() == "SAJI"
+    cursor_at("mouse-center")
+    # F8 owns only the framebuffer. A held key or movement on the
+    # diagnostic page must not change the app input or trigger a rescan.
+    keys("f8")
+    initial = screen_wait("mouse-info", lambda f: count(f, teal) > 30)
+    assert not count(initial, panel)
+    keys("shift-1")
+    qmp("human-monitor-command", **{"command-line": "mouse_move 30 12"})
+    screen_wait("mouse-report", lambda f: f.tobytes() != initial.tobytes())
+    keys("f8")
+    cursor_at("mouse-return")
+    assert log.read_text() == "SAJI"
+    qmp("human-monitor-command", **{"command-line": "mouse_move 80 32"})
+    cursor_at("mouse-target", moved=True)
     keys("backspace", "shift-1", "shift-5", "shift-0", "ret")
     end = time.monotonic() + 15
     while not Path("pending").exists():
@@ -142,6 +217,22 @@ def connected_app():
     vue_screen("cancelled", (33, 183, 253))
     keys("f2", "ctrl-a", "4", "2", "ret")
     vue_screen("resumed", (249, 204, 51))
+    cursor_at("mouse-resumed", moved=True)
+    for down in (True, False):
+        qmp("input-send-event", events=[{"type": "btn", "data": {"button": "left", "down": down}}])
+        cursor_at("mouse-down" if down else "mouse-up", moved=True, ink=192 if down else 255)
+    vue_screen("clicked", (189, 99, 250))
+    qmp("device_del", id="mouse")
+    cursor_at("mouse-removed", moved=True, ink=0)
+    keys("f8")
+    screen_wait("mouse-unplugged", lambda f: count(f, warning) > 20)
+    keys("f8")
+    vue_screen("mouse-back", (189, 99, 250))
+    # A mouse found by firmware on port 2 can move to another port after
+    # the network switch, with no keyboard action or component remount.
+    plug_mouse(4)
+    check_motion("mouse-port4")
+    vue_screen("mouse-reconnected", (189, 99, 250))
     power_off()
 
 
@@ -176,6 +267,8 @@ def session():
         assert not count(shot(""), panel)
         if mode == "app":
             return connected_app()
+        if mode == "app-direct":
+            return hotplug_app()
         if mode == "app-blocked":
             screen_wait("inhibited", lambda f: count(f, warning) > 40 and not count(f, panel))
             assert log.read_text() == "B"
@@ -264,10 +357,18 @@ with tempfile.TemporaryDirectory() as tmp:
     media = ["-cdrom", image, "-boot", "d"]
     if medium != "cdrom":
         source = "fat:ro:" + image if medium == "folder" else image
+        controller = "qemu-xhci,id=xhci,addr=14.0" if mode in ("app", "app-direct") else "qemu-xhci"
+        # Leave port 1 available in app-direct. Together with app (2 to 4),
+        # the two runs exercise all four of qemu-xhci's physical ports.
+        storage = "usb-storage,drive=stick,bootindex=1"
+        if mode == "app-direct":
+            storage += ",bus=xhci.0,port=4"
         media = [
             "-drive", f"file={source},format=raw,if=none,id=stick,readonly=on",
-            "-device", "qemu-xhci", "-device", "usb-storage,drive=stick,bootindex=1",
+            "-device", controller, "-device", storage,
         ]
+        if mode == "app":
+            media += ["-device", "usb-mouse,id=mouse,bus=xhci.0,port=2,usb_version=1"]
     boot = ["-bios", rom]
     if os.environ.get("VUEFI_VARS"):
         varstore = folder / "vars.fd"
@@ -279,7 +380,7 @@ with tempfile.TemporaryDirectory() as tmp:
     readback = {
         "blocked": 0xb1, "app-blocked": 0xb1, "vtd": 0xb2, "active": 0xb3, "badcal": 0xb4,
         "nomaster": 0xb5, "ports": 0xb6, "app": 0xb7,
-        "app-mismatch": 0xb8, "app-denied": 0xb8, "app-rescan": 0xb8,
+        "app-mismatch": 0xb8, "app-denied": 0xb8, "app-rescan": 0xb8, "app-direct": 0xb8,
     }.get(mode, 0xe9)
     devices = []
     if mode == "app":

@@ -4,7 +4,10 @@ drivers/iwm9560/acer/entry.c
 drivers/iwm9560/acer/io.c
 drivers/iwm9560/acer/keyboard.c
 drivers/iwm9560/acer/loader.h
+drivers/iwm9560/acer/mouse-pci.h
+drivers/iwm9560/acer/mouse-xhci.h
 drivers/iwm9560/acer/native.h
+runtime/usbio.h
 drivers/iwm9560/acer/pool.c
 drivers/iwm9560/acer/ps2.h
 drivers/iwm9560/acer/sources.list

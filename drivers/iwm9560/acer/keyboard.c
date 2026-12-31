@@ -67,6 +67,7 @@ static int decode_key(int code, int fr, int app) {
     // A held Enter must not select and confirm an open network in the
     // same stroke. Keep typematic repeat for arrows, letters and deletion.
     int latch = code == 28 ? 1 : !ext && code == 60 ? 2 : !ext && code == 62 ? 4 : 0;
+    if (!ext && code == 66) latch = 8; // One F8 toggle per press, even across a picker transition.
     if (released) {
         held &= ~latch;
         return 0;

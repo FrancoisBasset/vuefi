@@ -8,7 +8,11 @@
 // StartImage. The child saves the negotiated callbacks BEFORE the handoff.
 // Neither side looks up protocols once boot services have ended.
 static const Guid session_id = {0x7f4ec562, 0x9252, 0x462e, {0xa8, 0x0b, 0xdf, 0x13, 0xed, 0x13, 0x38, 0x53}};
-enum { SESSION_ABI = 2, SESSION_STOP, SESSION_PAUSE, SESSION_RUN, SESSION_ENTER };
+enum { SESSION_ABI = 4, SESSION_STOP, SESSION_PAUSE, SESSION_RUN, SESSION_ENTER };
+// One sample per step. Buttons are levels, displacement is consumed once.
+typedef struct {
+    int connected, dx, dy, left, right;
+} SessionMouse;
 typedef struct {
     volatile u32 *base;
     u32 width, height, stride, swap;
@@ -20,6 +24,9 @@ typedef struct {
     int (*status)(int id);
     int (*read)(int id, u8 *dest, unsigned bytes);
     int (*write)(int id, const u8 *data, unsigned bytes);
+    SessionMouse mouse;
+    // The F8 screen owns the framebuffer while the app keeps running.
+    int mouse_info;
 } SessionLink;
 typedef struct {
     u32 version, bytes;

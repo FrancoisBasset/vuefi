@@ -2,7 +2,8 @@
 #pragma once
 #include "../buffers.h"
 #include "../local-image.h"
-#include "../scanout.h"
+#include "../pointer.h"
+#include "../cursor.h"
 
 // No firmware file handles survive the transfer. Static assets were linked
 // at build time. Readers opened by the image decoders can only read HTTP.
@@ -63,8 +64,48 @@ static void app_clock(void) {
         copy(sys.clock, L"--:--:--", COUNT(sys.clock));
 }
 
+// The station owns the hardware. Only relative reports cross the handoff.
+static Cursor app_cursor;
+static PointDevice app_mouse;
+static int wait_for_release;
+static void reset_app_mouse(SessionMouse mouse) {
+    int x = app_cursor.visible ? app_cursor.x : sys.width / 2;
+    int y = app_cursor.visible ? app_cursor.y : sys.height / 2;
+    sys.pointer = !!mouse.connected;
+    app_cursor = (Cursor){.x = x, .y = y, .visible = sys.pointer};
+    app_mouse = (PointDevice){0};
+    pointer_x = sys.pointer ? x : -1;
+    pointer_y = sys.pointer ? y : -1;
+    // A button held before entering the app is not a new press.
+    wait_for_release = mouse.left || mouse.right;
+}
+static void cancel_app_mouse(void) {
+    if (app_cursor.down || app_cursor.right) pointer_input(app_cursor.x, app_cursor.y, 5, 0, 0, 0);
+    last_click = 0;
+}
+static int poll_app_mouse(SessionMouse mouse, int *changed) {
+    if (!!mouse.connected != sys.pointer) {
+        if (!mouse.connected) cancel_app_mouse();
+        reset_app_mouse(mouse);
+        redraw();
+        *changed = 1;
+    }
+    if (!sys.pointer) return 0;
+    if (wait_for_release) {
+        wait_for_release = mouse.left || mouse.right;
+        mouse.left = mouse.right = 0;
+    }
+    Sample sample = {.x = mouse.dx, .y = mouse.dy, .left = mouse.left, .right = mouse.right};
+    Cursor *c = &app_cursor;
+    if (!update_cursor(c, &app_mouse, sample)) return 0;
+    int state = c->context ? 3 : c->right ? 4 : c->pressed ? 1 : c->down ? 2 : 0;
+    *changed |= pointer_input(c->x, c->y, state, 0, 0, 0);
+    return 1;
+}
+
 static int session_app(const SessionLink *link, int state, Key key, u32 mods) {
     static u32 tick, frame, second;
+    static int hidden;
     if (state == SESSION_ENTER) {
         // Mount immediately after handoff. Re-entering from the picker
         // preserves all component state and never replays onMounted.
@@ -73,7 +114,9 @@ static int session_app(const SessionLink *link, int state, Key key, u32 mods) {
         st = 0;
         image_handle = 0;
         session = link;
+        hidden = 0;
         retained = 0;
+        reset_app_mouse(link->mouse);
         if (first) {
             civil_time = link->clock;
             app_clock();
@@ -84,9 +127,10 @@ static int session_app(const SessionLink *link, int state, Key key, u32 mods) {
             app_clock();
             redraw();
         }
-        present_frame((Region){0});
+        present(&app_cursor, 1);
         tick = frame = second = session->millis();
     } else if (state == SESSION_PAUSE) {
+        cancel_app_mouse();
         // Abort even a queued request before switching networks. No POST
         // or other request can be sent on the next access point.
         network_failed(L"Wi-Fi disconnected");
@@ -96,6 +140,21 @@ static int session_app(const SessionLink *link, int state, Key key, u32 mods) {
         return SESSION_PAUSE;
     } else if (state == SESSION_RUN) {
         int changed = 0;
+        // F8 only lends the display to the station. In particular, keep
+        // servicing network requests and timers without a pause or remount.
+        if (hidden != link->mouse_info) {
+            hidden = link->mouse_info;
+            if (hidden) {
+                cancel_app_mouse();
+                release_keys(0);
+            }
+            reset_app_mouse(link->mouse);
+            if (!hidden) {
+                retained = 0;
+                redraw();
+                changed = 1;
+            }
+        }
         u32 now = session->millis();
         if (now - tick >= 20) {
             int ms = min_i((int)(now - tick), 1000);
@@ -116,12 +175,14 @@ static int session_app(const SessionLink *link, int state, Key key, u32 mods) {
 #endif
             second = now;
         }
+        if (hidden) return sys.exit_requested ? SESSION_STOP : SESSION_RUN;
         int input = translate(key);
         if (input) {
             key_event(input, mods, 3);
             changed = 1;
         }
-        if (changed && !sys.exit_requested) present_frame((Region){0});
+        int moved = poll_app_mouse(link->mouse, &changed);
+        if ((changed || moved) && !sys.exit_requested) present(&app_cursor, changed);
     } else {
         if (!fault) app_unmount();
 #if PICTURE_COUNT

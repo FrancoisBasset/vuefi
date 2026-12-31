@@ -101,6 +101,9 @@ static void pci_line(int row) {
     line(34, row, L"/", SUB);
     line(36, row, pci->reads >= 3 ? hex8(pci->master) + 4 : L"----", FG);
 }
+#ifdef IWM_APP
+static Text mouse_status = L"Souris USB / contrôleur PCI non reconnu par le firmware";
+#endif
 static void list_view(void) {
     heading(L"Réseaux à proximité");
     status_line();
@@ -132,6 +135,9 @@ static void list_view(void) {
         text_after(x, 15, number(station.count), SUB);
         line(8, 15, L"Utilise le clavier intégré de l'Acer.", SUB);
     }
+#ifdef IWM_APP
+    line(0, 16, mouse_status, SUB);
+#endif
     line(0, 17, L"Haut / Bas    Choisir        Entrée    Ouvrir        F4    Rechercher", FG);
 }
 static void credentials_view(int refresh) {

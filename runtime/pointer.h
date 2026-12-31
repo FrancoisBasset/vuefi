@@ -3,6 +3,7 @@ typedef struct {
     int x, y, wheel, left, absolute, right;
 } Sample;
 
+#if !NET_ACER_APP
 // Scale the full inclusive range into the visible pixels without overflowing
 // on a 64-bit EFI_ABSOLUTE_POINTER_MODE.
 static int absolute_pixel(u64 value, u64 span, int extent) {
@@ -26,6 +27,7 @@ static int absolute_sample(const AbsoluteMode *mode, Position p, Sample *s) {
 }
 
 #include "usb.h"
+#endif
 typedef struct {
     u64 resolution;
     long long remainder;
@@ -86,12 +88,15 @@ static void relative_speed(RelativeMotion *motion, Sample *s) {
     s->y = scaled_axis(&motion->y, s->y, boost);
 }
 typedef struct {
+#if !NET_ACER_APP
     Handle handle;
     const Guid *type;
     UsbMouse usb;
+#endif
     RelativeMotion motion;
     int down, right;
 } PointDevice;
+#if !NET_ACER_APP
 static PointDevice devices[12];
 static int device_count, next_device;
 static const Guid *const pointer_types[] = {&absolute_id, &pointer_id, &usb_id};
@@ -180,6 +185,7 @@ static int device_sample(PointDevice *d, Sample *s) {
     }
     return usb_sample(iface, &d->usb, s);
 }
+#endif
 
 typedef struct {
     int x, y, visible, down, pressed, wheel, context, absolute, right;
@@ -205,6 +211,7 @@ static int update_cursor(Cursor *c, PointDevice *device, Sample s) {
     c->down = device->down = s.left;
     return 1;
 }
+#if !NET_ACER_APP
 static int read_mouse(Cursor *c) {
     for (int i = 0; i < device_count; ++i) {
         PointDevice *d = &devices[next_device];
@@ -214,3 +221,4 @@ static int read_mouse(Cursor *c) {
     }
     return 0;
 }
+#endif

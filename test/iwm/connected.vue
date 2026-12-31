@@ -74,6 +74,8 @@ async function submit() {
     <div v-else-if="net.connecting" class="mounted" />
     <div v-else-if="phase === 'closed' && net.connected" class="closed" />
     <div v-else-if="phase === 'resumed'" class="resumed" />
+    <div v-else-if="phase === 'clicked'" class="clicked" />
+    <button class="target" @click="phase = 'clicked'" />
   </main>
 </template>
 <style>
@@ -100,5 +102,16 @@ div {
 }
 .resumed {
   background: #f9cc33;
+}
+.clicked {
+  background: #bd63fa;
+}
+.target {
+  position: fixed;
+  left: 56%;
+  top: 50%;
+  width: 20%;
+  height: 20%;
+  background: #254653;
 }
 </style>

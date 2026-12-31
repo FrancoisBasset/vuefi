@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 #pragma once
 #include "uefi/session.h"
+#include "mouse-pci.h"
+#include "mouse-xhci.h"
 void application_key(int code, int fr, Key *key, u32 *mods);
 static SessionClient client;
 
@@ -39,15 +41,74 @@ static SessionLink link = {
     .write = vf_socket_write,
 };
 
+// Show only the mouse observations, without reading hardware again or
+// exposing the network list. Paint the background once, then only text rows.
+static void mouse_view(int opening) {
+    static u32 last;
+    static Text status;
+    static typeof(mouse_diag) previous;
+    u32 now = dd_ms();
+    if (opening) {
+        heading(L"Diagnostic de la souris USB");
+        line(0, 18, L"F8    Revenir à l'application          F10    Éteindre", TEAL);
+    } else if (now - last < 200)
+        return;
+    last = now;
+    if (!opening && status == mouse_status && !memcmp(&mouse_diag, &previous, sizeof previous)) return;
+    if (opening || status != mouse_status || previous.stage != mouse_diag.stage ||
+        previous.port != mouse_diag.port) {
+        clear_row(4);
+        line(0, 4, mouse_status, link.mouse.connected ? TEAL : WARN);
+        clear_row(6);
+        line(0, 6, L"Étape", SUB);
+        line(6, 6, number(mouse_diag.stage), FG);
+        line(12, 6, L"Port", SUB);
+        line(16, 6, number(mouse_diag.port), FG);
+        line(21, 6, L"Interfaces UEFI", SUB);
+        line(32, 6, number(mouse_diag.grips), FG);
+        clear_row(15);
+        clear_row(16);
+        if (link.mouse.connected)
+            line(0, 15, L"Bouge la souris et vérifie si le nombre de rapports augmente.", SUB);
+        else if (mouse.owned)
+            line(0, 15, L"Branche la Logitech directement sur une prise USB de l'Acer.", SUB);
+        else
+            line(0, 15, L"Si le problème persiste, photographie cet écran.", SUB);
+    }
+    for (int row = 7; row <= 13; ++row)
+        clear_row(row);
+    line(0, 7, L"Ports USB 2", SUB);
+    line(15, 7, hex8(mouse_diag.usb2), FG);
+    line(24, 7, L"Pages xHCI", SUB);
+    line(32, 7, number(mouse_diag.scratch), FG);
+    line(0, 8, L"Ports connectés", SUB);
+    line(15, 8, hex8(mouse_diag.ports), FG);
+    line(0, 9, L"Dernière vérification", SUB);
+    line(15, 9, hex8(mouse_diag.detail), FG);
+    line(0, 10, L"USBLEGCTLSTS", SUB);
+    line(15, 10, hex8(mouse_diag.legacy), FG);
+    line(0, 11, L"Événement xHCI", SUB);
+    line(15, 11, hex8(mouse_diag.event), FG);
+    line(0, 12, L"Rapports reçus", SUB);
+    line(15, 12, number(mouse_diag.reports), TEAL);
+    line(0, 13, L"Dernier rapport", SUB);
+    line(15, 13, hex8(mouse_diag.last), FG);
+    previous = mouse_diag;
+    status = mouse_status;
+}
+
 // Keep the app and the radio on the same thread. Neither image re-enters
 // the other one's event loop. Only the station touches the controller.
 static int visible, mounted, control, waiting;
 static void enter_app(void) {
     mounted = visible = 1;
+    link.mouse = mouse_poll();
+    link.mouse.dx = link.mouse.dy = 0;
     if (client.step(&link, SESSION_ENTER, (Key){0}, 0) == SESSION_STOP) control = EXIT_KEY;
 }
 static void pause_app(void) {
     visible = 0;
+    link.mouse_info = 0;
     client.step(&link, SESSION_PAUSE, (Key){0}, 0);
     station.redraw = 1;
 }
@@ -61,10 +122,20 @@ static void app_step(void) {
         control = key.scan == 20 ? EXIT_KEY : RESCAN;
         return;
     }
+    int toggle = key.scan == 18;
+    if (toggle) link.mouse_info = !link.mouse_info;
+    if (toggle || link.mouse_info) key = (Key){0};
     if (key.scan == 12) {
         station.fr = !station.fr;
         key.scan = 0;
     }
+    SessionMouse prev = link.mouse;
+    link.mouse = mouse_poll();
+    if (link.mouse.connected &&
+        (link.mouse.dx || link.mouse.dy || prev.left != link.mouse.left || prev.right != link.mouse.right))
+        station.activity = dd_ms();
+    if (toggle) link.mouse.dx = link.mouse.dy = 0;
+    if (link.mouse_info) mouse_view(toggle);
     if (client.step(&link, SESSION_RUN, key, mods) == SESSION_STOP) control = EXIT_KEY;
 }
 // During a long firmware or association wait there are no live sockets.
