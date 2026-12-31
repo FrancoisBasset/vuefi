@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.93.1 · Lecture HTTPS et HD Audio
+
+- Pendant le chargement d’une vidéo par HTTPS, le contrôleur HD Audio peut continuer à lire des échantillons entre deux remplissages du tampon. VueFI comptabilise cette avance même si elle dépasse la moitié du tampon. Une lecture valide pouvait auparavant déclencher `Audio unavailable`.
+- Le premier contrôle ignore le délai de préparation avant le démarrage du son. Si le contrôleur reste immobile pendant 300 ms après ce contrôle, VueFI signale toujours le blocage.
+
 ## 0.93.0 · L’application s’ouvre pendant la connexion Wi-Fi
 
 - Sur l’[Acer PH317-52](docs/acer9560.md) avec un profil valide, le composant démarre dès le transfert UEFI. Le clavier, le rendu et les temporisations restent actifs pendant la recherche du réseau. Les appels à `fetch` attendent la connexion avant de décompter leur délai HTTP. F4 annule aussi les requêtes en attente.

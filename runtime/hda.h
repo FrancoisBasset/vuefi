@@ -47,7 +47,8 @@ static struct {
     Text power_error;
     u8 stream_flags;
     int commands, immediate, slot, response_count, format, period, activated, old_format, old_last;
-    int changed, mapped, awake, prepared, running, stream, codec, undo_count, next, stalled, error;
+    int changed, mapped, awake, prepared, running, first_poll, stream, codec, undo_count, next, stalled,
+        error;
 } hd;
 static u32 hd_read(int reg, int width) {
     u32 value = 0;
@@ -265,17 +266,25 @@ static int hd_queued(void) {
 }
 static int hd_elapsed(int wall) {
     if (!hd.running) return wall;
+    int first = hd.first_poll;
+    hd.first_poll = 0;
     int queued = hd_queued();
-    if (queued > AUDIO_QUEUE * AUDIO_PERIOD || wall >= HD_FRAMES / 48) {
+    if (hd.error) return wall;
+    int played = (int)(hd.scheduled - audio_clock) - queued;
+    if (queued > AUDIO_QUEUE * AUDIO_PERIOD || wall >= HD_FRAMES / 48 || played >= HD_FRAMES) {
         // The cyclic reader caught up during a long synchronous operation.
         hd_stop();
         return wall;
     }
-    int played = (int)(hd.scheduled - audio_clock) - queued;
-    if (played >= 48 && played <= AUDIO_QUEUE * AUDIO_PERIOD + 48) {
+    // The queue limit bounds the lead, not consumption. A slow network
+    // frame can refill the queue between two clock samples. The device
+    // can then advance by more than half a ring without an underrun.
+    if (played >= 48) {
         hd.stalled = 0;
         return played / 48;
     }
+    // The first wall interval includes work done before DMA was started.
+    if (first) return 0;
     if ((hd.stalled += wall) < 300) return 0;
     hd.error = 1;
     return wall;
@@ -317,7 +326,7 @@ static void hd_pump(void) {
     memset(hd.ring->samples[hd.next], 0, sizeof(hd.ring->samples[0]));
     __asm__ volatile("" ::: "memory");
     if (!hd.running) {
-        hd.running = 1;
+        hd.running = hd.first_poll = 1;
         hd_write(hd.stream, 0, 2);
         hd_wait(hd.stream, 0, 2, 2);
     }

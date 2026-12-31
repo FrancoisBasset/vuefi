@@ -13,6 +13,9 @@ static void audio_mix(short *dst, int frames, int delay) {
     }
 }
 #include "output.h"
+static void read_dir(void) {
+    assert(!"audio replay does not access the filesystem");
+}
 static u8 registers[4096];
 static int writes, stalls, fail_access, respond, unsolicited;
 static HdRing ring;
@@ -126,6 +129,28 @@ static void stream(int period) {
     hd_write(hd.stream + SD_POS, 2, 0);
     hd_pump();
     assert(hd.running);
+    // A slow HTTPS read can keep the event loop busy while the device
+    // consumes most of its lead. Pump before the next elapsed-time poll,
+    // then consume two more periods. 17 periods played, 14 still queued.
+    hd_write(hd.stream + SD_POS, 2, 15 * period * 4);
+    hd_pump();
+    assert(hd.next == 31 && !hd.error);
+    hd_write(hd.stream + SD_POS, 2, 17 * period * 4);
+    assert(hd_elapsed(340) == 340 && !hd.error && hd.running);
+    audio_clock += 340 * 48;
+    hd_pump();
+    assert(hd_queued() == 16 * AUDIO_PERIOD);
+    // Loading a remote frame before starting output is not a DMA stall.
+    // Once polled, a stationary device still fails after 300 ms.
+    hd_stop();
+    hd_write(hd.stream + SD_POS, 2, 0);
+    hd_pump();
+    assert(hd_elapsed(380) == 0 && !hd.error);
+    assert(hd_elapsed(299) == 0 && !hd.error);
+    assert(hd_elapsed(1) == 1 && hd.error);
+    hd_stop();
+    hd.error = 0;
+    hd_pump();
     hd_write(hd.stream + SD_POS, 2, period * HD_SLOTS * 4 + 10);
     hd_elapsed(20);
     assert(hd.error);
