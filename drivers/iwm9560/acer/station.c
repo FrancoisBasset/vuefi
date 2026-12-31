@@ -15,9 +15,11 @@ static struct {
 } op;
 
 static void change(Phase next, Text text) {
+#if !IWM_HEADLESS
     station.redraw = 1;
-    station.phase = next;
     station.message = text;
+#endif
+    station.phase = next;
     station.since = dd_ms();
 }
 
@@ -41,8 +43,8 @@ static void failure(Text reason, int retry) {
     stop_ip();
     disconnect_station();
     forget();
-    station.retry =
-        retry && g_hw_ready && !operation_pending() && !io_fault() && !hw_fw_dead() && !pool_fault();
+    station.retry = !IWM_HEADLESS && retry && g_hw_ready && !operation_pending() && !io_fault() &&
+                    !hw_fw_dead() && !pool_fault();
     if (!station.retry) {
         if (release_device()) report(L"9560 PCI stop failed");
         drop_firmware();
@@ -175,10 +177,16 @@ static void scan_tick(void) {
             begin_join();
             return;
         }
-        forget();
-        change(CHOOSE, L"Réseau ou sécurité du profil introuvable. Mot de passe effacé.");
-    } else
-        change(CHOOSE, NULL);
+    }
+#if IWM_HEADLESS
+    // There is no network picker. Release the radio and the rejected
+    // credentials instead of keeping a scan alive indefinitely.
+    failure(NULL, 0);
+#else
+    int configured = station.target.ssid.size;
+    forget();
+    change(CHOOSE, configured ? L"Réseau ou sécurité du profil introuvable. Mot de passe effacé." : NULL);
+#endif
 }
 
 static Status submit_join(void) {
@@ -230,6 +238,7 @@ static void join_tick(void) {
     change(CONNECTED, NULL);
 }
 
+#if !IWM_HEADLESS
 static void choose(int key) {
     if (!station.count) return;
     int i = station.selected;
@@ -292,6 +301,7 @@ static void input(int key) {
     }
 }
 
+#endif
 void station_start(void) {
     station.fr = 1;
     op.last_check = station.activity = dd_ms();
@@ -324,6 +334,7 @@ void station_tick(int key) {
             return;
         }
     }
+#if !IWM_HEADLESS
     if (key == RESCAN && station.phase == SEARCH) {
         // Keep the in-flight scan token, but never join the stored profile.
         forget();
@@ -346,16 +357,19 @@ void station_tick(int key) {
         search();
         return;
     }
+#endif
     switch (station.phase) {
     case SEARCH:
         scan_tick();
         break;
+#if !IWM_HEADLESS
     case CHOOSE:
         choose(key);
         break;
     case CONFIRM:
         input(key);
         break;
+#endif
     case ASSOCIATING:
         join_tick();
         break;

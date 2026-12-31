@@ -261,13 +261,24 @@ static int network_update(int ms) {
     net.check = net.connected ? 500 : 100;
     NetAddress address;
     int assigned = vf_net_address(&address);
+#if NET_ACER_APP && !VUEFI_DEV
+    // A missing profile or failed association is terminal for this
+    // session. End the wait, including requests queued before DHCP.
+    if (assigned < 0) {
+        net.available = 0;
+        network_failed(L"Wi-Fi unavailable");
+        net.retry = 0;
+        return 1;
+    }
+    net.available = 1;
+#endif
     // Give DHCP a chance before using an IPv6-only route. Routers often
     // advertise their prefix while conflict detection is still running.
     int wait_ipv4 =
         !NET_ACER_APP && !address.ip[0] && net.connecting && net.elapsed < min_i(12000, NET_TIMEOUT - 100);
     if (!assigned || wait_ipv4) {
         // The post-ACPI station bounds scan, association and DHCP separately
-        // and returns control to its recovery UI on failure.
+        // and reports failure separately from an address still pending.
         if (net.connected || (!NET_ACER_APP && net.elapsed >= NET_TIMEOUT)) {
             network_failed(net.connected ? L"Address expired" : L"Address configuration timed out");
             return 1;

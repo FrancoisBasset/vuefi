@@ -18,7 +18,9 @@ static struct {
 static void mouse_stage(u32 stage, Text status) {
     mouse_diag.stage = stage;
     mouse_diag.detail = 0;
+#if !IWM_HEADLESS
     mouse_status = status;
+#endif
 }
 // Reserve before ExitBootServices. Only inspect HCSPARAMS2 after handoff.
 enum { MOUSE_SCRATCH_PAGES = 64, MOUSE_PAGES = 8 + MOUSE_SCRATCH_PAGES };
@@ -96,7 +98,9 @@ static int mouse_aperture(PciIo *io) {
     mouse_host.bytes = MOUSE_BAR_SIZE;
     u16 command;
     mouse_diag.stage = 3;
+#if !IWM_HEADLESS
     mouse_diag.detail = mouse_config(io, 4, -1);
+#endif
     return mouse_identity(io, &command) && (command & 2);
 }
 

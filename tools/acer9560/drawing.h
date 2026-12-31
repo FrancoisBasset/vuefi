@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
+#if !IWM_HEADLESS
 typedef struct {
     int start;
     short x, y, width, height, advance;
@@ -12,10 +13,14 @@ typedef struct {
 #include "atlas.h"
 
 enum { BG = 0x0d1b20, PANEL = 0x152b33, FG = 0xecf5f6, SUB = 0xb6ccd1, TEAL = 0x66e0c3, WARN = 0xffbc84 };
+#endif
 static struct {
     volatile u32 *base;
-    int width, height, stride, swap, x, top, step, size, width_px;
+    int width, height, stride, swap;
+#if !IWM_HEADLESS
+    int x, top, step, size, width_px;
     const Font *body, *title;
+#endif
 } fb;
 
 static int screen_init(void) {
@@ -33,6 +38,7 @@ static int screen_init(void) {
     fb.height = i.height;
     fb.stride = i.stride;
     fb.swap = i.format == 0;
+#if !IWM_HEADLESS
     int index = 0;
     for (int j = 2; j < 10; j += 2)
         if (fonts[j].size * 46 <= fb.width && fonts[j].size * 33 <= fb.height) index = j;
@@ -43,8 +49,10 @@ static int screen_init(void) {
     fb.width_px = fb.size * 42;
     fb.x = (fb.width - fb.width_px) / 2;
     fb.top = (fb.height - fb.step * 20) / 2;
+#endif
     return 1;
 }
+#if !IWM_HEADLESS
 static u32 native_color(u32 c) {
     return fb.swap ? ((c & 255) << 16) | (c & 0xff00) | (c >> 16) : c;
 }
@@ -115,3 +123,4 @@ static void option(int row, Text key, Text text) {
     ink(fb.x + fb.size, row, key, TEAL, PANEL, fb.body);
     ink(fb.x + fb.size * 6, row, text, FG, PANEL, fb.body);
 }
+#endif

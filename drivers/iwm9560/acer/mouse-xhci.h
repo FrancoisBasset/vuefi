@@ -56,7 +56,9 @@ static int mouse_wait(u32 offset, u32 mask, u32 value, u32 ms) {
         if ((reg & mask) == value) return 1;
         dd_iodelay(50);
     } while ((u32)(dd_ms() - start) < ms);
+#if !IWM_HEADLESS
     if (mouse_diag.stage < 40) mouse_diag.detail = mouse_read(offset);
+#endif
     return 0;
 }
 static void *mouse_page(unsigned page) {
@@ -204,7 +206,9 @@ static int mouse_controller(void) {
     unsigned scratch = mouse_scratch_count(params);
     mouse_diag.scratch = scratch;
     if (scratch > MOUSE_SCRATCH_PAGES) {
+#if !IWM_HEADLESS
         mouse_status = L"Souris USB / plus de 64 pages demandées par le contrôleur";
+#endif
         return 0;
     }
     if (!mouse_wait(op + 4, 1 << 11, 0, 100)) return 0;
@@ -495,7 +499,9 @@ static SessionMouse mouse_poll(void) {
     if (!event) return *s;
     if (event < 0 || left > mouse.packet - 3u) {
         mouse_diag.stage = 41;
+#if !IWM_HEADLESS
         mouse_status = L"Souris USB / rapport HID interrompu";
+#endif
         goto lost;
     }
     // USB HID 1.11 Appendix B.2. Only the first three bytes are portable.
@@ -504,8 +510,10 @@ static SessionMouse mouse_poll(void) {
     s->right = !!(report[0] & 2);
     s->dx = (signed char)report[1];
     s->dy = (signed char)report[2];
+#if !IWM_HEADLESS
     mouse_diag.reports++;
     mouse_diag.last = (u32)report[0] | ((u32)report[1] << 8) | ((u32)report[2] << 16);
+#endif
     if (++mouse.report == M_TRBS - 1) {
         mouse.report = 0;
         mouse.report_cycle ^= 1;
@@ -544,11 +552,13 @@ static void mouse_service(void) {
     mouse.selected = selected;
     mouse.port = mouse_port_reg(selected - 1);
     mouse.checked |= 1u << (selected - 1);
+#if !IWM_HEADLESS
     // Preserve the last mouse diagnostic when ignoring an unrelated
     // device (e.g. boot storage, camera, Bluetooth) on another port.
     typeof(mouse_diag) saved = mouse_diag;
     Text status = mouse_status;
     mouse_diag.port = selected;
+#endif
     if (mouse_reset_port()) {
         if (mouse_attach()) return;
         if (mouse.timed_out) {
@@ -563,8 +573,10 @@ static void mouse_service(void) {
     }
     u32 value = mouse_read(mouse.port);
     if ((value & 0x2021b) == 0x203) mouse_write(mouse.port, 0x202); // disable this port only
+#if !IWM_HEADLESS
     if (mouse_diag.stage == 22 && mouse.speed != MOUSE_USB_SPEED && selected != mouse_host.port) {
         mouse_diag = saved;
         mouse_status = status;
     }
+#endif
 }

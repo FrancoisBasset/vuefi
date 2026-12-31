@@ -18,6 +18,18 @@ typedef struct {
 static AsyncTask tasks[VF_CHANNELS];
 static void app_async(AsyncTask *t);
 static void app_progress(AsyncTask *t);
+static void async_failed(Text message) {
+#if VUEFI_DEV
+    check(0, message);
+#else
+    // A rejected task does not invalidate the component. Preserve its
+    // status beyond channel reuse and allow a new request from the UI.
+    static u16 last_error[TEXT_CAP];
+    copy(last_error, length(message) < TEXT_CAP ? message : L"Error message exceeds the text limit",
+         TEXT_CAP);
+    sys.status = last_error;
+#endif
+}
 static AsyncTask *async_new(int handler) {
     for (int i = 0; i < COUNT(tasks); i++) {
         AsyncTask *t = tasks + i;
@@ -30,7 +42,7 @@ static AsyncTask *async_new(int handler) {
             return t;
         }
     }
-    check(0, L"Too many concurrent async handlers (8). Wait for a previous request.");
+    async_failed(L"Too many concurrent async handlers (8). Wait for a previous request.");
     return 0;
 }
 static void async_throw(AsyncTask *t, Text message) {
@@ -44,7 +56,7 @@ static Text async_name(Text e) {
                                             : L"Error";
 }
 static void async_finish(AsyncTask *t) {
-    if (t->error) check(0, t->error);
+    if (t->error) async_failed(t->error);
     web_release(t->request);
     t->request = 0;
     t->handler = 0;

@@ -26,6 +26,11 @@ static int session_ready(void) {
 static int session_address(NetAddress *out) {
     if (!session_ready()) {
         *out = (NetAddress){0};
+#if IWM_HEADLESS
+        // No recovery picker in production. A failed profile must release
+        // pending requests so that the component can handle the failure.
+        if (station.phase == CHOOSE || station.phase == FAILURE || station.no_dhcp) return -1;
+#endif
         return 0;
     }
     *out = station.address;
@@ -41,6 +46,7 @@ static SessionLink link = {
     .write = vf_socket_write,
 };
 
+#if VUEFI_DEV
 // Show only the mouse observations, without reading hardware again or
 // exposing the network list. Paint the background once, then only text rows.
 static void mouse_view(int opening) {
@@ -96,6 +102,7 @@ static void mouse_view(int opening) {
     previous = mouse_diag;
     status = mouse_status;
 }
+#endif
 
 // Keep the app and the radio on the same thread. Neither image re-enters
 // the other one's event loop. Only the station touches the controller.
@@ -106,20 +113,28 @@ static void enter_app(void) {
     link.mouse.dx = link.mouse.dy = 0;
     if (client.step(&link, SESSION_ENTER, (Key){0}, 0) == SESSION_STOP) control = EXIT_KEY;
 }
+#if VUEFI_DEV
 static void pause_app(void) {
     visible = 0;
     link.mouse_info = 0;
     client.step(&link, SESSION_PAUSE, (Key){0}, 0);
     station.redraw = 1;
 }
+#endif
 static void app_step(void) {
     if (control || !visible) return;
     Key key;
     u32 mods;
     application_key(read_keyboard(), station.fr, &key, &mods);
     if (key.scan || key.character) station.activity = dd_ms();
-    if (key.scan == 20 || key.scan == 14) {
-        control = key.scan == 20 ? EXIT_KEY : RESCAN;
+    // F10 remains a power control after the one-way ACPI handoff.
+    if (key.scan == 20) {
+        control = EXIT_KEY;
+        return;
+    }
+#if VUEFI_DEV
+    if (key.scan == 14) {
+        control = RESCAN;
         return;
     }
     int toggle = key.scan == 18;
@@ -129,13 +144,16 @@ static void app_step(void) {
         station.fr = !station.fr;
         key.scan = 0;
     }
+#endif
     SessionMouse prev = link.mouse;
     link.mouse = mouse_poll();
     if (link.mouse.connected &&
         (link.mouse.dx || link.mouse.dy || prev.left != link.mouse.left || prev.right != link.mouse.right))
         station.activity = dd_ms();
+#if VUEFI_DEV
     if (toggle) link.mouse.dx = link.mouse.dy = 0;
     if (link.mouse_info) mouse_view(toggle);
+#endif
     if (client.step(&link, SESSION_RUN, key, mods) == SESSION_STOP) control = EXIT_KEY;
 }
 // During a long firmware or association wait there are no live sockets.
@@ -145,6 +163,13 @@ static void idle_app(void) {
     if (!waiting || !visible || (u32)(dd_ms() - last) < 4) return;
     last = dd_ms();
     app_step();
+}
+// Scan, associate and obtain a lease between UI frames. Long Intel waits
+// may yield to the UI only before IP setup, never re-entering mouse_service.
+static void background_station_tick(void) {
+    waiting = station.phase == SEARCH || station.phase == ASSOCIATING;
+    station_tick(0);
+    waiting = 0;
 }
 static Text prepare_client(void) {
     if (!client.prepare(fb.width, fb.height)) return L"Mémoire insuffisante pour l'application";

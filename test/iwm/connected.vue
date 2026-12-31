@@ -5,6 +5,10 @@ const error = ref('')
 const phase = ref('starting')
 const picture = ref('')
 
+async function retry() {
+  await fetch('https://fixture.invalid/retry')
+}
+
 async function reject(url, reason) {
   try {
     await fetch(url, { timeout: 1800 })
@@ -23,12 +27,16 @@ async function load(id) {
 }
 onMounted(async () => {
   try {
-    if (net.connected || !net.connecting || net.ip !== '') throw new Error('Expected background Wi-Fi')
+    if (net.connected || net.ip !== '') throw new Error('Unexpected lease at startup')
     await reject('https://wrong.invalid/private', 'hostname mismatch')
     await reject('https://unknown.invalid/private', 'Untrusted HTTPS')
     await load('25')
   } catch (e) {
-    error.value = e.message
+    if (!net.connected && !net.connecting && net.status === 'error' && net.error !== '' && e.message !== '') {
+      phase.value = 'offline'
+    } else {
+      error.value = e.message
+    }
   }
 })
 async function submit() {
@@ -54,7 +62,7 @@ async function submit() {
 }
 </script>
 <template>
-  <main>
+  <main @keydown.f1="retry" @keydown.f2="phase = 'f2'" @keydown.f4="phase = 'f4'" @keydown.f8="phase = 'f8'">
     <h1>VueFI · ACPI · HTTPS</h1>
     <p>{{ net.status }} · {{ net.interface }} · {{ net.ip }} · {{ phase }}</p>
     <form @submit.prevent="submit">
@@ -75,6 +83,10 @@ async function submit() {
     <div v-else-if="phase === 'closed' && net.connected" class="closed" />
     <div v-else-if="phase === 'resumed'" class="resumed" />
     <div v-else-if="phase === 'clicked'" class="clicked" />
+    <div v-else-if="phase === 'offline'" class="offline" />
+    <div v-else-if="phase === 'f2'" class="f2" />
+    <div v-else-if="phase === 'f4'" class="f4" />
+    <div v-else-if="phase === 'f8'" class="f8" />
     <button class="target" @click="phase = 'clicked'" />
   </main>
 </template>
@@ -105,6 +117,18 @@ div {
 }
 .clicked {
   background: #bd63fa;
+}
+.offline {
+  background: #84512c;
+}
+.f2 {
+  background: #445522;
+}
+.f4 {
+  background: #226677;
+}
+.f8 {
+  background: #882255;
 }
 .target {
   position: fixed;

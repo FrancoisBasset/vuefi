@@ -28,7 +28,7 @@ export function buildStation(tools, atlas, options = {}) {
 async function compileIntel(
   { cc = ['clang'], efi = ['lld-link'], env = process.env } = {},
   atlas,
-  { fixture = false, application = false } = {}
+  { fixture = false, application = false, dev = false } = {}
 ) {
   const cwd = await fs.mkdtemp(path.join(tmpdir(), 'iwm9560-'))
   const invoke = async ([bin, ...command], args) => {
@@ -75,6 +75,8 @@ async function compileIntel(
   if (atlas) {
     flags.push(
       '-DIWM_STATION',
+      // The standalone station is a user-selected tool with its own UI.
+      '-DVUEFI_DEV=' + Number(!application || dev === true),
       '-I',
       cwd,
       '-I',
@@ -137,7 +139,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     const atlas = await fs.readFile(path.join(here, 'acer/generated/atlas.h'))
     await fs.writeFile(
       application ? 'VNET9560.EFI' : 'ACER9560.EFI',
-      await buildStation(undefined, atlas, { application }),
+      await buildStation(undefined, atlas, { application, dev: process.argv.includes('--dev') }),
       { flag: 'wx' }
     )
   } else await fs.writeFile('IWM9560.EFI', await buildDriver(), { flag: 'wx' })

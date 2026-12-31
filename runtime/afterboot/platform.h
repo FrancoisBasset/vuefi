@@ -105,16 +105,20 @@ static int poll_app_mouse(SessionMouse mouse, int *changed) {
 
 static int session_app(const SessionLink *link, int state, Key key, u32 mods) {
     static u32 tick, frame, second;
+#if VUEFI_DEV
     static int hidden;
+#endif
     if (state == SESSION_ENTER) {
         // Mount immediately after handoff. Re-entering from the picker
         // preserves all component state and never replays onMounted.
+#if VUEFI_DEV
+        hidden = 0;
+#endif
         int first = !session;
         bs = 0;
         st = 0;
         image_handle = 0;
         session = link;
-        hidden = 0;
         retained = 0;
         reset_app_mouse(link->mouse);
         if (first) {
@@ -127,8 +131,9 @@ static int session_app(const SessionLink *link, int state, Key key, u32 mods) {
             app_clock();
             redraw();
         }
-        present(&app_cursor, 1);
+        if (VUEFI_DEV || !fault) present(&app_cursor, 1);
         tick = frame = second = session->millis();
+#if VUEFI_DEV
     } else if (state == SESSION_PAUSE) {
         cancel_app_mouse();
         // Abort even a queued request before switching networks. No POST
@@ -138,8 +143,10 @@ static int session_app(const SessionLink *link, int state, Key key, u32 mods) {
         web_poll(0);
 #endif
         return SESSION_PAUSE;
+#endif
     } else if (state == SESSION_RUN) {
         int changed = 0;
+#if VUEFI_DEV
         // F8 only lends the display to the station. In particular, keep
         // servicing network requests and timers without a pause or remount.
         if (hidden != link->mouse_info) {
@@ -155,6 +162,7 @@ static int session_app(const SessionLink *link, int state, Key key, u32 mods) {
                 changed = 1;
             }
         }
+#endif
         u32 now = session->millis();
         if (now - tick >= 20) {
             int ms = min_i((int)(now - tick), 1000);
@@ -175,7 +183,9 @@ static int session_app(const SessionLink *link, int state, Key key, u32 mods) {
 #endif
             second = now;
         }
+#if VUEFI_DEV
         if (hidden) return sys.exit_requested ? SESSION_STOP : SESSION_RUN;
+#endif
         int input = translate(key);
         if (input) {
             key_event(input, mods, 3);
@@ -224,9 +234,54 @@ static int prepare_app(u32 width, u32 height) {
 
 static SessionClient client = {SESSION_ABI, sizeof(SessionClient), 0, prepare_app, session_app};
 static Status startup_error(Text message) {
+#if VUEFI_DEV
     if (st->output && st->output->print) st->output->print(st->output, message);
+#endif
     return 0x8000000000000003ULL;
 }
+static Status start_companion(Handle handle) {
+    Loaded *app = protocol(handle, &loaded_id);
+    if (!app || load_local_image(app->device, L"\\EFI\\VNET9560.EFI", &client.child))
+        return startup_error(L"VueFI: copy all of EFI, including EFI/VNET9560.EFI.\r\n");
+    if (bs->install(&handle, &session_id, 0, &client)) {
+        bs->unload(client.child);
+        return startup_error(L"VueFI: cannot register the Wi-Fi session.\r\n");
+    }
+    Status result = bs->start(client.child, 0, 0);
+    // Only cancellation or refusal BEFORE ExitBootServices can return here.
+    bs->uninstall(handle, &session_id, &client);
+    return result;
+}
+static void release_app(void) {
+    for (int i = 0; i < COUNT(backing); ++i) {
+        if (backing[i]) bs->free(backing[i]);
+        backing[i] = 0;
+        app_regions[i] = (AppRegion){0};
+    }
+    if (front) bs->free(front);
+    front = pixels = spare = retained = 0;
+}
+#if !VUEFI_DEV
+// Without a valid profile or a qualifying board, never silently request
+// ACPI or take over DMA. Use the ordinary firmware loop for the same app.
+// The absent session reports a network failure instead of queuing forever.
+static Status run_offline(void) {
+    if (!bs->locate || !bs->event || !bs->timer || !bs->wait || !bs->check || !bs->close || !bs->notify ||
+        !bs->stall || !bs->handles || !st->input || !st->input->read)
+        return startup_error(0);
+    display = st->output_handle ? protocol(st->output_handle, &graphics_id) : 0;
+    if (!display) display = protocol(0, &graphics_id);
+    if (!display || !display->blit || !display->mode || !display->mode->info ||
+        !prepare_app(display->mode->info->width, display->mode->info->height))
+        return startup_error(0);
+    if (st->output && st->output->show) st->output->show(st->output, 0);
+    pointers();
+    refresh_clock();
+    Status result = run();
+    session_app(0, SESSION_STOP, (Key){0}, 0);
+    return result;
+}
+#endif
 Status efi_main(Handle handle, System *system) {
     static u16 vendor[128];
     image_handle = handle;
@@ -235,26 +290,19 @@ Status efi_main(Handle handle, System *system) {
     if (!bs || !bs->load || !bs->start || !bs->install || !bs->uninstall || !bs->unload || !bs->protocol ||
         !bs->alloc || !bs->free)
         return startup_error(L"VueFI: missing loader services.\r\n");
-    Loaded *app = protocol(handle, &loaded_id);
-    if (!app || load_local_image(app->device, L"\\EFI\\VNET9560.EFI", &client.child))
-        return startup_error(L"VueFI: copy all of EFI, including EFI/VNET9560.EFI.\r\n");
     copy(vendor, st->vendor ? st->vendor : L"Unknown", COUNT(vendor));
     sys.vendor = vendor;
     sys.status = L"Ready";
     copy(sys.version, L"0.00", COUNT(sys.version));
     sys.version[0] = (u16)('0' + (st->header.revision >> 16));
     two(sys.version + 2, st->header.revision & 0xffff);
-    if (bs->install(&handle, &session_id, 0, &client)) {
-        bs->unload(client.child);
-        return startup_error(L"VueFI: cannot register the Wi-Fi session.\r\n");
-    }
     if (bs->watchdog) bs->watchdog(0, 0, 0, 0);
-    Status result = bs->start(client.child, 0, 0);
-    // Only cancellation or refusal BEFORE ExitBootServices can return here.
-    bs->uninstall(handle, &session_id, &client);
-    for (int i = 0; i < COUNT(backing); ++i)
-        if (backing[i]) bs->free(backing[i]);
-    if (front) bs->free(front);
+    Status result = start_companion(handle);
+    release_app();
+#if !VUEFI_DEV
+    result = run_offline();
+    release_app();
+#endif
     if (st->output && st->output->show) st->output->show(st->output, 1);
     return result;
 }

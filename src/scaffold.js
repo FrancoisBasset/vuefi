@@ -345,10 +345,11 @@ export async function scaffold(name, template, { yes = false, log = console.log,
       '',
       '- `npm run dev` starts the live preview server. Compatible style edits preserve refs.',
       '- `npm run check` checks components, styles and original media.',
-      '- `npm run build` writes `dist/EFI/BOOT/BOOTX64.EFI` and a hybrid UEFI image. By default the image is `dist/' +
+      '- `npm run build` writes the production `dist/EFI/BOOT/BOOTX64.EFI` and a hybrid UEFI image. By default the image is `dist/' +
         name +
         '.iso`.',
-      '- `npm run qemu -- --media usb` boots the ISO as a virtual USB drive in QEMU with OVMF.',
+      '- `npm run build -- --dev` keeps runtime diagnostics and writes separate files under `dist/dev/`.',
+      '- `npm run qemu -- --media usb` boots a development ISO as a virtual USB drive in QEMU with OVMF.',
       '- `npm run qemu -- --media cdrom` uses the optical boot path.',
       '',
       ...networkGuide(adapter, template).map((line) => line.replaceAll('<project>', name)),

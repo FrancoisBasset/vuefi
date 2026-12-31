@@ -37,7 +37,16 @@ static inline int rt_lock_acquire(USHORT *owner, USHORT id) {
 #define th16(c) ((void)0)
 #define th32(c) ((void)0)
 #define tnl() ((void)0)
+// Only the production application companion omits the station UI. The
+// standalone station and ordinary firmware driver's status API stay intact.
+#if defined(IWM_APP) && !VUEFI_DEV
+#define IWM_HEADLESS 1
+// Still evaluate any register accesses passed as arguments.
+static inline void dd_err(const char *why, ULONG value) {}
+#else
+#define IWM_HEADLESS 0
 void dd_err(const char *why, ULONG value);
+#endif
 void dd_bus_fault(void);
 void dd_msleep(USHORT ms);
 void dd_parked_sleep(USHORT ms);

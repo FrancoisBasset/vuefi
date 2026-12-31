@@ -20,7 +20,7 @@ import { createISO } from '../src/media/iso.js'
 import { efiFiles } from './iso.js'
 
 const exec = promisify(execFile)
-test('PH317-52 · automatic Wi-Fi, manual fallback, Vue app, HTTPS, PNG, F4 and reconnect', async (t) => {
+test('PH317-52 · production and development Wi-Fi, HTTPS, PNG, keyboard and mouse', async (t) => {
   const dir = await scratch(t)
   const rom = findOVMF()
   assert.ok(rom, 'Install OVMF or set VUEFI_OVMF and VUEFI_VARS')
@@ -65,8 +65,6 @@ test('PH317-52 · automatic Wi-Fi, manual fallback, Vue app, HTTPS, PNG, F4 and 
   )
   await fs.writeFile(path.join(dir, '.env'), 'WIFI_SSID=Aurora\nWIFI_PASSWORD=test-token!\n')
   await setupWifi(dir, { driver: 'acer9560' })
-  const prod = await build(dir)
-  assert.ok(prod.acerApp)
   const env = { ...process.env, VUEFI_OVMF: rom.code, VUEFI_VARS: rom.vars || '', VUEFI_QEMU: executable }
   async function boot(medium, mode, image, markers = '') {
     t.diagnostic(medium + ' · ' + mode)
@@ -77,33 +75,54 @@ test('PH317-52 · automatic Wi-Fi, manual fallback, Vue app, HTTPS, PNG, F4 and 
     )
     assert.equal(stdout.trim(), [medium, mode, 'ok', markers].join(' ').trim())
   }
-  await boot('usb', 'reject', prod.iso)
-  assert.ok(prod.privateIso)
-  const files = efiFiles(await fs.readFile(prod.iso))
-  assert.ok(files.get('WIFI.CFG').includes('password=test-token!'))
-  const app = files.get('BOOT').get('BOOTX64.EFI')
-  assert.ok(app.equals(prod.data) && !app.includes('test-token!'))
-  // Replace only the station dependency. The parent, profile and firmware
-  // come from the production ISO. Only the successful path gets a virtual
-  // NIC. Type during radio startup, before the first socket can open.
-  files.delete('BOOT')
-  files.set(
-    'VNET9560.EFI',
-    await buildStation(toolchain(), await stationAtlas(), { fixture: true, application: true })
-  )
+  const atlas = await stationAtlas()
   const media = path.join(dir, 'test-drive.iso')
-  const profile = files.get('WIFI.CFG')
-  async function prepare(data) {
-    if (data) files.set('WIFI.CFG', data)
-    else files.delete('WIFI.CFG')
-    await fs.writeFile(
-      media,
-      createISO(
-        app,
-        Array.from(files, ([name, data]) => ({ name, data }))
-      )
+  async function application(dev) {
+    const result = await build(dir, { dev })
+    assert.ok(result.acerApp && result.privateIso)
+    const files = efiFiles(await fs.readFile(result.iso))
+    const profile = files.get('WIFI.CFG')
+    assert.ok(profile.includes('password=test-token!'))
+    const app = files.get('BOOT').get('BOOTX64.EFI')
+    assert.ok(app.equals(result.data) && !app.includes('test-token!'))
+    const driver = files.get('VNET9560.EFI')
+    for (const text of ['Diagnostic de la souris USB', 'Station Wi-Fi', 'Station indisponible'])
+      assert.equal(driver.includes(Buffer.from(text, 'utf16le')), dev, text)
+    // On an unsupported board, boot the original image with no test driver.
+    await boot('usb', dev ? 'reject' : 'app-offline', result.iso)
+    // For the remaining tests replace only the station dependency, keeping
+    // both halves of the application in the same build mode.
+    files.delete('BOOT')
+    files.set(
+      'VNET9560.EFI',
+      await buildStation(toolchain(), atlas, { fixture: true, application: true, dev })
     )
+    async function prepare(data) {
+      if (data) files.set('WIFI.CFG', data)
+      else files.delete('WIFI.CFG')
+      await fs.writeFile(
+        media,
+        createISO(
+          app,
+          Array.from(files, ([name, data]) => ({ name, data }))
+        )
+      )
+    }
+    return { profile, prepare }
   }
+  const production = await application(false)
+  await production.prepare()
+  await boot('cdrom', 'app-offline', media)
+  await production.prepare(Buffer.from(production.profile.toString().replace('Aurora', 'Lantern')))
+  await boot('usb', 'app-prod-mismatch', media, 'SF')
+  await production.prepare(production.profile)
+  await boot('usb', 'app-prod-blocked', media, 'B')
+  await boot('usb', 'app-prod', media, 'SAJI')
+  assert.deepEqual(calls.splice(0), [
+    ['main', 'GET', '/25', ''],
+    ['main', 'GET', '/sprite.png', '']
+  ])
+  const { profile, prepare } = await application(true)
   await prepare()
   await boot('usb', 'cancel', media)
   await prepare(Buffer.from(profile.toString().replace('hidden=0', 'hidden=1')))

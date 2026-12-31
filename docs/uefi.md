@@ -46,13 +46,13 @@ npx vuefi run
 
 La VM dispose de 256 Mio de RAM, d’une carte graphique virtuelle, d’un clavier et d’une tablette USB virtuelle. La carte réseau est désactivée par défaut. Utilisez `vuefi run --network nat` pour activer le [réseau](network.md). La [tablette de QEMU](https://www.qemu.org/docs/master/system/qemu-manpage.html) transmet les coordonnées absolues de la souris. Aucun matériel supplémentaire à acheter. Cliquez dans la fenêtre pour lui donner le focus. Échap quitte l’application et rend la main au firmware ou au programme parent. Fermez la fenêtre QEMU pour terminer la session. Si QEMU capture le pointeur, utilisez le raccourci de libération indiqué par son interface.
 
-Chaque mode recompile le projet et présente un seul support en lecture seule à la VM.
+Chaque variante de `vuefi run` recompile le projet en mode développement et présente un seul support en lecture seule à la VM. Pour tester la production, démarrez directement l’ISO de `vuefi build` dans votre machine virtuelle.
 
 | Commande | Support présenté au firmware |
 | --- | --- |
-| `npx vuefi run` ou `npx vuefi run --media usb` | `dist/<projet>.iso` comme clé USB virtuelle. Le firmware cherche la partition EFI. |
+| `npx vuefi run` ou `npx vuefi run --media usb` | `dist/dev/<projet>.iso` comme clé USB virtuelle. Le firmware cherche la partition EFI. |
 | `npx vuefi run --media cdrom` | La même image comme disque optique. Le firmware utilise le catalogue El Torito. |
-| `npx vuefi run --media folder` | Tout le dossier `dist` comme volume FAT, y compris les fichiers ajoutés à la main et toute ISO privée précédente. Pour isoler le profil Wi-Fi, utilisez `--media usb` ou `--media cdrom`. |
+| `npx vuefi run --media folder` | Tout le dossier `dist/dev/` comme volume FAT, y compris les fichiers ajoutés à la main et toute ISO privée de développement précédente. Pour isoler le profil Wi-Fi, utilisez `--media usb` ou `--media cdrom`. |
 
 Pour tester d’un coup l’image, la sortie sonore et les événements d’entrée en mode UEFI, construisez la [mire autonome](testcard.md). Cette application indique le contrôleur détecté et les coordonnées remontées par le pilote.
 
@@ -122,7 +122,7 @@ Le build crée des fichiers dans le projet. Il ne formate aucune clé et ne modi
 | `uefi.volumes` | liste | Volumes accessibles au moment de la détection. |
 | `uefi.filePage`, `uefi.moreFiles` | entier, booléen | Numéro du lot courant à partir de zéro, et présence du suivant. |
 | `uefi.files` | liste | Entrées du répertoire. Chaque entrée expose `name`, `path`, `directory`, `size` (octets, −1 au-delà de 2 Gio moins un octet) et `sizeMiB` (Mio entiers). |
-| `uefi.status` | chaîne | État du dernier accès au répertoire ou lancement d’image. |
+| `uefi.status` | chaîne | État du dernier accès au répertoire ou lancement d’image. En production, une tâche asynchrone dont l’erreur n’est pas interceptée y laisse aussi son message. |
 
 Utilisez `onTick(nomDeFonction)` pour recevoir une impulsion environ chaque seconde. Le rappel ne prend aucun paramètre. Le moteur redessine aussi la vue pendant les animations et la lecture multimédia. La cadence est indicative, notamment quand le firmware attend un périphérique ou exécute une autre application.
 

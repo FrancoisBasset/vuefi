@@ -18,6 +18,7 @@ assert mode in (
     "ports", "reject", "manual", "profile", "typed", "cancel", "invalid", "launcher",
     "child", "blocked", "vtd", "active", "badcal", "nomaster", "retry", "app",
     "app-blocked", "app-mismatch", "app-denied", "app-rescan", "app-direct",
+    "app-prod", "app-offline", "app-prod-blocked", "app-prod-mismatch",
 )
 assert medium in ("folder", "usb", "cdrom")
 rom = os.environ.get("VUEFI_OVMF", "/usr/share/edk2/x64/OVMF.4m.fd")
@@ -179,6 +180,21 @@ def hotplug_app():
     power_off()
 
 
+def production_keys():
+    # Check each component handler actually ran. Merely swallowing the key
+    # without opening a diagnostic page would leave the previous color up.
+    for key, color in (("f2", (68, 85, 34)), ("f4", (34, 102, 119)), ("f8", (136, 34, 85))):
+        keys(key)
+        vue_screen("owned-" + key, color)
+
+
+def click_target():
+    for down in (True, False):
+        qmp("input-send-event", events=[{"type": "btn", "data": {"button": "left", "down": down}}])
+        cursor_at("mouse-down" if down else "mouse-up", moved=True, ink=192 if down else 255)
+    vue_screen("clicked", (189, 99, 250))
+
+
 def connected_app():
     # The background scan has not started yet. A key must reach Vue while
     # the radio is still inhibited, even alongside a pending mounted fetch.
@@ -189,6 +205,14 @@ def connected_app():
     vue_screen("https-png", (18, 239, 183))
     assert log.read_text() == "SAJI"
     cursor_at("mouse-center")
+    if mode == "app-prod":
+        production_keys()
+        assert log.read_text() == "SAJI"
+        qmp("human-monitor-command", **{"command-line": "mouse_move 80 32"})
+        cursor_at("mouse-target", moved=True)
+        click_target()
+        power_off()
+        return
     # F8 owns only the framebuffer. A held key or movement on the
     # diagnostic page must not change the app input or trigger a rescan.
     keys("f8")
@@ -218,10 +242,7 @@ def connected_app():
     keys("f2", "ctrl-a", "4", "2", "ret")
     vue_screen("resumed", (249, 204, 51))
     cursor_at("mouse-resumed", moved=True)
-    for down in (True, False):
-        qmp("input-send-event", events=[{"type": "btn", "data": {"button": "left", "down": down}}])
-        cursor_at("mouse-down" if down else "mouse-up", moved=True, ink=192 if down else 255)
-    vue_screen("clicked", (189, 99, 250))
+    click_target()
     qmp("device_del", id="mouse")
     cursor_at("mouse-removed", moved=True, ink=0)
     keys("f8")
@@ -261,11 +282,22 @@ def session():
             keys("esc")
             screen_wait("returned", lambda f: count(f, teal) > 5000)
         return
+    if mode in ("app-offline", "app-prod-blocked", "app-prod-mismatch"):
+        # A missing profile or unavailable radio must produce a catchable
+        # network error and leave the application in control of the display.
+        vue_screen("offline", (132, 81, 44))
+        # An uncaught fetch failure must release the request and leave the
+        # application's keyboard handlers usable without a fault screen.
+        keys("f1")
+        production_keys()
+        if mode != "app-offline":
+            power_off()
+        return
     if mode.startswith("app"):
         # Vue is the first UI, including on an eventual connection error.
         vue_screen("mounted", (42, 153, 116))
         assert not count(shot(""), panel)
-        if mode == "app":
+        if mode in ("app", "app-prod"):
             return connected_app()
         if mode == "app-direct":
             return hotplug_app()
@@ -357,7 +389,7 @@ with tempfile.TemporaryDirectory() as tmp:
     media = ["-cdrom", image, "-boot", "d"]
     if medium != "cdrom":
         source = "fat:ro:" + image if medium == "folder" else image
-        controller = "qemu-xhci,id=xhci,addr=14.0" if mode in ("app", "app-direct") else "qemu-xhci"
+        controller = "qemu-xhci,id=xhci,addr=14.0" if mode in ("app", "app-prod", "app-direct") else "qemu-xhci"
         # Leave port 1 available in app-direct. Together with app (2 to 4),
         # the two runs exercise all four of qemu-xhci's physical ports.
         storage = "usb-storage,drive=stick,bootindex=1"
@@ -367,7 +399,7 @@ with tempfile.TemporaryDirectory() as tmp:
             "-drive", f"file={source},format=raw,if=none,id=stick,readonly=on",
             "-device", controller, "-device", storage,
         ]
-        if mode == "app":
+        if mode in ("app", "app-prod"):
             media += ["-device", "usb-mouse,id=mouse,bus=xhci.0,port=2,usb_version=1"]
     boot = ["-bios", rom]
     if os.environ.get("VUEFI_VARS"):
@@ -380,10 +412,11 @@ with tempfile.TemporaryDirectory() as tmp:
     readback = {
         "blocked": 0xb1, "app-blocked": 0xb1, "vtd": 0xb2, "active": 0xb3, "badcal": 0xb4,
         "nomaster": 0xb5, "ports": 0xb6, "app": 0xb7,
+        "app-prod": 0xb7, "app-prod-blocked": 0xb1, "app-prod-mismatch": 0xb8,
         "app-mismatch": 0xb8, "app-denied": 0xb8, "app-rescan": 0xb8, "app-direct": 0xb8,
     }.get(mode, 0xe9)
     devices = []
-    if mode == "app":
+    if mode in ("app", "app-prod"):
         devices = [
             "-netdev", "user,id=wire", "-device",
             "virtio-net-pci,netdev=wire,disable-modern=on,disable-legacy=off,addr=05.0,"

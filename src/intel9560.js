@@ -86,7 +86,7 @@ export async function stationAtlas() {
   )
 }
 
-export async function acerFiles(tools, { includeDriver = false, application = false } = {}) {
+export async function acerFiles(tools, { includeDriver = false, application = false, dev = false } = {}) {
   const atlas = await stationAtlas()
   const manifest = (await read(folder + 'acer/sources.list')).toString('utf8').trim().split(/\r?\n/)
   const { createRequire } = await import('node:module')
@@ -102,5 +102,5 @@ export async function acerFiles(tools, { includeDriver = false, application = fa
   // Both entry points share one copy of the complete sources and firmware.
   if (includeDriver) assets.unshift({ name: 'IWM9560.EFI', data: await buildDriver(tools) })
   const name = application ? 'VNET9560.EFI' : 'ACER9560.EFI'
-  return [{ name, data: await buildStation(tools, atlas, { application }) }, ...assets]
+  return [{ name, data: await buildStation(tools, atlas, { application, dev }) }, ...assets]
 }

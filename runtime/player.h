@@ -369,6 +369,11 @@ static void draw_media(Node *n) {
             return;
         }
 #endif
+#if !VUEFI_DEV
+        // Keep @error and player.error available to the component. Never
+        // draw a decoder or network diagnostic over its own error UI.
+        if (p->error) return;
+#endif
         player_caption(p->error    ? media_error(p)
                        : p->policy ? p->policy->select
                                    : L"Select a VFM",

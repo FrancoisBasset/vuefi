@@ -1,5 +1,12 @@
 // Shared by the firmware and the development preview. No libc at either end.
 #pragma once
+#ifndef VUEFI_DEV
+#ifdef PREVIEW
+#define VUEFI_DEV 1
+#else
+#define VUEFI_DEV 0
+#endif
+#endif
 typedef unsigned char u8;
 typedef unsigned short u16;
 typedef unsigned int u32;
@@ -102,10 +109,7 @@ static int equal(Text a, Text b) {
     }
     return *a == *b;
 }
-static Text fault;
-static void check(int ok, Text message) {
-    if (!ok && !fault) fault = message;
-}
+static void check(int ok, Text message);
 static void copy(u16 *to, Text from, int capacity) {
     int i = 0;
     while (i + 1 < capacity && from[i]) {
@@ -149,6 +153,20 @@ static struct {
     int volume, volume_count;
     VolumeEntry volumes[VOLUME_CAP];
 } sys;
+// Unrecoverable component faults stop dispatch in both modes. Keep the
+// message for development only. In production, let the platform clean up
+// without waiting for the user to dismiss a diagnostic screen.
+#if VUEFI_DEV
+static Text fault;
+static void check(int ok, Text message) {
+    if (!ok && !fault) fault = message;
+}
+#else
+static int fault;
+static void check(int ok, Text message) {
+    if (!ok) fault = sys.exit_requested = 1;
+}
+#endif
 #if USE_DEVICES
 #include "inventory.h"
 #endif

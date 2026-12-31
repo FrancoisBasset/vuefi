@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 #include "driver.h"
 
+#if !IWM_HEADLESS
 static Text diagnostic;
 static u16 detail[96];
 
@@ -44,3 +45,4 @@ void dd_err(const char *why, ULONG value) {
     detail[i] = 0;
     report(detail);
 }
+#endif

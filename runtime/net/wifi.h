@@ -366,10 +366,14 @@ static int wifi_poll(int ms) {
 // Wi-Fi 2 has no Cancel method. A late association is explicitly released.
 static void wifi_shutdown(void) {
     wifi_leave();
+#if VUEFI_DEV
     int waited = 0;
+#endif
     while (radio.phase) {
+#if VUEFI_DEV
         if (++waited == 2500 && st->output && st->output->print)
             st->output->print(st->output, L"Waiting for the Wi-Fi firmware to finish...\r\n");
+#endif
         bs->stall(2000);
         wifi_poll(0);
     }

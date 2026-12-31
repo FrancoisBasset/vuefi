@@ -20,7 +20,7 @@ npm install FrancoisBasset/vuefi
 npx vuefi doctor
 ```
 
-La commande courte utilise Git. Sans Git, remplacez la ligne d’installation par `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master`. Si vous avez déjà l’archive, utilisez `npm install ./vuefi-0.94.1.tgz`, en adaptant son chemin. Avec un clone Git, utilisez `npm ci` à la racine du dépôt puis `npm run dev` pour ouvrir le serveur de l’exemple compteur, ou `node bin/vuefi.js help` pour voir toutes les commandes.
+La commande courte utilise Git. Sans Git, remplacez la ligne d’installation par `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master`. Si vous avez déjà l’archive, utilisez `npm install ./vuefi-0.95.0.tgz`, en adaptant son chemin. Avec un clone Git, utilisez `npm ci` à la racine du dépôt puis `npm run dev` pour ouvrir le serveur de l’exemple compteur, ou `node bin/vuefi.js help` pour voir toutes les commandes.
 
 **Installation globale.** Pour utiliser la commande `vuefi` depuis plusieurs dossiers sur Linux, installez l’archive GitHub dans le préfixe de la version active de Node. Cette commande inclut les dépendances facultatives de la chaîne de compilation.
 
@@ -136,6 +136,19 @@ dist/
 
 Installez les outils facultatifs [QEMU et OVMF](uefi.md), puis utilisez `npx vuefi run`. Cette commande recompile le projet et démarre l’ISO sur une clé USB virtuelle. Pour tester la voie optique, utilisez `npx vuefi run --media cdrom`. Pour un PC physique, lisez [Démarrer sur une clé USB](uefi.md#démarrer-sur-une-clé-usb) avant toute écriture.
 
+### Production et développement
+
+| Commande | Mode | Sortie |
+| --- | --- | --- |
+| `vuefi build` | Production | EFI et ISO dans `dist/` |
+| `vuefi build --dev` | Développement sur PC ou en VM | EFI et ISO dans `dist/dev/` |
+| `vuefi dev` | Développement dans le navigateur | Aperçu en mémoire |
+| `vuefi run` | Développement dans QEMU | Fichiers dans `dist/dev/` |
+
+En production, VueFI retire ses écrans de diagnostic et leurs raccourcis à la compilation, y compris dans les programmes de `apps/`. Les composants gardent leurs propres touches, messages, contrôles et compteurs. Utilisez `try/catch` avec [fetch](fetch.md) et `@error` sur les images et les lecteurs pour présenter vos erreurs. Une erreur irrécupérable, par exemple une division par zéro, arrête l’application sans afficher le panneau technique. Les contrôles de sécurité restent actifs.
+
+Pour examiner une erreur sur le PC, lancez `vuefi build --dev` ou `npm run build -- --dev`. Démarrez l’image indiquée par la CLI. Les deux modes peuvent coexister. Sur [Acer](acer9560.md), gardez le chargeur et son pilote de la même compilation ensemble. Le choix du mode ne change pas la confidentialité du profil Wi-Fi. **Avant de partager une image, utilisez `--public` et envoyez uniquement l’ISO indiquée.**
+
 ## Aide-mémoire de la CLI
 
 | Commande | Comportement |
@@ -151,14 +164,15 @@ Installez les outils facultatifs [QEMU et OVMF](uefi.md), puis utilisez `npx vue
 | `check [dossier]` | Analyse les composants, styles et ressources, y compris les utilitaires de `apps/`. Vérifie les médias `direct` avec leurs décodeurs natifs sans créer de dossier `dist`. |
 | `wifi --network auto` | Relance la détection. Utilisez `firmware`, `intel9560` ou `acer9560` à la place de `auto` pour choisir la cible d’un autre PC. |
 | `wifi [dossier]` | Détecte le pilote et le mémorise dans `vuefi.config.json`. Complète `.env` pour une [ISO Wi-Fi privée](wifi.md). Renseignez vos identifiants puis lancez `build`. Sur [Acer PH317-52](acer9560.md) avec un profil valide, le passage ACPI est automatique. |
-| `build [dossier]` | Produit les EFI et l’ISO au nom du projet. Les images avec profil se trouvent sous `private/`. **Le mot de passe est en clair.** `--public` produit une image séparée sans profil. `--no-iso` laisse les ISO existantes intactes. |
+| `build [dossier]` | Produit les EFI et l’ISO de production au nom du projet. Les images avec profil se trouvent sous `private/`. **Le mot de passe est en clair.** `--public` produit une image séparée sans profil. `--no-iso` laisse les ISO existantes intactes. |
+| `build --dev [dossier]` | Conserve les diagnostics sous `dist/dev/`. Compatible avec `--no-iso`, `--public` et les options de stockage. |
 | `media fichier [--quality hd] [--fps 30] [--compression h264]` | Prépare un média VFM ou MP4. `--vfm1` cible les anciens lecteurs. `--inspect` contrôle [un film](large-video.md) sans le convertir. `--split` seul vérifie et fractionne un film compatible. |
 | `network --demo [--port 8181] [--video film.mp4]` | Lance le serveur local pour [tester fetch](fetch.md) depuis QEMU et la prévisualisation. `--video` ajoute [un film de votre choix](streaming.md#lire-votre-propre-film). |
 | `network --acer9560` | Produit l’[ISO autonome pour Acer PH317-52](acer9560.md) dans `dist/acer9560/`. |
 | `network --prepare` | Commande de compatibilité pour exporter un profil séparé. La création d’une ISO privée utilise directement `.env`. |
 | `run --network nat` | Fournit une carte Ethernet virtuelle à l’application. Consultez le [guide réseau](network.md). |
 | `devices`, `audio`, `network` | [Identifiez les contrôleurs de la machine hôte](devices.md) sous Linux. |
-| `run [dossier] [--media usb] [--audio auto] [--network none]` | Compile et lance QEMU en lecture seule. Choisissez `usb` (par défaut), `cdrom` ou `folder` pour présenter tout le dossier `dist`. Pour le [son](audio.md), choisissez `auto`, `ac97`, `hda` ou `none`. |
+| `run [dossier] [--media usb] [--audio auto] [--network none]` | Compile et lance QEMU en lecture seule. Choisissez `usb` (par défaut), `cdrom` ou `folder` pour présenter tout le dossier `dist/dev`. Pour le [son](audio.md), choisissez `auto`, `ac97`, `hda` ou `none`. |
 | `doctor` | Affiche les versions des outils et détecte QEMU et OVMF. |
 | `help`, `-h`, `--help` | Liste les commandes, les options et les modèles. |
 | `-v`, `--version` | Affiche la version de VueFI. |

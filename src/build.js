@@ -138,7 +138,10 @@ async function verifyOriginals(job, checks, onStage, input) {
   await checkDirect(checks, data, input)
 }
 
-async function linkProject(project, { preview = false, onStage, storage, previewCache, prefix, acerApp }) {
+async function linkProject(
+  project,
+  { preview = false, dev, onStage, storage, previewCache, prefix, acerApp }
+) {
   const mediaCache = previewCache?.media
   onStage('Compiling components')
   const program = compile(project, { mediaCache, editable: !!previewCache, prefix, acerApp })
@@ -180,20 +183,21 @@ async function linkProject(project, { preview = false, onStage, storage, preview
         entry.ranged ? entry.file : path.join(cwd, entry.id + '.bin')
       )
     }
-    return targetBuild(job, program, { preview, onStage, external, header, previewCache })
+    return targetBuild(job, program, { preview, dev, onStage, external, header, previewCache })
   })
 }
 
 async function targetBuild(
   { tools, opts, cwd },
   program,
-  { preview, probe = false, onStage, external = new Map(), header, previewCache }
+  { preview, dev, probe = false, onStage, external = new Map(), header, previewCache }
 ) {
   await fs.writeFile(path.join(cwd, 'app.c'), program.body)
   const target = preview ? 'wasm' : 'efi'
   if (!probe) onStage(preview ? 'Rendering preview' : 'Compiling x86-64 code')
   const ranges = preview ? [...external.values()].map((item) => item.range).filter(Boolean) : []
   const flags = [
+    '-DVUEFI_DEV=' + Number(preview || dev === true),
     '-DUSE_HOST_FILES=' + Number(!!program.hostFiles || ranges.length > 0),
     program.clips?.size || (preview && external.size) ? '-std=c23' : '-std=c11',
     '-DUSE_PACKAGED=' + Number(preview && !probe && (external.size > 0 || program.stream)),
@@ -418,6 +422,7 @@ export async function build(
   project,
   {
     preview = false,
+    dev = false,
     write = !preview,
     iso = true,
     public: publicImage = false,
@@ -437,6 +442,7 @@ export async function build(
     )
   const { external, ...main } = await linkProject(project, {
     preview,
+    dev,
     acerApp,
     onStage,
     storage: mediaStorage,
@@ -444,6 +450,7 @@ export async function build(
   })
   main.assets = []
   main.outputs = []
+  main.dev = preview || dev === true
   if (write && !preview) {
     // Validate and link all companions before replacing any working image.
     const children = []
@@ -457,6 +464,7 @@ export async function build(
         acer9560,
         external: files
       } = await linkProject(dir, {
+        dev,
         onStage,
         storage: mediaStorage,
         prefix: path.relative(project, dir),
@@ -490,7 +498,7 @@ export async function build(
       const { intelFiles, acerFiles } = await import('./intel9560.js')
       const files =
         main.acer9560 || main.acerApp
-          ? await acerFiles(toolchain(), { includeDriver: main.intel9560, application: main.acerApp })
+          ? await acerFiles(toolchain(), { includeDriver: main.intel9560, application: main.acerApp, dev })
           : await intelFiles(toolchain())
       for (const file of files) {
         if (file.name.endsWith('.EFI')) inspectEFI(file.data, file.name === 'IWM9560.EFI' ? 11 : 10)
@@ -498,7 +506,8 @@ export async function build(
         external.set(file.name, file)
       }
     }
-    const outputRoot = main.acerApp ? 'acer-app/' : ''
+    // A QEMU session or a diagnostic build must never replace a production image.
+    const outputRoot = (main.dev ? 'dev/' : '') + (main.acerApp ? 'acer-app/' : '')
     await writeBootMedia(project, main, outputRoot, [...external.values()], children, {
       iso,
       publicImage,

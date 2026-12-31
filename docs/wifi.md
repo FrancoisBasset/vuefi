@@ -65,7 +65,7 @@ Le build place le profil dans le volume de démarrage de l’image. Vous pouvez 
 
 - Les applications avec connexion automatique utilisent le profil au démarrage si le pilote Wi-Fi est disponible.
 - Dans le modèle interactif `wifi`, appuyez sur **F5** ou choisissez **Wi-Fi profile**.
-- Avec `network.driver` réglé sur `acer9560`, l’application [démarre avant la connexion](acer9560.md). Un profil valide déclenche le transfert ACPI sans confirmation. Le menu reste disponible en l’absence de profil utilisable ou en cas d’échec. **F4** permet de changer de réseau.
+- Avec `network.driver` réglé sur `acer9560`, l’application [démarre avant la connexion](acer9560.md). Un profil valide déclenche le transfert ACPI sans confirmation. Sans profil utilisable, la production démarre hors ligne. Pour ouvrir le menu de secours ou changer de réseau avec **F4**, lancez `vuefi build --dev`. L’ISO privée de développement se trouve dans `dist/dev/acer-app/private/<projet>.iso`.
 - La station autonome `vuefi network --acer9560` conserve le choix **F5** puis **Entrée**. Le lanceur Vue demande d’abord **F2** pour ouvrir la station.
 
 ### Préparer une image à partager
@@ -99,7 +99,7 @@ Voici un exemple de configuration pour un nouveau profil WPA2. Vous pouvez conse
 
 Seul `embedInIso: true` active la création d’une image privée. Pour revenir au comportement initial, passez cette option à `false`. La présence d’un ancien fichier de profil ou de `.env` seul ne suffit pas. L’image privée résout les références depuis le fichier `.env` du projet racine et ignore l’environnement du terminal. Une valeur manquante ou incompatible arrête le build. Si vous avez renommé les variables, la commande complète les noms référencés dans votre configuration.
 
-`check`, `dev`, `run`, `build --no-iso` et `build --public` n’intègrent aucun profil. Les tests réseau avec `vuefi run --network nat` utilisent la carte Ethernet virtuelle. Le mode particulier `--media folder` présente le contenu du dossier `dist` à la machine virtuelle.
+`check`, `dev`, `run`, `build --no-iso` et `build --public` n’intègrent aucun profil. Les tests réseau avec `vuefi run --network nat` utilisent la carte Ethernet virtuelle. Le mode particulier `--media folder` présente le contenu de `dist/dev/` à la machine virtuelle, y compris les anciennes images privées de développement.
 
 L’ancienne commande `vuefi network --prepare` reste disponible pour exporter un profil séparé dans `.vuefi/WIFI.CFG` pour un support FAT préparé à la main. Elle accepte aussi les variables du terminal. Le build ISO lit toujours la configuration actuelle.
 

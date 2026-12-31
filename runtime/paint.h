@@ -403,6 +403,7 @@ static void draw_focus(Node *n, int y) {
     rect(n->x - pad, y - pad, n->w + 2 * pad, n->h + 2 * pad, radius, TRANSPARENT, width, ink);
 }
 static void paint_error(void) {
+#if VUEFI_DEV
     reset_clip();
     fill_pixels(pixels, sys.width * sys.height, 0xffffff);
     Node message = {.font = fonts, .x = 24, .w = sys.width - 48, .y = 24, .h = 80};
@@ -412,6 +413,7 @@ static void paint_error(void) {
     append_str(L"VueFI  /  ");
     append_str(fault);
     draw_text(&message, 0);
+#endif
 }
 static void paint(void) {
 #ifndef PREVIEW
@@ -444,8 +446,7 @@ static void paint(void) {
             close_layers(i);
             begin_layer(i);
             if (fault) {
-                // Allocation failed during paint. Discard the partial frame
-                // and show the message even if no more events arrive.
+                // Discard the partial frame, including any open layers.
                 layer_depth = layer_used = 0;
                 paint_error();
                 return;

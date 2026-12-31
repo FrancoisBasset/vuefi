@@ -39,7 +39,7 @@ cd my-first-app
 npx vuefi dev
 ```
 
-Without Git, use `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master` or `npm install ./vuefi-0.94.1.tgz` at the installation step. For an existing app, run `npm install -D FrancoisBasset/vuefi` inside the project and check `npx vuefi --version`.
+Without Git, use `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master` or `npm install ./vuefi-0.95.0.tgz` at the installation step. For an existing app, run `npm install -D FrancoisBasset/vuefi` inside the project and check `npx vuefi --version`.
 
 To install the CLI globally, use `npm install --global --include=optional https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master`. Run `vuefi doctor` and `vuefi new --list`. With a global install, use `vuefi` directly for each command. See the [installation guide](docs/guide.md#1-installer-le-framework) for PATH and local version checks.
 
@@ -50,7 +50,7 @@ npx vuefi build
 npx vuefi run
 ```
 
-Each build produces two ways to boot the same app.
+`vuefi build` produces a production app with no built-in diagnostic screens or debug shortcuts. Use `vuefi build --dev` to keep these tools on a real PC. Development files go under `dist/dev/` so testing cannot overwrite the production EFI or ISO. Both modes preserve your component’s own UI, error handlers and shortcuts. See [build modes](docs/guide.md#production-et-développement).
 
 | Output | Use |
 | --- | --- |
@@ -59,7 +59,7 @@ Each build produces two ways to boot the same app.
 
 The CLI lists external media when a clip is too large to embed. In that case, keep the full `dist/EFI` directory or use the ISO. See [media packaging](#video-and-audio).
 
-`run` rebuilds and boots the ISO as a read-only USB drive in a QEMU VM with networking off by default. Start `npx vuefi run --network nat` for [Ethernet, DHCP and DNS](docs/network.md). Try `npx vuefi run --media cdrom` for optical boot. Only emulation needs `qemu-system-x86_64` and x64 OVMF. On Ubuntu, install them with `sudo apt install qemu-system-x86 ovmf`.
+`run` rebuilds and boots the development ISO as a read-only USB drive in a QEMU VM with networking off by default. Start `npx vuefi run --network nat` for [Ethernet, DHCP and DNS](docs/network.md). Try `npx vuefi run --media cdrom` for optical boot. Only emulation needs `qemu-system-x86_64` and x64 OVMF. On Ubuntu, install them with `sudo apt install qemu-system-x86 ovmf`.
 
 **Writing the image erases the selected drive.** Back it up and verify the target first. Use a disk image writer on the whole USB device. Copying the ISO as an ordinary file will not create the EFI partition. The images are unsigned and require x64 UEFI. See the [firmware guide](docs/uefi.md#démarrer-sur-une-clé-usb) for instructions and Secure Boot limitations.
 
@@ -92,8 +92,9 @@ const count = ref(0)
 | `vuefi dev [dir] [--port 5173] [--network auto]` | Preview the shared C renderer on localhost with live reload and optional `slow` or `offline` network simulation. |
 | `vuefi check [dir]` | Check syntax, types, assets and companion apps. Verify direct media with the native readers without writing build outputs. |
 | `vuefi wifi [dir]` | Set up `vuefi.config.json` and `.env` for a [private Wi-Fi ISO](docs/wifi.md). |
-| `vuefi build [dir]` | Compile native EFI files and a hybrid ISO. Use `--public` to omit the Wi-Fi profile or `--no-iso` to skip packaging. |
-| `vuefi run [dir] [--media usb]` | Test the image as `usb` (default) or `cdrom`. Use `folder` to boot the loose files in `dist`. |
+| `vuefi build [dir]` | Compile production EFI files and a hybrid ISO. Use `--public` to omit the Wi-Fi profile or `--no-iso` to skip packaging. |
+| `vuefi build --dev [dir]` | Build with runtime diagnostics under `dist/dev/`. Combine with `--public` to omit the Wi-Fi profile. |
+| `vuefi run [dir] [--media usb]` | Test a development image as `usb` (default) or `cdrom`. Use `folder` to boot loose files from `dist/dev/`. |
 | `vuefi asset <https-url> [--sha256 digest]` | Save an [SVG or font](docs/remote.md#svg-et-polices-hors-ligne) inside the project. Offline builds verify the saved content. |
 | `vuefi media <file> --inspect` | Check MP4, MOV or M4V with the VueFI decoder. Use `--split` separately for [FAT32](docs/large-video.md). |
 | `vuefi media <file> [--quality hd] [--fps 30] [--compression jpeg]` | Convert an extra clip for a runtime file picker. Ordinary `src` files are converted automatically. |
@@ -135,9 +136,9 @@ For a standalone signal check, run `npx vuefi new signal -t testcard -y`. Inside
 
 **Keep private images and USB drives to yourself.** Anyone with access can read the Wi-Fi password in plain text. Both images use the project name. For `weather`, build `dist/private/weather.iso` for yourself or use `vuefi build --public` to create `dist/weather.iso` without credentials.
 
-**Acer Predator PH317-52.** On this model with Insyde V1.26 and the Intel 9560, `vuefi wifi` can select `acer9560` automatically. With a valid profile on the boot volume, `dist/acer-app/private/weather.iso` exits boot services without confirmation and shows your component before radio startup. Wi-Fi connects in the background. `fetch` waits for the connection, including in `onMounted`. F4 changes networks and F10 powers off. The [standalone station](docs/acer9560.md) keeps its confirmation step and has obtained an IP address on the physical Acer. Background startup and HTTPS have been tested with a simulated radio in QEMU.
+**Acer Predator PH317-52.** On this model with Insyde V1.26 and the Intel 9560, `vuefi wifi` can select `acer9560` automatically. With a valid profile on the boot volume, `dist/acer-app/private/weather.iso` exits boot services without confirmation and shows your component before radio startup. Wi-Fi connects in the background. `fetch` waits for the connection, including in `onMounted`. Without a usable profile, production starts offline. After handoff, F10 powers off. Use `vuefi build --dev` for manual Wi-Fi selection and F4 to change networks. The [standalone station](docs/acer9560.md) keeps its confirmation step and has obtained an IP address on the physical Acer. Background startup and HTTPS have been tested with a simulated radio in QEMU.
 
-**USB mouse on the Acer.** Connected applications can use a directly attached [Logitech USB Laser Mouse](docs/acer9560.md#souris-usb-dans-lapplication) (`046d:c062`) after the ACPI handoff. Plug it in at startup or while the app runs. Press **F8** to check detection without disconnecting Wi-Fi. VueFI resets the USB controller at startup, even when no mouse is attached. Other USB devices on that controller are unavailable during the session.
+**USB mouse on the Acer.** Connected applications can use a directly attached [Logitech USB Laser Mouse](docs/acer9560.md#souris-usb-dans-lapplication) (`046d:c062`) after the ACPI handoff. Plug it in at startup or while the app runs. In a `--dev` build, press **F8** to check detection without disconnecting Wi-Fi. VueFI resets the USB controller at startup, even when no mouse is attached. Other USB devices on that controller are unavailable during the session.
 
 **Storage.** Small clips are embedded by default. Larger ones stream from `dist/EFI`. The [large video guide](docs/large-video.md) covers automatic H.264 conversion, native MP4 playback and FAT32 splitting beyond 4 GiB. Try `vuefi new player -t large-video`. Use `vuefi build --media-storage embedded` to require a single binary per app, or `--media-storage external` to stream every clip. See [controls, events, refs and limits](docs/media.md).
 

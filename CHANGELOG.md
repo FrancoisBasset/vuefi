@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.95.0 · Compilation de production et de développement
+
+- `vuefi build` génère par défaut une application sans écrans ni raccourcis de diagnostic automatiques. Les contrôles de sécurité restent actifs. L’application peut traiter les erreurs réseau et afficher ses propres messages.
+- `vuefi build --dev` conserve les diagnostics et écrit ses fichiers dans `dist/dev/`. `vuefi run` utilise ce même dossier. L’aperçu `vuefi dev` conserve les diagnostics.
+- Sur [Acer avec le pilote `acer9560`](docs/acer9560.md), la production laisse F2, F4 et F8 au composant. Sans profil utilisable ou sur une machine incompatible, l’application démarre hors ligne. Après le passage ACPI, F10 reste réservé à l’arrêt. La station autonome conserve son interface.
+
 ## 0.94.1 · Images distantes dans l’aperçu
 
 - Dans `vuefi dev`, si le navigateur masque `Content-Range` lors de la première lecture d’une [image distante](docs/remote.md#plages-http-cache-et-erreurs), VueFI redemande une fois le fichier entier, dans la limite de 1 Mio. Ce cas pouvait laisser une image vide après un appel à `fetch` réussi.

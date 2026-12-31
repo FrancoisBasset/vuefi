@@ -2,6 +2,7 @@
 #pragma once
 #include "drawing.h"
 
+#if !IWM_HEADLESS
 // Keep names from crossing into the security or signal columns. Escaped
 // bytes are shown in full on the confirmation page if the glyphs are
 // outside the embedded Latin alphabet.
@@ -251,3 +252,4 @@ static void footer(u32 seconds) {
     end = ink(end, 19, number(seconds), SUB, BG, fb.body);
     text_after(end, 19, L" s", SUB);
 }
+#endif

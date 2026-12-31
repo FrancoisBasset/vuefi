@@ -64,7 +64,9 @@ static void enable_acpi(void) {
 // keys or network frames to the console.
 int read_keyboard(void) {
     static int last = -1, last_ip;
-    if (!trace.result) {
+    // A production app can keep servicing keys after a failed ACPI
+    // transition. The controller and DHCP must remain untouched throughout.
+    if (!trace.result || scenario == HOLD_RADIO) {
         HW_CHECK(!chip.writes && !chip.images && !chip.scans && !peer.dhcp);
         return ps2_read();
     }

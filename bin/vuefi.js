@@ -19,11 +19,12 @@ ${badge}     From a Vue component to bare metal.
 
   ${mint('vuefi new')} [name] [-t template] [-y]    Create a project
   ${mint('vuefi new --list')}                       Browse starter projects by category
-  ${mint('vuefi dev')} [dir] [--port 5173]          Start the local live preview
+  ${mint('vuefi dev')} [dir] [--port 5173]          Start the live development preview
   ${mint('vuefi check')} [dir]                      Check syntax, types and assets
-  ${mint('vuefi build')} [dir] [--no-iso]           Write dist/EFI/BOOT/BOOTX64.EFI and a hybrid ISO
+  ${mint('vuefi build')} [dir] [--no-iso]           Write production EFI and ISO files under dist/
+  ${mint('vuefi build --dev')} [dir]                Keep firmware diagnostics under dist/dev/
   ${mint('vuefi wifi')} [dir]                       Detect Wi-Fi, save the driver and prepare .env
-  ${mint('vuefi run')} [dir] [--media usb]          Build and boot under QEMU + OVMF
+  ${mint('vuefi run')} [dir] [--media usb]          Boot a development build under QEMU + OVMF
   ${mint('vuefi media')} <file>                     Prepare a VFM or MP4 for a file picker
   ${mint('vuefi asset')} <https-url>               Pin an SVG or font for offline builds
   ${mint('vuefi devices')}                          List host audio and network controllers
@@ -37,6 +38,7 @@ ${badge}     From a Vue component to bare metal.
 
   -t, --template   Choose a starter by name, e.g. testcard for video and sound
   -y, --yes        Skip questions (defaults to my-first-app and ${defaultTemplate})
+  --dev            Enable runtime diagnostics and their shortcuts (build only)
   --public         Build <project>.iso without a Wi-Fi profile (build or network --acer9560)
   --no-iso         Write EFI files and sidecars, leaving an existing ISO untouched
   --media-storage  Override video and audio placement for build/run (auto, embedded or external)
@@ -48,7 +50,7 @@ ${badge}     From a Vue component to bare metal.
   --inspect        Test original video playback and FAT32 limits without converting
   --split          Verify and split an original MP4 into 1 GiB parts for FAT
   --vfm1           Create media for players built before VueFI 0.25
-  --media          Boot the ISO as usb (default) or cdrom, or use folder to expose dist
+  --media          Boot the ISO as usb (default) or cdrom, or use folder to expose dist/dev
   --network        new: wifi, usb, ethernet, intel9560 or acer9560 (PH317-52)
                    wifi: auto (detect again), firmware, intel9560 or acer9560
                    build, check: use network.driver by default, or force acer9560
@@ -133,6 +135,7 @@ async function main() {
       yes: { type: 'boolean', short: 'y' },
       port: { type: 'string' },
       'no-iso': { type: 'boolean' },
+      dev: { type: 'boolean' },
       public: { type: 'boolean' },
       media: { type: 'string' },
       audio: { type: 'string' },
@@ -169,7 +172,7 @@ async function main() {
     (command !== 'network' && (values.prepare || values.demo || values.acer9560)) ||
     [values.prepare, values.demo, values.acer9560].filter(Boolean).length > 1 ||
     (command !== 'dev' && !values.demo && values.port !== undefined) ||
-    (command !== 'build' && values['no-iso']) ||
+    (command !== 'build' && (values['no-iso'] || values.dev)) ||
     (values.public && (values['no-iso'] || (command !== 'build' && !values.acer9560))) ||
     (command !== 'media' &&
       (values.quality !== undefined ||
@@ -469,6 +472,7 @@ async function main() {
     const iso = command === 'build' ? !values['no-iso'] : media !== 'folder'
     result = await build(root, {
       onStage: spinner.set,
+      dev: command === 'run' || values.dev,
       iso,
       acerApp,
       public: command === 'run' || values.public,
@@ -478,15 +482,18 @@ async function main() {
     spinner.stop()
   }
   log(
-    `  ${mint('✓')}  ${path.relative(process.cwd(), result.output)}  ${dim('x86-64 · ' + (result.data.length / 1024).toFixed(1) + ' KiB · ' + Math.round(performance.now() - start) + ' ms')}`
+    `  ${mint('✓')}  ${path.relative(process.cwd(), result.output)}  ${dim((result.dev ? 'Development' : 'Production') + ' · x86-64 · ' + (result.data.length / 1024).toFixed(1) + ' KiB · ' + Math.round(performance.now() - start) + ' ms')}`
   )
   for (const file of result.outputs) log(`  ${mint('✓')}  ${path.relative(process.cwd(), file)}`)
   for (const file of result.assets) log(`  ${mint('✓')}  ${path.relative(process.cwd(), file)}`)
+  const efiDir = path.relative(root, path.dirname(path.dirname(result.output)))
   if (result.privateIso) {
     privateNotice()
     if (result.acerApp)
       log(
-        '  PH317-52 · Insyde V1.26 · Automatic Wi-Fi in the background. Booting this private ISO ends UEFI boot services without confirmation. F4 changes networks. F10 powers off.'
+        '  PH317-52 · Insyde V1.26 · Automatic Wi-Fi in the background. Booting this private ISO ends UEFI boot services without confirmation.' +
+          (result.dev ? ' F4 changes networks. F8 shows mouse diagnostics.' : '') +
+          ' F10 powers off.'
       )
     else if (result.acer9560)
       log(
@@ -494,18 +501,20 @@ async function main() {
       )
   } else if (result.acerApp)
     log(
-      '  PH317-52 · Insyde V1.26 · No profile included. F2 scan, F3 enter Wi-Fi. For automatic Wi-Fi, run vuefi wifi, edit .env and build a private ISO. F10 powers off.'
+      '  PH317-52 · Insyde V1.26 · No profile included. ' +
+        (result.dev ? 'F2 scan, F3 enter Wi-Fi. ' : 'The app starts offline without a valid boot profile. ') +
+        'For automatic Wi-Fi, run vuefi wifi, edit .env and build a private ISO.'
     )
   else if (result.acer9560)
     log(
-      '  Experimental PH317-52 station. Keep all of dist/EFI. Confirming the ACPI handoff ends boot services.'
+      `  Experimental PH317-52 station. Keep all of ${efiDir}. Confirming the ACPI handoff ends boot services.`
     )
   else if (result.intel9560)
     log(
-      '  Intel 9560 · experimental. Copy the complete dist/EFI directory, including firmware, licenses and sources.'
+      `  Intel 9560 · experimental. Copy the complete ${efiDir} directory, including firmware, licenses and sources.`
     )
   else if (result.assets.length)
-    log('  Copy the entire dist/EFI directory to keep external media with the application.')
+    log(`  Copy the entire ${efiDir} directory to keep external media with the application.`)
   if (result.iso) {
     const size = (result.isoBytes / 1024 ** 2).toFixed(1)
     log(
@@ -515,7 +524,9 @@ async function main() {
   if (values.public) log('  Share only the ISO listed above. Earlier private images are kept separately.')
   if (command === 'run') {
     if (media === 'folder')
-      log('  Folder mode exposes all of dist to the guest, including any previous private ISO.')
+      log(
+        '  Folder mode exposes all of dist/dev to the guest, including any previous private development ISO.'
+      )
     if (result.network && values.network !== 'nat')
       log('  Network disabled. Use vuefi run --network nat for Internet access.')
     const nic =
@@ -528,7 +539,7 @@ async function main() {
       `  Starting QEMU · ${media} · read-only · ${values.network === 'nat' ? 'NAT · ' + nic : 'no network'}`
     )
     await run(
-      media === 'folder' ? path.join(root, 'dist') : result.iso,
+      media === 'folder' ? path.join(root, 'dist', 'dev') : result.iso,
       media,
       result.audio,
       values.audio,

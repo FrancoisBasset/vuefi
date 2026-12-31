@@ -1,7 +1,7 @@
 #pragma once
 #include "damage.h"
-static Status blit_region(Region r) {
 #if NET_ACER_APP
+static Status blit_session(Region r) {
     for (int y = r.y; y < r.y + r.h; ++y) {
         const u32 *src = pixels + y * sys.width + r.x;
         volatile u32 *dst = session->base + y * session->stride + r.x;
@@ -12,9 +12,14 @@ static Status blit_region(Region r) {
         }
     }
     return 0;
-#else
-    return display->blit(display, pixels + r.y * sys.width + r.x, 2, 0, 0, r.x, r.y, r.w, r.h, sys.width * 4);
+}
 #endif
+static Status blit_region(Region r) {
+#if NET_ACER_APP
+    // The production fallback still owns boot services and uses GOP.
+    if (session) return blit_session(r);
+#endif
+    return display->blit(display, pixels + r.y * sys.width + r.x, 2, 0, 0, r.x, r.y, r.w, r.h, sys.width * 4);
 }
 static Status present_frame(Region old_cursor) {
     Region screen = {0, 0, sys.width, sys.height};

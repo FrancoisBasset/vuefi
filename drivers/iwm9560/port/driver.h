@@ -67,9 +67,17 @@ Status release_device(void);
 void service(void);
 void disconnect_station(void);
 void clear_packets(void);
+#if IWM_HEADLESS
+static inline Text description(void) {
+    return NULL;
+}
+static inline void report(Text reason) {}
+static inline void reset_error(void) {}
+#else
 Text description(void);
 void report(Text reason);
 void reset_error(void);
+#endif
 
 // The controlled port stays closed until wpa_supplicant authorizes it.
 int ap_mode(const net_t *ap);

@@ -48,9 +48,9 @@ static int translate(Key key) {
         return key.character == 27 ? KEY_ESCAPE : key.character;
     }
 }
-#if NET_ACER_APP
-#include "afterboot/platform.h"
-#else
+// Production Acer apps can keep running under boot services if the
+// companion declines the ACPI handoff. Share the ordinary input loop.
+#if !NET_ACER_APP || !VUEFI_DEV
 #include "pointer.h"
 #if USE_DEVICES
 #include "devices.h"
@@ -86,6 +86,7 @@ static int elapsed_ms(void) {
 }
 #endif
 
+#if !NET_ACER_APP
 static int conventional_memory(void);
 static void reserve_back_buffer(void) {
     // At most a second 4K frame. Leave room for another application,
@@ -116,13 +117,15 @@ static Gif *gif_alloc(int id) {
     return (Gif *)bitmap_alloc(id, sizeof(Gif));
 }
 #endif
+#endif
 static void refresh_clock(void) {
     Time t;
-    if (st->runtime && !st->runtime->time(&t, 0))
+    if (st->runtime && st->runtime->time && !st->runtime->time(&t, 0))
         set_clock(t.year, t.month, t.day, t.hour, t.minute, t.second);
     else
         copy(sys.clock, L"--:--:--", COUNT(sys.clock));
 }
+#if !NET_ACER_APP
 static int conventional_memory(void) {
     u64 size = 0, stride = 0, key;
     u32 version;
@@ -143,6 +146,7 @@ static int conventional_memory(void) {
     bs->free(buffer);
     return result;
 }
+#endif
 #include "cursor.h"
 static Status run(void) {
     InputEx *extended = st->input_handle ? protocol(st->input_handle, &input_ex_id) : 0;
@@ -157,7 +161,7 @@ static Status run(void) {
     int ticks = 0, burst = 0;
     Handle connected = watch_pointers();
     start_app();
-    Status result = present(&c, 1);
+    Status result = VUEFI_DEV || !fault ? present(&c, 1) : 0;
 #if USE_MEDIA || USE_ANIMATION || USE_NETWORK
     clock_begin();
 #if USE_AUDIO && USE_MEDIA
@@ -254,8 +258,15 @@ static Status run(void) {
     }
     if (connected) bs->close(connected);
     if (timer) bs->close(events[0]);
+#if !VUEFI_DEV
+    if (fault && !result) return 0x8000000000000015ULL; // EFI_ABORTED
+#endif
     return result;
 }
+#endif
+#if NET_ACER_APP
+#include "afterboot/platform.h"
+#else
 Status efi_main(Handle handle, System *system) {
     st = system;
     bs = st->boot;
@@ -263,7 +274,9 @@ Status efi_main(Handle handle, System *system) {
     display = st->output_handle ? protocol(st->output_handle, &graphics_id) : 0;
     if (!display) display = protocol(0, &graphics_id);
     if (!display || !display->mode || !display->mode->info || !st->input) {
+#if VUEFI_DEV
         if (st->output) st->output->print(st->output, L"VueFI requires GOP graphics and keyboard input.\r\n");
+#endif
         return 0x8000000000000003ULL;
     }
     sys.width = display->mode->info->width;

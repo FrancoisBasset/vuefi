@@ -33,6 +33,7 @@ void dd_msleep(USHORT ms) {
 #endif
     dd_iodelay((ULONG)ms * 1000);
 }
+#if !IWM_HEADLESS
 static int firmware_key(void) {
     for (;;) {
         u64 index;
@@ -45,6 +46,7 @@ static int firmware_key(void) {
         if (key.character) return key.character <= 126 ? key.character : INVALID_CHAR;
     }
 }
+#endif
 static void cleanup_preboot(void) {
 #ifdef IWM_APP
     if (mouse_host.dma) {
@@ -62,6 +64,10 @@ static void cleanup_preboot(void) {
 }
 static Status decline(Text why) {
     cleanup_preboot();
+#if IWM_HEADLESS
+    // Nothing has left boot services. Let the parent run offline.
+    return UNSUPPORTED;
+#else
     if (why) {
         heading(L"Station indisponible");
         detail_lines(5, why);
@@ -73,7 +79,9 @@ static Status decline(Text why) {
     }
     if (st->output && st->output->clear) st->output->clear(st->output);
     return 0;
+#endif
 }
+#if !IWM_HEADLESS
 static void options(Text warning) {
     heading(L"Station Wi-Fi");
 #ifdef IWM_APP
@@ -134,6 +142,7 @@ static int prompt_profile(WirelessProfile *p) {
         if (!field) p->ssid.size = len;
     }
 }
+#endif
 static int load_profile(WirelessProfile *p) {
     if (wifi_read(p) && !p->hidden && (p->mode == WIFI_OPEN || p->mode == WIFI_PSK)) return 1;
     wipe(p, sizeof *p);
@@ -142,6 +151,7 @@ static int load_profile(WirelessProfile *p) {
 
 // Only the dedicated Vue application can skip the station. The standalone
 // diagnostic and the optional launcher still require explicit confirmation.
+#if !IWM_HEADLESS
 static int automatic;
 static int select_mode(void) {
     Text warning = NULL;
@@ -188,11 +198,16 @@ static int select_mode(void) {
         if (firmware_key() == 13) return 1;
     }
 }
+#endif
 static _Noreturn void power_down(void) {
+#if !IWM_HEADLESS
     heading(L"Arrêt de la station");
     line(0, 6, L"Arrêt du PC demandé au firmware.", SUB);
+#endif
     shutdown_system(2, 0, 0, NULL);
+#if !IWM_HEADLESS
     line(0, 9, L"Arrêt automatique indisponible. Utilise le bouton du PC.", WARN);
+#endif
     for (;;)
         __asm__ volatile("pause");
 }
@@ -200,6 +215,7 @@ static _Noreturn void stopped(Text reason) {
     wipe(&station.target, sizeof station.target);
     drop_firmware();
     pool_clear();
+#if !IWM_HEADLESS
     heading(L"Station arrêtée avant le scan");
     line(0, 5, reason, WARN);
     line(0, 8, L"GP avant la sortie UEFI", SUB);
@@ -216,6 +232,7 @@ static _Noreturn void stopped(Text reason) {
     for (unsigned n = 0; n < 1800 && now_us() < end; n++) {
         if (!wait_until(now_us() + 50000)) break;
     }
+#endif
     power_down();
 }
 
@@ -229,21 +246,47 @@ static _Noreturn void finish_handoff(int success) {
     station_start();
     trace.trial = STARTUP;
 #ifdef IWM_APP
+#if IWM_HEADLESS
+    enter_app();
+#else
     if (automatic) enter_app();
+#endif
     measure_with_progress(&trace, visible ? app_step : NULL);
 #else
     measure(&trace);
 #endif
-    if (!stable_radio(&trace))
+    if (!stable_radio(&trace)) {
+#if IWM_HEADLESS
+        // A confirmed ACPI transition with a blocked radio is recoverable
+        // without touching either DMA controller. Keep the keyboard and
+        // component running but fail any queued network requests.
+        if (trace.result != STILL_LOW) stopped(NULL);
+        wipe(&station.target, sizeof station.target);
+        drop_firmware();
+        station.phase = FAILURE;
+#else
         stopped(!trace.ack.seen      ? L"Le firmware n'a pas confirmé le mode ACPI"
                 : !trace.opened.seen ? L"Le mode ACPI est actif, la radio reste bloquée"
                                      : L"État ACPI ou radio instable");
+#endif
+    }
     if (!translation_idle()) stopped(L"Protection DMA active ou inconnue. Arrêt par précaution.");
 #ifdef IWM_APP
     // Optional. The UI is already mounted and the radio has passed the
     // ACPI and remapping checks. A missing mouse must never block Wi-Fi.
-    if (mouse_host.mapped && !mouse_start()) mouse_stop();
+    if (station.phase != FAILURE && mouse_host.mapped && !mouse_start()) mouse_stop();
 #endif
+#if IWM_HEADLESS
+    // The application owns the display for the whole session, including
+    // during connection failures. Only the power control can interrupt it.
+    while (!control && station.phase != TURN_OFF) {
+        mouse_service();
+        app_step();
+        if (control) break;
+        background_station_tick();
+        dd_iodelay(500);
+    }
+#else
     int last = -1;
     for (;;) {
 #ifdef IWM_APP
@@ -261,11 +304,7 @@ static _Noreturn void finish_handoff(int success) {
                 control = 0;
                 station_tick(RESCAN);
             } else {
-                // Scan, associate and obtain a lease between UI frames.
-                // Long Intel waits may yield to the UI only before IP setup.
-                waiting = station.phase == SEARCH || station.phase == ASSOCIATING;
-                station_tick(0);
-                waiting = 0;
+                background_station_tick();
                 // A driver wait can deliver F4 or a shutdown request in the
                 // same tick as a failure. Handle it before hiding the app.
                 if (control == EXIT_KEY || station.phase == TURN_OFF) break;
@@ -295,6 +334,7 @@ static _Noreturn void finish_handoff(int success) {
         if (station.phase == TURN_OFF) break;
         dd_iodelay(500);
     }
+#endif
 #ifdef IWM_APP
     mouse_stop();
     if (mounted) client.step(&link, SESSION_STOP, (Key){0}, 0);
@@ -322,8 +362,10 @@ Status efi_main(Handle handle, System *system) {
     boot = bs = st->boot;
     if (!bs || !bs->map || !bs->pages[0] || !bs->pages[1] || !bs->exit_services || !bs->stall || !bs->wait ||
         !st->input || !st->input->ready || !st->input->read || !screen_init()) {
+#if !IWM_HEADLESS
         if (st->output && st->output->print)
             st->output->print(st->output, L"VueFI: GOP RGB/BGR et clavier UEFI requis.\r\n");
+#endif
         return UNSUPPORTED;
     }
     if (st->output && st->output->show) st->output->show(st->output, 0);
@@ -336,12 +378,16 @@ Status efi_main(Handle handle, System *system) {
 #endif
     if (!app || !app->device || read_firmware(app->device))
         return decline(L"Microcode EFI/IWM9.UC absent ou invalide");
+#if IWM_HEADLESS
+    if (!load_profile(&station.target)) return decline(NULL);
+#else
     if (!select_mode()) return decline(NULL);
     if (!automatic) {
         heading(L"Préparation de la radio");
         line(0, 6, L"Vérification de la carte et de la mémoire réservée.", FG);
         line(0, 8, L"Passage en mode ACPI et vérification de la stabilité radio.", SUB);
     }
+#endif
     if (!calibrate()) return decline(L"Horloge instable");
     u64 address = 0xffffffffull;
     if (((Reserve)bs->pages[0])(1, 2, DMA_PAGES, &address))

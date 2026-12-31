@@ -42,6 +42,9 @@ test('media --inspect uses the VueFI decoder across 4 GiB without producing a fi
 test('help, version, diagnostics and invalid options work without a project', async (t) => {
   const dir = await scratch(t)
   const { stdout } = await cli(dir, 'help')
+  assert.match(stdout, /vuefi build --dev/)
+  for (const command of ['check', 'dev', 'run', 'new', 'doctor', 'network'])
+    await assert.rejects(cli(dir, command, '--dev'), /Option unavailable/)
   for (const command of [
     'new',
     'dev',
@@ -177,6 +180,59 @@ test('new → build from a clean directory, with no terminal escape sequences', 
   await cli(project, 'build', '--no-iso')
   assert.ok((await fs.readFile(iso)).equals(image))
 })
+
+test('build isolates development EFI files, companions and ISOs from production', async (t) => {
+  const source = '<script setup>const n=ref(0)</script><template><p>{{ 4 / n }}</p></template>'
+  const project = await scratch(t, source)
+  await fs.writeFile(path.join(project, 'package.json'), '{"name":"orbit"}')
+  const child = path.join(project, 'apps', 'Moon')
+  await fs.mkdir(child, { recursive: true })
+  await fs.writeFile(path.join(child, 'App.vue'), source)
+  const read = (file) => fs.readFile(path.join(project, 'dist', file))
+  const diagnostic = Buffer.from('VueFI  /  ', 'utf16le')
+  const panel = Buffer.from('Division by zero', 'utf16le')
+  const production = await cli(project, 'build')
+  assert.match(production.stdout, /Production/)
+  const iso = await read('orbit.iso')
+  const dev = await cli(project, 'build', '--dev', '--public')
+  assert.match(dev.stdout, /Development/)
+  const debugISO = await read('dev/orbit.iso')
+  assert.ok((await read('orbit.iso')).equals(iso))
+  for (const file of ['EFI/BOOT/BOOTX64.EFI', 'EFI/Moon.efi']) {
+    const app = await read(file)
+    const debug = await read('dev/' + file)
+    inspectEFI(app)
+    inspectEFI(debug)
+    assert.ok(iso.includes(app) && debugISO.includes(debug))
+    for (const text of [panel, diagnostic]) {
+      assert.ok(!app.includes(text) && !iso.includes(text))
+      assert.ok(debug.includes(text))
+    }
+  }
+  assert.equal((await preview(project)).fault(), 'Division by zero')
+})
+
+test(
+  'run boots development files from the same isolated folder',
+  { skip: process.platform === 'win32' },
+  async (t) => {
+    const project = await scratch(t, '<template><p>Orbit</p></template>')
+    const qemu = path.join(project, 'qemu')
+    await fs.writeFile(qemu, '#!/bin/sh\nprintf "%s\\n" "$@"\n', { mode: 0o700 })
+    const { stdout } = await exec(
+      process.execPath,
+      [path.join(root, 'bin/vuefi.js'), 'run', '--media', 'folder'],
+      {
+        cwd: project,
+        env: { ...process.env, CI: 'true', VUEFI_QEMU: qemu, VUEFI_OVMF: qemu, VUEFI_VARS: qemu }
+      }
+    )
+    assert.ok(stdout.includes('file=fat:ro:' + path.join(project, 'dist/dev') + ',readonly=on'))
+    const app = await fs.readFile(path.join(project, 'dist/dev/EFI/BOOT/BOOTX64.EFI'))
+    assert.ok(app.includes(Buffer.from('VueFI  /  ', 'utf16le')))
+    await assert.rejects(fs.stat(path.join(project, 'dist/EFI')), { code: 'ENOENT' })
+  }
+)
 
 test('media creates a portable VFM with no project or overwrite', async (t) => {
   const dir = await scratch(t)

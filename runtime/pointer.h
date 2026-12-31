@@ -3,7 +3,7 @@ typedef struct {
     int x, y, wheel, left, absolute, right;
 } Sample;
 
-#if !NET_ACER_APP
+#if !NET_ACER_APP || !VUEFI_DEV
 // Scale the full inclusive range into the visible pixels without overflowing
 // on a 64-bit EFI_ABSOLUTE_POINTER_MODE.
 static int absolute_pixel(u64 value, u64 span, int extent) {
@@ -88,7 +88,7 @@ static void relative_speed(RelativeMotion *motion, Sample *s) {
     s->y = scaled_axis(&motion->y, s->y, boost);
 }
 typedef struct {
-#if !NET_ACER_APP
+#if !NET_ACER_APP || !VUEFI_DEV
     Handle handle;
     const Guid *type;
     UsbMouse usb;
@@ -96,7 +96,7 @@ typedef struct {
     RelativeMotion motion;
     int down, right;
 } PointDevice;
-#if !NET_ACER_APP
+#if !NET_ACER_APP || !VUEFI_DEV
 static PointDevice devices[12];
 static int device_count, next_device;
 static const Guid *const pointer_types[] = {&absolute_id, &pointer_id, &usb_id};
@@ -211,7 +211,7 @@ static int update_cursor(Cursor *c, PointDevice *device, Sample s) {
     c->down = device->down = s.left;
     return 1;
 }
-#if !NET_ACER_APP
+#if !NET_ACER_APP || !VUEFI_DEV
 static int read_mouse(Cursor *c) {
     for (int i = 0; i < device_count; ++i) {
         PointDevice *d = &devices[next_device];

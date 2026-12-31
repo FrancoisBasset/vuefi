@@ -133,7 +133,7 @@ function checkSession(build, n) {
   if (n.dhcp === false || n.dns || n.wifi?.hidden || n.wifi?.security === 'wpa3')
     configError('The Acer station needs automatic IP and DNS and a visible WPA2 or open network.')
   const features = {
-    WIFI: 'Use F2, F3 or F5 in the station to manage Wi-Fi connections.',
+    WIFI: 'Use vuefi wifi to configure production Wi-Fi, or F2, F3 or F5 in the standalone station.',
     DEVICES: 'Firmware device inventory requires boot services.',
     AUDIO: 'Audio devices require boot services.',
     MEDIA: 'Media players require boot services.',
@@ -237,7 +237,10 @@ export function networkField(ctx, n, key) {
 }
 export function networkAction(ctx, n, key) {
   if (ctx.build.acerApp && (key === 'disconnect' || key === 'reconnect'))
-    ctx.source.fail(n, 'In the Acer ACPI application, use F4 to leave or change the Wi-Fi network.')
+    ctx.source.fail(
+      n,
+      'The Acer ACPI application uses a boot profile. Use vuefi build --dev for the F4 network picker.'
+    )
   if (key === 'scan' && !n.arguments.length) {
     ctx.build.features.add('WIFI')
     return 'network_scan();'
