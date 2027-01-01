@@ -8,6 +8,7 @@ import { machine } from '../src/qemu.js'
 import { build } from '../src/build.js'
 import { example, scratch } from './support.js'
 import { openVM } from './ovmf.js'
+import { press } from './net-fixture.js'
 import { prepareWifi, setupWifi } from '../src/wifi.js'
 
 const options = ['-display', 'none', '-qmp', 'stdio', '-monitor', 'none']
@@ -22,6 +23,48 @@ test('OVMF · the standard Wi-Fi starter distinguishes a missing radio driver', 
     project
   })
   await capture('wifi-no-driver', await until((f) => f.rgb.includes(0xffba89), 'absence of Wi-Fi firmware'))
+})
+
+test('OVMF · Tailwind Wi-Fi starter highlights the selected row and connects with F5', async (t) => {
+  const project = await scratch(t)
+  const starter = example('tw-wifi')
+  await fs.copyFile(path.join(starter, 'App.vue'), path.join(project, 'App.vue'))
+  const config = JSON.parse(await fs.readFile(path.join(starter, 'vuefi.config.json'), 'utf8'))
+  Object.assign(config.network, {
+    dhcp: false,
+    ip: '10.0.2.42',
+    netmask: '255.255.255.0',
+    gateway: '10.0.2.2'
+  })
+  config.network.wifi.hidden = true
+  await fs.writeFile(path.join(project, 'vuefi.config.json'), JSON.stringify(config))
+  await fs.writeFile(path.join(project, '.env'), 'WIFI_SSID=Beacon\nWIFI_PASSWORD=test-token!\n', {
+    mode: 0o600
+  })
+  await setupWifi(project, { driver: 'firmware' })
+  const { iso } = await build(project)
+  const disk = await wifiFixture(project, iso)
+  const vm = await openVM(t, machine(disk, options, 'usb', 'nat'), {
+    name: 'tw-wifi',
+    media: 'usb',
+    project,
+    background: 0x0d1928
+  })
+  // Only the guest has a radio. Locate its first result above the password field,
+  // ignoring the footer buttons that share the row background.
+  const bottom = vm.ui.id('key').y
+  const frame = await vm.until(({ rgb, w }) => {
+    const first = rgb.indexOf(0x203750)
+    return first >= 0 && first < w * bottom
+  }, 'wireless scan results')
+  const first = frame.rgb.indexOf(0x203750)
+  const x = (first % frame.w) + 12
+  const y = Math.floor(first / frame.w) + 8
+  await press(vm, { x, y, w: 120, h: 24 })
+  await vm.until((f) => f.rgb[y * f.w + x] === 0xa2f4fd, 'selected network in cyan')
+  await vm.keys('f5')
+  const connected = await vm.until((f) => f.rgb.includes(0x002c22), 'connected badge in emerald')
+  await vm.capture('tw-wifi-connected', connected)
 })
 
 test('OVMF · scripted Wi-Fi 2 and supplicant tokens, real events, boot-side profile and Ethernet adapter', async (t) => {

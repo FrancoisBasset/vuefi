@@ -53,6 +53,9 @@ export async function buildLauncher(
     '-fno-stack-protector',
     '-fno-strict-aliasing',
     '-fwrapv',
+    // Match the native build. No libc is available for vector drawing in UEFI.
+    '-fno-math-errno',
+    '-ffp-contract=off',
     '-Oz',
     '-g0',
     '-DUSE_STREAM=' + Number(stream),
