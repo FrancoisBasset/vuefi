@@ -16,7 +16,48 @@ struct NetSource {
     u64 size, wanted, received, through, next;
     u32 window, span;
     int refs, resident, pending, demand, retries, modified, progress, secure, compact;
+#if REMOTE_PICTURES || REMOTE_WALLS
+    int lifetime;
+#endif
 };
+#if REMOTE_PICTURES || REMOTE_WALLS
+// A session-local decoded image cache, never a persistent HTTP store.
+// Restrict reuse to at most one minute, including for multi-range reads.
+static int remote_lifetime(NetSource *source) {
+    return source->lifetime;
+}
+static int picture_lifetime(WebRequest *r) {
+    u64 ttl = 60, age = 0;
+    for (int i = 0; i < r->fields; ++i) {
+        WebField v = r->values[i];
+        if (web_is(r->names[i], "age")) {
+            if (!web_decimal(v.ptr, v.len, &age)) return 0;
+        }
+        if (!web_is(r->names[i], "cache-control")) continue;
+        for (int j = 0; j < v.len;) {
+            while (j < v.len && (v.ptr[j] == ' ' || v.ptr[j] == '\t' || v.ptr[j] == ','))
+                ++j;
+            int first = j;
+            while (j < v.len && v.ptr[j] != ',' && v.ptr[j] != '=' && v.ptr[j] != ' ' && v.ptr[j] != '\t')
+                ++j;
+            WebField directive = {v.ptr + first, j - first};
+            if (web_is(directive, "no-store") || web_is(directive, "no-cache")) return 0;
+            if (web_is(directive, "max-age")) {
+                u64 seconds;
+                if (j == v.len || v.ptr[j++] != '=') return 0;
+                first = j;
+                while (j < v.len && web_digit(v.ptr[j]))
+                    ++j;
+                if (!web_decimal(v.ptr + first, j - first, &seconds)) return 0;
+                if (seconds < ttl) ttl = seconds;
+            }
+            while (j < v.len && v.ptr[j] != ',')
+                ++j;
+        }
+    }
+    return ttl > age ? (int)(ttl - age) * 1000 : 0;
+}
+#endif
 static NetSource sources[24];
 static struct {
     NetSource *owner;
@@ -189,6 +230,10 @@ static int remote_identity(NetSource *s, WebRequest *r) {
 // status, framing, offsets and total size. Check the version first too.
 static Text remote_store(NetSource *s, WebRequest *r, u32 count) {
     if (!remote_identity(s, r)) return L"Remote file changed during playback";
+#if REMOTE_PICTURES || REMOTE_WALLS
+    int lifetime = picture_lifetime(r);
+    if (!s->size || lifetime < s->lifetime) s->lifetime = lifetime;
+#endif
     s->size = r->total;
     s->secure = r->url.tls;
     for (u32 i = 0; i < count; i += REMOTE_PAGE) {

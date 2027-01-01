@@ -888,6 +888,9 @@ static void redraw(void) {
 #endif
 #endif
     hover = hit_test();
+#if REMOTE_PICTURES
+    if (!fault) schedule_pictures();
+#endif
     paint();
 }
 static void start_app(void) {

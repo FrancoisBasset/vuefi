@@ -179,10 +179,13 @@ export function imageNode(ctx, el, a, node, fonts, depth, siblings) {
   }
   if (alt) build.view.push(`${node}->aria=${alt};`)
   if (remote) {
-    if (ctx.loop && el.props.some((p) => p.name === 'ref'))
+    const referenced = el.props.some((p) => p.name === 'ref')
+    if (ctx.loop && referenced)
       source.fail(el, 'Use an image ref outside v-for or listen to @load and @error on each image.')
-    build.onlineImages += ctx.loop ? 4 : 1
-    build.view.push(`if(action<0)picture_queue(${node},${a.value(src, 'string')},${image || 0});`)
+    build.onlineImages += build.occurrences(ctx.loop)
+    build.view.push(
+      `if(action<0)picture_queue(${node},${a.value(src, 'string')},${image || 0},${Number(referenced)});`
+    )
   } else bindImage(ctx, el, a, node, image, file)
   dimensions(a, node, build)
   if (el.children.length) source.fail(el, 'This element cannot have children.')

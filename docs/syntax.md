@@ -64,7 +64,7 @@ Les [données réactives](reactivity.md) couvrent aussi les objets imbriqués, l
 
 ## Composants et événements
 
-Dans `CounterCard.vue`, déclarez les propriétés obligatoires avec `String`, `Number` et `Boolean`. Chaque événement accepte une valeur scalaire facultative. Le compilateur signale une propriété fournie deux fois, un événement déclaré deux fois ou un écouteur pour lequel l’enfant n’émet jamais l’événement.
+Dans `CounterCard.vue`, déclarez les propriétés obligatoires avec `String`, `Number`, `Boolean` ou `Array`. Chaque événement accepte une valeur scalaire facultative. Le compilateur signale une propriété fournie deux fois, un événement déclaré deux fois ou un écouteur pour lequel l’enfant n’émet jamais l’événement.
 
 ```vue
 <script setup>
@@ -104,6 +104,10 @@ main { gap: 16px; padding: 32px; }
 ```
 
 Chaque emplacement statique crée une instance distincte. Un composant masqué par `v-if` garde ses références et ses ticks. Dans `v-for`, utilisez un composant sans `ref` interne ni `onTick`. Remontez l’état au parent. Le compilateur développe les [emplacements nommés, les paramètres de slot et les liaisons v-model](documents.md#composants-et-emplacements).
+
+**Transmettre une liste.** Le parent peut écrire `<Grid :items="rows" />`. Dans `Grid.vue`, utilisez `const props = defineProps({ items: Array })` ou `const props = defineProps(['items'])`. Avec la seconde forme, VueFI déduit le type de chaque propriété à partir des valeurs fournies par le parent. Les noms doivent être des chaînes littérales uniques et toutes les propriétés déclarées restent obligatoires.
+
+L’enfant lit la liste du parent et ses fiches sans les copier. Il peut afficher `{{ props.items.length }}` ou parcourir les lignes avec `v-for="row in props.items"`. Les ajouts et modifications du parent sont répercutés dans l’enfant. Pour modifier une ligne, émettez un événement avec son identifiant et effectuez la modification dans le parent.
 
 ## Templates et saisie
 

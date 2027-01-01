@@ -37,15 +37,15 @@ static void launch(Text path) {
 }
 
 #if BITMAP_COUNT
-static u8 *bitmap_alloc(int id, u32 bytes) {
+static u8 *bitmap_storage_alloc(int id, u32 bytes) {
     void *p = 0;
     return buffer_alloc(bytes, &p) ? 0 : p;
 }
-static void bitmap_free(const u8 *bytes) {
+static void bitmap_storage_free(const u8 *bytes) {
     buffer_free((void *)bytes);
 }
-static Gif *gif_alloc(int id) {
-    return (Gif *)bitmap_alloc(id, sizeof(Gif));
+static Gif *gif_storage_alloc(int id) {
+    return (Gif *)bitmap_storage_alloc(id, sizeof(Gif));
 }
 #endif
 static void release_back_buffer(void) {
@@ -196,8 +196,7 @@ static int session_app(const SessionLink *link, int state, Key key, u32 mods) {
     } else {
         if (!fault) app_unmount();
 #if PICTURE_COUNT
-        picture_begin();
-        picture_end();
+        picture_shutdown();
 #endif
 #if USE_REMOTE
         remote_shutdown();

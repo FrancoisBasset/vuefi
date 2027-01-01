@@ -105,16 +105,16 @@ static void release_back_buffer(void) {
 #endif
 #include "storage.h"
 #if BITMAP_COUNT
-static u8 *bitmap_alloc(int id, u32 bytes) {
+static u8 *bitmap_storage_alloc(int id, u32 bytes) {
     void *room = 0;
     if (bs->alloc(2, bytes, &room)) return 0;
     return room;
 }
-static void bitmap_free(const u8 *bytes) {
+static void bitmap_storage_free(const u8 *bytes) {
     bs->free((void *)bytes);
 }
-static Gif *gif_alloc(int id) {
-    return (Gif *)bitmap_alloc(id, sizeof(Gif));
+static Gif *gif_storage_alloc(int id) {
+    return (Gif *)bitmap_storage_alloc(id, sizeof(Gif));
 }
 #endif
 #endif
@@ -344,8 +344,7 @@ Status efi_main(Handle handle, System *system) {
 #endif
 #endif
 #if PICTURE_COUNT
-    picture_begin();
-    picture_end();
+    picture_shutdown();
 #endif
 #if USE_STREAM
     stream_close_all();

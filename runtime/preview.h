@@ -22,19 +22,52 @@ static int grow_layers(int need) {
 }
 #endif
 #if BITMAP_COUNT
-static Gif *gif_alloc(int id) {
-    static Gif animations[BITMAP_COUNT];
-    return (u32)id < BITMAP_COUNT ? animations + id : 0;
+#if REMOTE_PICTURES || REMOTE_WALLS
+#include "afterboot/arena.h"
+// Keep the WebAssembly buffer stable for JS views. Decoded pixels, GIF
+// state and restore rectangles share one arena, regardless of list length.
+static AppRegion preview_images;
+static void *preview_image_alloc(u32 bytes) {
+    // Keep the span headers and alignment outside the decoded image budget.
+    static _Alignas(16) u8 storage[REMOTE_BITMAP_BYTES + 2 * sizeof(PoolSpan) * COUNT(image_blocks)];
+    if (!preview_images.base) region_init(&preview_images, storage, sizeof storage);
+    return region_take(&preview_images, bytes);
 }
-static u8 *bitmap_alloc(int id, u32 bytes) {
-    // GIF can request one additional surface for restore-previous.
-    static u8 room[BITMAP_COUNT * 2][BITMAP_PIXELS * 4];
+#endif
+static Gif *gif_storage_alloc(int id) {
+    if ((u32)id >= BITMAP_COUNT) return 0;
+#if REMOTE_BITMAP_FIRST
+    static Gif animations[REMOTE_BITMAP_FIRST];
+    if (id < REMOTE_BITMAP_FIRST) return animations + id;
+#endif
+#if REMOTE_PICTURES || REMOTE_WALLS
+    return preview_image_alloc(sizeof(Gif));
+#else
+    return 0;
+#endif
+}
+static u8 *bitmap_storage_alloc(int id, u32 bytes) {
     static u8 work[PHOTO_WORK_MAX];
     if (id == -1) return bytes <= sizeof(work) ? work : 0;
-    if ((u32)id >= COUNT(room) || bytes > sizeof(room[0])) return 0;
-    return room[id];
+    if ((u32)id >= BITMAP_COUNT * 2 || bytes > BITMAP_PIXELS * 4) return 0;
+#if REMOTE_BITMAP_FIRST
+    // Local file pickers retain their own storage, including a separate
+    // GIF restore surface identified by BITMAP_COUNT + id.
+    static u8 room[2][REMOTE_BITMAP_FIRST][BITMAP_PIXELS * 4];
+    if (id % BITMAP_COUNT < REMOTE_BITMAP_FIRST) return room[id / BITMAP_COUNT][id % BITMAP_COUNT];
+#endif
+#if REMOTE_PICTURES || REMOTE_WALLS
+    return preview_image_alloc(bytes);
+#else
+    return 0;
+#endif
 }
-static void bitmap_free(const u8 *bytes) {}
+static void bitmap_storage_free(const u8 *bytes) {
+#if REMOTE_PICTURES || REMOTE_WALLS
+    if ((usize)bytes - (usize)preview_images.base < preview_images.bytes)
+        check(region_return(&preview_images, (void *)bytes), L"Invalid image buffer");
+#endif
+}
 #endif
 #include "memory_files.h"
 #if USE_REPORT
@@ -114,8 +147,7 @@ EXPORT(unmount) void unmount(void) {
     network_disconnect();
 #endif
 #if PICTURE_COUNT
-    picture_begin();
-    picture_end();
+    picture_shutdown();
 #endif
 #if USE_STREAM
     stream_close_all();

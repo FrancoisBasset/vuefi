@@ -40,25 +40,41 @@ export function bind(ctx, id, value) {
 }
 
 function defineProps(ctx, arg) {
-  if (arg.type !== 'ObjectExpression') ctx.source.fail(arg, 'Use defineProps({ title: String }).')
   const fields = new Map()
-  for (const prop of arg.properties) {
-    const name = prop.key?.name
-    if (
-      prop.type !== 'ObjectProperty' ||
-      prop.computed ||
-      !name ||
-      prop.value.type !== 'Identifier' ||
-      !['String', 'Number', 'Boolean'].includes(prop.value.name) ||
-      fields.has(name)
-    )
-      ctx.source.fail(prop, 'Declare each prop once as String, Number or Boolean.')
+  function add(prop, name, declared) {
+    if (fields.has(name)) ctx.source.fail(prop, `Duplicate prop "${name}".`)
     if (!ctx.props.has(name)) ctx.source.fail(prop, `Missing required prop "${name}".`)
-    const type = prop.value.name.toLowerCase()
     const value = ctx.props.get(name)
-    expect(ctx, prop, value, type)
-    fields.set(name, { type, code: value.code, storage: value.storage, derive: value.derive })
+    if (declared) expect(ctx, prop, value, declared)
+    if (value.type === 'array') {
+      // Reuse the parent's storage and item layout. Indexed and v-for fields
+      // inherit this read-only flag through arrayItem().
+      fields.set(name, { ...value, mutable: false, ref: false })
+    } else {
+      if (!scalar(value)) ctx.source.fail(prop, 'Pass a string, number, boolean or list as a prop.')
+      const { type, code, storage, derive } = value
+      fields.set(name, { type, code, storage, derive })
+    }
   }
+  if (arg.type === 'ArrayExpression') {
+    for (const prop of arg.elements) {
+      if (prop?.type !== 'StringLiteral' || !/^[a-zA-Z_$][\w$-]*$/.test(prop.value))
+        ctx.source.fail(prop ?? arg, "Use literal prop names, e.g. defineProps(['title', 'items']).")
+      add(prop, prop.value)
+    }
+  } else if (arg.type === 'ObjectExpression') {
+    for (const prop of arg.properties) {
+      if (
+        prop.type !== 'ObjectProperty' ||
+        prop.computed ||
+        !prop.key.name ||
+        prop.value.type !== 'Identifier' ||
+        !['String', 'Number', 'Boolean', 'Array'].includes(prop.value.name)
+      )
+        ctx.source.fail(prop, 'Declare each prop as String, Number, Boolean or Array.')
+      add(prop, prop.key.name, prop.value.name.toLowerCase())
+    }
+  } else ctx.source.fail(arg, "Use defineProps({ title: String }) or defineProps(['title']).")
   ctx.propNames = fields
   return { type: 'props', fields }
 }

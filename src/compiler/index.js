@@ -149,7 +149,8 @@ export function compile(project, { check = false, mediaCache, editable = false, 
   const repeated = Math.min(16 - build.players, build.repeatedPlayers)
   if (build.repeatedPlayers && !repeated)
     throw new Error('Reserve at least one of the 16 media players for v-for.')
-  const onlinePictures = Math.min(4, build.onlineImages)
+  // Keep only binding metadata per possible node. Pixel storage is allocated on demand.
+  const onlinePictures = Math.min(512, build.onlineImages)
   const remotePictures = onlinePictures + build.wallpapers.size
   if (remotePictures) {
     build.features.add('REMOTE')

@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT
 #pragma once
-// Private, single-threaded heap. Each region is reserved as LoaderData
-// before the final memory map. No allocation calls out to firmware. Keep
-// the regions independent even if two allocations happen to be adjacent.
+// Private, single-threaded heap over either a static preview buffer or
+// LoaderData reserved before the final memory map. No calls to firmware.
+// Keep regions independent even if two allocations happen to be adjacent.
 typedef struct PoolSpan PoolSpan;
 struct PoolSpan {
-    usize size;
+    _Alignas(16) usize size;
     PoolSpan *next;
 };
 typedef struct {
@@ -13,7 +13,7 @@ typedef struct {
     usize bytes;
     PoolSpan *free;
 } AppRegion;
-_Static_assert(sizeof(PoolSpan) == 16, "x64 allocation alignment");
+_Static_assert(sizeof(PoolSpan) == 16, "allocation alignment on wasm32 and x64");
 
 static int region_init(AppRegion *r, void *memory, usize size) {
     usize skip = (16 - ((usize)memory & 15)) & 15;

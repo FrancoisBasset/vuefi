@@ -10,7 +10,8 @@ typedef struct {
     Text error;
 #if REMOTE_PICTURES || REMOTE_WALLS
     NetSource *remote;
-    int loading;
+    struct PictureEntry *shared;
+    int loading, announced;
 #endif
     const Image *source, *current;
     Image bitmap;
@@ -22,10 +23,28 @@ typedef struct {
 static PictureSlot pictures[PICTURE_COUNT];
 #if BITMAP_COUNT
 #define BITMAP_PIXELS 2097152
+#define REMOTE_BITMAP_FIRST (BITMAP_COUNT - REMOTE_WALLS - REMOTE_PICTURES)
+#define REMOTE_BITMAP_BYTES (32u * 1024 * 1024)
+static u8 *bitmap_storage_alloc(int id, u32 bytes);
+static void bitmap_storage_free(const u8 *bytes);
 static u8 *bitmap_alloc(int id, u32 bytes);
 static void bitmap_free(const u8 *bytes);
 #include "photo.h"
 #include "gif.h"
+static Gif *gif_storage_alloc(int id);
+#if REMOTE_PICTURES || REMOTE_WALLS
+#include "net/picture-cache.h"
+#else
+static u8 *bitmap_alloc(int id, u32 bytes) {
+    return bitmap_storage_alloc(id, bytes);
+}
+static void bitmap_free(const u8 *bytes) {
+    bitmap_storage_free(bytes);
+}
+static Gif *gif_alloc(int id) {
+    return gif_storage_alloc(id);
+}
+#endif
 static u16 read16(const u8 *p) {
     return (u16)(p[0] | (p[1] << 8));
 }
@@ -102,13 +121,27 @@ static Text open_bitmap(Text path, PictureSlot *p, int id) {
     return error;
 }
 #endif
-static void release_picture(PictureSlot *p) {
 #if BITMAP_COUNT
+// A parked row keeps its dimensions and binding, but no pixel ownership.
+static void release_pixels(PictureSlot *p) {
     gif_destroy(p->motion);
-    if (p->bitmap.rgba) bitmap_free(p->bitmap.rgba);
-#endif
+    p->motion = 0;
 #if REMOTE_PICTURES || REMOTE_WALLS
     remote_release(p->remote);
+    p->remote = 0;
+    if (p->shared) {
+        picture_unpin(p->shared);
+        p->shared = 0;
+        p->bitmap.rgba = 0;
+    }
+#endif
+    if (p->bitmap.rgba) bitmap_free(p->bitmap.rgba);
+    p->bitmap.rgba = 0;
+}
+#endif
+static void release_picture(PictureSlot *p) {
+#if BITMAP_COUNT
+    release_pixels(p);
 #endif
     memset(p, 0, sizeof(*p));
 }
@@ -128,6 +161,15 @@ static void picture_end(void) {
 #endif
     for (int i = 0; i < PICTURE_COUNT; i++)
         if (!pictures[i].active && pictures[i].key) release_picture(pictures + i);
+}
+static void picture_shutdown(void) {
+    picture_begin();
+    picture_end();
+#if REMOTE_PICTURES || REMOTE_WALLS
+    while (picture_evict()) {
+    }
+    picture_wake = 0;
+#endif
 }
 static void picture_bind(Node *n, int i, int id, Text file, const Image *fallback) {
     PictureSlot *p = pictures + i;
@@ -205,10 +247,8 @@ static int picture_motion(u64 key, int query) {
     return query == GIF_PLAYING ? playing : !playing;
 }
 static void picture_failed(PictureSlot *p, Text error) {
-    gif_destroy(p->motion);
-    bitmap_free(p->bitmap.rgba);
+    release_pixels(p);
     p->bitmap = (Image){0};
-    p->motion = 0;
     p->current = p->source;
     p->error = sys.status = error;
     if (p->report) p->signal = EV_ERROR;
@@ -227,6 +267,11 @@ static void picture_command(u64 key, int command) {
 }
 static int picture_step(int ms) {
     int changed = 0;
+#if REMOTE_PICTURES || REMOTE_WALLS
+    picture_expire(ms);
+    changed = picture_wake;
+    picture_wake = 0;
+#endif
     for (int i = 0; i < PICTURE_COUNT; i++) {
         PictureSlot *p = pictures + i;
         if (!p->active || !p->motion) continue;

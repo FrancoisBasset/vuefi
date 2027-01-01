@@ -39,7 +39,7 @@ cd my-first-app
 npx vuefi dev
 ```
 
-Without Git, use `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master` or `npm install ./vuefi-0.95.0.tgz` at the installation step. For an existing app, run `npm install -D FrancoisBasset/vuefi` inside the project and check `npx vuefi --version`.
+Without Git, use `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master` or `npm install ./vuefi-0.96.0.tgz` at the installation step. For an existing app, run `npm install -D FrancoisBasset/vuefi` inside the project and check `npx vuefi --version`.
 
 To install the CLI globally, use `npm install --global --include=optional https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master`. Run `vuefi doctor` and `vuefi new --list`. With a global install, use `vuefi` directly for each command. See the [installation guide](docs/guide.md#1-installer-le-framework) for PATH and local version checks.
 
@@ -120,7 +120,7 @@ For a standalone signal check, run `npx vuefi new signal -t testcard -y`. Inside
 
 **Streaming.** Try [Screening room](docs/streaming.md) to play MP4 from HTTP(S), fetch a JSON catalog and seek without downloading the whole movie. The server must support byte ranges for files over 1 MiB. Use `vuefi network --demo --video ./film.mp4` to [try your own movie](docs/streaming.md#lire-votre-propre-film) over loopback. For live MP3, [Wideband](docs/radio.md) uses a continuous HTTP response and a three-second PCM ring.
 
-**Remote images.** Start the [photo journal](docs/remote.md) with `vuefi new photos -t remote-gallery`. Fetch JSON, bind images inside a loop and try a local fallback.
+**Remote images.** Start the [photo journal](docs/remote.md) with `vuefi new photos -t remote-gallery`. Fetch JSON, bind images inside a loop and try a local fallback. VueFI loads visible rows progressively and reuses decoded images when you scroll back. The [image cache](docs/remote.md#listes-et-défilement) has a 32 MiB memory budget.
 
 **HTTPS.** Try the [weather starter](examples/weather/App.vue) for live requests over [verified TLS 1.2 and 1.3](docs/https.md). It can also use a local sample.
 

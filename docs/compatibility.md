@@ -172,7 +172,7 @@ VueFI vérifie les expressions avant d’appeler le compilateur natif. Consultez
 | `ref`, `reactive`, `computed` | 🟡 | Valeurs typées, objets et tableaux bornés, références d’éléments, [listes de lecteurs](media.md#lecteurs-dans-une-boucle) et expressions calculées. |
 | `watch`, `watchEffect` | 🟡 | Références, dépendances lues et effets synchrones. |
 | `onMounted`, `onUnmounted`, `onTick`, `onFrame`, `requestAnimationFrame` | 🟡 | [Cycle de vie](graphics.md#cycle-de-vie), horloge et rappels de dessin. |
-| `defineProps`, `defineEmits` | 🟡 | Déclarations statiques, propriétés et charge utile scalaires. |
+| `defineProps`, `defineEmits` | 🟡 | [Propriétés obligatoires](syntax.md#composants-et-événements) scalaires ou listes en lecture seule, déclarées par nom ou par type. Un événement peut transmettre une valeur scalaire. |
 | `component`, `Transition` | 🟡 | Alternatives connues à la compilation et [transition d’un enfant natif](motion.md). |
 | `v-html`, `v-once`, `v-memo`, `v-cloak`, `Teleport`, `Suspense`, `KeepAlive` | 🔴 | Pas de HTML injecté à l’exécution ni de ces directives ou composants intégrés. |
 

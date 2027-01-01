@@ -262,3 +262,129 @@ test('remote syntax errors identify conflicting sources and malformed URLs', asy
     assert.throws(() => compile(dir), message)
   }
 })
+
+test('scrolling a list starts only visible rows, throttles transfers and keeps loaded pixels', async (t) => {
+  const png = await fs.readFile(path.join(example('viewer'), 'ember.png'))
+  const calls = []
+  let resume
+  const gate = new Promise((resolve) => {
+    resume = resolve
+  })
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    calls.push(Number(new URL(url).pathname.slice(1)))
+    await gate
+    return new Response(png)
+  })
+  const ui = await open(
+    t,
+    `<script setup>
+    const loaded=ref(0)
+    const root='https://images.test/'
+  </script><template><main>
+    <div v-for="i in 36" :key="i">
+      <img :id="'img'+i" :src="root+i" width="64" height="64" @load="loaded++"/>
+    </div>
+    <p>Loaded {{loaded}}</p>
+  </main></template><style>div{height:80px}</style>`
+  )
+  const visible = () =>
+    Array.from({ length: 36 }, (_, i) => i + 1).filter((i) => {
+      const { y, h } = ui.id('img' + i)
+      return y < 600 && y + h > 0
+    })
+  const first = visible()
+  assert.ok(first.length > 4 && first.length < 36)
+  const before = ui.id('img1')
+  const sample = () => ui.rgb[(before.y + 22) * 800 + before.x + 25]
+  const blank = sample()
+  await advance(ui, 8)
+  assert.deepEqual(calls, first.slice(0, 4))
+  resume()
+  await advance(ui, 22)
+  assert.deepEqual(calls, first)
+  const color = sample()
+  assert.notEqual(color, blank)
+  ui.app.pointer(100, 300, 0, -16)
+  await advance(ui, 22)
+  const next = visible()
+  assert.ok(next[0] > first.at(-1))
+  assert.deepEqual(calls, [...first, ...next])
+  ui.app.pointer(100, 300, 0, 16)
+  await advance(ui)
+  assert.deepEqual(visible(), first)
+  assert.equal(sample(), color)
+  assert.deepEqual(calls, [...first, ...next])
+  assert.ok(ui.find('Loaded ' + calls.length), ui.texts())
+})
+
+test('remounting honors no-store, no-cache, max-age and per-URL expiry', async (t) => {
+  const png = await fs.readFile(path.join(example('viewer'), 'ember.png'))
+  const seen = new Map()
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    const id = Number(new URL(url).pathname.slice(1))
+    seen.set(id, (seen.get(id) || 0) + 1)
+    const policy = ['', 'public, No-Store', 'no-cache', 'max-age=0', 'max-age=3', 'public, max-age=900']
+    return new Response(png, { headers: { 'Cache-Control': policy[id], Age: '1' } })
+  })
+  const ui = await open(
+    t,
+    `<script setup>
+    const show=ref(true)
+    const loads=ref(0)
+  </script><template><main>
+    <button id="toggle" @click="show=!show">Toggle</button>
+    <p>Loaded {{loads}}</p>
+    <div v-if="show">
+      <img v-for="i in 5" :key="i" :src="'https://images.test/'+i" width="32" height="32" @load="loads++"/>
+    </div>
+  </main></template>`
+  )
+  const remount = async (ms) => {
+    ui.tap('toggle')
+    ui.app.advance(ms)
+    ui.tap('toggle')
+    await advance(ui, 14)
+  }
+  await advance(ui, 14)
+  await remount(100)
+  assert.ok(ui.find('Loaded 10'), ui.texts())
+  assert.deepEqual([...seen.values()], [2, 2, 2, 1, 1])
+  await remount(2200)
+  assert.ok(ui.find('Loaded 15'), ui.texts())
+  assert.deepEqual([...seen.values()], [3, 3, 3, 2, 1])
+  ui.app.unmount()
+  ui.app.init(800, 600)
+  await advance(ui, 14)
+  assert.deepEqual([...seen.values()], [4, 4, 4, 3, 2])
+})
+
+test('hidden images can reveal themselves on load, and refs and rich options keep their pixels', async (t) => {
+  const png = await fs.readFile(path.join(example('viewer'), 'ember.png'))
+  const requests = []
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    requests.push(new URL(url).pathname)
+    return new Response(png)
+  })
+  const ui = await open(
+    t,
+    `<script setup>
+    const ready=ref(false)
+    const source=ref(null)
+    const selected=ref('a')
+  </script>
+  <template><main>
+    <p>{{ready}} / {{source.complete}}</p>
+    <img v-show="ready" @load="ready=true" src="https://images.test/reveal" width="32" height="32"/>
+    <select v-model="selected">
+      <button><selectedcontent/></button>
+      <option value="a"><img width="24" height="14" src="https://images.test/day" alt="Sunrise"/> Day</option>
+      <option value="b" label="Night"/>
+    </select>
+    <div style="height:1000px"/>
+    <img ref="source" src="https://images.test/source" width="50" height="50"/>
+  </main></template>`
+  )
+  await advance(ui, 15)
+  assert.ok(ui.find('true / true'), ui.texts())
+  assert.deepEqual(requests.sort(), ['/day', '/reveal', '/source'])
+})

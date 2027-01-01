@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.96.0 · Chargement progressif des images distantes
+
+- Les [galeries et tableaux](docs/remote.md#listes-et-défilement) peuvent afficher plus de quatre images distantes. VueFI charge les lignes visibles et réutilise les vignettes au défilement dans l’aperçu et en UEFI.
+- Les images fixes identiques partagent leurs pixels. Le cache des images décodées utilise au plus 32 Mio, récupère la mémoire des images hors écran et tient compte des consignes du serveur.
+- Les [composants](docs/syntax.md#composants-et-événements) acceptent les listes en lecture seule et les déclarations de propriétés par nom avec `defineProps(['items'])`.
+
 ## 0.95.0 · Compilation de production et de développement
 
 - `vuefi build` génère par défaut une application sans écrans ni raccourcis de diagnostic automatiques. Les contrôles de sécurité restent actifs. L’application peut traiter les erreurs réseau et afficher ses propres messages.

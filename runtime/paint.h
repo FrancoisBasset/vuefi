@@ -305,6 +305,9 @@ static void draw_text(Node *n, int focused) {
 }
 static void draw_picture(Node *n) {
     const Image *im = n->image;
+#if REMOTE_PICTURES
+    if (!im->rgba) return; // Parked off-screen. Keep its intrinsic size for layout.
+#endif
     int px = n->s.px + border_at(&n->s, 3), py = n->s.py + border_at(&n->s, 0);
     int x = n->x + px, y = n->y - scroll + py;
     int w = n->w - pad_x(&n->s) - border_x(&n->s), h = n->h - pad_y(&n->s) - border_y(&n->s);

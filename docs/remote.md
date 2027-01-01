@@ -31,8 +31,19 @@ const status = ref('Chargement')
 - Vous pouvez aussi écrire `<img src="https://images.example.org/portrait.jpg" fallback="./attente.png" />`. L’image locale reste visible pendant le transfert et en cas d’erreur. Le fichier de secours doit exister à la compilation. Sans ce fichier, la surface reste transparente pendant le chargement.
 - La référence expose `complete`, `naturalWidth`, `naturalHeight` et `error`. Pour les GIF, elle expose aussi `animated`, `currentFrame`, `playing`, `paused` et `ended`. Les événements `load` et `error` sont émis une fois par changement de source.
 - Un fond CSS s’écrit `background-image: url("https://images.example.org/cover.png")`. Conservez une couleur de fond lisible en l’absence de réseau. Deux URL de fond distinctes sont possibles par projet.
-- Déclarez au plus quatre éléments `img` distants simultanément, y compris les lignes d’une boucle. Donnez une clé stable à chaque ligne. Les URL identiques chargées ensemble partagent le transfert. Une image supprimée libère ses ressources et le dernier utilisateur annule sa requête.
+- Vous pouvez afficher plus de quatre images distantes dans la même vue. Utilisez une clé unique et stable pour chaque ligne de la liste. Une adresse vide ne déclenche aucun transfert.
 - Les décodeurs natifs reconnaissent PNG, JPEG, BMP non compressé et GIF par leur contenu. Chaque fichier distant peut peser jusqu’à 4 Mio, avec au plus 2 097 152 pixels et 4 096 pixels par côté. Le rendu commence après réception de l’image. Pour un [SVG](svg.md), un WebP, un curseur, `srcset` ou une [police](styles.md#polices-locales), importez la ressource dans le projet.
+
+## Listes et défilement
+
+Une galerie peut contenir plus d’images que la partie visible de l’écran. VueFI attend la mise en page pour lancer les requêtes des balises `img` visibles, par groupes de quatre transferts simultanés au maximum. Chaque emplacement libéré permet de charger la vignette suivante. Les boutons et les appels à `fetch` restent disponibles. Une requête en cours est annulée lorsque son dernier utilisateur disparaît.
+
+- Une image munie d’un `ref` reste disponible hors écran pour `drawImage`. Une image masquée avec un écouteur `@load` ou `@error` peut aussi démarrer son chargement pour que cet événement puisse la rendre visible.
+- Donnez une largeur et une hauteur aux vignettes pour réserver leur place pendant le chargement. VueFI conserve leurs dimensions quand elles sortent de la zone visible. Le parent peut transmettre la liste avec [`defineProps(['items'])`](syntax.md#composants-et-événements).
+- Les images fixes d’une même URL partagent leurs pixels. Quand la dernière copie quitte l’écran, sa mémoire devient récupérable. VueFI privilégie les images les plus récemment utilisées. Un retour dans la liste réutilise la vignette si elle est encore en mémoire, sans nouvel événement `load` pour la même ligne restée montée. Un nouveau montage avec `v-if` reçoit son propre événement.
+- Le cache de la session conserve les images fixes au plus une minute après leur décodage pour une réutilisation hors écran. Les directives HTTP `no-store`, `no-cache` et `max-age=0` empêchent la conservation après la dernière utilisation. Un `max-age` plus court réduit le délai. Aucun fichier de cache n’est écrit sur disque.
+- Les images distantes décodées se partagent **32 Mio** en plus du [cache réseau](#plages-http-cache-et-erreurs). Le coût d’une image fixe correspond à sa largeur d’origine multipliée par sa hauteur et par quatre octets. Un PNG de 1024 × 1024 occupe donc 4 Mio même si son affichage ne fait que 100 × 100. Demandez des miniatures au serveur pour les grandes galeries. Si les pixels visibles occupent tout le budget, l’image suivante signale une erreur via `@error` et conserve son image de secours.
+- Chaque GIF animé garde son propre décodeur pendant sa lecture et redémarre quand il revient à l’écran. Les fonds CSS restent gérés par règle. Les limites générales des listes réactives, du nombre d’éléments et des médias actifs restent applicables.
 
 ## SVG et polices hors ligne
 

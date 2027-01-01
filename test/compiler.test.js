@@ -97,6 +97,69 @@ function add() {
   assert.deepEqual(ui.texts(), ['Blue 1', 'Green 2', '3'])
 })
 
+test('named and typed list props read live rows and scalar items across components', async (t) => {
+  const dir = await scratch(
+    t,
+    sfc(
+      `import Grid from './Grid.vue'
+const roster = reactive([{ id: 1, title: 'Moon' }])
+const tags = ref(['one'])
+function add() {
+  roster[0].title = 'Sun'
+  roster.push({ id: 2, title: 'Star' })
+  tags.value.push('two')
+}`,
+      '<main><Grid :pokemon_list="roster" :tags="tags" title="Team"/><button @click="add">Add</button></main>'
+    )
+  )
+  await fs.writeFile(
+    path.join(dir, 'Grid.vue'),
+    sfc(
+      `import Rows from './Rows.vue'
+const props = defineProps(['pokemon_list', 'tags', 'title'])`,
+      `<section>
+  <p>{{ props.title }} {{ props.pokemon_list.length }} {{ props.tags.join('/') }}</p>
+  <Rows :items="props.pokemon_list"/>
+</section>`
+    )
+  )
+  await fs.writeFile(
+    path.join(dir, 'Rows.vue'),
+    sfc(
+      'const props = defineProps({ items: Array })',
+      '<div><p v-for="row in props.items" :key="row.id">{{ row.title }}</p></div>'
+    )
+  )
+  const ui = await preview(dir)
+  assert.deepEqual(ui.texts(), ['Team 1 one', 'Moon', 'Add'])
+  ui.click('Add')
+  assert.deepEqual(ui.texts(), ['Team 2 one/two', 'Sun', 'Star', 'Add'])
+})
+
+test('list props are read-only and prop declarations are checked at the component boundary', async (t) => {
+  const dir = await scratch(
+    t,
+    sfc(
+      `import Child from './Child.vue'
+const rows = reactive([{ id: 1 }])`,
+      '<Child :rows="rows"/>'
+    )
+  )
+  for (const [declaration, body, message] of [
+    ["['rows']", '<button @click="p.rows.pop()">Pop</button>', /writable list/],
+    ['{rows:Array}', '<button @click="p.rows[0].id++">Edit</button>', /Only refs/],
+    ["['rows']", '<div><button v-for="r in p.rows" @click="r.id++">Edit</button></div>', /Only refs/],
+    ['{rows:String}', '<div/>', /Expected string, got array/],
+    ["['rows','rows']", '<div/>', /Duplicate prop/],
+    ["['missing']", '<div/>', /Missing required prop/],
+    ['[]', '<div/>', /Unknown prop/],
+    ['[rows]', '<div/>', /literal prop names/]
+  ]) {
+    await fs.writeFile(path.join(dir, 'Child.vue'), sfc('const p = defineProps(' + declaration + ')', body))
+    assert.throws(() => compile(dir), message)
+  }
+})
+
 test('string assignment, scoping, local snapshots and short-circuit evaluation', async (t) => {
   const dir = await scratch(
     t,
