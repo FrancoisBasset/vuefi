@@ -55,6 +55,14 @@ static u8 path[34];
 static u8 device_desc[18] = {18, 1, 0, 2, 0, 0, 0, 8, 0x6d, 4, 0x62, 0xc0, 0, 0x31, 1, 2, 0, 1};
 static u8 config_desc[34] = {9, 2, 34,   0,    1, 1, 0, 0xa0, 0x31, 9, 4, 0, 0,    1, 3, 1, 2,
                              0, 9, 0x21, 0x10, 1, 0, 1, 0x22, 0x47, 0, 7, 5, 0x81, 3, 6, 0, 10};
+// HID report descriptor read from the 046d:c062. Eight buttons, packed
+// signed 12-bit X/Y, signed vertical wheel and a separate AC Pan byte.
+static u8 report_desc[] = {0x05, 0x01, 0x09, 0x02, 0xa1, 0x01, 0x09, 0x01, 0xa1, 0x00, 0x05, 0x09,
+                           0x19, 0x01, 0x29, 0x08, 0x15, 0x00, 0x25, 0x01, 0x95, 0x08, 0x75, 0x01,
+                           0x81, 0x02, 0x95, 0x00, 0x81, 0x03, 0x05, 0x01, 0x09, 0x30, 0x09, 0x31,
+                           0x16, 0x01, 0xf8, 0x26, 0xff, 0x07, 0x75, 0x0c, 0x95, 0x02, 0x81, 0x06,
+                           0x09, 0x38, 0x15, 0x81, 0x25, 0x7f, 0x75, 0x08, 0x95, 0x01, 0x81, 0x06,
+                           0x05, 0x0c, 0x0a, 0x38, 0x02, 0x95, 0x01, 0x81, 0x06, 0xc0, 0xc0};
 static u8 iface[9] = {9, 4, 0, 0, 1, 3, 1, 2};
 static Status descriptor(Usb *usb, u8 *out) {
     memcpy(out, device_desc, sizeof device_desc);
@@ -199,18 +207,32 @@ int translation_idle(void) {
     return 1;
 }
 static u32 elapsed_us;
-static int descriptors_pending;
-static void answer_descriptor(void) {
+static int controls_pending;
+static void answer_control(void) {
     MouseTrb *requests = mouse_page(M_CONTROL), *events = mouse_page(M_EVENT);
-    assert(mouse.control >= 3 && mouse.control < M_TRBS && mouse.event_cycle);
-    MouseTrb *setup = requests + mouse.control - 3;
-    int config = mouse_diag.stage == 26;
-    u32 size = config ? sizeof config_desc : sizeof device_desc;
-    u64 request = config ? 0x02000680 : 0x01000680;
-    assert(setup->address == (request | ((u64)size << 48)));
-    assert(setup[1].address == (u64)mouse_page(M_DATA) && setup[1].status == size);
-    memcpy(mouse_page(M_DATA), config ? config_desc : device_desc, size);
-    events[mouse.event] = (MouseTrb){(u64)(setup + 2), 1 << 24, (1 << 24) | (1 << 16) | (32 << 10) | 1};
+    assert(mouse.control >= 2 && mouse.control < M_TRBS && mouse.event_cycle);
+    MouseTrb *status = requests + mouse.control - 1;
+    if (status->control & (1 << 16)) {
+        assert(mouse_diag.stage == 29);
+        assert(status[-1].address == 0x0b21 || status[-1].address == 0x10b21); // SET_PROTOCOL
+    } else {
+        assert(mouse.control >= 3);
+        MouseTrb *setup = status - 2;
+        static const struct {
+            u32 stage, request, size;
+            const u8 *bytes;
+        } replies[] = {{25, 0x01000680, sizeof device_desc, device_desc},
+                       {26, 0x02000680, sizeof config_desc, config_desc},
+                       {29, 0x22000681, sizeof report_desc, report_desc}};
+        unsigned i = 0;
+        while (i < COUNT(replies) && mouse_diag.stage != replies[i].stage)
+            ++i;
+        assert(i < COUNT(replies));
+        assert(setup->address == (replies[i].request | ((u64)replies[i].size << 48)));
+        assert(setup[1].address == (u64)mouse_page(M_DATA) && setup[1].status == replies[i].size);
+        memcpy(mouse_page(M_DATA), replies[i].bytes, replies[i].size);
+    }
+    events[mouse.event] = (MouseTrb){(u64)status, 1 << 24, (1 << 24) | (1 << 16) | (32 << 10) | 1};
 }
 ULONG dd_ms(void) {
     return elapsed_us / 1000;
@@ -218,7 +240,7 @@ ULONG dd_ms(void) {
 void dd_iodelay(ULONG us) {
     assert(us && us <= 1000 && elapsed_us < 1100000);
     elapsed_us += us;
-    if (descriptors_pending) answer_descriptor();
+    if (controls_pending) answer_control();
     if (controller_regs) {
         if (controller_regs[16] == 2 && bus_master == 1)
             controller_regs[16] = 0; // reset completed
@@ -398,6 +420,49 @@ static void check_release(void) {
     mouse = (typeof(mouse)){0};
     memset(pages, 0, sizeof pages);
 }
+static void check_protocol(int report) {
+    assert(mouse_descriptors() && mouse.packet == 6);
+    MouseTrb *requests = mouse_page(M_CONTROL);
+    unsigned first = mouse.control;
+    assert(mouse_protocol() && mouse.control == first + 5);
+    assert(requests[first].address == (0x22000681 | ((u64)sizeof report_desc << 48)));
+    assert(requests[first + 3].address == (report ? 0x10b21 : 0x0b21));
+    assert(mouse.layout.bytes == (report ? 6 : 3));
+}
+static SessionMouse send_report(const u8 *bytes, unsigned size) {
+    MouseTrb *transfers = mouse_page(M_REPORT), *events = mouse_page(M_EVENT);
+    assert(size <= mouse.packet && transfers[mouse.report].address == (u64)mouse_page(M_DATA));
+    memcpy(mouse_page(M_DATA), bytes, size);
+    u32 status = size == mouse.packet ? 1 << 24 : (13 << 24) | (mouse.packet - size);
+    events[mouse.event] = (MouseTrb){(u64)(transfers + mouse.report), status,
+                                     M_SLOT | (M_DCI << 16) | (32 << 10) | mouse.event_cycle};
+    return mouse_poll();
+}
+static void check_wheel(void) {
+    mouse.report_cycle = 1;
+    mouse.sample.connected = 1;
+    mouse_queue();
+    const u8 motion[] = {3, 0xff, 0x3e, 0x12, 0xfd, 0x40};
+    SessionMouse s = send_report(motion, sizeof motion);
+    assert(s.connected && s.left && s.right && s.dx == -257 && s.dy == 291 && s.wheel == -3);
+    assert(mouse_diag.last == 0xfd3eff03);
+    s = mouse_poll();
+    assert(s.connected && s.left && s.right && !s.dx && !s.dy && !s.wheel);
+
+    // Keep the old wheel byte in DMA. A partial report cannot replay that
+    // wheel, move the cursor or release buttons. The next report still works.
+    const u8 partial[] = {0, 1, 0, 0};
+    s = send_report(partial, sizeof partial);
+    assert(s.connected && s.left && s.right && !s.dx && !s.dy && !s.wheel);
+    assert(mouse_diag.last == 0xfd3eff03);
+    const u8 wheel[] = {3, 0, 0, 0, 2, 0xfe};
+    s = send_report(wheel, sizeof wheel);
+    assert(s.connected && s.left && s.right && !s.dx && !s.dy && s.wheel == 2);
+    assert(mouse_diag.last == 0x02000003);
+    const u8 pan[] = {0, 0, 0, 0, 0, 1};
+    s = send_report(pan, sizeof pan);
+    assert(s.connected && !s.left && !s.right && !s.dx && !s.dy && !s.wheel);
+}
 static void check_reports(void) {
     static u32 registers[128];
     mouse_host.dma = (u64)pages;
@@ -408,7 +473,7 @@ static void check_reports(void) {
     // Both paths must verify the attached device again after the reset.
     // A different product or endpoint must fail before SET_CONFIGURATION.
     mouse.event_cycle = 1;
-    descriptors_pending = 1;
+    controls_pending = 1;
     assert(mouse_descriptors() && mouse.packet == 6);
     device_desc[10]++;
     assert(!mouse_descriptors() && mouse_diag.stage == 25);
@@ -416,14 +481,31 @@ static void check_reports(void) {
     config_desc[29] = 0x01;
     assert(!mouse_descriptors() && mouse_diag.stage == 26);
     config_desc[29] = 0x81;
-    descriptors_pending = 0;
-    mouse.event = 0;
-    memset(pages, 0, sizeof pages);
+    // An oversized report descriptor must never lead to a DMA read.
+    config_desc[26] = 3;
+    assert(mouse_descriptors());
+    unsigned first = mouse.control;
+    assert(mouse_protocol() && mouse.control == first + 2 && mouse.layout.bytes == 3);
+    config_desc[26] = 0;
     registers[mouse.port / 4] = 0x203 | (2 << 10); // low-speed
+    check_protocol(1);
+    controls_pending = 0;
+    check_wheel();
+
+    // A broken collection on a subsequent attachment selects Boot and
+    // discards the old report layout, even on the same six-byte endpoint.
+    report_desc[sizeof report_desc - 1] = 0xfe;
+    controls_pending = 1;
+    check_protocol(0);
+    controls_pending = 0;
+    report_desc[sizeof report_desc - 1] = 0xc0;
+    mouse.report = mouse.event = mouse_diag.reports = 0;
+    memset(pages, 0, sizeof pages);
     mouse.event_cycle = mouse.report_cycle = 1;
     mouse.sample.connected = 1;
     MouseTrb *transfers = mouse_page(M_REPORT), *events = mouse_page(M_EVENT);
     u8 *data = mouse_page(M_DATA);
+    data[4] = 0xfe; // stale DMA data outside a Boot packet
     mouse_queue();
     // Event and transfer rings wrap at different times due to the Link TRB.
     for (unsigned i = 0; i < 3 * M_TRBS; ++i) {
@@ -440,17 +522,17 @@ static void check_reports(void) {
         events[e] = (MouseTrb){(u64)(transfers + t), (13 << 24) | 3, // short packet, 3 of 6
                                (1 << 24) | (3 << 16) | (32 << 10) | (1 ^ ((i / M_TRBS) & 1))};
         SessionMouse sample = mouse_poll();
-        assert(sample.connected && sample.dx == -7 && sample.dy == 8 && sample.left == (int)(i & 1) &&
-               sample.right == (int)((i >> 1) & 1));
+        assert(sample.connected && sample.dx == -7 && sample.dy == 8 && !sample.wheel &&
+               sample.left == (int)(i & 1) && sample.right == (int)((i >> 1) & 1));
         assert(registers[(mouse.bell + 4) / 4] == 3);
         sample = mouse_poll();
-        assert(sample.connected && !sample.dx && !sample.dy && sample.left == (int)(i & 1));
+        assert(sample.connected && !sample.dx && !sample.dy && !sample.wheel && sample.left == (int)(i & 1));
     }
     assert(mouse_diag.reports == 768 && mouse_diag.last == 0x08f903);
     events[mouse.event] = (MouseTrb){(u64)(transfers + mouse.report), (13 << 24) | 4,
                                      (1 << 24) | (3 << 16) | (32 << 10) | mouse.event_cycle};
     SessionMouse invalid = mouse_poll();
-    assert(!invalid.connected && !invalid.left && !invalid.right);
+    assert(!invalid.connected && !invalid.left && !invalid.right && !invalid.wheel);
     assert(mouse_diag.stage == 41 && mouse_diag.reports == 768 && mouse_diag.last == 0x08f903);
 }
 int main(void) {
@@ -463,6 +545,6 @@ int main(void) {
     check_commands();
     check_release();
     check_reports();
-    puts("Acer xHCI PCI, boot mouse, memory and DMAR checks passed");
+    puts("Acer xHCI PCI, wheel, boot mouse, memory and DMAR checks passed");
     return 0;
 }

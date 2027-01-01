@@ -95,11 +95,12 @@ static int poll_app_mouse(SessionMouse mouse, int *changed) {
         wait_for_release = mouse.left || mouse.right;
         mouse.left = mouse.right = 0;
     }
-    Sample sample = {.x = mouse.dx, .y = mouse.dy, .left = mouse.left, .right = mouse.right};
+    Sample sample = {
+        .x = mouse.dx, .y = mouse.dy, .wheel = mouse.wheel, .left = mouse.left, .right = mouse.right};
     Cursor *c = &app_cursor;
     if (!update_cursor(c, &app_mouse, sample)) return 0;
     int state = c->context ? 3 : c->right ? 4 : c->pressed ? 1 : c->down ? 2 : 0;
-    *changed |= pointer_input(c->x, c->y, state, 0, 0, 0);
+    *changed |= pointer_input(c->x, c->y, state, c->wheel, 0, 0);
     return 1;
 }
 

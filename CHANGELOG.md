@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.97.2 · Molette USB sur Acer
+
+- Après la connexion Wi-Fi avec `acer9560`, la molette verticale de la [Logitech 046d:c062](docs/acer9560.md#souris-usb-dans-lapplication) fait défiler la page et les conteneurs sous le pointeur. Le composant peut aussi écouter `@wheel`.
+- Recréez la clé avec l’ISO complète issue de `vuefi build`. L’application et le pilote échangent désormais la valeur de la molette et doivent provenir de la même version.
+
 ## 0.97.1 · Libellé de connexion Wi-Fi
 
 - Les modes `visible` et `blocking` affichent « Connecting to Wi-Fi » à gauche de la roue pendant l’initialisation Wi-Fi. Le texte reste fixe pendant l’animation et disparaît avec la roue.

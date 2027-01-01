@@ -110,7 +110,7 @@ static int visible, mounted, control, waiting;
 static void enter_app(void) {
     mounted = visible = 1;
     link.mouse = mouse_poll();
-    link.mouse.dx = link.mouse.dy = 0;
+    link.mouse.dx = link.mouse.dy = link.mouse.wheel = 0;
     if (client.step(&link, SESSION_ENTER, (Key){0}, 0) == SESSION_STOP) control = EXIT_KEY;
 }
 #if VUEFI_DEV
@@ -147,11 +147,11 @@ static void app_step(void) {
 #endif
     SessionMouse prev = link.mouse;
     link.mouse = mouse_poll();
-    if (link.mouse.connected &&
-        (link.mouse.dx || link.mouse.dy || prev.left != link.mouse.left || prev.right != link.mouse.right))
+    if (link.mouse.connected && (link.mouse.dx || link.mouse.dy || link.mouse.wheel ||
+                                 prev.left != link.mouse.left || prev.right != link.mouse.right))
         station.activity = dd_ms();
 #if VUEFI_DEV
-    if (toggle) link.mouse.dx = link.mouse.dy = 0;
+    if (toggle) link.mouse.dx = link.mouse.dy = link.mouse.wheel = 0;
     if (link.mouse_info) mouse_view(toggle);
 #endif
     if (client.step(&link, SESSION_RUN, key, mods) == SESSION_STOP) control = EXIT_KEY;

@@ -30,11 +30,7 @@ static int usb_layout(Usb *usb, const u8 *iface, HidReport *layout) {
         u8 mode;
         if (usb_get(usb, (UsbRequest){0xa1, 3, 0, iface[2], 1}, &mode) && !mode) {
             // The firmware selected the fixed, three-byte HID boot protocol.
-            *layout = (HidReport){.x = {8, 8, -127, 127, 1},
-                                  .y = {16, 8, -127, 127, 1},
-                                  .left = {0, 1, 0, 1, 0},
-                                  .right = {1, 1, 0, 1, 0},
-                                  .bytes = 3};
+            *layout = hid_boot_mouse;
             return 1;
         }
     }
@@ -62,6 +58,20 @@ static int usb_mouse(Usb *usb, UsbMouse *mouse) {
         return usb_layout(usb, iface, &mouse->layout) && mouse->layout.bytes <= mouse->packet;
     }
     return 0;
+}
+static int hid_sample(const HidReport *r, const u8 *data, int length, Sample *s) {
+    data = hid_payload(r, data, length);
+    if (!data) return 0;
+    int x = hid_value(data, r->x), y = hid_value(data, r->y);
+    if (!r->x.relative) {
+        x = absolute_pixel(x < r->x.low ? 0 : (u32)x - (u32)r->x.low, (u32)r->x.high - (u32)r->x.low,
+                           sys.width);
+        y = absolute_pixel(y < r->y.low ? 0 : (u32)y - (u32)r->y.low, (u32)r->y.high - (u32)r->y.low,
+                           sys.height);
+    }
+    *s = (Sample){
+        x, y, hid_value(data, r->wheel), hid_value(data, r->left), !r->x.relative, hid_value(data, r->right)};
+    return 1;
 }
 static int usb_sample(Usb *usb, const UsbMouse *mouse, Sample *s) {
     u8 report[64];

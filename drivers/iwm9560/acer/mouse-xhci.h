@@ -1,8 +1,9 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-// One hot-pluggable boot mouse on any USB 2 root port of this controller.
+// One hot-pluggable HID mouse on any USB 2 root port of this controller.
 // xHCI 1.2 §§4–7. Poll interrupter 0 with CPU interrupts masked. No hubs,
 // disks or other peripherals. Only one TD in flight.
 #pragma once
+#include "hid.h"
 
 typedef struct {
     u64 address;
@@ -34,6 +35,7 @@ static struct {
     u32 report_cycle, event_cycle, command_cycle;
     u8 packet;
     int owned;
+    HidReport layout;
     SessionMouse sample;
 } mouse;
 
@@ -378,6 +380,23 @@ static int mouse_descriptors(void) {
     mouse.packet = d[31];
     return 1;
 }
+// Interface 0 is a boot mouse. Use its report protocol for the wheel:
+// the 046d:c062 packs two 12-bit axes before it, unlike QEMU's 8-bit axes.
+static int mouse_protocol(void) {
+    mouse_stage(29, L"Souris USB / protocole HID refusé");
+    u8 *d = mouse_page(M_DATA);
+    u16 bytes = d[25] | (d[26] << 8);
+    mouse.layout = hid_boot_mouse;
+    if (d[23] == 1 && d[24] == 0x22 && bytes && bytes <= 512) {
+        memset(d, 0, bytes);
+        if (!mouse_control(0x0681, 0x2200, bytes)) return 0;
+        HidReport r;
+        if (hid_layout(d, bytes, &r) && r.bytes >= 3 && r.bytes <= mouse.packet && r.right.size &&
+            r.x.relative && r.x.low < 0 && r.y.low < 0 && r.wheel.size && r.wheel.low < 0 && r.wheel.high > 0)
+            mouse.layout = r;
+    }
+    return mouse_control(0x0b21, !!mouse.layout.wheel.size, 0);
+}
 static void mouse_queue(void) {
     MouseTrb *ring = mouse_page(M_REPORT);
     if (mouse.report == M_TRBS - 2)
@@ -472,8 +491,7 @@ static int mouse_attach(void) {
     if (!mouse_command(12)) return 0; // Configure Endpoint
     mouse_stage(28, L"Souris USB / configuration USB refusée");
     if (!mouse_control(0x0900, 1, 0)) return 0;
-    mouse_stage(29, L"Souris USB / mode HID Boot refusé");
-    if (!mouse_control(0x0b21, 0, 0)) return 0;
+    if (!mouse_protocol()) return 0;
     if ((mouse_read(mouse.port) & 0x2021b) != 0x203) return 0;
     mouse_queue();
     mouse.reporting = 1;
@@ -486,7 +504,7 @@ static int mouse_attach(void) {
 static SessionMouse mouse_poll(void) {
     SessionMouse *s = &mouse.sample;
     if (!s->connected) return (SessionMouse){0};
-    s->dx = s->dy = 0;
+    s->dx = s->dy = s->wheel = 0;
     u32 left = 0;
     MouseTrb *ring = mouse_page(M_REPORT);
     u32 port = mouse_read(mouse.port), status = mouse_read(mouse.op + 4);
@@ -497,23 +515,30 @@ static SessionMouse mouse_poll(void) {
     }
     int event = mouse_event((u64)(ring + mouse.report), M_DCI, &left);
     if (!event) return *s;
-    if (event < 0 || left > mouse.packet - 3u) {
+    if (event < 0 || left > mouse.packet || (!mouse.layout.wheel.size && left > mouse.packet - 3u)) {
         mouse_diag.stage = 41;
 #if !IWM_HEADLESS
         mouse_status = L"Souris USB / rapport HID interrompu";
 #endif
         goto lost;
     }
-    // USB HID 1.11 Appendix B.2. Only the first three bytes are portable.
-    volatile u8 *report = mouse_page(M_DATA);
-    s->left = !!(report[0] & 1);
-    s->right = !!(report[0] & 2);
-    s->dx = (signed char)report[1];
-    s->dy = (signed char)report[2];
+    // Discard a short or unrelated report without reading stale DMA bytes
+    // or synthesizing a button release. Always rearm the endpoint.
+    const HidReport *r = &mouse.layout;
+    const u8 *report = mouse_page(M_DATA);
+    const u8 *data = hid_payload(r, report, mouse.packet - left);
+    if (data) {
+        s->left = hid_value(data, r->left);
+        s->right = hid_value(data, r->right);
+        s->dx = hid_value(data, r->x);
+        s->dy = hid_value(data, r->y);
+        s->wheel = hid_value(data, r->wheel);
 #if !IWM_HEADLESS
-    mouse_diag.reports++;
-    mouse_diag.last = (u32)report[0] | ((u32)report[1] << 8) | ((u32)report[2] << 16);
+        mouse_diag.reports++;
+        mouse_diag.last =
+            (u32)report[0] | ((u32)report[1] << 8) | ((u32)report[2] << 16) | ((u32)s->wheel << 24);
 #endif
+    }
     if (++mouse.report == M_TRBS - 1) {
         mouse.report = 0;
         mouse.report_cycle ^= 1;

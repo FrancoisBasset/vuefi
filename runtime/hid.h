@@ -13,6 +13,13 @@ typedef struct {
     int low, high;
 } HidGlobals;
 
+// USB HID 1.11 Appendix B.2. Only the first three bytes are portable.
+static const HidReport hid_boot_mouse = {.x = {8, 8, -127, 127, 1},
+                                         .y = {16, 8, -127, 127, 1},
+                                         .left = {0, 1, 0, 1, 0},
+                                         .right = {1, 1, 0, 1, 0},
+                                         .bytes = 3};
+
 static int hid_signed(u32 value, int bits) {
     u32 sign = 1u << (bits - 1);
     return (int)((value ^ sign) - sign);
@@ -133,17 +140,8 @@ static int hid_value(const u8 *data, HidField field) {
     }
     return field.low < 0 ? hid_signed(value, field.size) : (int)value;
 }
-static int hid_sample(const HidReport *r, const u8 *data, int length, Sample *s) {
+static const u8 *hid_payload(const HidReport *r, const u8 *data, int length) {
     if (!r->bytes || length < r->bytes) return 0;
     if (r->id && *data++ != r->id) return 0;
-    int x = hid_value(data, r->x), y = hid_value(data, r->y);
-    if (!r->x.relative) {
-        x = absolute_pixel(x < r->x.low ? 0 : (u32)x - (u32)r->x.low, (u32)r->x.high - (u32)r->x.low,
-                           sys.width);
-        y = absolute_pixel(y < r->y.low ? 0 : (u32)y - (u32)r->y.low, (u32)r->y.high - (u32)r->y.low,
-                           sys.height);
-    }
-    *s = (Sample){
-        x, y, hid_value(data, r->wheel), hid_value(data, r->left), !r->x.relative, hid_value(data, r->right)};
-    return 1;
+    return data;
 }

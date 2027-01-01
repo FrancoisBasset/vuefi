@@ -22,7 +22,7 @@ import { createISO } from '../src/media/iso.js'
 import { efiFiles } from './iso.js'
 
 const exec = promisify(execFile)
-test('PH317-52 · production and development Wi-Fi, HTTPS, PNG, keyboard and mouse', async (t) => {
+test('PH317-52 · production and development Wi-Fi, HTTPS, PNG, keyboard, mouse and wheel', async (t) => {
   const dir = await scratch(t)
   const rom = findOVMF()
   assert.ok(rom, 'Install OVMF or set VUEFI_OVMF and VUEFI_VARS')

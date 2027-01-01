@@ -11,14 +11,14 @@ static const Guid session_id = {0x7f4ec562, 0x9252, 0x462e, {0xa8, 0x0b, 0xdf, 0
 // A production parent must never enter a companion's development picker.
 // The production address callback also returns -1 for a failed connection.
 #if VUEFI_DEV
-enum { SESSION_ABI = 4 };
+enum { SESSION_ABI = 6 };
 #else
-enum { SESSION_ABI = 5 };
+enum { SESSION_ABI = 7 };
 #endif
 enum { SESSION_STOP = 5, SESSION_PAUSE, SESSION_RUN, SESSION_ENTER };
 // One sample per step. Buttons are levels, displacement is consumed once.
 typedef struct {
-    int connected, dx, dy, left, right;
+    int connected, dx, dy, left, right, wheel;
 } SessionMouse;
 typedef struct {
     volatile u32 *base;

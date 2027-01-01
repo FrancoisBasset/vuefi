@@ -154,6 +154,21 @@ def check_motion(name):
     cursor_at(name + "-moved", moved=True)
 
 
+def check_wheel(name):
+    # Track the top of the solid 64px PNG. A wheel-only report must scroll
+    # exactly once, even when no movement or button change wakes the app.
+    def sprite_top(frame):
+        return next((y for y in range(frame.height) if frame.getpixel((60, y)) == (18, 239, 183)), None)
+
+    start = sprite_top(shot(""))
+    assert start is not None and start >= 48, "Missing scroll marker"
+    for button, expected in (("wheel-down", start - 48), ("wheel-up", start)):
+        for down in (True, False):
+            qmp("input-send-event", events=[{"type": "btn", "data": {"button": button, "down": down}}])
+        frame = screen_wait(name + "-" + button, lambda f: sprite_top(f) == expected, delay=5, station=False)
+        assert sprite_top(frame) == expected, "Repeated wheel event"
+
+
 def hotplug_app():
     # No mouse during firmware enumeration. Watch the first automatic
     # attachment in F8, then switch ports from the running app itself.
@@ -251,6 +266,7 @@ def connected_app():
     vue_screen("https-png", (18, 239, 183))
     assert log.read_text() == "SAJI"
     cursor_at("mouse-center")
+    check_wheel("mouse")
     if mode == "app-prod":
         production_keys()
         assert log.read_text() == "SAJI"
@@ -295,6 +311,7 @@ def connected_app():
     plug_mouse(4)
     check_motion("mouse-port4")
     vue_screen("mouse-reconnected", (189, 99, 250))
+    check_wheel("mouse-port4")
     power_off()
 
 

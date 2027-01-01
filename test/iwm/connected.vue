@@ -87,6 +87,7 @@ async function submit() {
     <div v-else-if="phase === 'f2'" class="f2" />
     <div v-else-if="phase === 'f4'" class="f4" />
     <div v-else-if="phase === 'f8'" class="f8" />
+    <div v-if="phase === 'ready' || phase === 'clicked'" class="spacer" />
     <button class="target" @click="phase = 'clicked'" />
   </main>
 </template>
@@ -129,6 +130,9 @@ div {
 }
 .f8 {
   background: #882255;
+}
+.spacer {
+  height: 1200px;
 }
 .target {
   position: fixed;
