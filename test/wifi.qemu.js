@@ -56,6 +56,7 @@ test('OVMF · scripted Wi-Fi 2 and supplicant tokens, real events, boot-side pro
   await fs.writeFile(
     path.join(project, 'vuefi.config.json'),
     JSON.stringify({
+      networkSpinner: 'visible',
       network: {
         preferredInterface: 'wifi',
         dhcp: false,
@@ -85,6 +86,7 @@ test('OVMF · scripted Wi-Fi 2 and supplicant tokens, real events, boot-side pro
   }
   const first = await marker(null, 0x27da69, 'psk')
   assert.ok(first.rgb.includes(0xffdf88))
+  assert.ok(!first.rgb.includes(0x172531), 'no startup indicator after acquiring an address')
   await marker('r', 0x78d5a5, 'rescan')
   await marker('s', 0x25aaec, 'sae')
   await marker('o', 0xba8ff1, 'open')
@@ -132,6 +134,7 @@ test('OVMF · Wi-Fi 2 takes priority over the Intel fallback, rejected profiles 
   await fs.writeFile(
     path.join(project, 'vuefi.config.json'),
     JSON.stringify({
+      networkSpinner: 'blocking',
       network: {
         preferredInterface: 'wifi',
         driver: 'intel9560',
@@ -155,7 +158,8 @@ test('OVMF · Wi-Fi 2 takes priority over the Intel fallback, rejected profiles 
     media: 'folder',
     project
   })
-  await until((f) => f.rgb.includes(0xeeb384), 'association explicitly refused')
+  const refused = await until((f) => f.rgb.includes(0xeeb384), 'association explicitly refused')
+  assert.ok(!refused.rgb.includes(0x172531), 'no startup indicator after a rejected association')
   await keys('g')
   await capture('wifi-no-retry', await until((f) => f.rgb.includes(0xffbc09), 'blocked fetch'))
   await delay(6000)

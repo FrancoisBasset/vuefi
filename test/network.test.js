@@ -91,6 +91,38 @@ test('network · disabled, manual connect and callback delivery', async (t) => {
   assert.ok(result.data.includes(Buffer.from('Swedish Institute of Computer Science')))
   assert.equal(result.network, true)
 })
+test('network · networkSpinner is opt-in and selects a native mode for firmware and Acer apps', async (t) => {
+  const dir = await scratch(t, '<template><p>{{ uefi.network.status }}</p></template>')
+  const write = (value) => fs.writeFile(path.join(dir, 'vuefi.config.json'), JSON.stringify(value))
+  assert.match(compile(dir).body, /^#define NET_SPINNER 0$/m)
+  for (const [mode, networkSpinner] of ['off', 'visible', 'blocking'].entries()) {
+    const expected = new RegExp('^#define NET_SPINNER ' + mode + '$', 'm')
+    await write({ networkSpinner, network: { preferredInterface: 'wifi' } })
+    assert.match(compile(dir).body, expected)
+    await write({ networkSpinner, network: { driver: 'acer9560' } })
+    assert.match(compile(dir, { acerApp: true }).body, expected)
+  }
+  await write({ networkSpinner: 'blocking' })
+  await fs.writeFile(path.join(dir, 'App.vue'), '<template><p>Offline</p></template>')
+  const offline = compile(dir)
+  assert.equal(offline.network, false)
+  assert.doesNotMatch(offline.body, /#define NET_SPINNER/)
+})
+test('network · networkSpinner requires a valid top-level name even when checking offline apps', async (t) => {
+  const dir = await scratch(t, '<template><p>Offline</p></template>')
+  const write = (value) => fs.writeFile(path.join(dir, 'vuefi.config.json'), JSON.stringify(value))
+  for (const networkSpinner of ['private-value', '', 'BLOCKING', true, null, 2, {}, ['visible']]) {
+    await write({ networkSpinner })
+    assert.throws(
+      () => compile(dir, { check: true }),
+      (e) =>
+        /vuefi\.config\.json.*off.*visible.*blocking.*networkSpinner/.test(e.message) &&
+        !e.message.includes('private-value')
+    )
+  }
+  await write({ network: { networkSpinner: 'visible' } })
+  assert.throws(() => compile(dir), /networkSpinner.*root/)
+})
 test('network · config diagnostics never print input values', async (t) => {
   const dir = await scratch(t, page)
   const secret = 'do-not-echo-this-value'

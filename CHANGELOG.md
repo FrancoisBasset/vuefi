@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.97.0 · Indicateur de démarrage Wi-Fi
+
+- Le réglage [`networkSpinner`](docs/network.md#indicateur-de-connexion-wi-fi) de `vuefi.config.json` accepte `off` (par défaut), `visible` et `blocking`. La roue apparaît en bas à droite si la première connexion Wi-Fi automatique prend plus de 250 ms.
+- Le mode `blocking` suspend les interactions pendant cette initialisation. Les requêtes et le chargement des images continuent en arrière-plan et ne déclenchent jamais l’indicateur.
+
 ## 0.96.0 · Chargement progressif des images distantes
 
 - Les [galeries et tableaux](docs/remote.md#listes-et-défilement) peuvent afficher plus de quatre images distantes. VueFI charge les lignes visibles et réutilise les vignettes au défilement dans l’aperçu et en UEFI.

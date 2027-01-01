@@ -270,6 +270,9 @@ static void key_down(int key, int modifiers, int repeat, int timeout) {
 // Firmware consoles report keystrokes, not physical key releases. Renew a
 // short lease on each repeat. Preview drivers also provide explicit keyup.
 static void key_event(int key, int modifiers, int phase) {
+#if WIFI_SPINNER && NET_SPINNER == 2
+    if (wifi_starting()) return;
+#endif
     if ((key == 1 || key == 3 || key == 22 || key == 24) ||
         ((modifiers & MOD_CTRL) && key > 0 && key <= 26)) {
         key += 96;

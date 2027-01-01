@@ -2,11 +2,13 @@
 // exists only behind that simulated AP. Endpoints run on loopback.
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { existsSync } from 'node:fs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import https from 'node:https'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
+import { setTimeout as delay } from 'node:timers/promises'
 import { PNG } from 'pngjs'
 import { issue } from './https-fixture.js'
 import { listen } from './net-fixture.js'
@@ -35,6 +37,10 @@ test('PH317-52 · production and development Wi-Fi, HTTPS, PNG, keyboard and mou
       for await (const chunk of req) body.push(chunk)
       calls.push([name, req.method, req.url, Buffer.concat(body).toString()])
       if (req.url === '/sprite.png') {
+        // Keep the transfer pending until QMP samples the screen.
+        const pending = path.join(dir, 'sprite-pending')
+        await fs.writeFile(pending, 'received')
+        for (let i = 0; i < 100 && existsSync(pending); i++) await delay(50)
         return res.writeHead(200, { 'Content-Type': 'image/png' }).end(png)
       }
       if (req.url === '/hold') {
@@ -55,16 +61,7 @@ test('PH317-52 · production and development Wi-Fi, HTTPS, PNG, keyboard and mou
     .replace('https://unknown.invalid', await endpoint('unknown'))
   await fs.writeFile(path.join(dir, 'App.vue'), source)
   await fs.writeFile(path.join(dir, 'trust.pem'), certs.ca)
-  await fs.writeFile(
-    path.join(dir, 'vuefi.config.json'),
-    JSON.stringify({
-      network: {
-        ca: 'trust.pem'
-      }
-    })
-  )
   await fs.writeFile(path.join(dir, '.env'), 'WIFI_SSID=Aurora\nWIFI_PASSWORD=test-token!\n')
-  await setupWifi(dir, { driver: 'acer9560' })
   const env = { ...process.env, VUEFI_OVMF: rom.code, VUEFI_VARS: rom.vars || '', VUEFI_QEMU: executable }
   async function boot(medium, mode, image, markers = '') {
     t.diagnostic(medium + ' · ' + mode)
@@ -78,6 +75,11 @@ test('PH317-52 · production and development Wi-Fi, HTTPS, PNG, keyboard and mou
   const atlas = await stationAtlas()
   const media = path.join(dir, 'test-drive.iso')
   async function application(dev) {
+    await fs.writeFile(
+      path.join(dir, 'vuefi.config.json'),
+      JSON.stringify({ networkSpinner: dev ? 'visible' : 'blocking', network: { ca: 'trust.pem' } })
+    )
+    await setupWifi(dir, { driver: 'acer9560' })
     const result = await build(dir, { dev })
     assert.ok(result.acerApp && result.privateIso)
     const files = efiFiles(await fs.readFile(result.iso))

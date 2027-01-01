@@ -44,6 +44,8 @@ test('HTTP waits for the required address family without blocking other requests
   runNative(t, 'network-queue'))
 test('HTTP on Acer defers its timeout until Wi-Fi has an address and cancels stale work', (t) =>
   runNative(t, 'network-queue', ['-DNET_ACER_APP=1']))
+test('Wi-Fi startup ends on lease, failure or UI timeout and excludes retries and manual joins', (t) =>
+  runNative(t, 'wifi-startup'))
 test('HD Audio borrows only a free output and leaves inherited command rings alone', (t) =>
   runNative(t, 'hda'))
 

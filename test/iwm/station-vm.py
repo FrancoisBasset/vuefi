@@ -195,13 +195,41 @@ def click_target():
     vue_screen("clicked", (189, 99, 250))
 
 
+def spinner(frame):
+    corner = frame.crop((frame.width - 64, frame.height - 64, frame.width, frame.height))
+    if count(corner, (23, 37, 49)) > 40:
+        return corner.tobytes()
+
+
+def check_pending(name):
+    marker = Path(name)
+    end = time.monotonic() + 24
+    while not marker.exists():
+        if time.monotonic() > end:
+            shot(name + "-missing")
+            raise AssertionError(name + " did not reach the server")
+        time.sleep(0.1)
+    # Wait longer than the spinner delay while the HTTP response is held.
+    time.sleep(0.45)
+    assert not spinner(shot(name)), "Wi-Fi indicator appeared during a transfer"
+    marker.unlink()
+
+
 def connected_app():
-    # The background scan has not started yet. A key must reach Vue while
-    # the radio is still inhibited, even alongside a pending mounted fetch.
+    # The simulated radio stays inhibited for 2.2 s. Check that the spinner
+    # animates and that only the non-blocking mode accepts the keystroke.
+    first = spinner(screen_wait("wifi", spinner, delay=2, station=False))
     assert not log.read_text()
     keys("shift-9")
-    vue_screen("editing-offline", (32, 139, 202))
+    expected = (42, 153, 116) if mode == "app-prod" else (32, 139, 202)
+
+    def animated(frame):
+        current = spinner(frame)
+        return current and current != first and count(frame, expected) > 1024
+
+    screen_wait("editing-offline", animated, delay=2, station=False)
     assert not log.read_text()
+    check_pending("sprite-pending")
     vue_screen("https-png", (18, 239, 183))
     assert log.read_text() == "SAJI"
     cursor_at("mouse-center")
@@ -227,12 +255,7 @@ def connected_app():
     qmp("human-monitor-command", **{"command-line": "mouse_move 80 32"})
     cursor_at("mouse-target", moved=True)
     keys("backspace", "shift-1", "shift-5", "shift-0", "ret")
-    end = time.monotonic() + 15
-    while not Path("pending").exists():
-        if time.monotonic() > end:
-            shot("post-missing")
-            raise AssertionError("POST did not reach the server")
-        time.sleep(0.1)
+    check_pending("pending")
     keys("f4")
     log_wait("rescan", "ISL")
     keys("down", "ret")
@@ -286,6 +309,7 @@ def session():
         # A missing profile or unavailable radio must produce a catchable
         # network error and leave the application in control of the display.
         vue_screen("offline", (132, 81, 44))
+        assert not spinner(shot("")), "Wi-Fi failure left the indicator visible"
         # An uncaught fetch failure must release the request and leave the
         # application's keyboard handlers usable without a fault screen.
         keys("f1")

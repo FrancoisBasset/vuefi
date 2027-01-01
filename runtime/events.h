@@ -1,4 +1,8 @@
 #pragma once
+#if NET_SPINNER && !defined(PREVIEW) && (NET_WIFI || NET_ACER_APP)
+#define WIFI_SPINNER 1
+#include "net/spinner.h"
+#endif
 static int pointer_x = -1, pointer_y = -1;
 static int keyboard_mode, forced_blur;
 static int down_button;
@@ -892,6 +896,9 @@ static void redraw(void) {
     if (!fault) schedule_pictures();
 #endif
     paint();
+#if WIFI_SPINNER
+    draw_spinner(spinner_frame(), 1);
+#endif
 }
 static void start_app(void) {
 #if USE_NETWORK
@@ -931,6 +938,18 @@ static int animate(int ms) {
 #endif
 #if BITMAP_COUNT
     changed |= picture_step(ms);
+#endif
+#if WIFI_SPINNER
+    // Let the usual paint restore the application on dismissal. Between
+    // frames, animate only the badge without re-running the component tree.
+    int phase = spinner_frame();
+    if (!changed && !fault && phase != spinner_phase) {
+        if (phase >= 0 && spinner_phase >= 0) {
+            draw_spinner(phase, 0);
+            return 1;
+        }
+        changed = 1;
+    }
 #endif
     if (changed || fault) redraw();
     return changed || fault;

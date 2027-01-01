@@ -277,6 +277,15 @@ static int pointer_event(int x, int y, int pressed, int wheel) {
 }
 
 static int pointer_input(int x, int y, int state, int wheel, int touch, int modifiers) {
+#if WIFI_SPINNER && NET_SPINNER == 2
+    // Continue draining the device. A press that began while blocked must
+    // not turn into a drag or a click when the address arrives.
+    static int held;
+    if (wifi_starting() || held) {
+        held = state >= 1 && state <= 4;
+        return 0;
+    }
+#endif
     ev.touch = touch;
     ev.modifiers = modifiers & 15;
     horizontal_wheel = modifiers & 16;

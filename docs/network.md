@@ -151,6 +151,7 @@ Le compilateur active le module réseau à la demande. Un composant qui utilise 
 
 ```json
 {
+  "networkSpinner": "off",
   "network": {
     "enabled": true,
     "autoConnect": true,
@@ -180,6 +181,20 @@ Le compilateur active le module réseau à la demande. Un composant qui utilise 
   }
 }
 ```
+
+### Indicateur de connexion Wi-Fi
+
+Pour afficher une roue animée en bas à droite pendant la première connexion automatique au Wi-Fi, ajoutez `"networkSpinner": "visible"` à la racine de `vuefi.config.json`, au même niveau que `network`, puis recompilez. La commande `vuefi wifi` conserve ce réglage.
+
+| Valeur | Effet au démarrage |
+| --- | --- |
+| `"off"` (par défaut) | L’application reste utilisable sans indicateur. |
+| `"visible"` | L’indicateur apparaît après 250 ms si la connexion est toujours en cours. L’application reste utilisable. |
+| `"blocking"` | VueFI bloque les interactions avec l’application dès le début de la connexion, y compris pendant les 250 ms précédant l’affichage de l’indicateur. |
+
+L’application s’affiche immédiatement dans les trois modes. L’indicateur disparaît et les interactions reprennent dès que la connexion réussit, échoue ou atteint le délai `network.timeout`. Sur `acer9560`, ce délai limite l’attente dans l’interface. La station Wi-Fi conserve ses propres délais.
+
+Les appels à `fetch()`, le chargement des images, les connexions manuelles et les reconnexions ne déclenchent jamais cet indicateur. Les transferts continuent en arrière-plan, même en mode `"blocking"`. L’aperçu `vuefi dev`, Ethernet et le partage USB n’affichent aucun indicateur Wi-Fi.
 
 ## Réactivité
 

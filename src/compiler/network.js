@@ -4,6 +4,9 @@ import path from 'node:path'
 import { isIP } from 'node:net'
 import { bool, num, str, expr, expect } from './expressions.js'
 
+// Indices are the numeric NET_SPINNER modes used by the native runtime.
+const spinnerModes = ['off', 'visible', 'blocking']
+
 function configError(note) {
   // Never include file content in an error. It may contain a private SSID or key.
   throw new Error('vuefi.config.json · ' + note)
@@ -30,12 +33,16 @@ export function readConfig(root) {
   } catch {
     configError('Check the JSON syntax.')
   }
-  record(config, ['network'], 'the project')
+  record(config, ['network', 'networkSpinner'], 'the project')
+  if ('networkSpinner' in config && !spinnerModes.includes(config.networkSpinner))
+    configError('Choose "off", "visible" or "blocking" for networkSpinner.')
   return { file, config }
 }
 
 export function validateNetwork(config) {
   const n = config?.network === undefined ? {} : config.network
+  if (n && Object.hasOwn(n, 'networkSpinner'))
+    configError('Place networkSpinner at the root of the project, alongside network.')
   record(
     n,
     [
@@ -166,6 +173,7 @@ export function networkConfig(build, { config, file }) {
   // Only booleans, integers and validated address literals reach native code.
   const flags = {
     ENABLED: n.enabled !== false,
+    SPINNER: spinnerModes.indexOf(config?.networkSpinner ?? 'off'),
     AUTO: n.autoConnect !== false,
     RETRY: n.autoReconnect !== false,
     TIMEOUT: n.timeout ?? 30000,

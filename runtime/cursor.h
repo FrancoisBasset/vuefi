@@ -77,6 +77,15 @@ static Status present(const Cursor *c, int full) {
     static Region old;
     static u32 saved[MAX_SIDE * MAX_SIDE];
     Region previous = old;
+#if WIFI_SPINNER
+    if (spinner_damage.w) {
+        Status status = blit_region(spinner_damage);
+        spinner_damage = (Region){0};
+        if (status || (!c->visible && !old.w)) return status;
+        // Composite the pointer above the updated badge, even if it did not move.
+        full = 0;
+    }
+#endif
     if (!c->visible) {
         old = (Region){0};
         return present_frame(previous);

@@ -160,6 +160,18 @@ static void network_init(void) {
 #endif
     if (NET_AUTO) network_connect();
 }
+#if NET_SPINNER
+// Only the first automatic connection owns the startup indicator. Keep it
+// through DHCP, and bound the UI wait even when a station has its own timers.
+static int wifi_starting(void) {
+#if !defined(PREVIEW) && (NET_WIFI || NET_ACER_APP)
+    return NET_AUTO && net.attempts == 1 && net.connecting && net.elapsed < NET_TIMEOUT &&
+           equal(net.interface_name, L"wifi");
+#else
+    return 0;
+#endif
+}
+#endif
 static int network_update(int ms) {
     if (!net.enabled) return 0;
     net.now += (u32)ms;

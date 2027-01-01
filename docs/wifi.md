@@ -51,6 +51,8 @@ Lors de la première configuration, `vuefi wifi` complète `network.driver`. Sou
 
 Pour redétecter la carte, utilisez `vuefi wifi --network auto`. Pour compiler sur un autre ordinateur, vous pouvez sélectionner une fois `vuefi wifi --network acer9560`, `--network intel9560` ou `--network firmware`. Les valeurs du profil restent locales.
 
+Pour signaler la première connexion automatique au démarrage, réglez [`networkSpinner`](network.md#indicateur-de-connexion-wi-fi) sur `"visible"` ou `"blocking"` à la racine de `vuefi.config.json`. Le mode par défaut est `"off"`.
+
 ### Image de démarrage
 
 Le nom du fichier reprend celui du projet. Remplacez `<projet>` par ce nom.

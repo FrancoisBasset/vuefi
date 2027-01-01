@@ -1,8 +1,47 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { setImmediate } from 'node:timers/promises'
+import fs from 'node:fs/promises'
+import path from 'node:path'
 import { closeRequests, pollRequests, setNetworkProfile } from '../src/dev/network.js'
-import { example, preview } from './support.js'
+import { example, preview, scratch } from './support.js'
+
+test('a pending preview fetch never activates the blocking Wi-Fi spinner', async (t) => {
+  const dir = await scratch(
+    t,
+    `<script setup>
+      const count = ref(0)
+      onMounted(async () => { await fetch('https://images.test/slow') })
+    </script><template><button id="go" @click="count++">{{count}}</button></template>`
+  )
+  await fs.writeFile(
+    path.join(dir, 'vuefi.config.json'),
+    JSON.stringify({ networkSpinner: 'blocking', network: { driver: 'acer9560' } })
+  )
+  let release
+  const pending = new Promise((resolve) => {
+    release = resolve
+  })
+  const request = t.mock.method(globalThis, 'fetch', () => pending)
+  const ui = await preview(dir, 800, 600)
+  t.after(() => {
+    closeRequests(ui.app)
+    ui.app.unmount()
+  })
+  for (let i = 0; i < 20; ++i) {
+    ui.app.advance(25)
+    pollRequests(ui.app)
+    await setImmediate()
+  }
+  assert.equal(request.mock.callCount(), 1)
+  assert.equal(ui.app.network_stat(1), 1)
+  assert.ok(!ui.rgb.includes(0x172531))
+  ui.tap('go')
+  assert.equal(ui.id('go').text, '1')
+  release(new Response('ok'))
+  await setImmediate()
+  assert.equal(ui.fault(), '')
+})
 
 async function dashboard(t) {
   const ui = await preview(example('connected-dashboard'), 800, 600)

@@ -99,7 +99,8 @@ test('Wi-Fi · one command creates an editable profile and keeps existing data o
     ca: 'cert.pem',
     wifi: { ssid: '${HOME_SSID}', password: '${WIFI_KEY}', hidden: true, security: 'wpa3' }
   }
-  await fs.writeFile(path.join(dir, 'vuefi.config.json'), JSON.stringify({ network }))
+  const configured = { networkSpinner: 'blocking', network }
+  await fs.writeFile(path.join(dir, 'vuefi.config.json'), JSON.stringify(configured))
   await fs.writeFile(path.join(dir, '.env'), original)
   await fs.writeFile(path.join(dir, '.gitignore'), '# My files\r\ncache/\r\n.env')
   const { stdout, stderr } = await cli(dir, 'wifi')
@@ -108,7 +109,7 @@ test('Wi-Fi · one command creates an editable profile and keeps existing data o
   assert.equal(await read('.env'), original + "\r\nWIFI_KEY=''\r\n")
   network.wifi.embedInIso = true
   network.driver = 'firmware'
-  assert.deepEqual(JSON.parse(await read('vuefi.config.json')), { network })
+  assert.deepEqual(JSON.parse(await read('vuefi.config.json')), configured)
   const before = await Promise.all(['.env', 'vuefi.config.json', '.gitignore'].map(read))
   assert.ok(before[2].startsWith('# My files\r\ncache/\r\n.env\r\n'))
   await cli(dir, 'wifi')

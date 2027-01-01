@@ -93,10 +93,11 @@ export async function setupWifi(root, { driver, host = '/' } = {}) {
   }
   network.driver = driver
   if (driver === 'intel9560') network.preferredInterface = 'wifi'
-  validateNetwork({ network })
-  const changed = JSON.stringify({ network }) !== original
+  config.network = network
+  validateNetwork(config)
+  const changed = JSON.stringify(config) !== original
   const configMode = file ? (await fs.lstat(file)).mode & 0o777 : 0o644
-  const json = JSON.stringify({ network }, null, 2) + '\n'
+  const json = JSON.stringify(config, null, 2) + '\n'
   if (Buffer.byteLength(json) > 32768) throw new Error('Keep vuefi.config.json under 32 KiB.')
 
   // Validate all three files before touching any. Keep existing comments, quoting and secrets byte for byte.
