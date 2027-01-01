@@ -33,7 +33,9 @@ export function readConfig(root) {
   } catch {
     configError('Check the JSON syntax.')
   }
-  record(config, ['network', 'networkSpinner'], 'the project')
+  record(config, ['network', 'networkSpinner', 'tailwind'], 'the project')
+  if ('tailwind' in config && typeof config.tailwind !== 'boolean')
+    configError('Set tailwind to true or false. It is enabled by default.')
   if ('networkSpinner' in config && !spinnerModes.includes(config.networkSpinner))
     configError('Choose "off", "visible" or "blocking" for networkSpinner.')
   return { file, config }

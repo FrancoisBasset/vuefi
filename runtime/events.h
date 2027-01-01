@@ -211,7 +211,7 @@ static int hit_test(void) {
     }
     return -1;
 }
-enum { ARROW, HAND, I_BEAM, CROSSHAIR, MOVE, GRAB, GRABBING, RESIZE_H, RESIZE_V, NO_CURSOR };
+enum { ARROW, HAND, I_BEAM, CROSSHAIR, MOVE, GRAB, GRABBING, RESIZE_H, RESIZE_V, NO_CURSOR, NOT_ALLOWED };
 #if USE_CURSOR_IMAGES
 static Style *cursor_style(void) {
     int id = pointed();

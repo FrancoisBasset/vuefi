@@ -5,7 +5,7 @@ The resulting glyph data is distributed under the SIL Open Font License 1.1.
 Each VueFI application includes the VueFI and font license texts in its read-only
 `.vuefi` section. Read them with `strings BOOTX64.EFI` or any PE section viewer.
 
-The host uses Vue's template parser, Babel's JavaScript parser, PostCSS,
+The host uses Vue's template parser, Babel's JavaScript parser, PostCSS, Tailwind CSS,
 opentype.js, pngjs and a Zig toolchain distributed by zigc. These packages
 run on the development machine. Their respective licenses are supplied
 in the installed packages. VueFI is an independent project.

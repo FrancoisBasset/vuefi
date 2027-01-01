@@ -21,6 +21,13 @@ static u32 image_pixel(const Image *im, Fit fit, int x, int y) {
     return ((u32)p[3] << 24) | (p[0] << 16) | (p[1] << 8) | p[2];
 }
 #if USE_SURFACES
+#if USE_BG_REPEAT
+static int tile_at(int pixel, int start, int span) {
+    if (span <= 0) return pixel;
+    int offset = (pixel - start) % span;
+    return start + (offset < 0 ? offset + span : offset);
+}
+#endif
 static int surface_root(int n) {
     if (n <= 0) return 0;
     int x = 1;
@@ -36,7 +43,21 @@ static int surface_root(int n) {
 // Positions are in hundredths of a percent, including repeated hard stops.
 static u32 gradient_at(const Gradient *g, int x, int y, int w, int h) {
     int pos;
-    if (g->radial) {
+#if USE_CONIC
+    if (g->radial == 2) {
+        // Clockwise from twelve o'clock. Approximate atan on a single
+        // octant in integer turns, then reflect across the two axes.
+        int u = 2 * x + 1 - w, v = h - 2 * y - 1;
+        int a = u < 0 ? -u : u, b = v < 0 ? -v : v;
+        int q = (min_i(a, b) * 1000) / max_i(1, max_i(a, b));
+        pos = q * (1250 + 435 * (1000 - q) / 1000) / 1000;
+        if (a > b) pos = 2500 - pos;
+        if (v < 0) pos = 5000 - pos;
+        if (u < 0) pos = 10000 - pos;
+        pos = (pos - g->dx + 10000) % 10000;
+    } else
+#endif
+        if (g->radial) {
         int dx = (int)((long long)x * 14142 / w) - 7071, dy = (int)((long long)y * 14142 / h) - 7071;
         pos = surface_root(dx * dx + dy * dy);
     } else {
@@ -65,20 +86,39 @@ static u32 gradient_at(const Gradient *g, int x, int y, int w, int h) {
 }
 // Analytic distance falloff keeps shadow memory independent of the window
 // size and avoids allocating a second framebuffer for a blur.
-static void draw_shadow(Node *n, int y) {
+static int shadow_coverage(Style *s, int i, int j, int w, int h, int spread, int blur) {
+    if (w < 1 || h < 1) return 0;
+    int r = corner(s, i, j, w, h, -spread);
+    if (!blur) return i < 0 || j < 0 || i >= w || j >= h ? 0 : coverage(i, j, w, h, r);
+    int dx = r - min_i(i, w - 1 - i), dy = r - min_i(j, h - 1 - j);
+    int distance = (dx > 0 && dy > 0 ? surface_root(dx * dx + dy * dy) : max_i(dx, dy)) - r;
+    return clamp(128 - distance * 128 / blur, 0, 255);
+}
+// Cut the original silhouette out of every outer layer. In particular a
+// ring around a transparent button must never flood its interior.
+static void draw_shadow(Node *n, int y, int inset) {
     Style *s = &n->s;
-    int w = n->w + s->spread * 2, h = n->h + s->spread * 2;
-    if (w < 1 || h < 1 || !(s->shadow >> 24)) return;
-    int x = n->x + s->shadow_x - s->spread;
-    y += s->shadow_y - s->spread;
-    int blur = s->blur;
-    for (int j = max_i(clip.top - y, -blur); j < min_i(clip.bottom - y, h + blur); j++) {
-        for (int i = max_i(clip.left - x, -blur); i < min_i(clip.right - x, w + blur); i++) {
-            int r = corner(s, i, j, w, h, -s->spread);
-            int dx = r - min_i(i, w - 1 - i), dy = r - min_i(j, h - 1 - j);
-            int distance = (dx > 0 && dy > 0 ? surface_root(dx * dx + dy * dy) : max_i(dx, dy)) - r;
-            int a = !blur ? (distance <= 0 ? 255 : 0) : clamp(128 - distance * 128 / blur, 0, 255);
-            if (a) dot(x + i, y + j, s->shadow & 0xffffff, a * (s->shadow >> 24) / 255);
+    const ShadowList *list = s->shadow;
+    for (int k = 0; k < list->count; k++) {
+        const Shadow *p = list->items + k;
+        if (p->inset != inset) continue;
+        u32 ink = shadow_ink(s, p);
+        int spread = shadow_px(s, p->spread, 128) * (inset ? -1 : 1);
+        int w = n->w + spread * 2, h = n->h + spread * 2;
+        int dx = shadow_px(s, p->x, 512) - spread, dy = shadow_px(s, p->y, 512) - spread;
+        int blur = shadow_px(s, p->blur, 128);
+        int left = max_i(clip.left - n->x, inset ? 0 : dx - blur);
+        int right = min_i(clip.right - n->x, inset ? n->w : dx + w + blur);
+        int top = max_i(clip.top - y, inset ? 0 : dy - blur);
+        int bottom = min_i(clip.bottom - y, inset ? n->h : dy + h + blur);
+        for (int j = top; j < bottom; ++j) {
+            for (int i = left; i < right; ++i) {
+                int inside = shadow_coverage(s, i, j, n->w, n->h, 0, 0);
+                if (inside == (inset ? 0 : 255)) continue;
+                int a = shadow_coverage(s, i - dx, j - dy, w, h, spread, blur);
+                a = inset ? min_i(inside, 255 - a) : min_i(255 - inside, a);
+                if (a) dot(n->x + i, y + j, ink & 0xffffff, a * (ink >> 24) / 255);
+            }
         }
     }
 }
@@ -102,7 +142,7 @@ static void draw_surface(Node *n, int y, u32 bg) {
 #endif
     int border = joint ? 0 : s->border;
 #if USE_SURFACES
-    if (s->shadow) draw_shadow(n, y);
+    if (s->shadow) draw_shadow(n, y, 0);
     int custom = s->gradient || s->wallpaper || s->radius_tl >= 0 || s->radius_br >= 0 || s->radius_bl >= 0 ||
                  s->radius_tr >= 0;
 #else
@@ -117,9 +157,12 @@ static void draw_surface(Node *n, int y, u32 bg) {
 #endif
     if (!custom && s->bg_alpha == 255 && s->stroke_alpha == 255) {
         rect(x, y, w, h, s->radius, bg, border, s->stroke);
+#if USE_SURFACES
+        if (s->shadow && s->shadow->inset) draw_shadow(n, y, 1);
+#endif
         return;
     }
-    if (!custom && bg == TRANSPARENT && !border) return;
+    if (!custom && bg == TRANSPARENT && !border && !s->shadow) return;
 #if USE_SURFACES
     Fit fit = {0};
     if (s->wallpaper) fit = fit_image(s, 1, w, h, s->wallpaper->width, s->wallpaper->height);
@@ -132,7 +175,12 @@ static void draw_surface(Node *n, int y, u32 bg) {
             if (bg != TRANSPARENT) dot(x + i, y + j, bg, a * s->bg_alpha / 255);
 #if USE_SURFACES
             if (s->wallpaper || s->gradient) {
-                u32 ink = s->wallpaper ? image_pixel(s->wallpaper, fit, i, j)
+                int u = i, v = j;
+#if USE_BG_REPEAT
+                if (s->bg_repeat & 1) u = tile_at(i, fit.x, fit.w);
+                if (s->bg_repeat & 2) v = tile_at(j, fit.y, fit.h);
+#endif
+                u32 ink = s->wallpaper ? image_pixel(s->wallpaper, fit, u, v)
                                        : gradient_at(s->gradient, i, j, w, h);
                 dot(x + i, y + j, ink & 0xffffff, a * (ink >> 24) / 255);
             }
@@ -152,4 +200,7 @@ static void draw_surface(Node *n, int y, u32 bg) {
             }
         }
     }
+#if USE_SURFACES
+    if (s->shadow && s->shadow->inset) draw_shadow(n, y, 1);
+#endif
 }

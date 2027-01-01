@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.98.0 · Tailwind CSS par défaut
+
+- Utilisez les classes de [Tailwind CSS 4](docs/tailwind.md) dans les composants VueFI. Le compilateur officiel s’exécute sur la machine de développement. Les styles deviennent des données et des opérations natives pour l’aperçu et le firmware.
+- Personnalisez le thème, appliquez des utilitaires dans vos règles CSS et faites varier les classes selon l’état, la largeur d’écran et les interactions. Les projets existants conservent leurs styles locaux et peuvent définir `"tailwind": false`.
+- Essayez `vuefi new tableau -t tailwind` ou l’un des six autres modèles de la catégorie Tailwind CSS. La collection complète les regroupe sur la page F8.
+- Le moteur de rendu gère aussi les anneaux, les ombres superposées, les dégradés coniques, le flou d’arrière-plan et les courbes de transition personnalisées.
+
 ## 0.97.2 · Molette USB sur Acer
 
 - Après la connexion Wi-Fi avec `acer9560`, la molette verticale de la [Logitech 046d:c062](docs/acer9560.md#souris-usb-dans-lapplication) fait défiler la page et les conteneurs sous le pointeur. Le composant peut aussi écouter `@wheel`.

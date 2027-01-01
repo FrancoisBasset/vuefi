@@ -65,8 +65,38 @@ static int style_sum(int percent, long long lengths) {
     int px = clamp((int)relative, -8192, 8192);
     return percent ? -100000 - (percent + 50000) * 16385 - px - 8192 : style_length(px);
 }
+#if USE_CURRENT_COLOR
+#define CURRENT_COLOR 0x1000001u
+static void resolve_current_color(Node *n) {
+    Style *s = &n->s;
+    if (s->color == CURRENT_COLOR) {
+        s->color = n->parent >= 0 ? nodes[n->parent].s.color : 0;
+        s->color_alpha = n->parent >= 0 ? nodes[n->parent].s.color_alpha : 255;
+    }
+    if (s->bg == CURRENT_COLOR) {
+        s->bg = s->color;
+        s->bg_alpha = s->color_alpha;
+    }
+    if (s->stroke == CURRENT_COLOR) {
+        s->stroke = s->color;
+        s->stroke_alpha = s->color_alpha;
+    }
+    if (s->outline_color == CURRENT_COLOR) s->outline_color = s->color;
+#if USE_EDGES
+    if (s->detailed)
+        for (int i = 0; i < 4; i++)
+            if (s->edge[i].stroke == CURRENT_COLOR) {
+                s->edge[i].stroke = s->color;
+                s->edge[i].stroke_alpha = s->color_alpha;
+            }
+#endif
+}
+#endif
 static void finish_style(Node *n) {
     Style *s = &n->s;
+#if USE_CURRENT_COLOR
+    resolve_current_color(n);
+#endif
     if (s->layout == LAY_NONE) n->hidden = 1;
     if (flex_layout(s->layout) && !s->oriented) s->row = 1;
     if (s->content_align < 0) s->content_align = flex_layout(s->layout) ? STRETCH : START;

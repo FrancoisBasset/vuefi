@@ -5,6 +5,7 @@ import { gridDeclaration } from './grid.js'
 import { motionDeclaration } from './motion.js'
 import { dimensionExpression } from './lengths.js'
 import { parseColor } from './colors.js'
+import { shadows } from './shadows.js'
 
 // A parsed declaration contains numeric fields and safe asset descriptions.
 // Neither CSS property names nor unvalidated values become C identifiers.
@@ -24,10 +25,11 @@ function parts(raw, separator) {
   return values
 }
 function gradient(value, fail) {
-  const match = /^(linear|radial)-gradient\((.*)\)$/s.exec(value)
-  if (!match) fail('Expected linear-gradient() or radial-gradient().')
+  const match = /^(linear|radial|conic)-gradient\((.*)\)$/s.exec(value)
+  if (!match) fail('Expected linear-gradient(), radial-gradient() or conic-gradient().')
   const entries = parts(match[2], /,/),
-    radial = match[1] === 'radial'
+    radial = match[1] === 'radial',
+    conic = match[1] === 'conic'
   const directions = {
     'to top': 0,
     'to right': 90,
@@ -39,7 +41,14 @@ function gradient(value, fail) {
     'to top left': 315
   }
   let degrees = 180
-  if (radial) {
+  if (conic) {
+    degrees = 0
+    const start = /^from (-?[\d.]+)deg(?: at center)?$/.exec(entries[0])
+    if (start && Number.isFinite(Number(start[1]))) {
+      degrees = Number(start[1]) % 360
+      entries.shift()
+    } else if (entries[0] === 'at center') entries.shift()
+  } else if (radial) {
     if (['circle', 'ellipse', 'circle at center', 'ellipse at center'].includes(entries[0])) entries.shift()
   } else if (Object.hasOwn(directions, entries[0])) degrees = directions[entries.shift()]
   else if (/^-?\d{1,5}(?:\.\d+)?deg$/.test(entries[0])) degrees = parseFloat(entries.shift())
@@ -63,8 +72,8 @@ function gradient(value, fail) {
   const angle = (degrees * Math.PI) / 180
   return {
     type: 'gradient',
-    radial: Number(radial),
-    dx: Math.round(Math.sin(angle) * 1024),
+    radial: conic ? 2 : Number(radial),
+    dx: conic ? Math.round((degrees / 360) * 10000) : Math.round(Math.sin(angle) * 1024),
     dy: Math.round(-Math.cos(angle) * 1024),
     stops
   }
@@ -103,12 +112,15 @@ export function declaration(prop, raw, fail) {
     return values[value]
   }
   function color(field, rawValue = value) {
+    if (rawValue === 'currentcolor') return { [field]: 'CURRENT_COLOR', [field + '_alpha']: 255 }
     const rgba = parseColor(rawValue, fail),
       alpha = rgba >>> 24
     return { [field]: field === 'bg' && !alpha ? 0x1000000 : rgba & 0xffffff, [field + '_alpha']: alpha }
   }
   function dim(text, allowAuto) {
     if (allowAuto && text === 'auto') return 0
+    const characters = /^(\d+(?:\.\d+)?|\.\d+)ch$/.exec(text)
+    if (characters) return { type: 'ch', scale: Math.round(number(characters[1], 0, 8192) * 1000) }
     if (text === 'min-content') return 'DIM_MIN_CONTENT'
     if (text === 'max-content') return 'DIM_MAX_CONTENT'
     if (text === 'fit-content') return 'DIM_FIT_CONTENT'
@@ -182,6 +194,7 @@ export function declaration(prop, raw, fail) {
       return { accent_color: rgb & 0xffffff }
     }
     case 'outline-color': {
+      if (value === 'currentcolor') return { outline_color: 'CURRENT_COLOR' }
       if (value === 'transparent') return { outline_width: 0 }
       const rgb = parseColor(value, fail)
       if (rgb >>> 24 !== 255) invalid('an opaque color')
@@ -194,6 +207,10 @@ export function declaration(prop, raw, fail) {
       if (style !== 'solid' || rest.length) invalid('1px solid #123456')
       return { [field]: px(width, 32), ...(ink ? declaration(prop + '-color', ink, fail) : {}) }
     }
+    case 'outline-offset':
+      return { outline_offset: px(value, 64, -64) }
+    case 'outline-style':
+      return { outline_style: oneOf({ none: -1, hidden: -1, solid: 1, dashed: 2, dotted: 3, double: 4 }) }
     case 'outline-width':
       return { outline_width: px(value, 16) }
     case 'border-radius': {
@@ -253,24 +270,12 @@ export function declaration(prop, raw, fail) {
         })
       }
     case 'box-shadow':
-    case 'text-shadow': {
-      const key = prop === 'text-shadow' ? 'text_shadow' : 'shadow'
-      if (value === 'none') return { [key]: 0 }
-      const values = parts(value, /\s/)
-      if (values.length < 3 || values.length > 5 || (key === 'text_shadow' && values.length > 3))
-        invalid(key === 'shadow' ? 'x y [blur [spread]] color' : 'x y color')
-      const ink = parseColor(values.pop(), fail)
-      return {
-        [key]: ink,
-        [key + '_x']: px(values[0], 512, -512),
-        [key + '_y']: px(values[1], 512, -512),
-        ...(key === 'shadow'
-          ? { blur: px(values[2] || '0', 128), spread: px(values[3] || '0', 128, -128) }
-          : {})
-      }
-    }
+      return { shadow: shadows(value, false, fail) }
+    case 'text-shadow':
+      return { text_shadow: shadows(value, true, fail) }
     case 'transform':
     case 'filter':
+    case 'backdrop-filter':
     case 'transition':
     case 'animation':
       return motionDeclaration(prop, value, fail)
@@ -293,7 +298,7 @@ export function declaration(prop, raw, fail) {
         [x, y] = [y, x]
       function origin(v, first) {
         if (v === 'center') return 500
-        if (v === (first ? 'left' : 'top')) return 0
+        if (v === '0' || v === '0px' || v === (first ? 'left' : 'top')) return 0
         if (v === (first ? 'right' : 'bottom')) return 1000
         if (v.endsWith('%')) return Math.round(10 * number(v.slice(0, -1), 0, 100))
         invalid('a pair of percentages or horizontal and vertical keywords')
@@ -318,9 +323,9 @@ export function declaration(prop, raw, fail) {
     case 'column-gap':
       return { col_gap: space(value) }
     case 'letter-spacing':
-      return { spacing: px(value, 24) }
+      return { spacing: px(value, 24, -2) }
     case 'font-size':
-      return { size: px(value, 96, 10) }
+      return { size: px(value, 128, 10) }
     case 'font-family': {
       const names = value.replace(/['"]/g, '').split(/\s*,\s*/)
       return { family: { type: 'family', names } }
@@ -330,6 +335,17 @@ export function declaration(prop, raw, fail) {
     case 'text-decoration':
     case 'text-decoration-line':
       return { decoration: oneOf({ none: 0, underline: 1, 'line-through': 2, overline: 3 }) }
+    case 'text-decoration-style':
+      return { line_pattern: oneOf({ solid: 0, dashed: 1, dotted: 2, double: 3, wavy: 4 }) }
+    case 'text-decoration-thickness':
+      return { line_thickness: value === 'auto' ? 0 : px(value, 16, 1) }
+    case 'text-underline-offset':
+      return {
+        line_offset: value === 'auto' ? 0 : px(value, 64, -64),
+        line_offset_set: Number(value !== 'auto')
+      }
+    case 'text-decoration-color':
+      return value === 'currentcolor' ? { line_colored: 0 } : { ...color('line_ink'), line_colored: 1 }
     case 'text-transform':
       return { casing: oneOf({ none: 0, uppercase: 1, lowercase: 2, capitalize: 3 }) }
     case 'white-space':
@@ -369,7 +385,16 @@ export function declaration(prop, raw, fail) {
       return { [prop.replace('-', '_')]: value === 'none' || value === 'auto' ? 0 : dim(value, false) }
     case 'display':
       return {
-        layout: oneOf({ flex: 1, 'inline-flex': 7, block: 5, inline: 2, 'inline-block': 6, grid: 3, none: 4 })
+        layout: oneOf({
+          flex: 1,
+          'inline-flex': 7,
+          block: 5,
+          inline: 2,
+          'inline-block': 6,
+          grid: 3,
+          'inline-grid': 8,
+          none: 4
+        })
       }
     case 'position':
       return { position: oneOf({ static: 0, relative: 1, absolute: 2, fixed: 3, sticky: 4 }) }
@@ -393,6 +418,8 @@ export function declaration(prop, raw, fail) {
       }
     case 'visibility':
       return { invisible: oneOf({ visible: 0, hidden: 1, collapse: 2 }) }
+    case 'background-repeat':
+      return { bg_repeat: oneOf({ 'no-repeat': 0, 'repeat-x': 1, 'repeat-y': 2, repeat: 3 }) }
     case 'object-fit':
     case 'background-size':
       return {
@@ -422,7 +449,8 @@ export function declaration(prop, raw, fail) {
         grabbing: 7,
         'ew-resize': 8,
         'ns-resize': 9,
-        none: 10
+        none: 10,
+        'not-allowed': 11
       }
       const url = /^url\(\s*(['"]?)([^'"]+?)\1\s*\)(?:\s+(\d+)\s+(\d+))?\s*,\s*([\w-]+)$/i.exec(raw.trim())
       if (!url) return { cursor: oneOf(names), cursor_image: 0 }

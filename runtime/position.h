@@ -123,8 +123,7 @@ static void arrange(void) {
     }
     measure(0);
     Style *s = &root->s;
-    int natural =
-        root->interactive || root->image || s->layout == LAY_INLINE_FLEX || s->layout == LAY_INLINE_BLOCK;
+    int natural = root->interactive || root->image || inline_box_layout(s->layout);
     int w = max_i(0, sys.width - margin_x(s)), h = max_i(0, sys.height - margin_y(s));
     root->w = width_of(root, sys.width, min_i(w, preferred_width(root, sys.height, natural ? root->w : w)));
     root->h = height_of(root, sys.height, preferred_height(root, root->kind == BOX ? h : root->h));

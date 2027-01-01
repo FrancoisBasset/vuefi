@@ -99,9 +99,8 @@ export function inlineStyles(value, fail) {
   if (rules.length !== 1 || rules[0].type !== 'rule') fail('Use declarations inside a style attribute.')
   return declarations(rules[0].nodes, (_, m) => fail(m))
 }
-export function parseStyles(source, component, build) {
+export function readStyles(source) {
   const { style, fail } = source
-  if (!style) return []
   function at(pos) {
     return {
       line: style.start.line + pos.line - 1,
@@ -114,11 +113,21 @@ export function parseStyles(source, component, build) {
   } catch (e) {
     fail(at(e), e.reason)
   }
+  return { css, fail, at }
+}
+export function parseStyles({ css, fail, at }, component, build) {
   const rules = []
   function visit(nodes, query) {
     for (const rule of nodes) {
       if (rule.type === 'comment') continue
       const error = (message) => fail(at(rule.source.start), message)
+      if (
+        rule.type === 'atrule' &&
+        ['theme', 'source', 'utility', 'custom-variant', 'import'].includes(rule.name)
+      )
+        error(
+          'Enable tailwind in vuefi.config.json to use Tailwind directives. External CSS imports are not supported.'
+        )
       if (rule.type === 'atrule' && rule.name === 'keyframes' && rule.nodes) {
         if (query) error('Declare @keyframes outside @media.')
         keyframes(component, rule, declarations, error)
@@ -136,12 +145,33 @@ export function parseStyles(source, component, build) {
       }
       if (rule.type !== 'rule') error('Use CSS selectors or @media rules.')
       const selectors = rule.selectors.map((name) => registerSelector(name, component, build, error))
-      const values = declarations(
-        rule.nodes,
-        (d, m) => fail(at(d.source.start), m),
-        selectors.every((s) => s.generated)
-      )
-      for (const selector of selectors) rules.push({ ...selector, values, query })
+      // @apply can itself introduce variants. Keep the surrounding declarations
+      // on either side of the insertion in the author's original order.
+      let group = []
+      function flush() {
+        if (!group.length) return
+        const values = declarations(
+          group,
+          (d, m) => fail(at(d.source.start), m),
+          selectors.every((s) => s.generated)
+        )
+        for (const selector of selectors) rules.push({ ...selector, values, query })
+        group = []
+      }
+      for (const d of rule.nodes) {
+        if (d.type === 'atrule' && d.name === 'apply' && !d.applied)
+          error('Enable tailwind in vuefi.config.json to use @apply.')
+        if (!d.applied) group.push(d)
+        else {
+          flush()
+          for (const applied of d.applied)
+            rules.push({
+              ...applied,
+              query: query && applied.query ? `((${query})&&(${applied.query}))` : query || applied.query
+            })
+        }
+      }
+      flush()
       if (rules.length > 4096) error('Use at most 4096 CSS selectors per sheet.')
     }
   }

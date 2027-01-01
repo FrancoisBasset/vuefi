@@ -20,7 +20,7 @@ npm install FrancoisBasset/vuefi
 npx vuefi doctor
 ```
 
-La commande courte utilise Git. Sans Git, remplacez la ligne d’installation par `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master`. Si vous avez déjà l’archive, utilisez `npm install ./vuefi-0.97.2.tgz`, en adaptant son chemin. Avec un clone Git, utilisez `npm ci` à la racine du dépôt puis `npm run dev` pour ouvrir le serveur de l’exemple compteur, ou `node bin/vuefi.js help` pour voir toutes les commandes.
+La commande courte utilise Git. Sans Git, remplacez la ligne d’installation par `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master`. Si vous avez déjà l’archive, utilisez `npm install ./vuefi-0.98.0.tgz`, en adaptant son chemin. Avec un clone Git, utilisez `npm ci` à la racine du dépôt puis `npm run dev` pour ouvrir le serveur de l’exemple compteur, ou `node bin/vuefi.js help` pour voir toutes les commandes.
 
 **Installation globale.** Pour utiliser la commande `vuefi` depuis plusieurs dossiers sur Linux, installez l’archive GitHub dans le préfixe de la version active de Node. Cette commande inclut les dépendances facultatives de la chaîne de compilation.
 
@@ -52,6 +52,8 @@ npx vuefi dev
 ```
 
 La CLI refuse d’écraser un répertoire existant. Le nom accepte 1 à 64 lettres minuscules, chiffres, tirets ou soulignements et commence par une lettre ou un chiffre. Le projet peut utiliser l’installation npm de son répertoire parent dès sa création. Si vous déplacez le dossier, exécutez `npm install` dedans et conservez son `package-lock.json` pour figer la version résolue.
+
+Les classes [Tailwind CSS](tailwind.md) sont disponibles dès la création du projet. Ajoutez `class="bg-teal-700 text-white rounded-xl px-5 py-3"` à un bouton, puis enregistrez. Pour explorer un exemple complet avec choix du thème, lancez `npx vuefi new tableau -t tailwind`.
 
 ## 3. Faire sa première modification
 

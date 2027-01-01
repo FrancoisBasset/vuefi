@@ -69,9 +69,13 @@ function pseudo(rest, invalid) {
   invalid()
 }
 
-export function selector(raw, fail, depth = 0, insideHas = false) {
-  const invalid = () =>
-    fail(`Unsupported selector "${raw}". Use a tag, #id, .class, native states, a descendant, >, + or ~.`)
+export function selector(raw, fail, depth = 0, insideHas = false, aliases) {
+  const invalid = () => {
+    const display = aliases
+      ? raw.replace(/\.(tw\d+)\b/g, (token, key) => (aliases.has(key) ? '.' + aliases.get(key) : token))
+      : raw
+    fail(`Unsupported selector "${display}". Use a tag, #id, .class, native states, a descendant, >, + or ~.`)
+  }
   const terms = []
   let score = 0,
     rest = raw.trim(),
@@ -92,7 +96,8 @@ export function selector(raw, fail, depth = 0, insideHas = false) {
       let m
       if ((m = /^([.#])([a-zA-Z_][\w-]*)/.exec(rest))) {
         score += m[1] === '#' ? 10000 : 100
-        tests.push({ kind: m[1] === '#' ? 'id' : 'class', name: m[2] })
+        if (m[1] === '#') tests.push({ kind: 'id', name: m[2] })
+        else tests.push({ kind: 'class', name: aliases?.get(m[2]) ?? m[2] })
       } else if (rest.startsWith(':')) {
         if (depth === 0 && (rest === '::before' || rest === '::after')) {
           generated = rest.slice(2)
@@ -103,16 +108,28 @@ export function selector(raw, fail, depth = 0, insideHas = false) {
         const { size, name, arg } = pseudo(rest, invalid)
         if (['is', 'not', 'where'].includes(name)) {
           if (!arg || /,\s*$/.test(arg)) invalid()
-          const parts = postcss.list.comma(arg).map((t) => selector(t, fail, depth + 1, insideHas))
-          if (!parts.length || parts.some((p) => p.terms.length !== 1)) invalid()
+          const parts = postcss.list.comma(arg).map((t) => selector(t, fail, depth + 1, insideHas, aliases))
+          if (
+            !parts.length ||
+            parts.some((p) =>
+              !aliases ? p.terms.length !== 1 : p.terms.some((t) => t.relation === '+' || t.relation === '~')
+            )
+          )
+            invalid()
           if (name !== 'where') score += Math.max(...parts.map((p) => p.score))
-          tests.push({ kind: 'any', negate: name === 'not', parts: parts.map((p) => p.terms[0]) })
+          tests.push({
+            kind: 'any',
+            negate: name === 'not',
+            parts: parts.map((p) =>
+              p.terms.length === 1 ? p.terms[0] : { tests: [{ kind: 'ancestry', terms: p.terms }] }
+            )
+          })
         } else if (name === 'has') {
           if (insideHas) fail('A :has() selector cannot appear inside another :has().')
           if (!arg || /,\s*$/.test(arg)) invalid()
           const parts = postcss.list.comma(arg).map((t) => {
             const lead = /^([>+~])\s*/.exec(t)
-            const rule = selector(lead ? t.slice(lead[0].length) : t, fail, depth + 1, true)
+            const rule = selector(lead ? t.slice(lead[0].length) : t, fail, depth + 1, true, aliases)
             rule.terms[0].relation = lead ? lead[1] : ' '
             return rule
           })
@@ -171,6 +188,7 @@ export function relationFlags(build) {
 function registerRelations(terms, component, build, fail) {
   for (const term of terms)
     for (const test of term.tests) {
+      if (test.kind === 'ancestry') registerRelations(test.terms, component, build, fail)
       if (test.kind === 'any') registerRelations(test.parts, component, build, fail)
       if (test.kind !== 'has') continue
       build.features.add('PSEUDO')
@@ -201,8 +219,8 @@ function registerRelations(terms, component, build, fail) {
 // Sibling selectors need history across loops and conditional branches.
 // Retain a bit for each distinct prefix on the parent. Its children can
 // then query the previous sibling or any previous sibling in O(1).
-export function registerSelector(raw, component, build, fail) {
-  const rule = selector(raw, fail)
+export function registerSelector(raw, component, build, fail, aliases) {
+  const rule = selector(raw, fail, 0, false, aliases)
   registerRelations(rule.terms, component, build, fail)
   for (const [i, term] of rule.terms.entries()) {
     if (term.relation !== '+' && term.relation !== '~') continue
@@ -243,7 +261,7 @@ export function recordSelectors(desc) {
   }
 }
 
-function classBindings(ctx, props) {
+export function classBindings(ctx, props) {
   const names = new Map(),
     values = []
   function add(name, condition) {
@@ -290,14 +308,31 @@ function classBindings(ctx, props) {
 }
 
 export function descriptor(ctx, el, node, classes) {
-  const match = classBindings(ctx, classes)
+  const own = classBindings(ctx, classes)
+  const match = !ctx.cssParent && ctx.forwardClass ? (name) => or(own(name), ctx.forwardClass(name)) : own
+  // Root utilities can see the host's theme and group state. Keep local
+  // selectors scoped to their original component.
+  const host = ctx.cssParent ?? ctx.styleHost
+  const variables = new Map(host?.variables ?? ctx.build.theme)
+  // Tailwind registers properties such as --tw-scale-x with inherits:false.
+  // A child needs its own initial values, even when its parent is transformed.
+  if (ctx.build.properties)
+    for (const [name, value] of ctx.build.properties) {
+      if (value) variables.set(name, value)
+      else variables.delete(name)
+    }
+  const reduced = ctx.build.motionQuery ? or(match('motion-reduce'), host?.reduced ?? '0') : '0'
+  const dark = ctx.build.dark ? or(match('dark'), host?.dark ?? '0') : '0'
   return {
     ctx,
     el,
     node,
     parent: ctx.cssParent,
+    host,
     matchClass: (name) => or(match(name), el.transition?.names.get(name) ?? '0'),
-    variables: new Map(ctx.cssParent?.variables)
+    variables,
+    dark,
+    reduced
   }
 }
 function attributeMatch(item, desc) {
@@ -357,6 +392,7 @@ function test(item, desc) {
     const condition = item.parts.reduce((last, p) => or(last, matchPart(p, desc)), '0')
     return item.negate ? not(condition) : condition
   }
+  if (kind === 'ancestry') return matchSelector(item.terms, desc, true)
   if (kind === 'has') return `(css_previous(${node}).related&${item.mask})`
   if (kind === 'tag') return (el.styleTag || el.tag) === name ? '1' : '0'
   if (kind === 'class') return desc.matchClass(name)
@@ -395,7 +431,7 @@ function matchPart(part, desc) {
   }
   return check
 }
-export function matchSelector(terms, desc) {
+export function matchSelector(terms, desc, utility = false) {
   let budget = 512
   function match(i, element) {
     if (--budget < 0) desc.ctx.source.fail(desc.el, 'Use a simpler selector chain.')
@@ -405,7 +441,11 @@ export function matchSelector(terms, desc) {
     if (terms[i].bit !== undefined)
       return and(check, `css_sibling(${element.node},${terms[i].bit},${Number(terms[i].relation === '+')})`)
     let any = '0'
-    for (let parent = element.parent; parent; parent = parent.parent) {
+    for (
+      let parent = utility ? element.host : element.parent;
+      parent;
+      parent = utility ? parent.host : parent.parent
+    ) {
       any = or(any, match(i - 1, parent))
       if (terms[i].relation === '>' || any === '1') break
     }

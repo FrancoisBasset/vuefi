@@ -8,6 +8,8 @@ import { attrName } from './attributes.js'
 import { descriptor, matchSelector, recordSelectors } from './selectors.js'
 import { defaults, inlineStyles } from './styles.js'
 import { declaration } from './declarations.js'
+import { utilityFields } from './tailwind/values.js'
+import { shadowAsset } from './shadows.js'
 import { expr, expect, truth } from './expressions.js'
 import { picture } from './images.js'
 import { alphabet } from './font.js'
@@ -20,6 +22,7 @@ function asset(ctx, value, el, node) {
   if (value.type === 'em') {
     return `clamp((${node}->s.size*${value.scale}+${value.scale < 0 ? -500 : 500})/1000,${value.min},${value.max})`
   }
+  if (value.type === 'ch') return `character_length(${node},${value.scale})`
   if (value.type === 'comparison' || value.space || value.inset || value.fit)
     return geometryCode(ctx, el, node, value)
   if (value.type === 'calc') return lengthCode(node, value)
@@ -68,8 +71,28 @@ function asset(ctx, value, el, node) {
     build.assets.push(
       `static const GridMap ${id}={${w},${h},${areas.length},${entries ? id + '_items' : 0}};`
     )
+  } else if (value.type === 'hue') {
+    build.assets.push('static const Hue ' + id + '={{' + value.matrix.join(',') + '}};')
+  } else if (value.type === 'backdrop') {
+    const { brightness, contrast, invert, gray, saturate, sepia, filter_blur, alpha, hue } = value
+    if (hue) build.assets.push('static const Hue ' + id + '_hue={{' + hue.join(',') + '}};')
+    const fields = [
+      brightness,
+      contrast,
+      invert,
+      gray,
+      saturate,
+      sepia,
+      filter_blur,
+      alpha,
+      hue ? '&' + id + '_hue' : 0
+    ]
+    build.assets.push('static const Backdrop ' + id + '={' + fields.join(',') + '};')
+  } else if (value.type === 'shadows') {
+    build.assets.push(shadowAsset(id, value))
   } else if (value.type === 'gradient') {
     const { dx, dy, radial, stops } = value
+    if (radial === 2) build.features.add('CONIC')
     const colors = stops.map((s) => s.color + 'u').join(','),
       positions = stops.map((s) => Math.round(s.offset * 100)).join(',')
     build.assets.push(
@@ -293,8 +316,17 @@ export function matchStyles(ctx, el, a, node, container) {
   const cssParent = descriptor(ctx, el, node, takeAll(a, 'class'))
   const rules = { cssParent, entries: [], before: [], after: [] }
   if (el.implicit) return rules
-  for (const rule of ctx.source.rules) {
-    let when = matchSelector(rule.terms, cssParent)
+  const applicable = !ctx.cssParent && ctx.rootRules ? ctx.rootRules : ctx.source.rules
+  for (const rule of applicable) {
+    let when = matchSelector(rule.terms, cssParent, rule.order !== undefined)
+    if (when === '0') continue
+    if (rule.motion !== undefined) {
+      const state = cssParent.reduced
+      if (state === (rule.motion ? '0' : '1')) continue
+      if (state !== (rule.motion ? '1' : '0'))
+        when = condition(when, rule.motion ? state : '!(' + state + ')')
+    }
+    if (rule.dark) when = cssParent.dark === '0' ? '0' : condition(when, cssParent.dark)
     if (when === '0') continue
     if (rule.generated && !container) {
       if (rule.terms.at(-1).tests.some((t) => t.kind === 'tag'))
@@ -397,6 +429,11 @@ export function generatedNode(ctx, entries, inherited) {
 // The live server can relink scalar CSS constants independently of code.
 // Keep pointers (including literal nulls) and computed expressions in C.
 const pointers = new Set([
+  'shadow',
+  'text_shadow',
+  'drop',
+  'backdrop',
+  'hue',
   'transition',
   'animation',
   'wallpaper',
@@ -428,7 +465,7 @@ function applyStyles(ctx, el, node, kind, inherited, base, declarations) {
   const layers = [{ fields: base, when: '1' }]
   const edges = new Set()
   for (const d of declarations) {
-    let fields = d.fields || declaration(d.prop, d.raw, d.fail)
+    let fields = d.fields || (d.utility ? utilityFields(d) : declaration(d.prop, d.raw, d.fail))
     if ('opacity' in fields) build.features.add('COMPOSITE')
     fields = resetEdges(fields, edges)
     if (fields.family?.type === 'family')
@@ -457,20 +494,31 @@ function applyStyles(ctx, el, node, kind, inherited, base, declarations) {
     if (!('size' in fields)) continue
     const base = `(${node}->parent>=0?nodes[${node}->parent].s.size:16)`
     const size =
-      fields.size?.type === 'em' ? `clamp((${base}*${fields.size.scale}+500)/1000,10,96)` : fields.size
+      fields.size?.type === 'em' ? `clamp((${base}*${fields.size.scale}+500)/1000,10,128)` : fields.size
     build.view.push(`${when === '1' ? '' : 'if(' + when + ')'}${node}->s.size=${size};`)
   }
   let fonts = new Set(inherited)
+  // A ch measure depends on the final weight and family as well as size.
+  // Defer all writes to that dimension, including overrides in other units.
+  const measured = new Set()
+  for (const { fields } of layers)
+    for (const [key, v] of Object.entries(fields)) if (v?.type === 'ch') measured.add(key)
+  const dimensions = []
   for (const { when, fields } of layers) {
     if (when !== '1') build.view.push(`if(${when}){`)
     for (const [key, value] of Object.entries(fields)) {
       if (key === 'size' || (key === 'pattern' && !detailed)) continue
       if (
-        (key === 'layout' && value === 3) ||
+        (key === 'layout' && (value === 3 || value === 8)) ||
         /^(?:grid(?:_|$)|areas$|auto_(?:rows|columns)$|g[cr]_)/.test(key)
       )
         build.features.add('GRID')
       if (key === 'invisible' && value === 2) build.features.add('STRUTS')
+      if (key === 'outline_style' || key === 'outline_offset') build.features.add('OUTLINES')
+      if (key === 'bg_repeat') build.features.add('BG_REPEAT')
+      if (['line_offset', 'line_pattern', 'line_thickness', 'line_colored'].includes(key))
+        build.features.add('DECORATIONS')
+      if (value === 'CURRENT_COLOR') build.features.add('CURRENT_COLOR')
       if (key === 'writing') build.features.add('DIRECTION')
       if (key === 'ratio_x') build.features.add('RATIO')
       if (key === 'collapse' && value) {
@@ -508,12 +556,21 @@ function applyStyles(ctx, el, node, kind, inherited, base, declarations) {
         ].includes(key)
       )
         build.features.add('SURFACES')
-      if (key === 'rotation' || key === 'gray') build.features.add('COMPOSITE')
+      if (['rotation', 'sx', 'sy', 'skew_x', 'skew_y', 'gray', 'backdrop'].includes(key))
+        build.features.add('COMPOSITE')
+      if (key === 'drop' && value) {
+        build.features.add('DROP_SHADOW')
+        build.features.add('SURFACES')
+      }
+      if (key === 'backdrop') build.features.add('BACKDROP')
+      if ((key === 'hue' && value) || (key === 'backdrop' && value?.hue)) build.features.add('HUE')
       const v =
         value?.type === 'animation' || value?.type === 'transition'
           ? motionProgram(ctx, value, (m) => ctx.source.fail(el, m))
           : asset(ctx, value, el, node)
-      build.view.push(`${node}->s.${key}=${styleOperand(build, key, v)};`)
+      const assignment = `${node}->s.${key}=${styleOperand(build, key, v)};`
+      if (measured.has(key)) dimensions.push(when === '1' ? assignment : 'if(' + when + ')' + assignment)
+      else build.view.push(assignment)
     }
     if (when !== '1') build.view.push('}')
     if ('size' in fields || 'bold' in fields || 'family' in fields) {
@@ -525,7 +582,7 @@ function applyStyles(ctx, el, node, kind, inherited, base, declarations) {
             ? inherited.map((parent) =>
                 Math.max(
                   10,
-                  Math.min(96, Math.round((Number(parent.split('/')[0]) * fields.size.scale) / 1000))
+                  Math.min(128, Math.round((Number(parent.split('/')[0]) * fields.size.scale) / 1000))
                 )
               )
             : [fields.size ?? size]
@@ -535,6 +592,7 @@ function applyStyles(ctx, el, node, kind, inherited, base, declarations) {
       fonts = when === '1' ? next : new Set([...fonts, ...next])
     }
   }
+  build.view.push(...dimensions)
   if (layers.some((l) => 'animation' in l.fields || 'transition' in l.fields)) {
     build.features.add('MOTION')
     build.features.add('ANIMATION')
@@ -542,7 +600,9 @@ function applyStyles(ctx, el, node, kind, inherited, base, declarations) {
   }
   build.view.push(`finish_style(${node});`)
   for (const key of fonts) {
-    if (!['BOX', 'PICTURE'].includes(kind) && !build.fonts.has(key)) build.fonts.set(key, new Set())
+    if ((measured.size || !['BOX', 'PICTURE'].includes(kind)) && !build.fonts.has(key))
+      build.fonts.set(key, new Set())
+    if (measured.size) build.fonts.get(key).add('0')
     if (build.fonts.has(key)) build.fonts.get(key).add('…')
     if (layers.some((l) => l.fields.casing) && build.fonts.has(key))
       for (const c of alphabet) build.fonts.get(key).add(c)

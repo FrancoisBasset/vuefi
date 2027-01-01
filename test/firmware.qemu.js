@@ -100,6 +100,33 @@ function testBoot(name, background, check) {
   test('OVMF · ' + name, { timeout: 90000 }, async (t) => check(await boot(t, name, background)))
 }
 
+testBoot('guide-tailwind', 0xf1f5f9, async ({ keys, shot, screen, ui }) => {
+  sameFrame(screen, ui)
+  await keys('ret', 'tab', 'ret')
+  for (const key of [13, 9, 13]) ui.app.key(key)
+  assert.ok(ui.find('Clics · 1') && ui.find('Thème clair'))
+  await waitForFrame(shot, ui)
+})
+
+test(
+  'OVMF · Tailwind dashboard switches palette across nested cards from a USB ISO',
+  { timeout: 90000 },
+  async (t) => {
+    const { ui, screen, keys, until, capture } = await boot(t, 'tailwind', 0xf0f5f4, 'usb')
+    const { x, y } = ui.find('Free memory')
+    const card = (frame) => frame.rgb[(y - 4) * frame.w + x + 1]
+    assert.equal(card(screen), 0xffffff)
+    assert.ok(ui.id('theme').focused)
+    await keys('ret')
+    const dark = await until((frame) => frame.rgb[0] === 0x09171b && card(frame) === 0x142b30, 'dark cards')
+    ui.tap('theme')
+    assert.equal(card(dark), card({ rgb: ui.rgb, w: screen.w }))
+    await capture('tailwind-dark', dark)
+    await keys('ret')
+    await until((frame) => frame.rgb[0] === 0xf0f5f4 && card(frame) === 0xffffff, 'light cards')
+  }
+)
+
 for (const [source, adapter] of [
   ['film', 'audio'],
   ['stream', 'audio'],

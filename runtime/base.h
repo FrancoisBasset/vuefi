@@ -15,11 +15,14 @@ typedef __SIZE_TYPE__ usize;
 typedef const u16 *Text;
 #include "unicode.h"
 typedef struct {
-    int mask, duration, delay, curve;
+    u32 mask;
+    int duration, delay, curve;
 } Transition;
 #if USE_MOTION
 typedef struct {
-    int at, mask, values[MOTION_COUNT];
+    int at;
+    u32 mask;
+    int curve, values[MOTION_COUNT];
 } AnimationStep;
 typedef struct {
     int duration, delay, curve, repeats, direction, fill, count;
@@ -52,6 +55,25 @@ typedef struct {
     int dx, dy, radial, n, position[8];
     u32 colors[8];
 } Gradient;
+typedef struct {
+    int amount, unit;
+} ShadowLength;
+typedef struct {
+    ShadowLength x, y, blur, spread;
+    int inset, current;
+    u32 ink;
+} Shadow;
+typedef struct {
+    int count, inset, pad;
+    const Shadow *items;
+} ShadowList;
+typedef struct {
+    int m[9];
+} Hue;
+typedef struct {
+    int brightness, contrast, invert, gray, saturate, sepia, blur, alpha;
+    const Hue *hue;
+} Backdrop;
 typedef struct {
     int width, height;
     const u8 *rgba;

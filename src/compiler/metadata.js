@@ -1,7 +1,7 @@
 // Document-only inputs are resolved once on the host. No DOM, script engine,
 // HTTP client or stylesheet parser is linked into the firmware.
 import fs from 'node:fs'
-import { parseStyles } from './styles.js'
+import { readStyles } from './styles.js'
 import { str, num, bool } from './expressions.js'
 import { Diagnostic } from './source.js'
 import path from 'node:path'
@@ -161,6 +161,5 @@ export function prepareDocument(source, build) {
   if (source.style) sheets.push(source)
   source.families = new Map()
   source.keyframes = new Map()
-  source.rules = sheets.flatMap((sheet) => parseStyles(sheet, source, build))
-  source.rules.sort((a, b) => a.score - b.score)
+  source.sheets = sheets.map(readStyles)
 }

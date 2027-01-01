@@ -5,7 +5,7 @@ import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
-import { compile } from './compiler/index.js'
+import { compileForBuild } from './compiler/index.js'
 import { bytes } from './compiler/font.js'
 import { planISO } from './media/iso.js'
 import { isoName } from './media/name.js'
@@ -90,7 +90,8 @@ async function workspace(task) {
 // Reuse one decoder across the entry point and companion applications.
 // Syntax-only projects never start a native toolchain during a check.
 export async function check(project, { onStage = () => {}, acerApp } = {}) {
-  acerApp ??= readConfig(project).config?.network?.driver === 'acer9560'
+  const { config } = readConfig(project)
+  acerApp ??= config?.network?.driver === 'acer9560'
   const extra = await companions(project)
   if (acerApp && extra.length)
     throw new Error('Build the Acer application as a single project without apps/.')
@@ -98,7 +99,12 @@ export async function check(project, { onStage = () => {}, acerApp } = {}) {
     checks = []
   for (const dir of [project, ...extra.map((app) => app.dir)]) {
     onStage('Checking components')
-    const program = compile(dir, { check: true, acerApp, prefix: path.relative(project, dir) })
+    const program = await compileForBuild(dir, {
+      check: true,
+      acerApp,
+      prefix: path.relative(project, dir),
+      defaultTailwind: config?.tailwind
+    })
     for (const file of program.files) sources.add(file)
     checks.push(...program.checks)
   }
@@ -140,11 +146,17 @@ async function verifyOriginals(job, checks, onStage, input) {
 
 async function linkProject(
   project,
-  { preview = false, dev, onStage, storage, previewCache, prefix, acerApp }
+  { preview = false, dev, onStage, storage, previewCache, prefix, acerApp, defaultTailwind }
 ) {
   const mediaCache = previewCache?.media
   onStage('Compiling components')
-  const program = compile(project, { mediaCache, editable: !!previewCache, prefix, acerApp })
+  const program = await compileForBuild(project, {
+    mediaCache,
+    editable: !!previewCache,
+    prefix,
+    acerApp,
+    defaultTailwind
+  })
   return workspace(async (job) => {
     const { cwd } = job
     const notices = await Promise.all(
@@ -435,7 +447,8 @@ export async function build(
 ) {
   if (mediaStorage !== undefined && !['auto', 'embedded', 'external'].includes(mediaStorage))
     throw new Error('Choose --media-storage auto, embedded or external.')
-  acerApp ??= !preview && readConfig(project).config?.network?.driver === 'acer9560'
+  const config = preview ? null : readConfig(project).config
+  acerApp ??= !preview && config?.network?.driver === 'acer9560'
   if (acerApp && (preview || include.length || (await companions(project)).length))
     throw new Error(
       'Build the Acer application as a single EFI project without apps/. Use the regular target for preview.'
@@ -468,6 +481,7 @@ export async function build(
         onStage,
         storage: mediaStorage,
         prefix: path.relative(project, dir),
+        defaultTailwind: config?.tailwind,
         acerApp: false
       })
       for (const [name, file] of files) {

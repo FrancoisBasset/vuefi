@@ -30,7 +30,7 @@ function checked(a, fail) {
     fail('calc() has an out-of-range intermediate value.')
   return a
 }
-export function dimensionExpression(raw, fail) {
+export function dimensionExpression(raw, fail, allowScalar = false) {
   let offset = 0,
     depth = 0,
     count = 0
@@ -119,6 +119,7 @@ export function dimensionExpression(raw, fail) {
     return left
   }
   const value = atom()
+  if (allowScalar && symbol() === undefined && scalar(value)) return value
   if (symbol() !== undefined || scalar(value))
     fail('Use one complete length expression such as calc((100% - 24px) / 2).')
   return normalized(value, fail)

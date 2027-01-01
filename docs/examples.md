@@ -2,22 +2,29 @@
 
 Pour les essais sur un ordinateur physique, le [PC Kit](pc-kit.md) associe quinze programmes à trois modes de connexion dans un même projet.
 
-## Les 39 applications sur une seule ISO
+## Les 46 applications sur une seule ISO
 
 Pour essayer la galerie sans la compiler, décompressez l’archive `vuefi-showcase-x64` depuis [GitHub Actions](kit.md#retrouver-les-fichiers-sur-github). Pour une seule application, le [kit de démarrage](kit.md) contient les ISO de Cue Studio et de Signal check.
 
-Depuis le dépôt, exécutez `npm ci` puis `npm run showcase` avec FFmpeg et ffprobe installés. L’image hybride se trouve dans `tools/showcase/dist/showcase.iso`. Pour la lancer sur une clé USB virtuelle dans QEMU avec OVMF, utilisez `npm run showcase -- --run`. Le dossier `tools/showcase/dist/EFI` peut aussi être copié **en entier** sur un volume FAT32 préparé pour [le démarrage UEFI](uefi.md). Il contient le menu, les 39 applications, quatre utilitaires et les ressources de la bibliothèque.
+Depuis le dépôt, exécutez `npm ci` puis `npm run showcase` avec FFmpeg et ffprobe installés. L’image hybride se trouve dans `tools/showcase/dist/showcase.iso`. Pour la lancer sur une clé USB virtuelle dans QEMU avec OVMF, utilisez `npm run showcase -- --run`. Le dossier `tools/showcase/dist/EFI` peut aussi être copié **en entier** sur un volume FAT32 préparé pour [le démarrage UEFI](uefi.md). Il contient le menu, les 46 applications, six utilitaires et les ressources de la bibliothèque.
 
-Dans [le menu](../tools/showcase/App.vue), choisissez un onglet avec **F1**, **F2**, **F3**, **F6** ou **F7**, puis une application avec **1** à **8**. Les flèches changent de page. **F4** ouvre directement [Cue Studio](studio.md) depuis chaque page. **F5** ouvre la [mire de diagnostic](testcard.md). Tab et Entrée ou la souris fonctionnent aussi. **Échap** revient au menu quand aucun dialogue ni écran plein format n’est ouvert. Essayez **F1 puis 2** pour la vidéo, **F1 puis 3** pour le son et **F1 puis 7** pour le jeu.
+Dans [le menu](../tools/showcase/App.vue), choisissez un onglet avec **F1**, **F2**, **F3**, **F6**, **F7** ou **F8**, puis une application avec **1** à **8**. Les flèches changent de page. **F4** ouvre directement [Cue Studio](studio.md) depuis chaque page. **F5** ouvre la [mire de diagnostic](testcard.md). Tab et Entrée ou la souris fonctionnent aussi. **Échap** revient au menu quand aucun dialogue ni écran plein format n’est ouvert. Essayez **F1 puis 2** pour la vidéo, **F1 puis 3** pour le son et **F1 puis 7** pour le jeu.
 
 ![La galerie principale sous OVMF, onglet des médias et jeux](images/showcase.png)
 
 ## Modèles de départ
 
-Lancez `npx vuefi new --list` pour parcourir les cinq catégories dans le terminal. Utilisez ensuite le **nom** du modèle, par exemple `npx vuefi new signal -t testcard`. Dans l’assistant interactif, vous pouvez également saisir le numéro affiché.
+Lancez `npx vuefi new --list` pour parcourir les huit catégories dans le terminal. Utilisez ensuite le **nom** du modèle, par exemple `npx vuefi new signal -t testcard`. Dans l’assistant interactif, vous pouvez également saisir le numéro affiché.
 
 | Modèle | À essayer |
 | --- | --- |
+| [tailwind](../examples/tailwind/App.vue) | Découvrez [Tailwind CSS](tailwind.md), passez au thème sombre et affichez les dimensions de l’écran. |
+| [tw-wifi](../examples/tw-wifi/App.vue) | Lancez un scan sur le PC, sélectionnez un réseau et testez HTTPS. Voir le [guide Wi-Fi](wifi.md). |
+| [tw-calculator](../examples/tw-calculator/App.vue) | Calculez avec les boutons ou les touches numériques. La division donne un entier. |
+| [tw-explorer](../examples/tw-explorer/App.vue) | Ouvrez un dossier, sélectionnez un fichier puis changez de volume avec **F6**. |
+| [tw-boot](../examples/tw-boot/App.vue) | Démarrez une des deux applications EFI associées avec **F1** ou **F2**. |
+| [tw-gallery](../examples/tw-gallery/App.vue) | Faites défiler les paysages et passez au noir et blanc. |
+| [tw-player](../examples/tw-player/App.vue) | Regardez le court métrage et changez de sous-titres ou de mode de lecture. FFmpeg et ffprobe sont nécessaires à la compilation. |
 | [large-video](../examples/large-video/App.vue) | **M** saute au milieu du film. Ouvrez un fichier MP4 ou une [vidéo de plusieurs Go](large-video.md) depuis une clé. |
 | [network](../examples/network/App.vue) | Essayez `vuefi run --network nat`. **D** déconnecte et **R** redemande une adresse. Voir [le guide réseau](network.md). |
 | [wifi](../examples/wifi/App.vue) | Consultez les points d’accès du firmware. **F5** charge le profil privé puis **F6** teste HTTPS après connexion. [Configurer le Wi-Fi](wifi.md). |

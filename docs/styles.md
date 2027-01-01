@@ -4,6 +4,8 @@ VueFI calcule les règles à la compilation et génère le calcul natif des dime
 
 Pour une rangée de boutons qui doit se réorganiser selon la largeur disponible, essayez le [panneau de départs Flexbox](flex.md). Pour une disposition dans les deux axes, commencez avec la grille ci-dessous.
 
+Vous pouvez aussi écrire des [classes Tailwind CSS](tailwind.md) directement dans le template ou utiliser `@apply` dans vos règles.
+
 ## Une première grille
 
 Copiez ce composant dans `App.vue`. Choisissez une carte pour changer sa couleur. Réduisez la fenêtre pour déplacer la dernière carte à la ligne suivante.
@@ -49,7 +51,7 @@ Les contrôles désactivés sont atténués par défaut. Pour imposer vos propre
 
 | Propriétés | Valeurs et comportement |
 | --- | --- |
-| `display` | `block` empile les enfants. `flex` et `inline-flex` placent les enfants en ligne par défaut. Spécifiez `flex-direction: column` pour une colonne. `inline-flex` demande la largeur du contenu dans un parent ordinaire. `inline` partage les lignes de texte. `inline-block` conserve une boîte autonome dans un [paragraphe composé](documents.md#composer-une-ligne). `grid` utilise des pistes. `none` retire la boîte et ses enfants de la mise en page. |
+| `display` | `block` empile les enfants. `flex` et `inline-flex` placent les enfants en ligne par défaut. Spécifiez `flex-direction: column` pour une colonne. `inline-flex` demande la largeur du contenu dans un parent ordinaire. `inline` partage les lignes de texte. `inline-block` conserve une boîte autonome dans un [paragraphe composé](documents.md#composer-une-ligne). `grid` et `inline-grid` utilisent des pistes. `none` retire la boîte et ses enfants de la mise en page. |
 | `width`, `height` et leurs variantes `min-` et `max-` | `auto`, longueur, pourcentage de 0 à 500 ou expression `calc()`, `min()`, `max()` ou `clamp()`. Fixez la hauteur du parent pour une hauteur relative. |
 | `box-sizing` | Avec `border-box`, les dimensions incluent padding et bordure. Avec `content-box`, ils s’ajoutent aux dimensions. |
 | `aspect-ratio` | `auto`, un rapport tel que `16 / 9` ou un nombre positif. Une dimension connue détermine l’autre quand elle reste automatique. |
@@ -73,6 +75,8 @@ Les contrôles désactivés sont atténués par défaut. Pour imposer vos propre
 | `table-layout`, `caption-side`, `empty-cells` | Colonnes `auto` ou `fixed`, légende `top` ou `bottom`, cellules vides `show` ou `hide`. [Planning interactif](timetable.md). |
 
 ### Dimensions et calculs
+
+L’unité `ch` mesure la largeur du chiffre zéro de la police active. Utilisez-la directement dans `width`, `height`, leurs variantes `min-` et `max-` ou `flex-basis`. Par exemple, `max-width: 65ch` correspond à l’utilitaire `max-w-prose`. Les formules `calc()` ne combinent pas cette unité avec les autres longueurs.
 
 Les dimensions et leurs limites acceptent aussi `min-content`, `max-content` et `fit-content` avec ou sans [longueur entre parenthèses](sizing.md). Ces valeurs utilisent le contenu et la police du rendu courant. `flex-basis: content` écarte la taille préférée de l’élément pour mesurer sa base. Voir la [répartition dans une rangée](flex.md#répartition).
 
@@ -101,18 +105,20 @@ Avec `accent-color: #106589`, colorez les coches, les boutons radio actifs, les 
 
 | Propriétés | Valeurs et comportement |
 | --- | --- |
-| `color`, `background-color`, `border-color` | Noms [connus du compilateur](../src/compiler/colors.js), hexadécimal court ou long avec alpha optionnel, `rgb()`, `rgba()`, `hsl()`, `hsla()` et `transparent`. |
-| `background`, `background-image` | Un aplat ou une couche `url("./local.png")`, `linear-gradient(90deg, red, blue)` ou `radial-gradient(white, black)`. Deux à huit couleurs avec arrêts croissants en pourcentage. Dégradé radial centré. |
+| `color`, `background-color`, `border-color` | Noms [connus du compilateur](../src/compiler/colors.js), hexadécimal court ou long avec alpha optionnel, `rgb()`, `rgba()`, `hsl()`, `hsla()`, `oklch()` et `transparent`. |
+| `background`, `background-image` | Un aplat ou une couche `url("./local.png")`, `linear-gradient(90deg, red, blue)` `radial-gradient(white, black)` ou `conic-gradient(red, blue, red)`. Deux à huit couleurs avec arrêts croissants en pourcentage. Dégradé radial centré. |
+| `background-repeat` | `no-repeat` par défaut, `repeat`, `repeat-x` ou `repeat-y` pour une image de fond. Avec `background-size: auto`, un motif conserve sa taille d’origine. |
 | `object-fit`, `background-size` | `contain`, `cover`, `fill`, `none`, `scale-down`. Les images s’étirent par défaut, les vidéos conservent leurs proportions. |
 | `object-position`, `background-position` | Centrage par défaut. Utilisez `left`, `right`, `top`, `bottom`, `center` ou des pourcentages entre 0 et 100, par exemple `object-position: 70% 20%`. |
-| `opacity`, `box-shadow`, `text-shadow` | [Opacité du groupe](opacity.md) de 0 à 1 ou en pourcentage, après superposition des enfants. Une ombre de boîte `x y [flou [extension]] couleur` avec atténuation par distance. Une ombre de texte `x y couleur`. |
+| `opacity`, `box-shadow`, `text-shadow` | [Opacité du groupe](opacity.md) de 0 à 1 ou en pourcentage, après superposition des enfants. Jusqu’à douze ombres séparées par des virgules. Une ombre de boîte accepte `[inset] x y [flou [extension]] couleur`, le texte `x y [flou] couleur`. Le flou atteint 128 px en boîte et 16 px sur le texte. |
 | `border`, `border-width`, `border-style`, `border-radius` | Traits `solid`, `dashed`, `dotted`, `double` ou `none` jusqu’à 32 px. Indiquez une épaisseur. Les raccourcis `border-width`, `border-style` et `border-color` acceptent une à quatre valeurs. Les quatre rayons peuvent être définis dans l’ordre horaire à partir du coin supérieur gauche, ou avec `border-top-left-radius` et ses trois variantes. `50%` arrondit au maximum. |
 | `border-top`, `border-right`, `border-bottom`, `border-left` | Un côté à la fois, par exemple `border-left: 4px solid #42b883`. Variantes `-width`, `-color` et `-style` par côté. Les épaisseurs `thin`, `medium` et `thick` valent 1, 3 et 5 px. `double` passe à un trait en dessous de 3 px. |
-| `outline`, `outline-width`, `outline-color` | Contour du focus. Gardez une indication bien visible au clavier. |
-| `font-size`, `font-weight`, `font-family`, `font-style` | De 10 à 96 px. Graisse normale jusqu’à 500, grasse à partir de 600. Inter, `system-ui`, `sans-serif`, `monospace` et italique synthétique. |
+| `outline`, `outline-width`, `outline-color`, `outline-offset`, `outline-style` | Contour décalé de −64 à 64 px. Par défaut, le focus est visible au clavier. Gardez une indication bien visible au clavier. |
+| `font-size`, `font-weight`, `font-family`, `font-style` | De 10 à 128 px. Graisse normale jusqu’à 500, grasse à partir de 600. Inter, `system-ui`, `sans-serif`, `monospace` et italique synthétique. |
+| `text-decoration-color`, `text-decoration-style`, `text-decoration-thickness`, `text-underline-offset` | Couleur du trait, motif `solid`, `dashed`, `dotted`, `double` ou `wavy`, épaisseur de 1 à 16 px et décalage du soulignement de −64 à 64 px. |
 | `text-decoration`, `text-decoration-line`, `text-transform` | `underline`, `overline`, `line-through` ou `none`. Casse latine `uppercase`, `lowercase` et `capitalize`. |
 | `direction` | `ltr` ou `rtl`. Les pistes d’une grille [suivent ce sens](alignment.md) et les enfants en héritent sans règle locale. |
-| `text-align`, `line-height`, `letter-spacing` | `left`, `center`, `right`, `start` ou `end`. Interligne en longueur ou facteur de 0,5 à 5. Espacement de 0 à 24 px. |
+| `text-align`, `line-height`, `letter-spacing` | `left`, `center`, `right`, `start` ou `end`. Interligne en longueur ou facteur de 0,5 à 5. Espacement de −2 à 24 px. |
 | `white-space`, `text-overflow` | `normal`, `nowrap`, `pre` ou `pre-wrap`. `ellipsis` tronque une ligne trop longue. |
 
 Les [pseudo-éléments `::before` et `::after`](generated.md) peuvent ajouter du contenu local. Les sous-grilles, les pistes nommées individuellement, les flottants et la fusion des marges ne sont pas disponibles. Le moteur conserve un arbre de 512 éléments. Utilisez `vuefi check` puis le plus petit écran attendu pour vérifier votre mise en page.

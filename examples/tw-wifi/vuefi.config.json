@@ -1,0 +1,15 @@
+{
+  "network": {
+    "enabled": true,
+    "preferredInterface": "wifi",
+    "autoConnect": false,
+    "autoReconnect": false,
+    "timeout": 30000,
+    "wifi": {
+      "ssid": "${WIFI_SSID}",
+      "password": "${WIFI_PASSWORD}",
+      "security": "wpa2",
+      "hidden": false
+    }
+  }
+}

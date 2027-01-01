@@ -71,6 +71,14 @@ async function checkGlobal(tarball) {
     inspectEFI(efi)
     assert.ok((await fs.readFile(path.join(project, 'dist/first.iso'))).includes(efi))
     console.log('✓ Global CLI builds a bootable counter outside the local project')
+    await run(home, 'new', 'palette', '-t', 'tailwind', '-y')
+    const palette = path.join(home, 'palette')
+    assert.match((await run(palette, 'check')).stdout, /Checked/)
+    await run(palette, 'build')
+    const dashboard = await fs.readFile(path.join(palette, 'dist/EFI/BOOT/BOOTX64.EFI'))
+    inspectEFI(dashboard)
+    assert.ok((await fs.readFile(path.join(palette, 'dist/palette.iso'))).includes(dashboard))
+    console.log('✓ Global CLI compiles Tailwind CSS without local dependencies or configuration')
   } finally {
     await fs.rm(home, { recursive: true, force: true })
   }

@@ -36,7 +36,7 @@ typedef struct {
     int count, hot_x, hot_y, ready;
     Coverage *mask;
 } Sprite;
-static Coverage masks[NO_CURSOR][MAX_SIDE * MAX_SIDE];
+static Coverage masks[NO_CURSOR + 1][MAX_SIDE * MAX_SIDE];
 static Sprite sprites[] = {{arrow, COUNT(arrow), 3, 3, 0, masks[ARROW]},
                            {hand, COUNT(hand), 10, 3, 0, masks[HAND]},
                            {beam, COUNT(beam), 14, 14, 0, masks[I_BEAM]},
@@ -45,7 +45,9 @@ static Sprite sprites[] = {{arrow, COUNT(arrow), 3, 3, 0, masks[ARROW]},
                            {grab, COUNT(grab), 14, 14, 0, masks[GRAB]},
                            {fist, COUNT(fist), 14, 14, 0, masks[GRABBING]},
                            {resize_h, COUNT(resize_h), 14, 14, 0, masks[RESIZE_H]},
-                           {resize_v, COUNT(resize_v), 14, 14, 0, masks[RESIZE_V]}};
+                           {resize_v, COUNT(resize_v), 14, 14, 0, masks[RESIZE_V]},
+                           {0},
+                           {0, 0, 14, 14, 0, masks[NOT_ALLOWED - 1]}};
 
 // Rasterize once at the display scale. A 4x4 sample grid covers the interior
 // and a round join around each edge, without floating point or font assets.
@@ -54,7 +56,15 @@ static void rasterize(Sprite *s, int scale) {
     for (int y = 0; y < side * 4; ++y)
         for (int x = 0; x < side * 4; ++x) {
             int inside = 0, edge = 0;
-            Point a = s->path[s->count - 1];
+            Point a = {0};
+            if (s->path)
+                a = s->path[s->count - 1];
+            else {
+                int dx = x * 2 + 1 - 112 * scale, dy = y * 2 + 1 - 112 * scale, sq = scale * scale;
+                int distance = dx * dx + dy * dy, line = (dx - dy) * (dx - dy);
+                inside = distance <= 88 * 88 * sq && (distance >= 64 * 64 * sq || line <= 17 * 17 * sq);
+                edge = distance <= 99 * 99 * sq && (distance >= 53 * 53 * sq || line <= 33 * 33 * sq);
+            }
             for (int k = 0; k < s->count; ++k) {
                 Point b = s->path[k];
                 int dx = (b.x - a.x) * scale * 4, dy = (b.y - a.y) * scale * 4;

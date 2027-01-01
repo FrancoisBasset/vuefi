@@ -12,6 +12,7 @@ App.vue + composants locaux + images et médias
           ├── Analyse du SFC et du template      @vue/compiler-dom
           ├── Analyse des expressions             @babel/parser
           ├── Lecture des règles de style         PostCSS
+          ├── Génération des utilitaires           Tailwind CSS
           └── Résolution et vérification          VueFI
                         │
               C généré + ressources
@@ -28,6 +29,14 @@ App.vue + composants locaux + images et médias
 ```
 
 Le compilateur analyse les scripts sans les lancer. Il reconnaît un ensemble explicite de nœuds de syntaxe et représente chaque expression par son type et sa forme C. Les noms de variables C sont attribués par le compilateur. Les chaînes passent par des codes numériques et les couleurs par des entiers validés. Un gestionnaire devient une suite d’instructions natives. Il n’existe aucune machine virtuelle de scripts dans l’EFI.
+
+## Du nom de classe au rendu natif
+
+Le [collecteur](../src/compiler/tailwind/candidates.js) suit les valeurs qui alimentent `class` et `:class` dans les composants, y compris les props et les écritures sur des références. Ce choix évite par exemple qu’un libellé « hidden » soit traité comme une classe. Les choix réactifs doivent former un ensemble fini. [Le guide Tailwind](tailwind.md) explique comment le décrire explicitement si nécessaire.
+
+Le [compilateur officiel](../src/compiler/tailwind/engine.js) génère les utilitaires à partir de ces noms, du thème et des directives locales. Un cache borné conserve le résultat pour une liste de classes et des directives identiques. Chaque nouvelle combinaison utilise un compilateur neuf, ce qui retire les classes supprimées pendant une session `dev`.
+
+VueFI [traduit les sélecteurs](../src/compiler/tailwind/rules.js) puis [résout les valeurs](../src/compiler/tailwind/values.js) avec les mêmes contrôles que le CSS local. Les règles statiques sont résolues pendant la compilation et les variantes réactives deviennent des conditions dans le code généré. Les fonctions de dessin spécialisées sont activées selon les propriétés employées. Une application sans effet de flou n’a ainsi aucun tampon de flou à réserver.
 
 ## Pourquoi ces choix
 

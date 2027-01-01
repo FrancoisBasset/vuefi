@@ -1,6 +1,6 @@
 # Compatibilité native
 
-[HTML](#html) · [Champs](#champs) · [CSS](#css) · [Sélecteurs](#sélecteurs) · [Vue](#vue) · [Événements](#événements) · [Formats](#formats) · [SVG](#svg) · [MathML](#mathml) · [Matériel](#matériel)
+[HTML](#html) · [Champs](#champs) · [CSS](#css) · [Tailwind CSS](tailwind.md) · [Sélecteurs](#sélecteurs) · [Vue](#vue) · [Événements](#événements) · [Formats](#formats) · [SVG](#svg) · [MathML](#mathml) · [Matériel](#matériel)
 
 Chaque ligne porte sur le comportement décrit. Par exemple, un formulaire valide les valeurs et appelle votre fonction locale. Il n’ouvre aucune connexion HTTP. La colonne **État** décrit le moteur utilisé dans l’EFI et dans l’aperçu. Les différences matérielles sont indiquées en fin de page.
 
@@ -88,7 +88,7 @@ La référence des [styles](styles.md) donne les valeurs admises, les unités et
 
 | Propriétés | État | Périmètre |
 | --- | --- | --- |
-| `display` | 🟡 | `block`, `flex`, `inline-flex`, `grid`, `inline`, `inline-block`, `none`. `inline-flex` peut se réduire au contenu. Le contenu en `inline-block` reste groupé dans un paragraphe. |
+| `display` | 🟡 | `block`, `flex`, `inline-flex`, `grid`, `inline-grid`, `inline`, `inline-block`, `none`. `inline-flex` peut se réduire au contenu. Le contenu en `inline-block` reste groupé dans un paragraphe. |
 | `width`, `height`, `min-width`, `min-height`, `max-width`, `max-height` | 🟡 | Longueurs, pourcentages décimaux jusqu’à 500 %, `auto`, [tailles intrinsèques](flex.md) et [calculs et comparaisons de longueurs](responsive.md). |
 | `box-sizing` | ✅ | `content-box` et `border-box`. Les anciens styles gardent leurs dimensions par défaut. |
 | `aspect-ratio` | ✅ | Rapport positif pour la dimension automatique des conteneurs et médias. |
@@ -116,6 +116,7 @@ La référence des [styles](styles.md) donne les valeurs admises, les unités et
 | `color`, `background-color` | ✅ | Hexadécimal, noms usuels, RGB, HSL et canal alpha. |
 | `accent-color` | 🟡 | Couleur opaque ou `auto` pour les cases, radios, curseurs, jauges et lecteurs. |
 | `background`, `background-image` | 🟡 | Couleur ou une seule couche, image, dégradé linéaire ou radial centré. |
+| `background-repeat` | 🟡 | Une image répétée sur les deux axes, un seul ou aucun. |
 | `background-size`, `object-fit` | ✅ | `fill`, `contain`, `cover`, `scale-down` ou `none`. |
 | `object-position`, `background-position` | 🟡 | Mots-clés et pourcentages, sans décalages en pixels. |
 | `opacity` | 🟡 | [Opacité du groupe](opacity.md) après composition des enfants. Les menus et barres de défilement ont leur propre passe. |
@@ -126,16 +127,17 @@ La référence des [styles](styles.md) donne les valeurs admises, les unités et
 | `border-top-style`, `border-right-style`, `border-bottom-style`, `border-left-style` | ✅ | Motif indépendant par côté. |
 | `border-top-color`, `border-right-color`, `border-bottom-color`, `border-left-color` | ✅ | Couleur indépendante par côté. |
 | `border-radius`, `border-top-left-radius`, `border-top-right-radius`, `border-bottom-right-radius`, `border-bottom-left-radius` | 🟡 | Rayons circulaires par angle, arrondi maximal avec `50%`. |
-| `outline`, `outline-width`, `outline-color` | 🟡 | Indicateur de focus. |
-| `font-family`, `font-size`, `font-weight`, `font-style` | 🟡 | [Polices locales](styles.md#polices-locales), deux graisses, italique synthétique, 10 à 96 px et [pictogrammes monochromes](unicode.md). |
+| `outline`, `outline-width`, `outline-color`, `outline-offset`, `outline-style` | 🟡 | Indicateur de focus ou contour explicite. |
+| `font-family`, `font-size`, `font-weight`, `font-style` | 🟡 | [Polices locales](styles.md#polices-locales), deux graisses, italique synthétique, 10 à 128 px et [pictogrammes monochromes](unicode.md). |
+| `text-decoration-color`, `text-decoration-style`, `text-decoration-thickness`, `text-underline-offset` | 🟡 | Couleur, motif, épaisseur du trait et décalage du soulignement. |
 | `text-decoration`, `text-decoration-line`, `text-transform` | 🟡 | Trait supérieur, médian ou inférieur et changement de casse latine. |
 | `direction` | 🟡 | `ltr`, `rtl` sur les axes horizontaux, sens du texte, flex et grille. [Limites de la composition](documents.md#sens-de-lecture). |
 | `text-align`, `line-height`, `letter-spacing` | ✅ | Alignement, hauteur des lignes et espacement entre caractères. |
 | `white-space`, `text-overflow` | 🟡 | `normal`, `pre`, `pre-wrap`, `nowrap` et ellipse sur une ligne. |
 | `transform`, `transform-origin` | 🟡 | [Transformations et centre en 2D](motion.md) avec coordonnées de pointage inversées. |
-| `filter` | 🟡 | Filtres logiciels, coût proportionnel au nombre de pixels. |
+| `filter`, `backdrop-filter` | 🟡 | Filtres logiciels, coût proportionnel au nombre de pixels. |
 | `transition`, `animation`, `animation-play-state` | 🟡 | [Transitions et images clés](motion.md) de propriétés interpolables sur horloge monotone. |
-| `float`, `clear`, `backdrop-filter`, `perspective` | 🔴 | Hors du moteur 2D actuel. |
+| `float`, `clear`, `perspective` | 🔴 | Hors du moteur 2D actuel. |
 
 ## Sélecteurs
 

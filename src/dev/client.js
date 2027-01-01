@@ -239,9 +239,19 @@ canvas.onblur = () => {
 let cursorPixels, cursorUrl
 function cursorStyle(kind) {
   const fallback =
-    ['default', 'pointer', 'text', 'crosshair', 'move', 'grab', 'grabbing', 'ew-resize', 'ns-resize', 'none'][
-      kind
-    ] || 'default'
+    [
+      'default',
+      'pointer',
+      'text',
+      'crosshair',
+      'move',
+      'grab',
+      'grabbing',
+      'ew-resize',
+      'ns-resize',
+      'none',
+      'not-allowed'
+    ][kind] || 'default'
   const asset = app.cursor_asset,
     ptr = asset?.(0)
   if (!ptr) return fallback

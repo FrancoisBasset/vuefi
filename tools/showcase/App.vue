@@ -2,7 +2,9 @@
 // This is an ordinary VueFI launcher. The bundled gallery keeps app
 // choices explicit so the firmware decides whether it can start each EFI.
 const page = ref(0)
-const tabs = ['Media & play', 'Tools & design', 'First steps', 'Hardware', 'Online']
+const tabs = ['Media & play', 'Tools & design', 'First steps', 'Hardware', 'Online', 'Tailwind']
+const first = computed(() => (page.value === 5 ? 37 : page.value * 8))
+const shown = computed(() => (page.value === 4 ? 5 : page.value === 5 ? 7 : 8))
 const apps = [
   { name: 'Field kit', note: 'Forms, graphics and tables', tint: '#90e3c4' },
   { name: 'First light', note: 'Video, sound and captions', tint: '#9ac6ef' },
@@ -40,7 +42,14 @@ const apps = [
   { name: 'Wideband', note: 'Internet radio', tint: '#92cafd' },
   { name: 'Downloads', note: 'Save a copy', tint: '#92cafd' },
   { name: 'Link monitor', note: 'HTTP · network activity', tint: '#92cafd' },
-  { name: 'USB Ethernet', note: 'RNDIS and HTTPS test', tint: '#92cafd' }
+  { name: 'USB Ethernet', note: 'RNDIS and HTTPS test', tint: '#92cafd' },
+  { name: 'Overview', note: 'Light and dark dashboard', tint: '#90e3c4' },
+  { name: 'Wi-Fi panel', note: 'Scan and connect', tint: '#92cafd' },
+  { name: 'Integer', note: 'Calculator and keyboard', tint: '#c4b8ff' },
+  { name: 'Files', note: 'Volume browser', tint: '#92cafd' },
+  { name: 'Launcher', note: 'Two native boot tools', tint: '#c4b8ff' },
+  { name: 'Field notes', note: 'Landscapes and filters', tint: '#f5bc8d' },
+  { name: 'Short film', note: 'Player and captions', tint: '#e9c688' }
 ]
 
 function open(index) {
@@ -81,10 +90,17 @@ function open(index) {
   if (index === 34) uefi.launch('/EFI/downloads.efi')
   if (index === 35) uefi.launch('/EFI/connected-dashboard.efi')
   if (index === 36) uefi.launch('/EFI/usb-network.efi')
+  if (index === 37) uefi.launch('/EFI/tailwind.efi')
+  if (index === 38) uefi.launch('/EFI/tw-wifi.efi')
+  if (index === 39) uefi.launch('/EFI/tw-calculator.efi')
+  if (index === 40) uefi.launch('/EFI/tw-explorer.efi')
+  if (index === 41) uefi.launch('/EFI/tw-boot.efi')
+  if (index === 42) uefi.launch('/EFI/tw-gallery.efi')
+  if (index === 43) uefi.launch('/EFI/tw-player.efi')
 }
 
 function shortcut(key) {
-  if (key >= 49 && key <= 56) open(page.value * 8 + key - 49)
+  if (key >= 49 && key < 49 + shown.value) open(first.value + key - 49)
 }
 </script>
 
@@ -98,6 +114,7 @@ function shortcut(key) {
     @keydown.f5="uefi.launch('/EFI/testcard.efi')"
     @keydown.f6="page = 3"
     @keydown.f7="page = 4"
+    @keydown.f8="page = 5"
     @keydown.left.prevent="page = (page + tabs.length - 1) % tabs.length"
     @keydown.right.prevent="page = (page + 1) % tabs.length"
   >
@@ -128,15 +145,15 @@ function shortcut(key) {
       <section>
         <button
           class="entry"
-          v-for="i in Math.min(8, apps.length - page * 8)"
-          :key="page * 8 + i"
+          v-for="i in shown"
+          :key="first + i"
           :id="'app' + i"
-          @click="open(page * 8 + i - 1)"
+          @click="open(first + i - 1)"
         >
-          <p class="index" :style="{ backgroundColor: apps[page * 8 + i - 1].tint }">{{ i }}</p>
+          <p class="index" :style="{ backgroundColor: apps[first + i - 1].tint }">{{ i }}</p>
           <div class="info">
-            <h2>{{ apps[page * 8 + i - 1].name }}</h2>
-            <p>{{ apps[page * 8 + i - 1].note }}</p>
+            <h2>{{ apps[first + i - 1].name }}</h2>
+            <p>{{ apps[first + i - 1].note }}</p>
           </div>
           <p>→</p>
         </button>

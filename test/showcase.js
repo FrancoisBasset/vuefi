@@ -47,6 +47,13 @@ const apps = [
   ['downloads', 0x102127],
   ['connected-dashboard', 0xf3f4ed],
   ['usb-network', 0xeef3f6],
+  ['tailwind', 0xf0f5f4],
+  ['tw-wifi', 0x0d1928],
+  ['tw-calculator', 0x191629],
+  ['tw-explorer', 0xf2f4f8],
+  ['tw-boot', 0x11182b],
+  ['tw-gallery', 0xf6f1e7],
+  ['tw-player', 0x10131b],
   ['studio', 0x10181b],
   ['testcard', 0xe6e5dc]
 ]
@@ -56,7 +63,7 @@ const background = 0x0e1420
 
 test('Showcase · every starter and companion is a native image', async () => {
   assert.deepEqual(apps.map(([name]) => name).sort(), [...templates.keys()].sort())
-  for (const name of [...templates.keys(), 'Monitor', 'Signal', 'Cabin', 'Display'])
+  for (const name of [...templates.keys(), 'Monitor', 'Signal', 'Cabin', 'Display', 'TwStatus', 'TwColors'])
     inspectEFI(await fs.readFile(path.join(efi, name + '.efi')))
   inspectEFI(await fs.readFile(path.join(efi, 'BOOT', 'BOOTX64.EFI')))
   const files = await fs.readdir(efi)
@@ -96,7 +103,10 @@ test('OVMF · start and return from every app on the same USB image', { timeout:
   for (const [index, [name, color]] of apps.entries()) {
     if (name === 'studio') await keys('f4')
     else if (name === 'testcard') await keys('f5')
-    else {
+    else if (index >= 37) {
+      if (index === 37) await keys('f8')
+      await keys(String(index - 36))
+    } else {
       if (index % 8 === 0) await keys('f' + ((index < 24 ? 1 : 3) + Math.floor(index / 8)))
       await keys(String(1 + (index % 8)))
     }

@@ -39,7 +39,7 @@ Le moteur garde le temps écoulé en millisecondes. Dans le firmware x86-64, un 
 
 ## Propriétés animées
 
-- `transition: background-color 200ms ease, transform 150ms linear 40ms` indique une durée, une accélération et un délai facultatif pour chaque propriété. Un survol interrompu repart de la valeur visible. Douze transitions par élément au maximum.
+- `transition: background-color 200ms ease, transform 150ms linear 40ms` indique une durée, une accélération et un délai facultatif pour chaque propriété. Un survol interrompu repart de la valeur visible. Douze transitions par élément au maximum. Vous pouvez aussi définir une courbe `cubic-bezier(0.4, 0, 0.2, 1)` avec quatre coordonnées comprises entre 0 et 1.
 - `@keyframes nom` contient des règles `from`, `to` ou des pourcentages, avec au plus 32 positions. Utilisez des valeurs littérales. Une propriété absente des extrémités reprend sa valeur de base.
 - `animation: nom 1s linear 200ms 2 alternate both` applique une seule animation à l’élément. La durée est obligatoire. Le délai par défaut est 0. Le nombre de passages vaut 1 par défaut, ou `infinite`. Directions `normal`, `reverse`, `alternate` et `alternate-reverse`. Remplissage `none`, `backwards`, `forwards` et `both`.
 - `animation-play-state: paused` gèle la pose, `running` reprend au même endroit. Les courbes disponibles sont `linear`, `ease`, `ease-in`, `ease-out`, `ease-in-out`, `step-start` et `step-end`.
@@ -70,9 +70,9 @@ Placez un seul enfant natif avec `v-if` ou `v-show` dans `Transition`, en dehors
 
 ## Transformations et effets
 
-- `transform: translate(10px, 20%) rotate(45deg) scale(1.2)` déplace le centre, applique une rotation et change l’échelle. Les appels `translateX`, `translateY`, `scaleX` et `scaleY` sont aussi disponibles. La translation accepte des pixels et des pourcentages de la taille propre. La rotation accepte `deg`, `turn` et `rad`. Les composantes suivent cet ordre fixe, indépendamment de l’ordre écrit.
+- `transform: translate(10px, 20%) rotate(45deg) scale(1.2)` déplace le centre, applique une rotation et change l’échelle. Les appels `translateX`, `translateY`, `scaleX`, `scaleY`, `skewX` et `skewY` sont aussi disponibles. La translation accepte des pixels et des pourcentages de la taille propre. La rotation accepte `deg`, `turn` et `rad`. Les composantes suivent cet ordre fixe, indépendamment de l’ordre écrit.
 - `transform-origin: left center` fixe le pivot. Utilisez deux mots-clés ou pourcentages. Le centre est le pivot par défaut. La boîte d’origine reste réservée et les clics sont reprojetés.
-- `filter: grayscale(60%) contrast(1.2)` agit sur le groupe avec ses descendants. `brightness`, `saturate`, `sepia` et `invert` sont également disponibles. `blur(4px)` applique un filtre séparable, jusqu’à 16 pixels. Les effets ont un ordre interne fixe.
+- `filter: grayscale(60%) contrast(1.2)` agit sur le groupe avec ses descendants. `brightness`, `saturate`, `sepia`, `hue-rotate`, `drop-shadow` et `invert` sont également disponibles. `blur(4px)` applique un filtre séparable, jusqu’à 64 pixels. `backdrop-filter: blur(8px)` agit sur les pixels sous le panneau. Les effets ont un ordre interne fixe.
 - Les transformations et filtres se font par logiciel. Le rendu utilise le rectangle source visible à l’écran, avec échantillonnage au pixel le plus proche. Les pixels déjà hors écran ne peuvent pas réapparaître par rotation. Le budget simultané des surfaces imbriquées dans le firmware est de deux écrans, au plus 32 Mio. Une scène plus complexe doit réduire les surfaces ou l’imbrication.
 
 Pour limiter le travail par image, préférez des zones petites et laissez les cycles finis s’arrêter. La [composition de groupe](opacity.md) réserve l’espace de travail à la demande. Les éléments opaques sans filtre, rotation ni mise à l’échelle se dessinent directement.

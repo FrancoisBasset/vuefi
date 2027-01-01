@@ -9,6 +9,14 @@ import { root, scratch, preview, makeRecipe } from './support.js'
 // Interact with the source as published. An example can compile yet
 // still be unusable if focus, scrolling or value propagation regresses.
 const recipes = {
+  tailwind(ui) {
+    assert.ok(ui.find('Clics · 0'))
+    ui.tap('count')
+    ui.tap('theme')
+    assert.ok(ui.find('Clics · 1'))
+    assert.ok(ui.find('Thème clair'))
+    assert.equal(ui.rgb[0], 0x020618)
+  },
   sizing(ui) {
     const delta = () => ui.id('distance').y - ui.id('name').y
     assert.equal(ui.id('name').w, 132)

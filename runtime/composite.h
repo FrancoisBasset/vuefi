@@ -12,10 +12,10 @@ static u32 *layer_data;
 static int grow_layers(int need);
 
 typedef struct {
-    double cx, cy, c, s, scale_x, scale_y;
+    double cx, cy, c, s, scale_x, scale_y, skew_x, skew_y;
 } Mapping;
 static int transformed(Style *s) {
-    return s->rotation % 36000 || s->sx != 1000 || s->sy != 1000;
+    return s->rotation % 36000 || s->sx != 1000 || s->sy != 1000 || s->skew_x || s->skew_y;
 }
 static Mapping mapping(Node *n) {
     Style *s = &n->s;
@@ -25,13 +25,19 @@ static Mapping mapping(Node *n) {
                      v_cos(angle),
                      v_sin(angle),
                      s->sx / 1000.0,
-                     s->sy / 1000.0};
+                     s->sy / 1000.0,
+                     s->skew_x / 10000.0,
+                     s->skew_y / 10000.0};
 }
 static int inverse(Mapping m, double *x, double *y) {
     if (!m.scale_x || !m.scale_y) return 0;
     double dx = *x - m.cx, dy = *y - m.cy;
-    *x = m.cx + (dx * m.c + dy * m.s) / m.scale_x;
-    *y = m.cy + (dy * m.c - dx * m.s) / m.scale_y;
+    // Undo rotation, then the two shears in reverse order, then scale.
+    double u = dx * m.c + dy * m.s, v = dy * m.c - dx * m.s;
+    u -= m.skew_x * v;
+    v -= m.skew_y * u;
+    *x = m.cx + u / m.scale_x;
+    *y = m.cy + v / m.scale_y;
     return *x >= 0 && *y >= 0 && *x < sys.width && *y < sys.height;
 }
 static int local_coordinates(Node *n, double *x, double *y) {
@@ -40,7 +46,7 @@ static int local_coordinates(Node *n, double *x, double *y) {
 }
 static int filtered(Style *s) {
     return s->brightness != 1000 || s->contrast != 1000 || s->gray || s->sepia || s->saturate != 1000 ||
-           s->invert;
+           s->invert || s->hue || s->drop;
 }
 static int tone(Style *s, int v) {
     if (s->invert) v = v + (255 - 2 * v) * s->invert / 1000;
@@ -49,6 +55,15 @@ static int tone(Style *s, int v) {
 }
 static u32 filter_rgb(Style *s, u32 pix) {
     int r = pix >> 16 & 255, g = pix >> 8 & 255, b = pix & 255;
+#if USE_HUE
+    if (s->hue) {
+        const int *m = s->hue->m;
+        int original_r = r, original_g = g;
+        r = clamp((r * m[0] + g * m[1] + b * m[2] + 5000) / 10000, 0, 255);
+        g = clamp((original_r * m[3] + g * m[4] + b * m[5] + 5000) / 10000, 0, 255);
+        b = clamp((original_r * m[6] + original_g * m[7] + b * m[8] + 5000) / 10000, 0, 255);
+    }
+#endif
     int light = (54 * r + 183 * g + 19 * b + 128) / 256;
     int mix = (1000 - s->gray) * s->saturate / 1000;
     r = clamp(light + (r - light) * mix / 1000, 0, 255);
@@ -76,19 +91,29 @@ static void accumulate(Sum *sum, u32 pixel, int sign) {
     sum->b += alpha * (pixel & 255);
 }
 static void blur_line(u32 *data, int count, int stride, int radius) {
-    u32 recent[17];
+    u32 recent[65];
     Sum sum = {0};
     for (int j = 0; j < min_i(count, radius); j++)
         accumulate(&sum, data[j * stride], 1);
     for (int j = 0; j < count; j++) {
-        if (j > radius) accumulate(&sum, recent[(j - radius - 1) % 17], -1);
+        if (j > radius) accumulate(&sum, recent[(j - radius - 1) % COUNT(recent)], -1);
         if (j + radius < count) accumulate(&sum, data[(j + radius) * stride], 1);
-        recent[j % 17] = data[j * stride];
+        recent[j % COUNT(recent)] = data[j * stride];
         data[j * stride] = !sum.a ? 0
                                   : ((u32)(sum.a / (radius * 2 + 1)) << 24) | ((sum.r / sum.a) << 16) |
                                         ((sum.g / sum.a) << 8) | (sum.b / sum.a);
     }
 }
+static void blur_surface(u32 *data, int w, int h, int radius) {
+    if (!radius) return;
+    for (int j = 0; j < h; j++)
+        blur_line(data + j * w, w, 1, radius);
+    for (int i = 0; i < w; i++)
+        blur_line(data + i, h, w, radius);
+}
+#if USE_DROP_SHADOW
+#include "drops.h"
+#endif
 static void limit_clip(void) {
     if (!layer_depth) return;
     Layer *l = layers + layer_depth - 1;
@@ -106,10 +131,12 @@ static void begin_layer(int index) {
         Node *a = nodes + j;
         if (a->hidden) continue;
         int pad = 6 + a->s.outline_width + s->filter_blur;
-        if (a->s.shadow)
-            pad += a->s.blur + max_i(0, a->s.spread) +
-                   max_i((int)v_abs(a->s.shadow_x), (int)v_abs(a->s.shadow_y));
-        if (a->s.text_shadow) pad += max_i((int)v_abs(a->s.text_shadow_x), (int)v_abs(a->s.text_shadow_y));
+#if USE_OUTLINES
+        pad += max_i(0, a->s.outline_offset);
+#endif
+        if (s->drop) pad += s->drop->pad;
+        if (a->s.shadow) pad += a->s.shadow->pad;
+        if (a->s.text_shadow) pad += a->s.text_shadow->pad;
         if (a->role == ROLE_ITEM) pad += 128;
         if (j > index && transformed(&a->s)) pad += max_i(a->w, a->h);
         left = min_i(left, a->x - pad);
@@ -123,8 +150,11 @@ static void begin_layer(int index) {
     bottom = min_i(sys.height, bottom);
     int w = right - left, h = bottom - top;
     if (w <= 0 || h <= 0) return;
+    // A drop shadow temporarily needs a second mask while this layer
+    // closes. Nested children can reuse that area until then.
+    int required = w * h * (s->drop ? 2 : 1);
     if (layer_depth >= COUNT(layers) ||
-        (w * h > layer_space - layer_used && !grow_layers(layer_used + w * h))) {
+        (required > layer_space - layer_used && !grow_layers(layer_used + required))) {
         check(0, L"Reduce nested CSS surface sizes");
         return;
     }
@@ -170,12 +200,10 @@ static void finish_layer(void) {
         }
     }
     if (!s->sx || !s->sy) return;
-    if (s->filter_blur) {
-        for (int j = 0; j < l.h; j++)
-            blur_line(src + j * l.w, l.w, 1, s->filter_blur);
-        for (int i = 0; i < l.w; i++)
-            blur_line(src + i, l.h, l.w, s->filter_blur);
-    }
+    blur_surface(src, l.w, l.h, s->filter_blur);
+#if USE_DROP_SHADOW
+    if (s->drop) filter_shadow(s, src, l.w, l.h);
+#endif
     clip = (ClipRect){n->clip_left, n->clip_top, n->clip_right, n->clip_bottom, 255};
     limit_clip();
     Mapping m = mapping(n);
@@ -183,6 +211,8 @@ static void finish_layer(void) {
     for (int j = 0; j < 4; j++) {
         double x = (l.x + ((j & 1) ? l.w : 0) - m.cx) * m.scale_x;
         double y = (l.y + ((j & 2) ? l.h : 0) - m.cy) * m.scale_y;
+        y += m.skew_y * x;
+        x += m.skew_x * y;
         int tx = (int)v_bound(m.cx + x * m.c - y * m.s, -1, sys.width);
         int ty = (int)v_bound(m.cy + x * m.s + y * m.c, -1, sys.height);
         left = min_i(left, tx);

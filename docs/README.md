@@ -19,7 +19,7 @@ Un projet VueFI commence par un fichier `App.vue`. Le compilateur transforme sa 
 | Connecter une application à Internet | [Ethernet, DHCP et DNS](network.md) avec `useNetwork()` ou [partage USB RNDIS](network.md#adaptateur-usb-rndis). |
 | Tester le son, la vidéo et trois interfaces réseau sur une seule clé | [PC Kit](pc-kit.md), avec quinze applications EFI. |
 | Identifier une carte audio ou réseau | [Diagnostic matériel](devices.md) sur le PC hôte et dans le firmware. |
-| Choisir une application de référence | [Explorez les 39 exemples](examples.md) ou lancez `npx vuefi new --list`. |
+| Choisir une application de référence | [Explorez les 46 exemples](examples.md) ou lancez `npx vuefi new --list`. |
 | Vérifier une balise, un format ou un événement | [Consultez la matrice de compatibilité](compatibility.md). |
 | Démarrer sur une machine virtuelle ou une clé USB | [Préparez le support UEFI](uefi.md). Les images sont non signées et ciblent x86-64. |
 
@@ -38,7 +38,7 @@ Un projet VueFI commence par un fichier `App.vue`. Le compilateur transforme sa 
 
 ## Mettre en page et dessiner
 
-- [Propriétés CSS](styles.md) · [Sélecteurs et variables](selectors.md) · [Cibler un parent avec `:has()`](relations.md) · [Contenu généré](generated.md)
+- [Tailwind CSS par défaut](tailwind.md) · [Propriétés CSS](styles.md) · [Sélecteurs et variables](selectors.md) · [Cibler un parent avec `:has()`](relations.md) · [Contenu généré](generated.md)
 - [Flexbox](flex.md) · [Grille et zones nommées](grid.md) · [Alignement et repli](alignment.md) · [Tailles selon le texte](sizing.md)
 - [Dimensions adaptatives](responsive.md) · [Commandes en superposition](position.md) · [Transitions et animations](motion.md) · [Opacité des groupes](opacity.md)
 - [Dessin et cycle de vie](graphics.md) · [Canvas 2D](canvas.md) · [SVG](svg.md) · [Formules MathML](math.md) · [Images, photos et GIF](images.md)

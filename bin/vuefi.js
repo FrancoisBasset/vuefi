@@ -65,6 +65,9 @@ ${badge}     From a Vue component to bare metal.
     npx vuefi dev
     npx vuefi build
 
+  Tailwind CSS is built in. Try vuefi new my-app -t tailwind
+  Set "tailwind" to false in vuefi.config.json to disable utilities.
+
   ${dim('Tab to focus · Enter to activate · Esc to leave the app')}
 `)
 }

@@ -58,17 +58,43 @@ const named = new Map(
     orchid: 0xda70d6
   })
 )
-export function parseColor(raw, fail) {
+// OKLCH is the native format of the Tailwind v4 palette. Use Ottosson's
+// inverse OKLab transform (https://bottosson.github.io/posts/oklab/) and
+// clip each linear channel to the sRGB gamut before 8-bit encoding.
+function oklch(light, chroma, hue) {
+  const a = chroma * Math.cos(hue),
+    b = chroma * Math.sin(hue)
+  const l = (light + 0.3963377774 * a + 0.2158037573 * b) ** 3
+  const m = (light - 0.1055613458 * a - 0.0638541728 * b) ** 3
+  const s = (light - 0.0894841775 * a - 1.291485548 * b) ** 3
+  return [
+    4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+    -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+    -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s
+  ].map((c) => {
+    const clipped = Math.min(1, Math.max(0, c))
+    return Math.round(255 * (clipped <= 0.0031308 ? 12.92 * clipped : 1.055 * clipped ** (1 / 2.4) - 0.055))
+  })
+}
+export function parseColor(raw, fail, depth = 0) {
   const value = raw.trim().toLowerCase().replace(/grey$/, 'gray')
   const invalid = () =>
-    fail(`Invalid color "${raw}". Use a named color, hex, rgb(), rgba(), hsl() or hsla().`)
+    fail(`Invalid color "${raw}". Use a named color, hex, rgb(), rgba(), hsl(), hsla() or oklch().`)
   if (value === 'transparent') return 0
   if (named.has(value)) return 0xff000000 + named.get(value)
   if (/^#(?:[a-f0-9]{3,4}|[a-f0-9]{6}|[a-f0-9]{8})$/.test(value)) {
     const hex = value.length <= 5 ? value.slice(1).replace(/./g, '$&$&') : value.slice(1)
     return parseInt((hex.slice(6) || 'ff') + hex.slice(0, 6), 16)
   }
-  const m = /^(rgb|hsl)a?\(([^()]+)\)$/.exec(value)
+  // Mixing with transparent only changes premultiplied opacity.
+  const mix = /^color-mix\(in (?:srgb|oklab),\s*(.+)\s+([\d.]+)%,\s*transparent\)$/.exec(value)
+  if (mix) {
+    const ratio = Number(mix[2]) / 100
+    if (depth > 6 || !Number.isFinite(ratio) || ratio > 1) invalid()
+    const ink = parseColor(mix[1], fail, depth + 1)
+    return Math.round((ink >>> 24) * ratio) * 0x1000000 + (ink & 0xffffff)
+  }
+  const m = /^(rgba?|hsla?|oklch)\(([^()]+)\)$/.exec(value)
   if (!m) invalid()
   const parts = m[2].trim().split(/\s*[,\/]\s*|\s+/)
   if (parts.length < 3 || parts.length > 4) invalid()
@@ -83,7 +109,14 @@ export function parseColor(raw, fail) {
   const alpha = parts[3] ?? '1'
   const a = Math.round(255 * (alpha.endsWith('%') ? percent(alpha) : number(alpha, 1)))
   let rgb
-  if (m[1] === 'rgb')
+  if (m[1] === 'oklch') {
+    const light = parts[0].endsWith('%') ? percent(parts[0]) : number(parts[0], 1)
+    const chroma = parts[1].endsWith('%') ? percent(parts[1]) * 0.4 : number(parts[1], 1)
+    // Tailwind expresses achromatic swatches as "0 none". A missing
+    // hue has value zero when converting a single color to sRGB.
+    const hue = parts[2] === 'none' ? 0 : number(parts[2].replace(/deg$/, ''))
+    rgb = oklch(light, chroma, ((hue % 360) * Math.PI) / 180)
+  } else if (m[1].startsWith('rgb'))
     rgb = parts
       .slice(0, 3)
       .map((s) => (s.endsWith('%') ? Math.round(percent(s) * 255) : Math.round(number(s, 255))))

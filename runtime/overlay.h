@@ -20,7 +20,7 @@ static PositionAxis position_block(Node *p, Node *n, int horizontal) {
     }
 #endif
 #if USE_GRID
-    if (s->layout == LAY_GRID) {
+    if (grid_layout(s->layout)) {
         GridLines lines = grid_slot(n)->edges[!horizontal];
         if (lines.start != INSET_AUTO || lines.end != INSET_AUTO) {
             int reverse = horizontal && s->rtl;
@@ -50,7 +50,7 @@ static int static_position(Node *n, Node *p, PositionAxis block, int horizontal)
     int size = main_size(n, horizontal);
     int start = margin(horizontal ? s->ml : s->mt), end = margin(horizontal ? s->mr : s->mb);
     if (!p) return block.origin + start;
-    if (!flex_layout(p->s.layout) && p->s.layout != LAY_GRID && p->s.layout != LAY_BLOCK)
+    if (!flex_layout(p->s.layout) && !grid_layout(p->s.layout) && p->s.layout != LAY_BLOCK)
         return block.origin + start;
     Style *parent = &p->s;
     int origin = static_origin(p, horizontal, s->position == POS_FIXED);

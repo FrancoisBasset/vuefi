@@ -352,7 +352,7 @@ static void size_flex(int i, int w, int h, int fixed) {
     for (int j = 0; j < count; j++) {
         Node *n = item(p, j);
         int align = align_of(p, n);
-        int inline_box = n->s.layout == LAY_INLINE_FLEX || n->s.layout == LAY_INLINE_BLOCK;
+        int inline_box = inline_box_layout(n->s.layout);
         int stretch = align == STRETCH || (align == AUTO_ALIGN && (!n->interactive || n->s.grow) &&
                                            (!inline_box || flex_layout(s->layout)));
         size_item(n, w, h,
@@ -404,7 +404,7 @@ static void size_children(int i, int fixed) {
     int w = max_i(0, n->w - pad_x(s)), h = max_i(0, n->h - pad_y(s));
 #if USE_SPACING
     apply_gaps(n, w, !i || fixed || s->height ? h : 0);
-    if (n->kind == BOX && s->layout != LAY_GRID) {
+    if (n->kind == BOX && !grid_layout(s->layout)) {
         CHILDREN(i, c) resolve_edges(nodes + c, w);
     }
 #endif
@@ -443,7 +443,7 @@ static void size_children(int i, int fixed) {
         return;
     }
 #if USE_GRID
-    if (s->layout == LAY_GRID) {
+    if (grid_layout(s->layout)) {
         size_grid(i, w, h, fixed);
         return;
     }

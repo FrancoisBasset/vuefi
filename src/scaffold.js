@@ -14,6 +14,15 @@ export const galleryTemplates = new Map([
   ['game', 'Night Shift · four puzzles'],
   ['boot', 'Custom EFI launcher']
 ])
+const tailwindTemplates = new Map([
+  ['tailwind', 'System dashboard · light and dark themes'],
+  ['tw-wifi', 'Wi-Fi · network list and secure input'],
+  ['tw-calculator', 'Integer keypad · grid and key feedback'],
+  ['tw-explorer', 'File browser · volumes and folders'],
+  ['tw-boot', 'Boot launcher · two companion apps'],
+  ['tw-gallery', 'Landscapes · filters and slideshow'],
+  ['tw-player', 'Movie player · captions · requires FFmpeg']
+])
 export const defaultTemplate = 'minimal'
 export const templates = new Map([
   [defaultTemplate, 'A name field and a button, no CSS'],
@@ -47,7 +56,8 @@ export const templates = new Map([
   ['radio', 'Live MP3 · listen to a continuous HTTP stream'],
   ['downloads', 'Download a file · confirm a new copy or verify in memory'],
   ['connected-dashboard', 'Link monitor · traffic, requests and response time'],
-  ['usb-network', 'USB Ethernet · tethering, DHCP and HTTPS']
+  ['usb-network', 'USB Ethernet · tethering, DHCP and HTTPS'],
+  ...tailwindTemplates
 ])
 // A PC kit is composed at creation time from the separately usable
 // examples. The gallery lists each example once and needs no kit variants.
@@ -79,7 +89,8 @@ const groups = [
     ['dashboard', 'diagnostics', 'pulse', 'explorer', 'setup', 'boot', 'departure', 'devices']
   ],
   ['Connected', connected],
-  ['Collections', ['pc-kit']]
+  ['Collections', ['pc-kit']],
+  ['Tailwind CSS', [...tailwindTemplates.keys()]]
 ]
 const names = groups.flatMap(([, items]) => items)
 
@@ -106,7 +117,7 @@ const networkTemplates = new Map([
   ['ethernet', 'network']
 ])
 function dedicatedInterface(template) {
-  return template === 'wifi' ? 'wifi' : template === 'usb-network' ? 'usb' : undefined
+  return ['wifi', 'tw-wifi'].includes(template) ? 'wifi' : template === 'usb-network' ? 'usb' : undefined
 }
 
 const privateWifiGuide = [
@@ -157,7 +168,7 @@ function networkGuide(kind, template) {
       'Use a visible WPA2-Personal (AES) or open network. The browser and QEMU cannot test a physical radio.',
       'If the radio is blocked, check airplane mode. On Linux, `vuefi network` shows Wi-Fi switches. Their state can change at UEFI startup.',
       'Acer PH317-52 with Insyde V1.26 can use the separate [ACPI station](https://github.com/FrancoisBasset/vuefi/blob/master/docs/acer9560.md).',
-      template === 'wifi'
+      dedicatedInterface(template) === 'wifi'
         ? 'Use Scan to retry after the switch opens, then select your network. F5 uses the optional profile.'
         : 'You can include a private network profile in the ISO.',
       ...privateWifiGuide
@@ -167,7 +178,7 @@ function networkGuide(kind, template) {
       '## Wi-Fi on a physical PC',
       '',
       'Your firmware must provide Wi-Fi 2. QEMU NAT and the browser preview do not expose a Wi-Fi radio.',
-      template === 'wifi'
+      dedicatedInterface(template) === 'wifi'
         ? 'You can choose an access point and enter the password in the app.'
         : 'The firmware app reads the profile from the boot drive at startup.',
       ...privateWifiGuide
@@ -208,7 +219,7 @@ async function copyStarter(dir, template, adapter) {
     filter: starterFile
   })
   const intel = adapter === 'intel9560'
-  if (intel && template === 'wifi') {
+  if (intel && dedicatedInterface(template) === 'wifi') {
     const file = path.join(dir, 'vuefi.config.json')
     const config = JSON.parse(await fs.readFile(file, 'utf8'))
     config.network.driver = adapter
@@ -300,7 +311,7 @@ export async function scaffold(name, template, { yes = false, log = console.log,
   if (network !== undefined) {
     // The kit retains all three interfaces. Only its Wi-Fi tools may opt in.
     const intelKit = template === 'pc-kit' && network === 'intel9560'
-    if (!intelKit && !connected.includes(template))
+    if (!intelKit && !dedicated && !connected.includes(template))
       throw new Error('Choose a Connected template with --network. Try -t streaming or -t http-client.')
     if (
       dedicated &&
@@ -325,7 +336,10 @@ export async function scaffold(name, template, { yes = false, log = console.log,
     scripts: { dev: 'vuefi dev', build: 'vuefi build', check: 'vuefi check', qemu: 'vuefi run' },
     devDependencies: { vuefi: 'https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master' }
   }
-  if (template === 'pc-kit' || (connected.includes(template) && !['usb', 'ethernet'].includes(adapter)))
+  if (
+    template === 'pc-kit' ||
+    ((connected.includes(template) || dedicated === 'wifi') && !['usb', 'ethernet'].includes(adapter))
+  )
     manifest.scripts.wifi = 'vuefi wifi'
   if (template === 'pc-kit') await copyPcKit(dir, network)
   else await copyStarter(dir, template, adapter)
@@ -342,6 +356,8 @@ export async function scaffold(name, template, { yes = false, log = console.log,
       'Built with [VueFI](https://github.com/FrancoisBasset/vuefi) · ' + projectTemplates.get(template),
       '',
       'Edit App.vue. If this project has moved away from the original VueFI installation, run `npm install` first.',
+      '',
+      'Tailwind CSS is ready. Try `class="p-4 text-blue-600"` or read the [native utility guide](https://github.com/FrancoisBasset/vuefi/blob/master/docs/tailwind.md).',
       '',
       '- `npm run dev` starts the live preview server. Compatible style edits preserve refs.',
       '- `npm run check` checks components, styles and original media.',

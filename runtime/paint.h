@@ -85,8 +85,22 @@ static void rect(int x, int y, int w, int h, int r, u32 bg, int border, u32 stro
         }
     }
 }
+#if USE_SURFACES
+static int shadow_px(Style *s, ShadowLength v, int bound) {
+    if (!v.unit) return v.amount;
+    int basis = v.unit == 1 ? s->size : v.unit == 2 ? sys.width : sys.height;
+    int scale = v.unit == 1 ? 1000 : 10000;
+    return clamp((v.amount * basis + (v.amount < 0 ? -scale : scale) / 2) / scale, -bound, bound);
+}
+static u32 shadow_ink(Style *s, const Shadow *layer) {
+    return layer->current ? ((u32)s->color_alpha << 24) | s->color : layer->ink;
+}
+#endif
 #include "composite.h"
 #include "surfaces.h"
+#if USE_BACKDROP
+#include "backdrop.h"
+#endif
 #include "edit.h"
 static u32 style_rgb(Text s) {
     int rgb = parse_color(s);
@@ -101,6 +115,36 @@ static int mono_sample(const Glyph *g, const u8 *mask, int x, int y, int w, int 
     const u8 *a = mask + y0 * g->width, *b = mask + y1 * g->width;
     return (a[x0] + a[x1] + b[x0] + b[x1] + 2) / 4;
 }
+#if USE_SURFACES
+// Sample a bounded kernel in the existing glyph atlas. This costs no
+// scratch allocation even when the text spans the full framebuffer.
+static void glyph_shadow(Style *s, const Glyph *g, const u8 *mask, int x, int y, int w, int h, int fit,
+                         int baseline) {
+    if (!w || !h) return;
+    for (int k = 0; k < s->text_shadow->count; k++) {
+        const Shadow *p = s->text_shadow->items + k;
+        int dx = shadow_px(s, p->x, 512), dy = shadow_px(s, p->y, 512), r = shadow_px(s, p->blur, 16);
+        int step = max_i(1, (r + 1) / 2), taps = 1 + 2 * r / step;
+        u32 ink = shadow_ink(s, p);
+        for (int j = -r; j < h + r; ++j) {
+            int py = y + dy + j;
+            if (py < clip.top || py >= clip.bottom) continue;
+            for (int i = -r; i < w + r; ++i) {
+                int alpha = 0;
+                for (int v = j - r; v <= j + r; v += step) {
+                    if (v < 0 || v >= h) continue;
+                    for (int u = i - r; u <= i + r; u += step)
+                        if (u >= 0 && u < w)
+                            alpha += fit ? mono_sample(g, mask, u, v, w, h) : mask[v * w + u];
+                }
+                if (alpha)
+                    dot(x + dx + i + (s->italic ? (baseline - y - j) / 5 : 0), py, ink & 0xffffff,
+                        alpha * (ink >> 24) / (255 * taps * taps));
+            }
+        }
+    }
+}
+#endif
 // Selection and paint share the visible run, including truncation.
 static int visible_line(Node *n, Text str, int w, int *size, int *dots) {
     Style *s = &n->s;
@@ -151,6 +195,28 @@ static void highlight_run(Node *n, Text shown, int first, int len, int x, int y)
     if (active) rect(begin, y, x - begin - n->s.spacing, line_height(n), 0, 0xa7c8f8, 0, 0);
 }
 #endif
+#if USE_DECORATIONS
+static void decorate_run(const Style *s, int x, int y, int width, int thickness, u32 color) {
+    if (s->line_thickness) thickness = s->line_thickness;
+    if (s->line_colored) color = s->line_ink;
+    int alpha = s->line_colored ? s->line_ink_alpha : 255;
+    if (s->decoration == 1 && s->line_offset_set) y += s->line_offset - 2;
+    int pattern = s->line_pattern, period = 4 * thickness;
+    for (int i = max_i(0, clip.left - x); i < min_i(width, clip.right - x); i++) {
+        int dy = 0;
+        if (pattern == 1 && i % period >= 3 * thickness) continue;
+        if (pattern == 2 && i % (2 * thickness) >= thickness) continue;
+        if (pattern == 4) {
+            int phase = i % period;
+            dy = min_i(phase, period - phase) - thickness;
+        }
+        for (int j = 0; j < thickness; ++j) {
+            dot(x + i, y + j + dy, color, alpha);
+            if (pattern == 3) dot(x + i, y + j + 2 * thickness, color, alpha);
+        }
+    }
+}
+#endif
 static void paint_run(Node *n, Text str, int len, int width, int ellipsis, int x, int y, int baseline,
                       int left, int w, u32 color) {
     Style *s = &n->s;
@@ -176,7 +242,11 @@ static void paint_run(Node *n, Text str, int len, int width, int ellipsis, int x
 #endif
     if (s->decoration) {
         int pos = s->decoration == 1 ? baseline + 2 : s->decoration == 2 ? baseline - s->size / 3 : y + 1;
+#if USE_DECORATIONS
+        decorate_run(s, x, pos, min_i(w, width), max_i(1, s->size / 16), color);
+#else
         rect(x, pos, min_i(w, width), max_i(1, s->size / 16), 0, color, 0, 0);
+#endif
     }
     for (int k = 0; k < len + ellipsis;) {
         u32 ink = color;
@@ -193,6 +263,9 @@ static void paint_run(Node *n, Text str, int len, int width, int ellipsis, int x
             gh = fit ? max_i(1, (g->height * gw + g->width / 2) / g->width) : g->height;
         int ink_x = fit ? x : x + g->x + (adv - g->advance) / 2;
         int ink_y = baseline + g->y + (g->height - gh) / 2;
+#if USE_SURFACES
+        if (s->text_shadow) glyph_shadow(s, g, mask, ink_x, ink_y, gw, gh, fit, baseline);
+#endif
         for (int row = 0; row < gh; ++row) {
             int py = ink_y + row;
             if (py < n->y - scroll || py >= n->y - scroll + n->h) continue;
@@ -203,11 +276,6 @@ static void paint_run(Node *n, Text str, int len, int width, int ellipsis, int x
                     continue;
                 if (n->model && (px < left || px >= left + w)) continue;
                 int a = fit ? mono_sample(g, mask, col, row, gw, gh) : mask[row * g->width + col];
-#if USE_SURFACES
-                if (s->text_shadow)
-                    dot(px + s->text_shadow_x, py + s->text_shadow_y, s->text_shadow & 0xffffff,
-                        a * (s->text_shadow >> 24) / 255);
-#endif
                 dot(px, py, ink, n->key ? a * s->color_alpha / 255 : a);
             }
         }
@@ -396,6 +464,32 @@ static void draw_focus(Node *n, int y) {
     int pad = width + 2, radius = s->radius ? s->radius + pad : 0;
     // Two neutral strokes keep keyboard focus visible on light and dark surfaces.
     u32 ink = s->outline_color;
+#if USE_OUTLINES
+    if (s->outline_style < 0) return;
+    if (s->outline_style > 0) {
+        pad = width + s->outline_offset;
+        radius = s->radius ? max_i(0, s->radius + pad) : 0;
+        if (ink == TRANSPARENT) ink = s->color;
+        if (s->outline_style > 1) {
+            int w = n->w + 2 * pad, h = n->h + 2 * pad;
+            int dash = width * (s->outline_style == 2 ? 3 : 1);
+            for (int j = max_i(0, clip.top - y + pad); j < min_i(h, clip.bottom - y + pad); ++j) {
+                for (int i = max_i(0, clip.left - n->x + pad); i < min_i(w, clip.right - n->x + pad); ++i) {
+                    int dx = min_i(i, w - 1 - i), dy = min_i(j, h - 1 - j);
+                    int d = min_i(dx, dy);
+                    if (d >= width) continue;
+                    if (s->outline_style == 4) {
+                        if (width >= 3 && d >= width / 3 && d < width - width / 3) continue;
+                    } else if (((dx < dy ? j : i) / dash) % 2)
+                        continue;
+                    dot(n->x - pad + i, y - pad + j, ink,
+                        coverage(i, j, w, h, min_i(radius, min_i(w, h) / 2)));
+                }
+            }
+            return;
+        }
+    }
+#endif
     if (ink == TRANSPARENT) {
         ink = 0x333333;
         if (width > 1) {
@@ -463,6 +557,9 @@ static void paint(void) {
             if (layer_depth) clip.alpha = 255;
             limit_clip();
 #endif
+#if USE_BACKDROP
+            if (s->backdrop) draw_backdrop(n, i, y);
+#endif
             u32 bg = hover == i && s->hover_bg != TRANSPARENT ? s->hover_bg : s->bg;
 #if USE_PARAGRAPHS
             if (n->first_piece) {
@@ -514,7 +611,11 @@ static void paint(void) {
 #endif
                 if (n->image)
                 draw_picture(n);
+#if USE_OUTLINES
+            if (s->outline_style > 0 || (i == focus && n->interactive)) draw_focus(n, y);
+#else
             if (i == focus && n->interactive) draw_focus(n, y);
+#endif
         }
 #if USE_COMPOSITE
         close_layers(-1);

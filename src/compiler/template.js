@@ -14,6 +14,7 @@ import { expr, num, scalar, str, truth } from './expressions.js'
 import { setup } from './script.js'
 import { cascade, matchStyles, generatedNode } from './cascade.js'
 import { defaultFont } from './styles.js'
+import { classBindings } from './selectors.js'
 import { compileMedia } from './media.js'
 import { attributes, common } from './attributes.js'
 import { compileField, compileRole, inputKind, inputType } from './fields.js'
@@ -68,7 +69,20 @@ function expression(ctx, p) {
   return ctx.source.expr(p.exp)
 }
 
+function declaresClass(source) {
+  return source.program.body.some((n) =>
+    n.declarations?.some(({ init }) => {
+      if (init?.callee?.name !== 'defineProps') return false
+      const arg = init.arguments[0]
+      return (
+        arg?.properties?.some((p) => p.key.name === 'class') ||
+        arg?.elements?.some((p) => p?.value === 'class')
+      )
+    })
+  )
+}
 function component(ctx, el, parent, fonts, depth) {
+  const forwarded = []
   const props = new Map(),
     listeners = new Map()
   const slots = collectSlots(ctx, el)
@@ -88,6 +102,15 @@ function component(ctx, el, parent, fonts, depth) {
     const name = p.type === 6 ? p.name : p.arg?.content
     if (!name || (p.type === 7 && (!p.arg.isStatic || p.modifiers.length)))
       ctx.source.fail(p, 'Use a static prop or event name.')
+    if (
+      name === 'class' &&
+      ctx.build.theme &&
+      (p.type === 6 || p.name === 'bind') &&
+      !declaresClass(ctx.build.load(ctx.imports.get(el.tag)))
+    ) {
+      forwarded.push(p)
+      continue
+    }
     if (p.type === 7 && p.name === 'on' ? listeners.has(name) : props.has(name))
       ctx.source.fail(p, `Duplicate component binding "${name}".`)
     if (p.type === 6 && p.value) props.set(name, str(ctx.source.literal(p.value.content, p)))
@@ -104,7 +127,8 @@ function component(ctx, el, parent, fonts, depth) {
     parent,
     fonts,
     depth,
-    slots
+    slots,
+    { ctx, forwarded }
   )
 }
 
@@ -381,13 +405,36 @@ export function instantiate(
   parent = null,
   fonts = [defaultFont],
   depth = 0,
-  slots = new Map()
+  slots = new Map(),
+  host
 ) {
   const source = build.load(filename)
   if (build.stack.includes(filename)) source.fail(source.template, 'Circular component import.')
   build.stack.push(filename)
   const ctx = setup(source, build, props, listeners, inLoop)
   ctx.slots = slots
+  if (host && build.theme) {
+    const outer = host.ctx
+    ctx.styleHost = outer.cssParent ?? outer.styleHost
+    const parentClass = !outer.cssParent && outer.forwardClass
+    if (host.forwarded.length || parentClass) {
+      const match = classBindings(outer, host.forwarded)
+      ctx.forwardClass = parentClass
+        ? (name) => {
+            const a = match(name),
+              b = parentClass(name)
+            return a === '0' ? b : b === '0' ? a : a === '1' || b === '1' ? '1' : '((' + a + ')||(' + b + '))'
+          }
+        : match
+      // Only generated utility rules cross the component boundary.
+      // Shared classes occur once, in the compiler's canonical order.
+      const all = new Map()
+      for (const rule of [...(outer.forwardRules ?? outer.source.utilities), ...source.utilities])
+        all.set(rule.order, rule)
+      ctx.forwardRules = [...all.values()].sort((a, b) => a.order - b.order)
+      ctx.rootRules = [...ctx.forwardRules, ...source.rules.slice(source.utilities.length)]
+    }
+  }
   ctx.frames = collectFrames(ctx)
   siblings(ctx, [source.template], parent, fonts, depth + 1)
   for (const [name, frame] of ctx.frames)

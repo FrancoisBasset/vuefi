@@ -4,6 +4,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { projectFile, readComponent } from './source.js'
 import { prepareDocument } from './metadata.js'
+import { collectUtilities, nativeStyles } from './tailwind/index.js'
+import { utilities, utilitiesSync } from './tailwind/engine.js'
 import { defaultFont } from './styles.js'
 import { instantiate } from './template.js'
 import { relationFlags } from './selectors.js'
@@ -51,7 +53,10 @@ function textCapacity(build, entry) {
   }
   return (limit + 4) & ~3
 }
-export function compile(project, { check = false, mediaCache, editable = false, prefix = '', acerApp } = {}) {
+function prepare(
+  project,
+  { check = false, mediaCache, editable = false, prefix = '', acerApp, defaultTailwind = true } = {}
+) {
   let root
   try {
     root = fs.realpathSync(project)
@@ -143,6 +148,23 @@ export function compile(project, { check = false, mediaCache, editable = false, 
   }
   const entry = projectFile(root, filename)
   build.textCap = textCapacity(build, entry)
+  const styles = (settings.config?.tailwind ?? defaultTailwind) ? collectUtilities(sources) : null
+  return { build, settings, entry, sources, styles, check }
+}
+
+// Keep the synchronous compiler API for embedders. The CLI and live server
+// run Tailwind asynchronously in this process, including on the first build.
+export function compile(project, options) {
+  const input = prepare(project, options)
+  return generate(input, utilitiesSync(input.styles))
+}
+export async function compileForBuild(project, options) {
+  const input = prepare(project, options)
+  return generate(input, await utilities(input.styles))
+}
+function generate({ build, settings, entry, sources, styles, check }, css) {
+  const { acerApp } = build
+  nativeStyles(build, sources, styles, css)
   instantiate(build, entry)
   // Template refs have fixed slots. The remaining players are shared
   // by live v-for rows and keep their identities across permutations.
@@ -239,6 +261,14 @@ export function compile(project, { check = false, mediaCache, editable = false, 
     'RATIO',
     'FIT_POSITION',
     'SURFACES',
+    'CURRENT_COLOR',
+    'OUTLINES',
+    'BG_REPEAT',
+    'DECORATIONS',
+    'BACKDROP',
+    'CONIC',
+    'DROP_SHADOW',
+    'HUE',
     'EDGES',
     'SCROLLING',
     'ALIGNMENT',

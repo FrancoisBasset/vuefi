@@ -133,7 +133,23 @@ enum {
     ALIGN_UNSAFE = 32,
     ALIGN_REVERSE_SAFE = 64
 };
-enum { LAY_DEFAULT, LAY_FLEX, LAY_INLINE, LAY_GRID, LAY_NONE, LAY_BLOCK, LAY_INLINE_BLOCK, LAY_INLINE_FLEX };
+enum {
+    LAY_DEFAULT,
+    LAY_FLEX,
+    LAY_INLINE,
+    LAY_GRID,
+    LAY_NONE,
+    LAY_BLOCK,
+    LAY_INLINE_BLOCK,
+    LAY_INLINE_FLEX,
+    LAY_INLINE_GRID
+};
+static int grid_layout(int layout) {
+    return layout == LAY_GRID || layout == LAY_INLINE_GRID;
+}
+static int inline_box_layout(int layout) {
+    return layout == LAY_INLINE_FLEX || layout == LAY_INLINE_BLOCK || layout == LAY_INLINE_GRID;
+}
 static int flex_layout(int layout) {
     return layout == LAY_FLEX || layout == LAY_INLINE_FLEX;
 }
@@ -175,6 +191,9 @@ typedef struct {
     int user_select;
 #endif
     int oriented, reverse, wrap, self, fit, bg_fit, casing;
+#if USE_BG_REPEAT
+    int bg_repeat;
+#endif
 #if USE_RATIO
     int ratio_x, ratio_y;
 #endif
@@ -186,9 +205,15 @@ typedef struct {
     int border_spacing_x, border_spacing_y, vertical;
     u8 collapse, fixed_columns, caption_bottom, empty_hide;
     int opacity, bg_alpha, color_alpha, stroke_alpha;
-    int shadow_x, shadow_y, blur, spread, text_shadow_x, text_shadow_y;
-    u32 shadow, text_shadow;
-    int tx, ty, tx_percent, ty_percent, sx, sy, rotation, origin_x, origin_y;
+    const ShadowList *shadow, *text_shadow;
+    int tx, ty, tx_percent, ty_percent, sx, sy, rotation, origin_x, origin_y, skew_x, skew_y;
+#if USE_COMPOSITE
+    const ShadowList *drop;
+    const Hue *hue;
+#endif
+#if USE_BACKDROP
+    const Backdrop *backdrop;
+#endif
     int brightness, contrast, invert, gray, saturate, sepia, filter_blur, paused;
     const Transition *transition;
     const Animation *animation;
@@ -205,6 +230,13 @@ typedef struct {
 #endif
     int row, align, justify, text_align, grow, size, bold, spacing, family;
     int outline_width, mono, italic, decoration, shift, line_height, rtl, preserve, layout;
+#if USE_DECORATIONS
+    int line_offset, line_offset_set, line_pattern, line_thickness, line_colored, line_ink_alpha;
+    u32 line_ink;
+#endif
+#if USE_OUTLINES
+    int outline_style, outline_offset;
+#endif
     u32 color, bg, stroke, outline_color, hover_bg, accent_color;
 } Style;
 #if USE_NAVIGATION
@@ -395,8 +427,6 @@ static Node *begin_node(int kind, Node *parent, int site, u64 path) {
         s->ellipsis = parent->s.ellipsis;
         s->inert = parent->s.inert;
         s->text_shadow = parent->s.text_shadow;
-        s->text_shadow_x = parent->s.text_shadow_x;
-        s->text_shadow_y = parent->s.text_shadow_y;
         s->spacing = parent->s.spacing;
         s->line_height = parent->s.line_height;
         s->rtl = parent->s.rtl;
@@ -404,6 +434,15 @@ static Node *begin_node(int kind, Node *parent, int site, u64 path) {
         s->italic = parent->s.italic;
         s->mono = parent->s.mono;
         s->decoration = parent->s.decoration;
+#if USE_DECORATIONS
+        s->line_offset = parent->s.line_offset;
+        s->line_offset_set = parent->s.line_offset_set;
+        s->line_pattern = parent->s.line_pattern;
+        s->line_thickness = parent->s.line_thickness;
+        s->line_colored = parent->s.line_colored;
+        s->line_ink_alpha = parent->s.line_ink_alpha;
+        s->line_ink = parent->s.line_ink;
+#endif
         node->lang = parent->lang;
         s->text_align = parent->s.text_align;
     }
@@ -418,6 +457,13 @@ static Node *begin_node(int kind, Node *parent, int site, u64 path) {
 #if USE_SPACING
 #include "spacing.h"
 #endif
+static const Font *style_font(const Style *s) {
+    for (int i = 0; i < COUNT(fonts); ++i)
+        if (fonts[i].size == s->size && fonts[i].bold == s->bold && fonts[i].family == s->family)
+            return &fonts[i];
+    check(0, L"Missing font size");
+    return fonts;
+}
 static void end_node(Node *node) {
     node->end = count;
 #if USE_SPACING
@@ -462,15 +508,7 @@ static void end_node(Node *node) {
         }
 #endif
         if (node->s.casing && node->kind != INPUT) style_case(node->s.casing, pool + node->start);
-        for (int i = 0; i < COUNT(fonts); ++i) {
-            if (fonts[i].size == node->s.size && fonts[i].bold == node->s.bold &&
-                fonts[i].family == node->s.family) {
-                node->font = &fonts[i];
-                return;
-            }
-        }
-        check(0, L"Missing font size");
-        node->font = fonts;
+        node->font = style_font(&node->s);
     }
 }
 static int glyph_index(u32 c) {
@@ -492,8 +530,15 @@ static int glyph_index(u32 c) {
 static const Glyph *glyph(const Font *font, u32 c) {
     return &font->glyph[glyph_index(c)];
 }
+static int glyph_advance(const Style *style, const Font *font, u32 c) {
+    return style->mono ? (style->size * 4 + 2) / 5 : glyph(font, c)->advance;
+}
 static int advance_width(Node *n, u32 c) {
-    return n->s.mono ? (n->s.size * 4 + 2) / 5 : glyph(n->font, c)->advance;
+    return glyph_advance(&n->s, n->font, c);
+}
+static int character_length(Node *n, int thousandths) {
+    int step = glyph_advance(&n->s, style_font(&n->s), '0');
+    return style_length((int)(((long long)step * thousandths + 500) / 1000));
 }
 static int string_width(Node *n, Text str, int len) {
     int w = 0;

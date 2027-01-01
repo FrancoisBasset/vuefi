@@ -1,6 +1,7 @@
 import './compiler.test.js'
 import './kit.test.js'
 import './styles.test.js'
+import './tailwind.test.js'
 import './css.test.js'
 import './responsive.test.js'
 import './position.test.js'

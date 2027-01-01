@@ -97,7 +97,13 @@ static int timing_curve(int curve, int t) {
     if (curve == 6) return 0;
     static const int curves[][4] = {
         {0}, {2500, 1000, 2500, 10000}, {4200, 0, 10000, 10000}, {0, 0, 5800, 10000}, {4200, 0, 5800, 10000}};
-    const int *c = curves[curve];
+    int custom[4];
+    const int *c = custom;
+    if (curve & (1 << 28)) {
+        for (int i = 0; i < 4; ++i)
+            custom[i] = ((curve >> (i * 7)) & 127) * 100;
+    } else
+        c = curves[curve];
     int lo = 0, hi = 10000;
     while (lo < hi) {
         int mid = (lo + hi) / 2;
@@ -142,14 +148,15 @@ static int keyframe_time(CssMotion *m, Node *n) {
     return t;
 }
 static int keyframe_value(const Animation *a, int id, int base, int at) {
-    int t0 = 0, t1 = 10000, start = base, end = base;
+    int t0 = 0, t1 = 10000, start = base, end = base, curve = a->curve;
     for (int j = 0; j < a->count; j++) {
         const AnimationStep *k = a->steps + j;
-        if (!(k->mask & (1 << id))) continue;
+        if (!(k->mask & (1u << id))) continue;
         if (k->at == at) return k->values[id];
         if (k->at < at) {
             t0 = k->at;
             start = k->values[id];
+            curve = k->curve < 0 ? a->curve : k->curve;
         } else {
             t1 = k->at;
             end = k->values[id];
@@ -157,7 +164,7 @@ static int keyframe_value(const Animation *a, int id, int base, int at) {
         }
     }
     if (start == end) return start;
-    return interpolate(id, start, end, timing_curve(a->curve, (at - t0) * 10000 / (t1 - t0)));
+    return interpolate(id, start, end, timing_curve(curve, (at - t0) * 10000 / (t1 - t0)));
 }
 static void apply_motion(Node *n) {
     Style *s = &n->s;
@@ -189,7 +196,7 @@ static void apply_motion(Node *n) {
             t->start = now;
             t->program = 0;
             for (const Transition *p = s->transition; p->mask; p++)
-                if (p->mask & (1 << id)) t->program = p;
+                if (p->mask & (1u << id)) t->program = p;
         }
         const Transition *p = t->program;
         int age = (int)motion_elapsed(now, t->start);
