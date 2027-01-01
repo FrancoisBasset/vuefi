@@ -201,6 +201,18 @@ def spinner(frame):
         return corner.tobytes()
 
 
+def wifi_label(frame):
+    w, h = frame.size
+    return frame.crop((w - 220, h - 56, w - 60, h - 16))
+
+
+def check_indicator_gone(frame):
+    # The fixture has a uniform background behind both the text and the dots.
+    w, h = frame.size
+    area = frame.crop((w - 240, h - 64, w, h))
+    assert area.getcolors(1) == [(area.width * area.height, (16, 30, 41))], "Wi-Fi indicator not cleared"
+
+
 def check_pending(name):
     marker = Path(name)
     end = time.monotonic() + 24
@@ -211,14 +223,19 @@ def check_pending(name):
         time.sleep(0.1)
     # Wait longer than the spinner delay while the HTTP response is held.
     time.sleep(0.45)
-    assert not spinner(shot(name)), "Wi-Fi indicator appeared during a transfer"
+    check_indicator_gone(shot(name))
     marker.unlink()
 
 
 def connected_app():
     # The simulated radio stays inhibited for 2.2 s. Check that the spinner
     # animates and that only the non-blocking mode accepts the keystroke.
-    first = spinner(screen_wait("wifi", spinner, delay=2, station=False))
+    initial = screen_wait("wifi", spinner, delay=2, station=False)
+    first = spinner(initial)
+    label = wifi_label(initial)
+    # Allow antialiasing while requiring a line of bright glyphs left of the dots.
+    ink = label.convert("L").point(lambda value: 255 if value > 150 else 0).getbbox()
+    assert ink and ink[2] - ink[0] > 80 and ink[3] - ink[1] > 6, "Missing Wi-Fi startup label"
     assert not log.read_text()
     keys("shift-9")
     expected = (42, 153, 116) if mode == "app-prod" else (32, 139, 202)
@@ -227,7 +244,8 @@ def connected_app():
         current = spinner(frame)
         return current and current != first and count(frame, expected) > 1024
 
-    screen_wait("editing-offline", animated, delay=2, station=False)
+    second = screen_wait("editing-offline", animated, delay=2, station=False)
+    assert wifi_label(second).tobytes() == label.tobytes(), "Wi-Fi label changed during animation"
     assert not log.read_text()
     check_pending("sprite-pending")
     vue_screen("https-png", (18, 239, 183))
@@ -309,7 +327,7 @@ def session():
         # A missing profile or unavailable radio must produce a catchable
         # network error and leave the application in control of the display.
         vue_screen("offline", (132, 81, 44))
-        assert not spinner(shot("")), "Wi-Fi failure left the indicator visible"
+        check_indicator_gone(shot(""))
         # An uncaught fetch failure must release the request and leave the
         # application's keyboard handlers usable without a fault screen.
         keys("f1")

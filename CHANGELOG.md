@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.97.1 · Libellé de connexion Wi-Fi
+
+- Les modes `visible` et `blocking` affichent « Connecting to Wi-Fi » à gauche de la roue pendant l’initialisation Wi-Fi. Le texte reste fixe pendant l’animation et disparaît avec la roue.
+
 ## 0.97.0 · Indicateur de démarrage Wi-Fi
 
 - Le réglage [`networkSpinner`](docs/network.md#indicateur-de-connexion-wi-fi) de `vuefi.config.json` accepte `off` (par défaut), `visible` et `blocking`. La roue apparaît en bas à droite si la première connexion Wi-Fi automatique prend plus de 250 ms.

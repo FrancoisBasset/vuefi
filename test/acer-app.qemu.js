@@ -87,6 +87,7 @@ test('PH317-52 · production and development Wi-Fi, HTTPS, PNG, keyboard and mou
     assert.ok(profile.includes('password=test-token!'))
     const app = files.get('BOOT').get('BOOTX64.EFI')
     assert.ok(app.equals(result.data) && !app.includes('test-token!'))
+    assert.ok(app.includes(Buffer.from('Connecting to Wi-Fi', 'utf16le')), 'Wi-Fi startup label')
     const driver = files.get('VNET9560.EFI')
     for (const text of ['Diagnostic de la souris USB', 'Station Wi-Fi', 'Station indisponible'])
       assert.equal(driver.includes(Buffer.from(text, 'utf16le')), dev, text)

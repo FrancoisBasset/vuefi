@@ -184,7 +184,7 @@ Le compilateur active le module réseau à la demande. Un composant qui utilise 
 
 ### Indicateur de connexion Wi-Fi
 
-Pour afficher une roue animée en bas à droite pendant la première connexion automatique au Wi-Fi, ajoutez `"networkSpinner": "visible"` à la racine de `vuefi.config.json`, au même niveau que `network`, puis recompilez. La commande `vuefi wifi` conserve ce réglage.
+Pour afficher un indicateur en bas à droite pendant la première connexion automatique au Wi-Fi, ajoutez `"networkSpinner": "visible"` à la racine de `vuefi.config.json`, au même niveau que `network`, puis recompilez. Le texte « Connecting to Wi-Fi » apparaît à gauche de la roue animée dans les modes `visible` et `blocking`. La commande `vuefi wifi` conserve ce réglage.
 
 | Valeur | Effet au démarrage |
 | --- | --- |
