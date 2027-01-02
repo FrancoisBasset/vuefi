@@ -1,6 +1,6 @@
 {
   "name": "vuefi",
-  "version": "0.99.0",
+  "version": "0.100.0",
   "description": "Build standalone UEFI applications from Vue-style components",
   "type": "module",
   "license": "MIT",
@@ -11,6 +11,7 @@
   "keywords": [
     "uefi",
     "tailwindcss",
+    "three",
     "vue",
     "compiler",
     "firmware",
@@ -24,10 +25,16 @@
     "src",
     "runtime",
     "drivers/iwm9560",
+    "samples/*/App.vue",
+    "samples/*/package.json",
+    "samples/cdn/vuefi.lock.json",
+    "samples/modules/limits.json",
+    "samples/modules/meter.ts",
     "examples/**/*.vue",
     "examples/**/vuefi.config.json",
     "examples/**/.env.example",
     "examples/**/*.png",
+    "examples/**/*.gltf",
     "examples/**/*.bmp",
     "examples/**/*.gif",
     "examples/**/*.mp4",
@@ -88,6 +95,17 @@
     "tailwindcss": "4.3.5"
   },
   "devDependencies": {
-    "prettier": "3.10.3"
+    "chroma-js": "3.3.2",
+    "classnames": "2.5.1",
+    "clsx": "2.1.1",
+    "date-fns": "4.4.0",
+    "dayjs": "1.11.23",
+    "gl-matrix": "3.4.4",
+    "lodash-es": "4.18.1",
+    "mitt": "3.0.1",
+    "nanoid": "5.1.5",
+    "prettier": "3.10.3",
+    "three": "0.180.0",
+    "zod": "4.6.7"
   }
 }

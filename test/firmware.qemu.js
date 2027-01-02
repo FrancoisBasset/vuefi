@@ -9,7 +9,7 @@ import path from 'node:path'
 import { machine } from '../src/qemu.js'
 import { makeMedia } from '../src/media/convert.js'
 import { build, inspectEFI } from '../src/build.js'
-import { example, scratch, simpleCounter, makeRecipe } from './support.js'
+import { example, scratch, simpleCounter, makeRecipe, root } from './support.js'
 import { gallery, buildGallery } from '../tools/gallery.js'
 import { makeFilm, makeHD, film, measuredTone } from './film.js'
 import { makeAvi } from './avi.js'
@@ -25,7 +25,11 @@ import { makePhrases, pixels as phrasePixels } from './phrases.js'
 
 async function boot(t, name, background, media = 'folder', pointing = 'tablet') {
   const project = await scratch(t)
-  if (['stream', 'missing', 'film'].includes(name)) {
+  if (name === 'npm-modules') {
+    for (const file of ['App.vue', 'limits.json', 'meter.ts', 'package.json'])
+      await fs.copyFile(path.join(root, 'samples/modules', file), path.join(project, file))
+    await fs.symlink(path.join(root, 'node_modules'), path.join(project, 'node_modules'), 'junction')
+  } else if (['stream', 'missing', 'film'].includes(name)) {
     await makeFilm(project)
     if (name !== 'film')
       await fs.writeFile(path.join(project, 'App.vue'), film.replace('<video ', '<video storage="external" '))
@@ -126,6 +130,42 @@ test(
     assert.ok(ui.find('Explore the atlas'))
     await stroke('f1')
     assert.ok(ui.find('Where to next?'))
+  }
+)
+
+test(
+  'OVMF · Facet animates and matches the preview for a cube, orbital scene and glTF model',
+  { timeout: 90000 },
+  async (t) => {
+    const { keys, screen, shot, ui, capture, until } = await boot(t, 'three', 0x0d131b, 'usb')
+    await until((f) => f.rgb.some((color, i) => color !== screen.rgb[i]), 'first animation frame')
+    ui.app.key(112)
+    await keys('p')
+    for (const [k, name] of ['Block study', 'Orrery', 'Amethyst'].entries()) {
+      ui.app.key(65547 + k)
+      await keys('f' + (1 + k))
+      assert.ok(ui.find(name))
+      const paused = await waitForFrame(shot, ui)
+      await capture('facet-' + (k + 1), paused)
+      sameFrame(paused, ui)
+    }
+  }
+)
+
+test(
+  'OVMF · npm and local TypeScript, JSON, events and validation work on a networkless USB ISO',
+  { timeout: 90000 },
+  async (t) => {
+    const { keys, screen, shot, ui, capture } = await boot(t, 'npm-modules', 0x11131b, 'usb')
+    sameFrame(screen, ui)
+    assert.ok(ui.find('Below target · 400 N'))
+    ui.app.key(9)
+    ui.app.key(13)
+    ui.app.key(13)
+    await keys('tab', 'ret', 'ret')
+    await capture('npm-test', await waitForFrame(shot, ui))
+    assert.ok(ui.find('In range · 600 N'))
+    assert.ok(ui.find('Ready'))
   }
 )
 

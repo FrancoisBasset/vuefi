@@ -21,6 +21,8 @@ ${badge}     From a Vue component to bare metal.
   ${mint('vuefi new --list')}                       Browse starter projects by category
   ${mint('vuefi dev')} [dir] [--port 5173]          Start the live development preview
   ${mint('vuefi check')} [dir]                      Check syntax, types and assets
+  ${mint('vuefi deps')} [dir]                       List modules, versions and native adapters
+  ${mint('vuefi cache clean')}                      Clear this project's downloaded modules, keep the lock
   ${mint('vuefi routes')} [dir]                     List routes, page files, names and redirects
   ${mint('vuefi build')} [dir] [--no-iso]           Write production EFI and ISO files under dist/
   ${mint('vuefi build --dev')} [dir]                Keep firmware diagnostics under dist/dev/
@@ -40,6 +42,8 @@ ${badge}     From a Vue component to bare metal.
   -t, --template   Choose a starter by name, e.g. testcard for video and sound
   -y, --yes        Skip questions (defaults to my-first-app and ${defaultTemplate})
   --dev            Enable runtime diagnostics and their shortcuts (build only)
+  --offline        Resolve CDN modules from the project cache only
+  --frozen-lockfile  Refuse new CDN URLs outside vuefi.lock.json
   --public         Build <project>.iso without a Wi-Fi profile (build or network --acer9560)
   --no-iso         Write EFI files and sidecars, leaving an existing ISO untouched
   --media-storage  Override video and audio placement for build/run (auto, embedded or external)
@@ -139,6 +143,8 @@ async function main() {
       yes: { type: 'boolean', short: 'y' },
       port: { type: 'string' },
       'no-iso': { type: 'boolean' },
+      offline: { type: 'boolean' },
+      'frozen-lockfile': { type: 'boolean' },
       dev: { type: 'boolean' },
       public: { type: 'boolean' },
       media: { type: 'string' },
@@ -167,6 +173,12 @@ async function main() {
   if ((command === 'build' || command === 'check') && values.network === 'acer9560') acerApp = true
   if (values.version) return log(version)
   if (values.help || command === 'help') return help()
+  const modules = { offline: !!values.offline, frozen: !!values['frozen-lockfile'] }
+  if (
+    (modules.offline || modules.frozen) &&
+    !['dev', 'check', 'build', 'run', 'routes', 'deps'].includes(command)
+  )
+    throw new Error('Use module options with dev, build, check, run, routes or deps.')
   if (positionals.length > 2 || (['doctor', 'network', 'audio', 'devices'].includes(command) && arg))
     throw new Error('Unexpected argument. See vuefi help.')
   if (
@@ -422,10 +434,46 @@ async function main() {
     }
     return
   }
+  if (command === 'cache') {
+    if (arg !== 'clean') throw new Error('Use vuefi cache clean inside the project.')
+    const { cleanModules } = await import('../src/compiler/modules/remote.js')
+    const count = cleanModules(process.cwd())
+    return log('  ' + mint('✓') + '  Cleared ' + count + ' cached modules. Kept vuefi.lock.json.')
+  }
   const root = path.resolve(arg ?? '.')
+  if (command === 'deps') {
+    const { compileForBuild } = await import('../src/compiler/index.js')
+    const program = await compileForBuild(root, { check: true, ...modules })
+    log(badge + '   Dependencies\n')
+    if (!program.modules.length) return log('  No imported modules.')
+    for (const entry of program.modules) {
+      const status = !entry.exports.length
+        ? 'No emitted code'
+        : entry.adapter
+          ? 'Native adapter · partial'
+          : 'Compiled'
+      log(
+        '  ' +
+          mint(entry.kind.padEnd(7)) +
+          '  ' +
+          entry.source +
+          '  ' +
+          dim(status) +
+          (entry.exports.length ? '  ' + entry.exports.join(', ') : '')
+      )
+    }
+    return log(
+      '\n  ' +
+        mint('✓') +
+        '  ' +
+        program.modules.length +
+        (program.modules.length === 1 ? ' module' : ' modules') +
+        ' resolved'
+    )
+  }
   if (command === 'routes') {
     const { compileForBuild } = await import('../src/compiler/index.js')
-    const { routes } = await compileForBuild(root, { check: true })
+    const { routes } = await compileForBuild(root, { check: true, ...modules })
     log(badge + '   Routes\n')
     if (!routes.length) return log('  No routes. Add <RouterView /> to App.vue and create pages/index.vue.')
     const width = Math.max(...routes.map((r) => r.path.length))
@@ -451,6 +499,7 @@ async function main() {
       throw new Error('Choose a port between 1 and 65535.')
     const { serve } = await import('../src/dev/server.js')
     const server = await serve(root, {
+      ...modules,
       port,
       autoPort: values.port === undefined,
       network: values.network,
@@ -480,7 +529,7 @@ async function main() {
     const spinner = progress()
     let result
     try {
-      result = await check(root, { onStage: spinner.set, acerApp })
+      result = await check(root, { onStage: spinner.set, acerApp, ...modules })
     } finally {
       spinner.stop()
     }
@@ -503,6 +552,7 @@ async function main() {
   try {
     const iso = command === 'build' ? !values['no-iso'] : media !== 'folder'
     result = await build(root, {
+      ...modules,
       onStage: spinner.set,
       dev: command === 'run' || values.dev,
       iso,
@@ -576,7 +626,8 @@ async function main() {
       result.audio,
       values.audio,
       values.network,
-      result.networkAdapter
+      result.networkAdapter,
+      result.entropy
     )
   }
 }

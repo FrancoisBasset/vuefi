@@ -10,6 +10,18 @@ opentype.js, pngjs and a Zig toolchain distributed by zigc. These packages
 run on the development machine. Their respective licenses are supplied
 in the installed packages. VueFI is an independent project.
 
+## Application modules and 3D
+
+The [module compiler](docs/modules.md) and [software renderer](docs/three.md)
+are part of VueFI. The Three, date, validation, color, class, ID and event
+adapters implement selected operations directly. The packages in
+`devDependencies` are used for tests and reference comparisons. Facet and
+its crystal model are original examples. No CDN cache is shipped in this package.
+
+Applications can also compile third-party sources. Check the licenses of
+the modules and assets you include and retain the required notices when
+distributing your own EFI and ISO files.
+
 ## Optional Intel Wireless-AC 9560 boot driver
 
 The package includes the source of a separate GPL-2.0-only boot service driver,

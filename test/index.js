@@ -1,4 +1,7 @@
 import './compiler.test.js'
+import './modules.test.js'
+import './cdn.test.js'
+import './three.test.js'
 import './kit.test.js'
 import './styles.test.js'
 import './tailwind.test.js'

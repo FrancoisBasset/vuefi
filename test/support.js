@@ -28,7 +28,14 @@ export async function preview(dir, width = 1280, height = 800) {
 export async function simulate(data, width = 1280, height = 800, ranges = []) {
   const { instance, close } = ranges.length
     ? await (await import('../src/media/probe.js')).openPreview(data, ranges)
-    : await WebAssembly.instantiate(data)
+    : await WebAssembly.instantiate(data, {
+        vuefi: {
+          random(ptr, size) {
+            crypto.getRandomValues(new Uint8Array(instance.exports.memory.buffer, ptr, size))
+            return 1
+          }
+        }
+      })
   const app = instance.exports
   app.tick(2026, 12, 25, 16, 15, 0, 0)
   const buffer = app.init(width, height)

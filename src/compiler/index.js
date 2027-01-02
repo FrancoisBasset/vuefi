@@ -1,3 +1,5 @@
+import { runScheduledFrames } from './lifecycle.js'
+import { Modules, compileWithCDN } from './modules/graph.js'
 import { networkConfig, readConfig } from './network.js'
 import { geometryProgram } from './lengths.js'
 import fs from 'node:fs'
@@ -154,6 +156,7 @@ function prepare(
       return sources.get(file)
     }
   }
+  build.modules = new Modules(build)
   const entry = projectFile(root, filename)
   build.textCap = textCapacity(build, entry)
   const styles = (settings.config?.tailwind ?? defaultTailwind) ? collectUtilities(sources) : null
@@ -167,8 +170,11 @@ export function compile(project, options) {
   return generate(input, utilitiesSync(input.styles))
 }
 export async function compileForBuild(project, options) {
-  const input = prepare(project, options)
-  return generate(input, await utilities(input.styles))
+  return compileWithCDN(project, options, async () => {
+    const input = prepare(project, options)
+    input.build.asyncModules = true
+    return generate(input, await utilities(input.styles))
+  })
 }
 function generate({ build, settings, entry, sources, styles, check }, css) {
   const { acerApp } = build
@@ -364,6 +370,10 @@ function generate({ build, settings, entry, sources, styles, check }, css) {
             'EXPORT(style_table) int *style_table(void) { return vuefi_css; }'
           ]
         : []),
+      ...(build.features.has('MODULES') ? ['#include "modules/native.h"'] : []),
+      ...(build.features.has('NANOID') ? ['#include "modules/id.h"'] : []),
+      ...(build.features.has('THREE') ? ['#include "three/render.h"'] : []),
+      ...(build.scheduledFrames ? ['#include "animation.h"'] : []),
       ...build.globals,
       ...(build.tasks.length
         ? [
@@ -418,6 +428,7 @@ function generate({ build, settings, entry, sources, styles, check }, css) {
       ...build.watch,
       'return dirty;}',
       'static int app_frame(int delta){loop_reset();int dirty=0;next_string=0;',
+      ...runScheduledFrames(build),
       ...build.frame,
       'return dirty;}',
       'static void app_tick(void) {loop_reset(); next_string = 0;',
@@ -451,6 +462,8 @@ function generate({ build, settings, entry, sources, styles, check }, css) {
     stream: build.features.has('STREAM'),
     files: [...sources.keys(), ...build.images.keys(), ...build.dependencies],
     routes: publicRoutes(build.router),
+    modules: build.modules.report(),
+    entropy: build.features.has('NANOID'),
     // Never send source code to clients. The server compares this locally.
     stateLayout: build.features.has('FILES')
       ? null

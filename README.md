@@ -21,7 +21,7 @@
 
 VueFI compiles a typed subset of Vue 3 single-file components to **standalone x86-64 UEFI applications**. Templates, state and handlers become native code. Your application draws through the firmware’s Graphics Output Protocol. It needs no OS, browser, JavaScript interpreter or WebAssembly runtime.
 
-**Try it first.** Open a [successful GitHub build](https://github.com/FrancoisBasset/vuefi/actions/workflows/ci.yml?query=branch%3Amaster+is%3Asuccess) and download `vuefi-starter-kit-x64` under Artifacts. Boot `studio.iso` in an x64 UEFI VM and press **F1**. Try `testcard.iso` to check pointer motion and stereo channels. The [kit guide](docs/kit.md) covers both. For all 47 apps in one menu, choose `vuefi-showcase-x64`.
+**Try it first.** Open a [successful GitHub build](https://github.com/FrancoisBasset/vuefi/actions/workflows/ci.yml?query=branch%3Amaster+is%3Asuccess) and download `vuefi-starter-kit-x64` under Artifacts. Boot `studio.iso` in an x64 UEFI VM and press **F1**. Try `testcard.iso` to check pointer motion and stereo channels. The [kit guide](docs/kit.md) covers both. For all 48 apps in one menu, choose `vuefi-showcase-x64`.
 
 ## First boot
 
@@ -39,7 +39,7 @@ cd my-first-app
 npx vuefi dev
 ```
 
-Without Git, use `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master` or `npm install ./vuefi-0.99.0.tgz` at the installation step. For an existing app, run `npm install -D FrancoisBasset/vuefi` inside the project and check `npx vuefi --version`.
+Without Git, use `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master` or `npm install ./vuefi-0.100.0.tgz` at the installation step. For an existing app, run `npm install -D FrancoisBasset/vuefi` inside the project and check `npx vuefi --version`.
 
 To install the CLI globally, use `npm install --global --include=optional https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master`. Run `vuefi doctor` and `vuefi new --list`. With a global install, use `vuefi` directly for each command. See the [installation guide](docs/guide.md#1-installer-le-framework) for PATH and local version checks.
 
@@ -112,6 +112,21 @@ function openTrail() {
 
 Read `route.params.id` and `route.query.view` in the template. Call `router.back()` to return. The [routing guide](docs/routing.md) covers nested views, shared layouts, guards and the 64-entry history.
 
+## Modules and Three.js
+
+Import JavaScript, erasable TypeScript, JSON, compatible npm exports or versioned HTTPS modules. VueFI compiles reachable code and provides native adapters for selected APIs. `vuefi deps` tells you which path each dependency takes. See the [package compatibility table and CDN guide](docs/modules.md).
+
+```sh
+npx vuefi new facet -t three -y
+cd facet
+npx vuefi deps
+npx vuefi build --offline
+```
+
+![Three native scenes in Facet](docs/images/facet.png)
+
+Start [Facet](examples/three/App.vue) with `npx vuefi dev` or boot `dist/facet.iso`. Use F1–F3 to switch scenes and P to pause. The [Three.js subset](docs/three.md) renders triangles in software. It requires no browser, GPU driver or internet connection in firmware.
+
 ## CLI
 
 | Command | What it does |
@@ -119,6 +134,8 @@ Read `route.params.id` and `route.query.view` in the template. Call `router.back
 | `vuefi new --list` | Browse starter projects by category and see which ones require FFmpeg. |
 | `vuefi new [name] [-t template] [-y]` | Ask for a name and a starter, or use explicit choices. |
 | `vuefi new atlas -t router` | Try [Waypost](examples/router), an offline trail atlas with native navigation. |
+| `vuefi deps [dir]` | Show imports, used exports and native adapters. Download missing public CDN sources and record their hashes. |
+| `vuefi cache clean` | Remove downloaded module files in this project. Keep `vuefi.lock.json`. |
 | `vuefi routes [dir]` | List [routes](docs/routing.md), page files, names, layouts and redirects. |
 | `vuefi new my-stick -t pc-kit` | Build a [PC Kit](docs/pc-kit.md) with local tools and Ethernet, Wi-Fi and USB variants. |
 | `vuefi new theatre -t streaming --network wifi` | Configure a Connected starter for `wifi`, `ethernet` or USB tethering (`usb`). See [firmware interfaces](docs/network.md#choisir-la-connexion-à-la-création-du-projet). |
@@ -139,6 +156,8 @@ Try editing a background color in `App.vue`. Watch for `relinked` in the termina
 Tab or the arrows move focus. Enter or Space activates a button. Esc returns to the caller. Move the pointer over a button to see a hand, or over an input to see a text cursor. Use the wheel to scroll long views. The preview simulates firmware data and never boots another program.
 
 For [VirtualBox](docs/uefi.md#virtualbox), choose **EFI 64-bit**, **USB Tablet** and **USB 3.0 (xHCI)** before booting the ISO. `vuefi run` configures an absolute USB tablet in QEMU automatically. On physical PCs, support depends on firmware pointer protocols or access to a compatible USB HID mouse. Rebuild with VueFI 0.3.0 or later for faster relative mouse movement on larger screens.
+
+Use `--offline` to require a populated module cache, or `--frozen-lockfile` to refuse new CDN URLs. Both work with `dev`, `check`, `build`, `run`, `routes` and `deps`. Commit `vuefi.lock.json` with the project. [Offline builds and limits](docs/modules.md).
 
 ## Video and audio
 
@@ -179,12 +198,13 @@ For a standalone signal check, run `npx vuefi new signal -t testcard -y`. Inside
 
 ## Pick a starter
 
-Run `npx vuefi new --list`, then `npx vuefi new my-app -t studio` with the name you want. Choose from [47 examples](docs/examples.md) and the [PC Kit](docs/pc-kit.md) collection. Templates that convert media require FFmpeg and ffprobe during development.
+Run `npx vuefi new --list`, then `npx vuefi new my-app -t studio` with the name you want. Choose from [48 examples](docs/examples.md) and the [PC Kit](docs/pc-kit.md) collection. Templates that convert media require FFmpeg and ffprobe during development.
 
 Use `vuefi devices` on Linux to inspect host controllers. Boot the [devices starter](docs/devices.md) to examine PCI IDs and audio driver status inside UEFI.
 
 | Starter | Try this |
 | --- | --- |
+| [three](docs/three.md) | Inspect a 27-piece cube, an orrery and a local glTF model in Facet. |
 | [studio](docs/studio.md) | Press **F1** to play. Drag the waveform, press **F2**, type a cue name and hit Enter. |
 | [widgets](examples/widgets/App.vue) | Use **F1–F8** to tour the controls. On **F6**, reorder rows with **F10** while editing. |
 | [forms](examples/forms/App.vue) | File a flight plan using [validation](docs/validation.md), [graphical pickers](docs/pickers.md) and a [modal dialog](docs/dialog.md). |
@@ -207,7 +227,7 @@ Each starter defines its own appearance. The eight captures below come from nati
 
 ## Boot the full collection
 
-**Boot all [47 apps](docs/examples.md) together.** With FFmpeg and ffprobe installed, run `npm ci` and `npm run showcase` from a checkout. Boot `tools/showcase/dist/showcase.iso` in x64 UEFI mode. F1–F3 and F6–F8 switch pages, 1–8 launch an app, F4 opens Cue Studio, F5 opens Signal check and Esc returns to the menu. Try [Firefly ferry](examples/lantern/App.vue), [Frame monitor](examples/pulse/App.vue) and [Departures](examples/departure/App.vue) with its opening film and two EFI utilities.
+**Boot all [48 apps](docs/examples.md) together.** With FFmpeg and ffprobe installed, run `npm ci` and `npm run showcase` from a checkout. Boot `tools/showcase/dist/showcase.iso` in x64 UEFI mode. F1–F3 and F6–F9 switch pages, 1–8 launch an app, F4 opens Cue Studio, F5 opens Signal check and Esc returns to the menu. Try [Firefly ferry](examples/lantern/App.vue), [Frame monitor](examples/pulse/App.vue) and [Departures](examples/departure/App.vue) with its opening film and two EFI utilities.
 
 ![The VueFI application launcher running on OVMF](docs/images/showcase.png)
 

@@ -89,7 +89,7 @@ async function workspace(task) {
 
 // Reuse one decoder across the entry point and companion applications.
 // Syntax-only projects never start a native toolchain during a check.
-export async function check(project, { onStage = () => {}, acerApp } = {}) {
+export async function check(project, { onStage = () => {}, acerApp, offline, frozen } = {}) {
   const { config } = readConfig(project)
   acerApp ??= config?.network?.driver === 'acer9560'
   const extra = await companions(project)
@@ -101,6 +101,9 @@ export async function check(project, { onStage = () => {}, acerApp } = {}) {
     onStage('Checking components')
     const program = await compileForBuild(dir, {
       check: true,
+      offline,
+      frozen,
+      onStage,
       acerApp,
       prefix: path.relative(project, dir),
       defaultTailwind: config?.tailwind
@@ -146,13 +149,16 @@ async function verifyOriginals(job, checks, onStage, input) {
 
 async function linkProject(
   project,
-  { preview = false, dev, onStage, storage, previewCache, prefix, acerApp, defaultTailwind }
+  { preview = false, dev, onStage, storage, previewCache, prefix, acerApp, defaultTailwind, offline, frozen }
 ) {
   const mediaCache = previewCache?.media
   onStage('Compiling components')
   const program = await compileForBuild(project, {
     mediaCache,
     editable: !!previewCache,
+    offline,
+    frozen,
+    onStage,
     prefix,
     acerApp,
     defaultTailwind
@@ -337,6 +343,7 @@ async function targetBuild(
     web: program.web,
     network: program.network,
     networkAdapter: program.networkAdapter,
+    entropy: program.entropy,
     intel9560: program.intel9560,
     acer9560: program.acer9560,
     acerApp: program.acerApp,
@@ -436,6 +443,8 @@ export async function build(
     preview = false,
     dev = false,
     write = !preview,
+    offline = false,
+    frozen = false,
     iso = true,
     public: publicImage = false,
     onStage = () => {},
@@ -459,6 +468,8 @@ export async function build(
     acerApp,
     onStage,
     storage: mediaStorage,
+    offline,
+    frozen,
     previewCache: preview ? previewCache : undefined
   })
   main.assets = []
@@ -473,6 +484,7 @@ export async function build(
         audio,
         network,
         networkAdapter,
+        entropy,
         intel9560,
         acer9560,
         external: files
@@ -480,6 +492,8 @@ export async function build(
         dev,
         onStage,
         storage: mediaStorage,
+        offline,
+        frozen,
         prefix: path.relative(project, dir),
         defaultTailwind: config?.tailwind,
         acerApp: false
@@ -492,6 +506,7 @@ export async function build(
       main.intel9560 ||= intel9560
       main.acer9560 ||= acer9560
       main.audio ||= audio
+      main.entropy ||= entropy
       main.network ||= network
       if (networkAdapter)
         main.networkAdapter =

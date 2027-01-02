@@ -157,6 +157,12 @@ try {
   ])
     assert.ok(paths.has('runtime/vendor/' + file), 'Missing decoder file ' + file)
   for (const name of [
+    'examples/three/crystal.gltf',
+    'src/compiler/modules/three/binding.js',
+    'src/compiler/modules/remote.js',
+    'runtime/three/render.h',
+    'runtime/modules/native.h',
+    'runtime/uefi/entropy.h',
     'examples/router/pages/[...path].vue',
     'examples/router/pages/trails/[id].vue',
     'examples/router/layouts/default.vue',
@@ -195,7 +201,7 @@ try {
     'examples/wifi/.env.example',
     'examples/wifi/vuefi.config.json'
   ])
-    assert.ok(paths.has(name), 'Missing network file ' + name)
+    assert.ok(paths.has(name), 'Missing package file ' + name)
   assert.ok(
     [...paths].every(
       (name) =>
@@ -252,6 +258,14 @@ try {
   assert.ok(station.equals(await fs.readFile(path.join(bare, 'EFI/BOOT/BOOTX64.EFI'))))
   assert.ok((await fs.readFile(path.join(bare, 'acer-lab.iso'))).includes(station))
   console.log('✓ Installed CLI built the PH317-52 Vue launcher and autonomous station offline')
+  await npm(cwd, 'exec', '--offline', '--', 'vuefi', 'new', 'facet', '-t', 'three', '-y')
+  const facet = path.join(cwd, 'facet')
+  const deps = await npm(facet, 'exec', '--offline', '--', 'vuefi', 'deps', '--offline')
+  assert.match(deps.stdout, /vuefi\/three/)
+  await npm(facet, 'exec', '--offline', '--', 'vuefi', 'build', '--offline', '--frozen-lockfile')
+  inspectEFI(await fs.readFile(path.join(facet, 'dist/EFI/BOOT/BOOTX64.EFI')))
+  await fs.access(path.join(facet, 'dist/facet.iso'))
+  console.log('✓ Installed CLI built the Three adapter, glTF scene and ISO offline')
   await npm(cwd, 'exec', '--offline', '--', 'vuefi', 'new', 'weather-lab', '-t', 'weather', '-y')
   const weather = path.join(cwd, 'weather-lab')
   await npm(weather, 'exec', '--offline', '--', 'vuefi', 'build')

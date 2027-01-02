@@ -2,9 +2,9 @@
 // This is an ordinary VueFI launcher. The bundled gallery keeps app
 // choices explicit so the firmware decides whether it can start each EFI.
 const page = ref(0)
-const tabs = ['Media & play', 'Tools & design', 'First steps', 'Hardware', 'Online', 'Tailwind']
-const first = computed(() => (page.value === 5 ? 37 : page.value * 8))
-const shown = computed(() => (page.value === 4 ? 5 : 8))
+const tabs = ['Play', 'Tools', 'Basics', 'Devices', 'Online', 'Tailwind', 'Labs']
+const first = computed(() => (page.value === 6 ? 44 : page.value === 5 ? 37 : page.value * 8))
+const shown = computed(() => (page.value === 4 ? 5 : page.value === 5 ? 7 : page.value === 6 ? 2 : 8))
 const apps = [
   { name: 'Field kit', note: 'Forms, graphics and tables', tint: '#90e3c4' },
   { name: 'First light', note: 'Video, sound and captions', tint: '#9ac6ef' },
@@ -50,7 +50,8 @@ const apps = [
   { name: 'Launcher', note: 'Two native boot tools', tint: '#c4b8ff' },
   { name: 'Field notes', note: 'Landscapes and filters', tint: '#f5bc8d' },
   { name: 'Short film', note: 'Player and captions', tint: '#e9c688' },
-  { name: 'Waypost', note: 'Pages and route history', tint: '#90e3c4' }
+  { name: 'Waypost', note: 'Pages and route history', tint: '#90e3c4' },
+  { name: 'Facet', note: 'Native 3D scenes and glTF', tint: '#80ebc9' }
 ]
 
 function open(index) {
@@ -98,6 +99,7 @@ function open(index) {
   if (index === 41) uefi.launch('/EFI/tw-boot.efi')
   if (index === 42) uefi.launch('/EFI/tw-gallery.efi')
   if (index === 43) uefi.launch('/EFI/tw-player.efi')
+  if (index === 45) uefi.launch('/EFI/three.efi')
   if (index === 44) uefi.launch('/EFI/router.efi')
 }
 
@@ -117,6 +119,7 @@ function shortcut(key) {
     @keydown.f6="page = 3"
     @keydown.f7="page = 4"
     @keydown.f8="page = 5"
+    @keydown.f9="page = 6"
     @keydown.left.prevent="page = (page + tabs.length - 1) % tabs.length"
     @keydown.right.prevent="page = (page + 1) % tabs.length"
   >

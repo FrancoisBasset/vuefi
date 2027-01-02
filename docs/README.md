@@ -8,6 +8,8 @@ Un projet VueFI commence par un fichier `App.vue`. Le compilateur transforme sa 
 | --- | --- |
 | Voir et entendre une application sans compiler | [Téléchargez le kit](kit.md). Démarrez `testcard.iso` et appuyez sur **V**. |
 | Créer et modifier votre premier écran | [Suivez le guide](guide.md) pour installer la CLI, essayer un composant et construire l’ISO. |
+| Réutiliser des fonctions JavaScript ou TypeScript | [Modules locaux, npm et CDN](modules.md), cache, compilation hors ligne et paquets testés. |
+| Afficher des scènes 3D | [Sous-ensemble Three.js](three.md) avec un premier cube, un modèle glTF et des contrôles. |
 | Ajouter des pages et un bouton Retour | [Routage natif](routing.md) avec `useRouter()`, `useRoute()` et des paramètres d’URL. |
 | Se connecter en Wi-Fi | [Détection et création d’une ISO Wi-Fi privée](wifi.md). |
 | Tester une Intel Wireless-AC 9560 sans Wi-Fi 2 dans le firmware | [Pilote UEFI expérimental et diagnostics](intel9560.md). |
@@ -20,7 +22,7 @@ Un projet VueFI commence par un fichier `App.vue`. Le compilateur transforme sa 
 | Connecter une application à Internet | [Ethernet, DHCP et DNS](network.md) avec `useNetwork()` ou [partage USB RNDIS](network.md#adaptateur-usb-rndis). |
 | Tester le son, la vidéo et trois interfaces réseau sur une seule clé | [PC Kit](pc-kit.md), avec quinze applications EFI. |
 | Identifier une carte audio ou réseau | [Diagnostic matériel](devices.md) sur le PC hôte et dans le firmware. |
-| Choisir une application de référence | [Explorez les 47 exemples](examples.md) ou lancez `npx vuefi new --list`. |
+| Choisir une application de référence | [Explorez les 48 exemples](examples.md) ou lancez `npx vuefi new --list`. |
 | Vérifier une balise, un format ou un événement | [Consultez la matrice de compatibilité](compatibility.md). |
 | Démarrer sur une machine virtuelle ou une clé USB | [Préparez le support UEFI](uefi.md). Les images sont non signées et ciblent x86-64. |
 

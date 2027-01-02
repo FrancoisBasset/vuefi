@@ -1,3 +1,5 @@
+import { importedAction } from './modules/bridge.js'
+import { importModule } from './modules/graph.js'
 import { startAsync } from './async.js'
 import { pageMeta } from './router/meta.js'
 import { navigate, routeHelpers, useRouting } from './router/bindings.js'
@@ -6,7 +8,7 @@ import { assignJSON } from './web.js'
 import { networkObject, networkAction } from './network.js'
 import { container, storeScalar, arrayChange, arrayItem } from './state.js'
 import { vectorAssignment, vectorAction, localExpression } from './canvas.js'
-import { hook, hookNames } from './lifecycle.js'
+import { hook, hookNames, scheduleFrame } from './lifecycle.js'
 import { cType, expect, expr, named, property, scalar, truth } from './expressions.js'
 import { mediaAction, mediaAssignment, templateRef } from './media.js'
 import { elementAction } from './attributes.js'
@@ -100,7 +102,7 @@ function initial(ctx, init, id) {
   ) {
     const code = build.id('timer')
     ctx.hooks.push({ call: init, handle: code })
-    return { type: 'timer', code }
+    return { type: 'timer', code, animation: callee.name === 'requestAnimationFrame' }
   }
   if (
     callee &&
@@ -188,6 +190,10 @@ function initial(ctx, init, id) {
     source.fail(init, 'A component in v-for must be stateless. Keep its refs in the parent.')
   if (mutable && arg.type === 'NullLiteral') return templateRef(ctx, id)
   const value = expr(ctx, mutable ? arg : init)
+  if (!mutable && value.moduleHandle) {
+    if (value.init) build.init.push(value.init)
+    return { ...value, init: undefined }
+  }
   if (!mutable && value.firmware) return value
   if (!mutable && ['context', 'gradient', 'imagedata', 'channels'].includes(value.type)) {
     if (value.init) build.init.push(value.init)
@@ -202,6 +208,32 @@ function initial(ctx, init, id) {
   return storeScalar(ctx, id.name, at, value, mutable, mutable)
 }
 
+function moduleSetupAction(ctx, n) {
+  if (!['CallExpression', 'AssignmentExpression', 'UpdateExpression'].includes(n.type)) return false
+  const code = importedAction(ctx, n)
+  if (code === undefined) return false
+  ctx.build.init.push(code)
+  return true
+}
+
+// A frame callback can close over a handler's local bindings long after the
+// handler has returned. Reserve per-instance storage only for components that
+// schedule callbacks. A comment or a text literal should not change the ABI.
+function schedulesFrames(program) {
+  const pending = [program]
+  while (pending.length) {
+    const node = pending.pop()
+    if (
+      node.type === 'CallExpression' &&
+      (named(node.callee, 'requestAnimationFrame') ||
+        (node.callee.type === 'MemberExpression' && property(node.callee) === 'setAnimationLoop'))
+    )
+      return true
+    for (const child of Object.values(node)) if (Array.isArray(child) || child?.type) pending.push(child)
+  }
+  return false
+}
+
 export function setup(source, build, props, listeners, loop) {
   build.instances.push([source.file, source.script, [...props]])
   const ctx = {
@@ -214,6 +246,8 @@ export function setup(source, build, props, listeners, loop) {
     routeTasks: build.router && new Map(),
     vars: new Map(),
     hooks: [],
+    frameSites: new Map(),
+    frameLocals: schedulesFrames(source.program),
     surfaces: new Map(),
     methods: new Map(),
     imports: new Map()
@@ -222,6 +256,14 @@ export function setup(source, build, props, listeners, loop) {
   // Function declarations are hoisted. Collect them before lowering any
   // initializer, while leaving const bindings in source order.
   for (const n of source.program.body) {
+    if (
+      n.type === 'ImportDeclaration' &&
+      !['vue', 'vuefi', 'vue-router'].includes(n.source.value) &&
+      !n.source.value.endsWith('.vue')
+    ) {
+      for (const s of n.specifiers) checkName(ctx, s.local)
+      importModule(ctx, n)
+    }
     if (n.type !== 'FunctionDeclaration' || n.generator) continue
     checkName(ctx, n.id)
     if (n.params.some((p) => p.type !== 'Identifier')) source.fail(n, 'Use simple event parameters.')
@@ -229,7 +271,16 @@ export function setup(source, build, props, listeners, loop) {
   }
   for (const n of source.program.body) {
     if (n.type === 'ImportDeclaration') {
-      if (n.attributes?.length) source.fail(n, 'Import attributes are unsupported.')
+      if (
+        n.attributes?.length &&
+        !(
+          n.source.value.endsWith('.json') &&
+          n.attributes.length === 1 &&
+          n.attributes[0].key.name === 'type' &&
+          n.attributes[0].value.value === 'json'
+        )
+      )
+        source.fail(n, 'Use only with { type: "json" } on a JSON file.')
       if (n.source.value === 'vue-router') {
         if (
           !n.specifiers.length ||
@@ -262,7 +313,7 @@ export function setup(source, build, props, listeners, loop) {
           )
         )
           source.fail(n, 'Use the implicit ref, computed, uefi and onTick helpers.')
-      } else {
+      } else if (n.source.value.endsWith('.vue')) {
         const s = n.specifiers[0]
         if (n.specifiers.length !== 1 || s.type !== 'ImportDefaultSpecifier' || !/^[A-Z]/.test(s.local.name))
           source.fail(n, "Import a local component with import Card from './Card.vue'.")
@@ -280,6 +331,12 @@ export function setup(source, build, props, listeners, loop) {
         } else bind(ctx, d.id, initial(ctx, d.init, d.id))
       }
     } else if (n.type === 'FunctionDeclaration' && !n.generator) {
+      continue
+    } else if (
+      n.type === 'ExpressionStatement' &&
+      ctx.build.modules?.units.size &&
+      moduleSetupAction(ctx, n.expression)
+    ) {
       continue
     } else if (pageMeta(n)) {
       if (!build.router?.pages.has(source.filename))
@@ -300,7 +357,7 @@ export function setup(source, build, props, listeners, loop) {
     } else
       source.fail(
         n,
-        'Use const, ref(), computed(), function declarations and local .vue imports in <script setup>.'
+        'Use const, ref(), computed(), function declarations and static imports in <script setup>.'
       )
   }
   for (const name of props.keys())
@@ -373,6 +430,11 @@ function firmwareCall(ctx, n) {
 
 function local(ctx, id, value, mutable = false) {
   const code = ctx.build.id('local')
+  if (value.moduleHandle) {
+    if (mutable) ctx.source.fail(id, 'Declare module objects with const.')
+    bind(ctx, id, { ...value, init: undefined })
+    return value.init || ''
+  }
   if (['context', 'gradient', 'imagedata', 'channels'].includes(value.type)) {
     if (mutable) ctx.source.fail(id, 'Declare drawing handles with const.')
     bind(ctx, id, { ...value, code: value.handle || value.code, init: undefined })
@@ -381,12 +443,24 @@ function local(ctx, id, value, mutable = false) {
   if (value.type === 'coordinate') {
     if (mutable) ctx.source.fail(id, 'Declare fractional drawing coordinates with const.')
     bind(ctx, id, { type: 'coordinate', code })
+    if (ctx.frameLocals) {
+      ctx.build.globals.push('static double ' + code + ';')
+      return code + '=' + value.code + ';'
+    }
     return `double ${code}=${value.code};`
   }
   if (!scalar(value)) ctx.source.fail(id, 'Only scalar arguments and local values are supported.')
   bind(ctx, id, { code, type: value.type, mutable })
   // Handlers are synchronous and non-recursive. Each expanded local has its
   // own storage, keeping arbitrarily many 512-byte buffers off the EFI stack.
+  if (ctx.frameLocals) {
+    ctx.build.globals.push(
+      value.type === 'string' ? 'static u16 ' + code + '[TEXT_CAP];' : 'static int ' + code + ';'
+    )
+    return value.type === 'string'
+      ? 'copy(' + code + ',' + value.code + ',TEXT_CAP);'
+      : code + '=' + value.code + ';'
+  }
   if (value.type === 'string') return `static u16 ${code}[TEXT_CAP]; copy(${code}, ${value.code}, TEXT_CAP);`
   return `int ${code} = ${value.code};`
 }
@@ -445,6 +519,10 @@ function block(ctx, body, params = '') {
 
 function effect(ctx, n) {
   const { source } = ctx
+  if (ctx.build.modules?.units.size) {
+    const imported = importedAction(ctx, n)
+    if (imported !== undefined) return imported
+  }
   if (n.type === 'UpdateExpression' || n.type === 'AssignmentExpression') {
     if (n.left?.type === 'MemberExpression') {
       const object = expr({ ...ctx, track: null }, n.left.object)
@@ -498,12 +576,17 @@ function effect(ctx, n) {
     source.fail(n, 'Unsupported assignment for this type.')
   }
   if (n.type === 'CallExpression') {
+    if (named(n.callee, 'requestAnimationFrame')) return scheduleFrame(ctx, n) + ';'
     if (
       n.callee.type === 'Identifier' &&
       ['clearInterval', 'clearTimeout', 'cancelAnimationFrame'].includes(n.callee.name)
     ) {
       const handle = n.arguments.length === 1 && expr(ctx, n.arguments[0])
-      if (handle?.type !== 'timer') source.fail(n, 'Pass a timer handle.')
+      if (n.callee.name === 'cancelAnimationFrame' && (handle?.animation || handle?.type === 'number')) {
+        ctx.build.scheduledFrames ??= []
+        return 'cancel_frame(' + handle.code + ',0);'
+      }
+      if (handle?.type !== 'timer' || handle.animation) source.fail(n, 'Pass a timer handle.')
       return `${handle.code}=0;`
     }
     if (n.callee.type === 'MemberExpression' && named(n.callee.object, 'uefi')) return firmwareCall(ctx, n)
@@ -684,9 +767,19 @@ export function statement(ctx, n) {
   switch (n.type) {
     case 'BlockStatement': {
       if (n.directives.length) ctx.source.fail(n, 'Directives are unsupported.')
-      const nested = { ...ctx, vars: new Map(ctx.vars) }
+      const nested = { ...ctx, vars: new Map(ctx.vars), methods: new Map(ctx.methods) }
+      for (const child of n.body)
+        if (child.type === 'FunctionDeclaration') {
+          checkName(ctx, child.id)
+          if (child.async || child.generator || child.params.some((p) => p.type !== 'Identifier'))
+            ctx.source.fail(child, 'Use simple synchronous local functions.')
+          nested.methods.set(child.id.name, { node: child, ctx: nested, used: false })
+        }
       return '{\n' + n.body.map((s) => statement(nested, s)).join('\n') + '\n}'
     }
+    case 'FunctionDeclaration':
+      if (ctx.methods.get(n.id.name)?.node === n) return ''
+      break
     case 'IfStatement': {
       const yes = statement(ctx, n.consequent)
       const no = n.alternate ? ' else { ' + statement(ctx, n.alternate) + ' }' : ''

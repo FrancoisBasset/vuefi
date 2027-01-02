@@ -2,22 +2,25 @@
 
 Pour les essais sur un ordinateur physique, le [PC Kit](pc-kit.md) associe quinze programmes à trois modes de connexion dans un même projet.
 
-## Les 47 applications sur une seule ISO
+## Les 48 applications sur une seule ISO
 
 Pour essayer la galerie sans la compiler, décompressez l’archive `vuefi-showcase-x64` depuis [GitHub Actions](kit.md#retrouver-les-fichiers-sur-github). Pour une seule application, le [kit de démarrage](kit.md) contient les ISO de Cue Studio et de Signal check.
 
-Depuis le dépôt, exécutez `npm ci` puis `npm run showcase` avec FFmpeg et ffprobe installés. L’image hybride se trouve dans `tools/showcase/dist/showcase.iso`. Pour la lancer sur une clé USB virtuelle dans QEMU avec OVMF, utilisez `npm run showcase -- --run`. Le dossier `tools/showcase/dist/EFI` peut aussi être copié **en entier** sur un volume FAT32 préparé pour [le démarrage UEFI](uefi.md). Il contient le menu, les 47 applications, six utilitaires et les ressources de la bibliothèque.
+Depuis le dépôt, exécutez `npm ci` puis `npm run showcase` avec FFmpeg et ffprobe installés. L’image hybride se trouve dans `tools/showcase/dist/showcase.iso`. Pour la lancer sur une clé USB virtuelle dans QEMU avec OVMF, utilisez `npm run showcase -- --run`. Le dossier `tools/showcase/dist/EFI` peut aussi être copié **en entier** sur un volume FAT32 préparé pour [le démarrage UEFI](uefi.md). Il contient le menu, les 48 applications, six utilitaires et les ressources de la bibliothèque.
 
-Dans [le menu](../tools/showcase/App.vue), choisissez un onglet avec **F1**, **F2**, **F3**, **F6**, **F7** ou **F8**, puis une application avec **1** à **8**. Les flèches changent de page. **F4** ouvre directement [Cue Studio](studio.md) depuis chaque page. **F5** ouvre la [mire de diagnostic](testcard.md). Tab et Entrée ou la souris fonctionnent aussi. **Échap** revient au menu quand aucun dialogue ni écran plein format n’est ouvert. Essayez **F1 puis 2** pour la vidéo, **F1 puis 3** pour le son et **F1 puis 7** pour le jeu.
+Dans [le menu](../tools/showcase/App.vue), choisissez un onglet avec **F1**, **F2**, **F3**, **F6**, **F7**, **F8** ou **F9**, puis une application avec **1** à **8**. Les flèches changent de page. **F4** ouvre directement [Cue Studio](studio.md) depuis chaque page. **F5** ouvre la [mire de diagnostic](testcard.md). Tab et Entrée ou la souris fonctionnent aussi. **Échap** revient au menu quand aucun dialogue ni écran plein format n’est ouvert. Essayez **F1 puis 2** pour la vidéo, **F1 puis 3** pour le son et **F1 puis 7** pour le jeu.
 
 ![La galerie principale sous OVMF, onglet des médias et jeux](images/showcase.png)
 
+Avec **F9**, ouvrez Waypost (**1**) ou Facet (**2**). Les quatre [exemples de modules](modules.md#exemples-et-périmètre-des-paquets) sont séparés de la galerie. Ils permettent d’essayer des paquets npm ou des imports HTTPS depuis les sources du dépôt.
+
 ## Modèles de départ
 
-Lancez `npx vuefi new --list` pour parcourir les huit catégories dans le terminal. Utilisez ensuite le **nom** du modèle, par exemple `npx vuefi new signal -t testcard`. Dans l’assistant interactif, vous pouvez également saisir le numéro affiché.
+Lancez `npx vuefi new --list` pour parcourir les dix catégories dans le terminal. Utilisez ensuite le **nom** du modèle, par exemple `npx vuefi new signal -t testcard`. Dans l’assistant interactif, vous pouvez également saisir le numéro affiché.
 
 | Modèle | À essayer |
 | --- | --- |
+| [three](../examples/three/App.vue) | [Facet](three.md) propose un cube, un système solaire et un cristal glTF. **P** suspend la rotation, les flèches font pivoter l’objet. |
 | [router](../examples/router/App.vue) | Ouvrez une carte, changez d’onglet et revenez au sentier précédent. Le [guide du routage](routing.md) explique `pages/`, les liens et l’historique. |
 | [tailwind](../examples/tailwind/App.vue) | Découvrez [Tailwind CSS](tailwind.md), passez au thème sombre et affichez les dimensions de l’écran. |
 | [tw-wifi](../examples/tw-wifi/App.vue) | Lancez un scan sur le PC, sélectionnez un réseau et testez HTTPS. Voir le [guide Wi-Fi](wifi.md). |

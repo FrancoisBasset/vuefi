@@ -4,6 +4,7 @@ import { outlet, routerLink } from './router/views.js'
 import { dynamic, spreadBindings } from './dynamic.js'
 import { transitionChild } from './transition.js'
 import { arrayItem } from './state.js'
+import { moduleList } from './modules/bridge.js'
 import { mathTree, formula } from './mathml.js'
 import { svgNode, importSVG } from './svg.js'
 import { canvasNode } from './canvas.js'
@@ -138,7 +139,7 @@ function loop(ctx, p) {
   const { source, build } = ctx
   const parsed = p.forParseResult
   if (!parsed?.value || parsed.index || !parsed.source) source.fail(p, 'Use v-for="(item, index) in items".')
-  const list = expr(ctx, source.expr(parsed.source))
+  const list = moduleList(ctx, p, expr(ctx, source.expr(parsed.source)))
   const id = build.id('i'),
     end = build.id('limit')
   const vars = new Map(ctx.vars)

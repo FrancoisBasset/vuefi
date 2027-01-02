@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "modules": {
+    "https://cdn.jsdelivr.net/npm/lodash-es@4.18.1/_baseClamp.js": {
+      "sha256": "012ba26308b2ffd9b2f92f20b1894962f6417a98747db968e328c2b76897f3f3",
+      "resolved": "https://cdn.jsdelivr.net/npm/lodash-es@4.18.1/_baseClamp.js"
+    },
+    "https://cdn.jsdelivr.net/npm/lodash-es@4.18.1/clamp.js": {
+      "sha256": "17a5f0faa6e079daf1a3ee4ead12160724f40764b47243aeff8c24ca54f63692",
+      "resolved": "https://cdn.jsdelivr.net/npm/lodash-es@4.18.1/clamp.js"
+    },
+    "https://cdn.jsdelivr.net/npm/lodash-es@4.18.1/toNumber.js": {
+      "sha256": "05f8ad055069ca69ac0c91112a70906367e167a088bd4d6b84f15cb0b100a2e0",
+      "resolved": "https://cdn.jsdelivr.net/npm/lodash-es@4.18.1/toNumber.js"
+    },
+    "https://esm.sh/clsx@2.1.1": {
+      "sha256": "a23869fe5fcd676886c7c43de2244614ae1147f42771ec714b214a7506899824",
+      "resolved": "https://esm.sh/clsx@2.1.1"
+    },
+    "https://esm.sh/clsx@2.1.1/es2022/clsx.mjs": {
+      "sha256": "ed43dc59b4ff97eb73e7e4d4f61007e2e1028f346f2d6040436839e998e71d26",
+      "resolved": "https://esm.sh/clsx@2.1.1/es2022/clsx.mjs"
+    },
+    "https://esm.sh/three@0.180.0": {
+      "sha256": "91cf8b0963e0b0772518aa74de9c4ef385b05c22c82835511cf51ee330f78cae",
+      "resolved": "https://esm.sh/three@0.180.0"
+    },
+    "https://esm.sh/three@0.180.0/es2022/build/three.core.mjs": {
+      "sha256": "c9bda4e66876ae0eca5f83fbda395f45005bfeb4f0fd457f42e843778273e5a6",
+      "resolved": "https://esm.sh/three@0.180.0/es2022/build/three.core.mjs"
+    },
+    "https://esm.sh/three@0.180.0/es2022/three.mjs": {
+      "sha256": "b339ed3f95c1445d28345ee89e3432a472431770572d7028b3b86058e3f6baff",
+      "resolved": "https://esm.sh/three@0.180.0/es2022/three.mjs"
+    },
+    "https://unpkg.com/gl-matrix@3.4.4/esm/vec3.js": {
+      "sha256": "1d0d12d96d265a863a1b8ebc5198ad77fcbc39764b6f232db89b3c3b98d5d905",
+      "resolved": "https://unpkg.com/gl-matrix@3.4.4/esm/vec3.js"
+    }
+  }
+}

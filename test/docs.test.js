@@ -360,6 +360,19 @@ const recipes = {
     ui.click('Sous-titres')
     assert.ok(ui.find('Piste désactivée'))
   },
+  modules(ui) {
+    assert.ok(ui.find('80%'))
+    ui.tap('boost')
+    ui.tap('boost')
+    assert.ok(ui.find('100%'))
+  },
+  three(ui) {
+    const first = ui.rgb.slice()
+    ui.app.advance(32)
+    assert.notDeepEqual(first, ui.rgb)
+    ui.tap('pause')
+    assert.ok(ui.find('Reprendre'))
+  },
   guide(ui) {
     ui.app.key(65)
     ui.app.key(9)
@@ -381,6 +394,8 @@ test('all documented Vue components compile, including the two-file example', as
     const dir = await scratch(t)
     if (file === 'docs/position.md') await makeRecipe(dir, 'position')
     if (file === 'docs/routing.md') await makeRecipe(dir, 'routing')
+    if (file === 'docs/modules.md')
+      await fs.symlink(path.join(root, 'node_modules'), path.join(dir, 'node_modules'), 'junction')
     if (file === 'docs/navigation.md') await makeRecipe(dir, 'navigation')
     if (file === 'docs/testcard.md') await makeRecipe(dir, 'testcard')
     if (file === 'docs/mp4.md') await makeRecipe(dir, 'mp4')

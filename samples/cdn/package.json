@@ -1,0 +1,10 @@
+{
+  "name": "vuefi-sample-cdn",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vuefi dev",
+    "build": "vuefi build",
+    "deps": "vuefi deps"
+  }
+}

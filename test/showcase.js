@@ -55,6 +55,7 @@ const apps = [
   ['tw-gallery', 0xf6f1e7],
   ['tw-player', 0x10131b],
   ['router', 0xf5f4ec],
+  ['three', 0x0d131b],
   ['studio', 0x10181b],
   ['testcard', 0xe6e5dc]
 ]
@@ -104,7 +105,10 @@ test('OVMF · start and return from every app on the same USB image', { timeout:
   for (const [index, [name, color]] of apps.entries()) {
     if (name === 'studio') await keys('f4')
     else if (name === 'testcard') await keys('f5')
-    else if (index >= 37) {
+    else if (index >= 44) {
+      if (index === 44) await keys('f9')
+      await keys(String(index - 43))
+    } else if (index >= 37) {
       if (index === 37) await keys('f8')
       await keys(String(index - 36))
     } else {

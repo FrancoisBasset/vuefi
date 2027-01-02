@@ -27,7 +27,7 @@ function fingerprint(root) {
       if (entry.isDirectory()) scan(file)
       else if (
         entry.isFile() &&
-        /(vuefi\.config\.json|\.(vue|html?|txt|css|pem|crt|svg|jpe?g|bmp|webp|png|mp4|mov|m4v|webm|mkv|avi|gif|wav|mp3|aac|m4a|ogg|ogv|oga|opus|flac|vtt|vfm|ttf|otf|woff))$/i.test(
+        /(vuefi\.config\.json|\.(vue|[cm]?[jt]s|json|gltf|glb|html?|txt|css|pem|crt|svg|jpe?g|bmp|webp|png|mp4|mov|m4v|webm|mkv|avi|gif|wav|mp3|aac|m4a|ogg|ogv|oga|opus|flac|vtt|vfm|ttf|otf|woff))$/i.test(
           file
         )
       ) {
@@ -97,7 +97,7 @@ async function readMedia(req, res, range) {
 
 export async function serve(
   root,
-  { port = 5173, autoPort = false, network = 'auto', report = () => {} } = {}
+  { port = 5173, autoPort = false, network = 'auto', offline = false, frozen = false, report = () => {} } = {}
 ) {
   if (!['auto', 'slow', 'offline'].includes(network))
     throw new Error('For vuefi dev --network choose auto, slow or offline.')
@@ -134,7 +134,7 @@ export async function serve(
       const start = performance.now()
       try {
         const hits = previewCache.media.hits
-        const result = await build(root, { preview: true, previewCache })
+        const result = await build(root, { preview: true, previewCache, offline, frozen })
         if (stopped) return
         if (changes() || inputs !== last) continue
         wasm = result.data

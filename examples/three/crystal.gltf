@@ -1,0 +1,149 @@
+{
+  "asset": {
+    "version": "2.0",
+    "generator": "VueFI · Facet"
+  },
+  "scene": 0,
+  "scenes": [
+    {
+      "nodes": [
+        0
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "name": "Brilliant",
+      "mesh": 0
+    }
+  ],
+  "meshes": [
+    {
+      "primitives": [
+        {
+          "attributes": {
+            "POSITION": 0
+          },
+          "indices": 1,
+          "material": 0
+        },
+        {
+          "attributes": {
+            "POSITION": 0
+          },
+          "indices": 2,
+          "material": 1
+        },
+        {
+          "attributes": {
+            "POSITION": 0
+          },
+          "indices": 3,
+          "material": 2
+        }
+      ]
+    }
+  ],
+  "materials": [
+    {
+      "pbrMetallicRoughness": {
+        "baseColorFactor": [
+          0.44,
+          0.28,
+          0.96,
+          1
+        ],
+        "metallicFactor": 0,
+        "roughnessFactor": 1
+      }
+    },
+    {
+      "pbrMetallicRoughness": {
+        "baseColorFactor": [
+          0.77,
+          0.5,
+          1,
+          1
+        ],
+        "metallicFactor": 0,
+        "roughnessFactor": 1
+      }
+    },
+    {
+      "pbrMetallicRoughness": {
+        "baseColorFactor": [
+          0.2,
+          0.39,
+          0.98,
+          1
+        ],
+        "metallicFactor": 0,
+        "roughnessFactor": 1
+      }
+    }
+  ],
+  "accessors": [
+    {
+      "bufferView": 0,
+      "componentType": 5126,
+      "count": 51,
+      "type": "VEC3",
+      "min": [
+        -1.350500226020813,
+        -1.5499999523162842,
+        -1.4199999570846558
+      ],
+      "max": [
+        1.350500226020813,
+        0.8799999952316284,
+        1.4199999570846558
+      ]
+    },
+    {
+      "bufferView": 1,
+      "componentType": 5123,
+      "count": 120,
+      "type": "SCALAR"
+    },
+    {
+      "bufferView": 2,
+      "componentType": 5123,
+      "count": 84,
+      "type": "SCALAR"
+    },
+    {
+      "bufferView": 3,
+      "componentType": 5123,
+      "count": 90,
+      "type": "SCALAR"
+    }
+  ],
+  "bufferViews": [
+    {
+      "buffer": 0,
+      "byteOffset": 0,
+      "byteLength": 612
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 612,
+      "byteLength": 240
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 852,
+      "byteLength": 168
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 1020,
+      "byteLength": 180
+    }
+  ],
+  "buffers": [
+    {
+      "byteLength": 1200,
+      "uri": "data:application/octet-stream;base64,AAAAAK5HYT89Chc/5I6xPq5HYT9KY/Q+yKUPP65HYT8asjo+yKUPP65HYT8asjq+5I6xPq5HYT9KY/S+VJumJK5HYT89Che/5I6xvq5HYT9KY/S+yKUPv65HYT8asjq+yKUPv65HYT8asjo+5I6xvq5HYT9KY/Q+7ciyPhSuBz+Sj4k/TghqPxSuBz/WCCo/16OQPxSuBz8SjJ8kTghqPxSuBz/WCCq/7ciyPhSuBz+Sj4m/7ciyvhSuBz+Sj4m/TghqvxSuBz/WCCq/16OQvxSuBz8aUm+lTghqvxSuBz/WCCo/7ciyvhSuBz+Sj4k/AAAAAOxRuD2PwrU/9KtVP+xRuD0EDJM/Md2sP+xRuD3vquA+Md2sP+xRuD3vquC+9KtVP+xRuD0EDJO/LX5IJexRuD2PwrW/9KtVv+xRuD0EDJO/Md2sv+xRuD3vquC+Md2sv+xRuD3vquA+9KtVv+xRuD0EDJM/AAAAAArXI7yPwrU/9KtVPwrXI7wEDJM/Md2sPwrXI7zvquA+Md2sPwrXI7zvquC+9KtVPwrXI7wEDJO/LX5IJQrXI7yPwrW/9KtVvwrXI7wEDJO/Md2svwrXI7zvquC+Md2svwrXI7zvquA+9KtVvwrXI7wEDJM/N1NtPsP1aL9UmjY/zlQbP8P1aL+kteE+AABAP8P1aL/KyVMkzlQbP8P1aL+kteG+N1NtPsP1aL9Umja/N1NtvsP1aL9Umja/zlQbv8P1aL+kteG+AABAv8P1aL9Y1x6lzlQbv8P1aL+kteE+N1NtvsP1aL9UmjY/AAAAAGZmxr8AAAAAAAAKAAEAAQALAAIAAgAMAAMAAwANAAQABAAOAAUABQAPAAYABgAQAAcABwARAAgACAASAAkACQATAAAACgAUABUACwAVABYADAAWABcADQAXABgADgAYABkADwAZABoAEAAaABsAEQAbABwAEgAcAB0AEwAdABQAHgAoACkAHwApACoAIAAqACsAIQArACwAIgAsAC0AIwAtAC4AJAAuAC8AJQAvADAAJgAwADEAJwAxACgAKAAyACkAKQAyACoAKgAyACsAKwAyACwALAAyAC0ALQAyAC4ALgAyAC8ALwAyADAAMAAyADEAMQAyACgAAAABAAIAAAACAAMAAAADAAQAAAAEAAUAAAAFAAYAAAAGAAcAAAAHAAgAAAAIAAkACgAVAAsACwAWAAwADAAXAA0ADQAYAA4ADgAZAA8ADwAaABAAEAAbABEAEQAcABIAEgAdABMAEwAUAAoAHgApAB8AHwAqACAAIAArACEAIQAsACIAIgAtACMAIwAuACQAJAAvACUAJQAwACYAJgAxACcAJwAoAB4ACgALAAEACwAMAAIADAANAAMADQAOAAQADgAPAAUADwAQAAYAEAARAAcAEQASAAgAEgATAAkAEwAKAAAAFAAeABUAHgAfABUAFQAfABYAHwAgABYAFgAgABcAIAAhABcAFwAhABgAIQAiABgAGAAiABkAIgAjABkAGQAjABoAIwAkABoAGgAkABsAJAAlABsAGwAlABwAJQAmABwAHAAmAB0AJgAnAB0AHQAnABQAJwAeABQA"
+    }
+  ]
+}

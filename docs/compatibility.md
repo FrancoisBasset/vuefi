@@ -164,6 +164,9 @@ VueFI vérifie les expressions avant d’appeler le compilateur natif. Consultez
 
 | Directives et API | État | Périmètre |
 | --- | --- | --- |
+| Imports JS, TS, JSON, npm, HTTPS | 🟡 | [Fonctions et exports compilables, adaptateurs partiels et cache](modules.md). |
+| `requestAnimationFrame` et `cancelAnimationFrame` | 🟡 | [Rappels synchrones](three.md#un-cube-dans-appvue), annulés à la sortie de la vue. |
+| `three` | 🟡 | [Rastérisation CPU et géométries natives](three.md). Aucun contexte WebGL. |
 | `v-if`, `v-else-if`, `v-else` | ✅ | Branches adjacentes dans une racine stable. |
 | `v-show`, `v-text`, `v-pre` | ✅ | Visibilité, texte calculé ou accolades littérales. |
 | `v-for`, `:key` | 🟡 | Compteur, tableau typé, liste de fichiers ou de volumes et clé scalaire. |

@@ -80,6 +80,10 @@ export async function openPreview(data, ranges = []) {
     }
     const { instance } = await WebAssembly.instantiate(data, {
       vuefi: {
+        random(ptr, size) {
+          crypto.getRandomValues(new Uint8Array(instance.exports.memory.buffer, ptr, size))
+          return 1
+        },
         read(id, at, bytes, ptr) {
           const handle = handles[id - 1],
             range = ranges[id - 1]

@@ -118,11 +118,15 @@ export async function run(
   audio = false,
   controller = 'auto',
   network = 'none',
-  nic = 'virtio'
+  nic = 'virtio',
+  entropy = false
 ) {
   if (!qemuReady())
     throw new Error('Install qemu-system-x86_64 to run the EFI, or use vuefi dev for the preview.')
   const extra = ['-monitor', 'none', '-name', 'VueFI']
+  // NAT already includes a virtual RNG for HTTPS. With networking disabled,
+  // apps using nanoid still need entropy on QEMU CPUs without RDRAND.
+  if (entropy && network === 'none') extra.push('-device', 'virtio-rng-pci')
   for (const device of audioDevices(audio, controller)) extra.push('-device', device)
   const vm = machine(source, extra, media, network, nic)
   try {

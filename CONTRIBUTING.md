@@ -20,10 +20,13 @@ Utilisez Node ≥ 20.19 et npm. Pour les tests et les exemples multimédias, ins
 | --- | --- |
 | `bin` | Arguments, aide, messages et indicateurs du terminal. |
 | `src/compiler` | Analyse, vérification, ressources et génération de C. |
+| `src/compiler/modules` | Résolution des imports, cache CDN, spécialisation du code et adaptateurs. |
 | `src/dev` | Serveur HTTP local, liaison SSE et affichage Canvas. |
 | `src/media` | Création du volume FAT et de l’ISO hybride pour USB et CD. |
 | `runtime` | ABI du firmware, rendu logiciel, disposition, événements et services. |
+| `runtime/three` | Géométrie, transformations, découpage et rastérisation des scènes 3D. |
 | `examples` | Modèles copiés par `new`. |
+| `samples` | Projets de référence utilisant des dépendances npm et CDN. |
 | `test` | Tests du langage, de la CLI, de la documentation, du paquet et du firmware. |
 | `tools` | Génération des logos, du décor en pixel art et du volume de démonstration. |
 
@@ -58,6 +61,12 @@ Le format JavaScript, HTML et CSS est vérifié avec Prettier. Les sources C sui
 - Pour sauvegarder les captures, utilisez `VUEFI_CAPTURE_DIR=./.vuefi/screens npm run test:uefi`. Inspectez les PNG avant d’actualiser les illustrations de `docs/images`.
 
 Les commandes ci-dessus utilisent la syntaxe d’un shell POSIX. Pour reproduire un échec, indiquez les versions affichées par `doctor`, la commande exacte, le plus petit composant déclencheur et le comportement attendu. Évitez les clés, journaux contenant des chemins privés et images de disques personnels.
+
+## Vérifier les modules et le rendu 3D
+
+Lancez `node --test test/modules.test.js test/cdn.test.js test/three.test.js`. Les fichiers utilisent les dépendances épinglées du dépôt et des réponses CDN simulées. Les contrôles du cache fonctionnent sans connexion. Ajoutez un cas positif, une erreur compréhensible et un test qui observe le résultat sur une entrée variable. Pour une opération adaptée, documentez les limites et vérifiez le résultat contre une version précise de la bibliothèque.
+
+Pour tester les URL réelles, lancez `node bin/vuefi.js deps samples/cdn --frozen-lockfile`, puis `node bin/vuefi.js run samples/cdn --offline --network none`. Toute modification des empreintes du projet mérite une vérification des sources. Ne versionnez ni les caches, ni les profils privés.
 
 ## Ajouter une fonctionnalité
 

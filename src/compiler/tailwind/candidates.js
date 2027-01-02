@@ -62,6 +62,10 @@ function scan(source, shared, variables, graph) {
   const here = graph.components.get(source.filename)
   const { reserved } = here
   const children = new Map()
+  const classHelpers = new Set()
+  for (const n of source.program.body)
+    if (n.type === 'ImportDeclaration' && /(?:^|\/)(?:clsx|classnames)(?:@|\/|$)/.test(n.source.value))
+      for (const s of n.specifiers) classHelpers.add(s.local.name)
   for (const n of source.program.body) {
     if (n.type !== 'ImportDeclaration' || !n.source.value.endsWith('.vue')) continue
     const target = graph.components.get(source.resolve(n.source.value, n, '.vue', true))
@@ -120,6 +124,8 @@ function scan(source, shared, variables, graph) {
         (vars ??= bindings(source)).get(n.object.name)?.ref
       if (typeof key !== 'string' || unwrap) next(n.object)
       else read(n.object, [key, ...path], target)
+    } else if (n.type === 'CallExpression' && classHelpers.has(n.callee.name)) {
+      for (const arg of n.arguments) next(arg)
     } else if (n.type === 'CallExpression' && n.callee.name === 'defineProps' && path.length) {
       graph.requests.push({ here, path, target })
     } else if (n.type === 'CallExpression' && ['ref', 'reactive', 'computed'].includes(n.callee.name))

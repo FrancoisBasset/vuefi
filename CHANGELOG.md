@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.100.0 · Modules et scènes 3D
+
+- [Modules JS, TypeScript et JSON, npm et CDN](docs/modules.md) compilés par export, avec diagnostics et adaptateurs natifs partiels. Le verrou `vuefi.lock.json` permet de retrouver les mêmes sources HTTPS.
+- `vuefi deps`, `vuefi cache clean`, `--offline` et `--frozen-lockfile`. Les URL concernent la compilation et ne nécessitent aucune connexion au démarrage.
+- [Sous-ensemble Three.js](docs/three.md) sur canvas, géométries, projection, éclairage, textures, glTF et GLB statiques. Rendu logiciel, avec anticrénelage optionnel. Prise en charge de `renderer.setAnimationLoop`, `requestAnimationFrame` et `cancelAnimationFrame` avec arrêt des rappels en quittant la vue.
+- Modèle `three` avec Facet, onglet **F9** dans la galerie et [quatre exemples de modules](samples/). Tests de l’aperçu, des dépendances réelles, du cache et des exécutables UEFI.
+
 ## 0.99.0 · Routage natif
 
 - Créez des écrans dans `pages/` puis affichez-les avec `<RouterView />`. Les liens, les paramètres, les redirections, les dispositions, les gardes et les transitions sont compilés avec l’application. [Guide du routage](docs/routing.md).

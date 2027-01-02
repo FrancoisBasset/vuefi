@@ -27,6 +27,38 @@ export function projectFile(root, filename) {
   return full
 }
 
+// Erase only type syntax. Enums, namespaces and other TypeScript constructs
+// with runtime behaviour are left for the normal unsupported-syntax diagnostic.
+function eraseAnnotations(program) {
+  const wrappers = new Set([
+    'TSAsExpression',
+    'TSTypeAssertion',
+    'TSNonNullExpression',
+    'TSSatisfiesExpression',
+    'TSInstantiationExpression'
+  ])
+  program.body = program.body.filter((n) => {
+    if (n.declare || n.type === 'TSInterfaceDeclaration' || n.type === 'TSTypeAliasDeclaration') return false
+    if (n.type !== 'ImportDeclaration') return true
+    if (n.importKind === 'type') return false
+    if (!n.specifiers.length) return true
+    n.specifiers = n.specifiers.filter((s) => s.importKind !== 'type')
+    return n.specifiers.length > 0
+  })
+  const stack = [program]
+  while (stack.length) {
+    const node = stack.pop()
+    for (const key of Object.keys(node)) {
+      let child = node[key]
+      if (Array.isArray(child)) stack.push(child)
+      else if (child?.type) {
+        while (wrappers.has(child.type)) child = node[key] = child.expression
+        if (!child.type.startsWith('TS')) stack.push(child)
+      }
+    }
+  }
+}
+
 export function readComponent(root, filename, build) {
   let base = path.dirname(filename)
   const html = /\.html?$/i.test(filename)
@@ -39,10 +71,11 @@ export function readComponent(root, filename, build) {
     const point = start?.index != null ? { line: start.line, column: start.column + 1 } : loc
     throw new Diagnostic(file, code, point, message)
   }
-  function js(text, start, expression = false) {
+  function js(text, start, expression = false, typescript = false) {
     try {
       return (expression ? parseExpression : parse)(text, {
         sourceType: 'module',
+        plugins: typescript ? ['typescript'] : [],
         startLine: start.line,
         startColumn: start.column - 1,
         startIndex: start.offset,
@@ -157,14 +190,24 @@ export function readComponent(root, filename, build) {
       fail(node, 'Expected <script setup>, <template> or <style>.')
     if (blocks.has(node.tag)) fail(node, `Only one <${node.tag}> block is supported.`)
     const allowed = { script: 'setup', style: 'scoped' }[node.tag]
-    for (const p of node.props)
+    for (const p of node.props) {
+      if (
+        node.tag === 'script' &&
+        p.type === 6 &&
+        p.name === 'lang' &&
+        ['js', 'ts'].includes(p.value?.content)
+      )
+        continue
       if (p.name !== allowed || p.value || p.type !== 6) fail(p, `Unsupported attribute in <${node.tag}>.`)
-    if (node.tag === 'script' && !node.props.length)
+    }
+    if (node.tag === 'script' && !node.props.some((a) => a.name === 'setup'))
       fail(node, 'Use <script setup> for native state and handlers.')
     blocks.set(node.tag, node)
   }
   const script = blocks.get('script')?.innerLoc
-  const program = script ? js(script.source, script.start).program : { body: [] }
+  const ts = blocks.get('script')?.props.some((a) => a.name === 'lang' && a.value?.content === 'ts')
+  const program = script ? js(script.source, script.start, false, ts).program : { body: [] }
+  if (ts) eraseAnnotations(program)
   if (program.directives?.length || program.interpreter)
     fail(script, 'Directives and shebangs are not supported.')
   let template = blocks.get('template')

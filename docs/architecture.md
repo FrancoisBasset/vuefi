@@ -30,6 +30,16 @@ App.vue + composants locaux + images et médias
 
 Le compilateur analyse les scripts sans les lancer. Il reconnaît un ensemble explicite de nœuds de syntaxe et représente chaque expression par son type et sa forme C. Les noms de variables C sont attribués par le compilateur. Les chaînes passent par des codes numériques et les couleurs par des entiers validés. Un gestionnaire devient une suite d’instructions natives. Il n’existe aucune machine virtuelle de scripts dans l’EFI.
 
+## Du module au code natif
+
+[Le graphe](../src/compiler/modules/graph.js) résout les imports de valeurs et les réexportations à partir des usages. Les déclarations sont analysées avec Babel. Le [générateur](../src/compiler/modules/lower.js) spécialise les fonctions selon leurs arguments et émet les opérations en C. Les branches dont le type est connu peuvent disparaître dès la compilation. Les paquets restent des données pour le compilateur. Aucune installation automatique ni exécution de leur code côté hôte n’est nécessaire.
+
+Le résolveur utilise une partie des [points d’entrée de Node.js](https://nodejs.org/api/packages.html#package-entry-points). Pour un CDN, le [téléchargeur](../src/compiler/modules/remote.js) valide les adresses DNS avant la connexion et répète ces contrôles après chaque redirection. Il conserve la validation TLS du nom d’origine de chaque requête. Le contenu est indexé par empreinte. Les règles de cache et les capacités vérifiées figurent dans [Modules](modules.md).
+
+Certaines bibliothèques utilisent des environnements absents de l’UEFI. Une petite table explicite associe leur entrée et leur version majeure à des opérations natives. La CLI annonce les adaptations. Ce choix maintient une frontière nette entre le code réellement compilé et les API reproduites. La compatibilité reste limitée aux opérations documentées.
+
+[Le moteur 3D](../runtime/three/render.h) partage le canvas et le compositeur avec les autres contrôles. Le compilateur prépare les maillages et réserve les surfaces, la profondeur et le suréchantillonnage optionnel. À chaque image, le moteur calcule les transformations hiérarchiques, découpe les triangles aux six plans de la caméra et interpole la texture en perspective. Le même C est compilé pour l’aperçu et le firmware. L’absence de pilote GPU facilite le déploiement, avec un coût CPU qui augmente avec le nombre de pixels.
+
 ## Du nom de classe au rendu natif
 
 Le [collecteur](../src/compiler/tailwind/candidates.js) suit les valeurs qui alimentent `class` et `:class` dans les composants, y compris les props et les écritures sur des références. Ce choix évite par exemple qu’un libellé « hidden » soit traité comme une classe. Les choix réactifs doivent former un ensemble fini. [Le guide Tailwind](tailwind.md) explique comment le décrire explicitement si nécessaire.

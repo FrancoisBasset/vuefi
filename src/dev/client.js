@@ -153,6 +153,14 @@ async function restart(keep = false, next = program, id = ++generation) {
   if (!next) return
   const { instance } = await WebAssembly.instantiate(next.bytes, {
     vuefi: {
+      random(ptr, size) {
+        try {
+          crypto.getRandomValues(new Uint8Array(instance.exports.memory.buffer, ptr, size))
+          return 1
+        } catch {
+          return 0
+        }
+      },
       read(file, position, bytes, pointer) {
         // Only a declared large movie imports this synchronous local IO.
         // Keep binary bytes intact without decoding them as Unicode.

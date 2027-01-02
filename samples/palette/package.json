@@ -1,0 +1,13 @@
+{
+  "name": "vuefi-sample-palette",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vuefi dev",
+    "build": "vuefi build",
+    "deps": "vuefi deps"
+  },
+  "dependencies": {
+    "chroma-js": "3.3.2"
+  }
+}

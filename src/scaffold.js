@@ -58,7 +58,8 @@ export const templates = new Map([
   ['connected-dashboard', 'Link monitor · traffic, requests and response time'],
   ['usb-network', 'USB Ethernet · tethering, DHCP and HTTPS'],
   ...tailwindTemplates,
-  ['router', 'Waypost · trail atlas with pages, parameters and history']
+  ['router', 'Waypost · trail atlas with pages, parameters and history'],
+  ['three', 'Facet · animated 3D scenes and a local glTF model']
 ])
 // A PC kit is composed at creation time from the separately usable
 // examples. The gallery lists each example once and needs no kit variants.
@@ -92,7 +93,8 @@ const groups = [
   ['Connected', connected],
   ['Collections', ['pc-kit']],
   ['Tailwind CSS', [...tailwindTemplates.keys()]],
-  ['Navigation', ['router']]
+  ['Navigation', ['router']],
+  ['3D', ['three']]
 ]
 const names = groups.flatMap(([, items]) => items)
 
@@ -335,7 +337,13 @@ export async function scaffold(name, template, { yes = false, log = console.log,
     name,
     private: true,
     version: '0.1.0',
-    scripts: { dev: 'vuefi dev', build: 'vuefi build', check: 'vuefi check', qemu: 'vuefi run' },
+    scripts: {
+      dev: 'vuefi dev',
+      build: 'vuefi build',
+      check: 'vuefi check',
+      deps: 'vuefi deps',
+      qemu: 'vuefi run'
+    },
     devDependencies: { vuefi: 'https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master' }
   }
   if (template === 'router') manifest.scripts.routes = 'vuefi routes'
@@ -360,6 +368,12 @@ export async function scaffold(name, template, { yes = false, log = console.log,
       '',
       'Edit App.vue. If this project has moved away from the original VueFI installation, run `npm install` first.',
       '',
+      ...(template === 'three'
+        ? [
+            'Use F1, F2 and F3 to switch scenes, P to pause and the arrow keys to rotate. The bundled Three adapter works offline. [3D guide](https://github.com/FrancoisBasset/vuefi/blob/master/docs/three.md).',
+            ''
+          ]
+        : []),
       ...(template === 'router'
         ? [
             'Run `npm run routes` to see the atlas. Edit `pages/index.vue` or `pages/trails/[id].vue`, then open `/#/trails/lake?view=profile` in the preview. [Routing guide](https://github.com/FrancoisBasset/vuefi/blob/master/docs/routing.md).',

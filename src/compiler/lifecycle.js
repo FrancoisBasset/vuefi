@@ -39,6 +39,12 @@ export function hook(ctx, call, handle) {
       'Use a synchronous ' + name + ' callback. Start network tasks on mount or on a user action.'
     )
   if (name === 'watch') return watch(ctx, call)
+  if (name === 'requestAnimationFrame') {
+    const request = scheduleFrame(ctx, call)
+    if (handle) build.globals.push('static int ' + handle + ';')
+    build.init.push((handle ? handle + '=' : '') + request + ';')
+    return
+  }
   const timer = name === 'setInterval' || name === 'setTimeout'
   if (args.length !== (timer ? 2 : 1))
     source.fail(call, 'Expected ' + name + (timer ? '(handler, delayMs).' : '(handler).'))
@@ -138,4 +144,48 @@ function effect(ctx, fn) {
     capture.push(`if(${flag})memcpy(${copy},&${key},sizeof(${key}));`)
   }
   build.watch.push(`if(${changes.join('||')}){dirty=${ran}=1;${reset.join('')}${body}${capture.join('')}}`)
+}
+
+// A new call on the same site only queues work. It does not recursively
+// expand the function body or run itself while this frame is being delivered.
+export function scheduleFrame(ctx, n, renderer = null) {
+  const { build, source } = ctx
+  if (ctx.loop || n.arguments.length !== 1)
+    source.fail(n, 'Use requestAnimationFrame(handler) outside v-for.')
+  const fn = n.arguments[0]
+  if (fn.async || ctx.methods.get(fn.name)?.node.async) source.fail(fn, 'Use a synchronous frame handler.')
+  const frames = (build.scheduledFrames ??= [])
+  const sites = ctx.frameSites
+  let site = sites.get(n)
+  if (!site) {
+    if (frames.length >= 256) source.fail(n, 'Too many animation callback sites.')
+    build.features.add('ANIMATION')
+    site = frames.push('')
+    sites.set(n, site)
+    build.init.push('cancel_frame(0,' + site + ');')
+    build.unmount.push('cancel_frame(0,' + site + ');')
+    const previous = build.calls
+    build.calls = []
+    try {
+      const body = callback(ctx, fn, [num('elapsed_time')])
+      // Requeue before invoking the handler. Replacement, disposal and
+      // setAnimationLoop(null) work even inside the current callback.
+      const repeat = renderer
+        ? `if(${renderer}.disposed)break;${renderer}.animation=request_frame(${site});`
+        : ''
+      frames[site - 1] = 'case ' + site + ':{' + repeat + 'dirty=1;' + body + '}break;'
+    } finally {
+      build.calls = previous
+    }
+  }
+  return 'request_frame(' + site + ')'
+}
+export function runScheduledFrames(build) {
+  return build.scheduledFrames
+    ? [
+        'snapshot_frames();for(int i=0;i<frame_length&&!fault;i++){switch(frame_ready[i].site){',
+        ...build.scheduledFrames,
+        '}}frame_length=0;'
+      ]
+    : []
 }

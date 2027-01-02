@@ -1,3 +1,5 @@
+import { scheduleFrame } from './lifecycle.js'
+import { importedValue } from './modules/bridge.js'
 import { webMember, webCall } from './web.js'
 import { routeMember, queryAll } from './router/bindings.js'
 import { networkObject, networkField } from './network.js'
@@ -357,6 +359,10 @@ export function expr(ctx, n) {
 
 function lower(ctx, n) {
   const { source, vars } = ctx
+  if (ctx.build.modules?.units.size) {
+    const imported = importedValue(ctx, n)
+    if (imported) return imported
+  }
   switch (n.type) {
     case 'VueFIResolved':
       return n.value
@@ -402,6 +408,12 @@ function lower(ctx, n) {
       return { type: a.type, code: `(${condition} ? ${a.code} : ${b.code})` }
     }
     case 'CallExpression': {
+      if (named(n.callee, 'requestAnimationFrame')) return num(scheduleFrame(ctx, n))
+      if (named(n.callee.object, 'performance') && property(n.callee) === 'now' && !n.arguments.length) {
+        ctx.build.features.add('ANIMATION')
+        ctx.build.features.add('ELAPSED')
+        return num('elapsed_time')
+      }
       if (n.callee.type === 'MemberExpression' && property(n.callee) === 'queryAll')
         return queryAll(ctx, n, expr(ctx, n.callee.object))
       const web = webCall(ctx, n)

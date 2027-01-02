@@ -1,0 +1,14 @@
+{
+  "name": "vuefi-sample-clock",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vuefi dev",
+    "build": "vuefi build",
+    "deps": "vuefi deps"
+  },
+  "dependencies": {
+    "date-fns": "4.4.0",
+    "dayjs": "1.11.23"
+  }
+}

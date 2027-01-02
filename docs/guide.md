@@ -20,7 +20,7 @@ npm install FrancoisBasset/vuefi
 npx vuefi doctor
 ```
 
-La commande courte utilise Git. Sans Git, remplacez la ligne d’installation par `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master`. Si vous avez déjà l’archive, utilisez `npm install ./vuefi-0.99.0.tgz`, en adaptant son chemin. Avec un clone Git, utilisez `npm ci` à la racine du dépôt puis `npm run dev` pour ouvrir le serveur de l’exemple compteur, ou `node bin/vuefi.js help` pour voir toutes les commandes.
+La commande courte utilise Git. Sans Git, remplacez la ligne d’installation par `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master`. Si vous avez déjà l’archive, utilisez `npm install ./vuefi-0.100.0.tgz`, en adaptant son chemin. Avec un clone Git, utilisez `npm ci` à la racine du dépôt puis `npm run dev` pour ouvrir le serveur de l’exemple compteur, ou `node bin/vuefi.js help` pour voir toutes les commandes.
 
 **Installation globale.** Pour utiliser la commande `vuefi` depuis plusieurs dossiers sur Linux, installez l’archive GitHub dans le préfixe de la version active de Node. Cette commande inclut les dépendances facultatives de la chaîne de compilation.
 
@@ -157,6 +157,9 @@ Pour examiner une erreur sur le PC, lancez `vuefi build --dev` ou `npm run build
 | --- | --- |
 | `new --list` | Affiche les modèles par catégorie et les besoins en FFmpeg, sans créer de dossier. |
 | `new [nom] [-t modèle] [-y]` | Assistant interactif. `--template` choisit le modèle. `--yes` ou une entrée non interactive utilise `my-first-app` et `minimal` par défaut. |
+| `new facet -t three` | [Modèle 3D](three.md) utilisable hors ligne, avec cube animé et modèle glTF. |
+| `deps [dossier]` | Analyse les [imports npm et CDN](modules.md) et prépare les téléchargements. |
+| `cache clean` | Supprime le cache de modules du projet courant et conserve `vuefi.lock.json`. |
 | `new atlas -t router` | Crée [Waypost](routing.md), un atlas hors ligne avec plusieurs pages. |
 | `routes [dossier]` | Affiche les chemins, noms, fichiers, dispositions et redirections de l’application. |
 | `new ma-cle -t pc-kit` | [Crée un menu et quinze applications EFI](pc-kit.md) pour les essais sur PC. |
@@ -186,6 +189,8 @@ Les commandes `build` et `run` acceptent aussi `--media-storage auto`, `embedded
 Le contrôle des médias originaux lance la chaîne de compilation installée avec VueFI. Il lit les index nécessaires, le début et la fin de chaque piste, même derrière une condition. Il ne lance pas l’application. Les conversions complètes, l’assemblage des fichiers et la création de l’image sont réservés au build. Pour un média incompatible, retirez `direct` et laissez [la conversion automatique](media.md) préparer le fichier.
 
 Préfixez chaque commande par `npx vuefi`. Dans les projets générés, les équivalents sont `npm run dev`, `npm run check`, `npm run build` et `npm run qemu`. Une erreur de commande ou de compilation donne un code de sortie non nul. `CI=true` et `NO_COLOR=1` conviennent aux journaux automatisés.
+
+Sur `dev`, `check`, `build`, `run`, `routes` et `deps`, l’option `--offline` impose le cache local pour les imports HTTPS. `--frozen-lockfile` impose des URL déjà verrouillées. [Préparer une compilation reproductible](modules.md#charger-depuis-un-cdn-à-la-compilation).
 
 ## Dépannage
 
