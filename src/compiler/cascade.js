@@ -598,6 +598,11 @@ function applyStyles(ctx, el, node, kind, inherited, base, declarations) {
     build.features.add('ANIMATION')
     build.view.push(`if(action<0)apply_motion(${node});`)
   }
+  if (el.routeMotion) {
+    build.view.push(
+      'route_motion(' + node + ',' + ['custom', 'fade', 'slide', 'scale'].indexOf(el.routeMotion) + ');'
+    )
+  }
   build.view.push(`finish_style(${node});`)
   for (const key of fonts) {
     if ((measured.size || !['BOX', 'PICTURE'].includes(kind)) && !build.fonts.has(key))

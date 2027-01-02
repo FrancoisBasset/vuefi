@@ -219,14 +219,7 @@ static Status run(void) {
         if (connected && !bs->check(connected)) pointers();
         int moved = read_mouse(&c);
         burst = moved && burst < 4 ? burst + 1 : 0;
-        if (moved)
-            changed |= pointer_input(c.x, c.y,
-                                     c.context   ? 3
-                                     : c.right   ? 4
-                                     : c.pressed ? 1
-                                     : c.down    ? 2
-                                                 : 0,
-                                     c.wheel, c.absolute, 0);
+        if (moved) changed |= pointer_input(c.x, c.y, cursor_button(&c), c.wheel, c.absolute, 0);
 #if USE_AUDIO && USE_MEDIA
         if (revision != audio_revision || fault || !audio_active()) {
             stop_audio();

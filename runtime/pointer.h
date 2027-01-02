@@ -1,6 +1,6 @@
 #pragma once
 typedef struct {
-    int x, y, wheel, left, absolute, right;
+    int x, y, wheel, left, absolute, right, side;
 } Sample;
 
 #if !NET_ACER_APP || !VUEFI_DEV
@@ -94,7 +94,7 @@ typedef struct {
     UsbMouse usb;
 #endif
     RelativeMotion motion;
-    int down, right;
+    int down, right, side;
 } PointDevice;
 #if !NET_ACER_APP || !VUEFI_DEV
 static PointDevice devices[12];
@@ -134,6 +134,7 @@ static void pointers(void) {
                 if (devices[j].handle != h || devices[j].type != type) continue;
                 d.down = devices[j].down;
                 d.right = devices[j].right;
+                d.side = devices[j].side;
                 d.motion = devices[j].motion;
                 break;
             }
@@ -188,16 +189,32 @@ static int device_sample(PointDevice *d, Sample *s) {
 #endif
 
 typedef struct {
-    int x, y, visible, down, pressed, wheel, context, absolute, right;
+    int x, y, visible, down, pressed, wheel, context, absolute, right, navigate;
 } Cursor;
+static int cursor_button(const Cursor *c) {
+    if (c->context) return 3;
+    if (c->right) return 4;
+    if (c->pressed) return 1;
+    if (c->down) return 2;
+#if USE_ROUTER
+    if (c->navigate == 1) return 6;
+    if (c->navigate == 2) return 7;
+#endif
+    return 0;
+}
 static int update_cursor(Cursor *c, PointDevice *device, Sample s) {
     if (!s.absolute) relative_speed(&device->motion, &s);
     int x = s.absolute ? s.x : c->x + s.x;
     int y = s.absolute ? s.y : c->y + s.y;
     x = clamp(x, 0, sys.width - 1);
     y = clamp(y, 0, sys.height - 1);
+#if USE_ROUTER
+    // Detect a rising edge per device, including a press without motion.
+    c->navigate = s.side & ~device->side;
+    device->side = s.side;
+#endif
     if (c->x == x && c->y == y && s.left == device->down && s.right == device->right && !s.wheel &&
-        (c->visible || !s.absolute))
+        !c->navigate && (c->visible || !s.absolute))
         return 0;
     c->x = x;
     c->y = y;

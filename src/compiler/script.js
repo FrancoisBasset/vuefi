@@ -1,4 +1,7 @@
 import { startAsync } from './async.js'
+import { pageMeta } from './router/meta.js'
+import { navigate, routeHelpers, useRouting } from './router/bindings.js'
+import { navigationHook, registerNavigation } from './router/guards.js'
 import { assignJSON } from './web.js'
 import { networkObject, networkAction } from './network.js'
 import { container, storeScalar, arrayChange, arrayItem } from './state.js'
@@ -13,6 +16,7 @@ function checkName(ctx, id) {
   if (
     [
       'useNetwork',
+      ...routeHelpers,
       'useRadio',
       'useDownload',
       'JSON',
@@ -88,6 +92,7 @@ function initial(ctx, init, id) {
     return { type: 'abort', code }
   }
   const callee = init.type === 'CallExpression' ? init.callee : null
+  if (named(callee, 'useRoute') || named(callee, 'useRouter')) return useRouting(ctx, init)
   const arg = init.arguments?.[0]
   if (
     callee?.type === 'Identifier' &&
@@ -205,6 +210,8 @@ export function setup(source, build, props, listeners, loop) {
     props,
     listeners,
     loop,
+    routeScope: build.routeScope,
+    routeTasks: build.router && new Map(),
     vars: new Map(),
     hooks: [],
     surfaces: new Map(),
@@ -223,7 +230,18 @@ export function setup(source, build, props, listeners, loop) {
   for (const n of source.program.body) {
     if (n.type === 'ImportDeclaration') {
       if (n.attributes?.length) source.fail(n, 'Import attributes are unsupported.')
-      if (n.source.value === 'vue' || n.source.value === 'vuefi') {
+      if (n.source.value === 'vue-router') {
+        if (
+          !n.specifiers.length ||
+          n.specifiers.some(
+            (s) =>
+              s.type !== 'ImportSpecifier' ||
+              s.local.name !== s.imported.name ||
+              ![...routeHelpers, 'RouterLink', 'RouterView'].includes(s.local.name)
+          )
+        )
+          source.fail(n, 'Use the built-in useRoute, useRouter, RouterView and RouterLink helpers.')
+      } else if (n.source.value === 'vue' || n.source.value === 'vuefi') {
         if (
           !n.specifiers.length ||
           n.specifiers.some(
@@ -235,6 +253,7 @@ export function setup(source, build, props, listeners, loop) {
                 'computed',
                 'uefi',
                 'useNetwork',
+                ...routeHelpers,
                 'useRadio',
                 'useDownload',
                 ...hookNames
@@ -262,6 +281,15 @@ export function setup(source, build, props, listeners, loop) {
       }
     } else if (n.type === 'FunctionDeclaration' && !n.generator) {
       continue
+    } else if (pageMeta(n)) {
+      if (!build.router?.pages.has(source.filename))
+        source.fail(n, 'definePageMeta() belongs in a .vue file under pages/.')
+    } else if (
+      n.type === 'ExpressionStatement' &&
+      n.expression.type === 'CallExpression' &&
+      registerNavigation(ctx, n.expression)
+    ) {
+      ctx.hooks.push({ call: n.expression, navigation: registerNavigation(ctx, n.expression) })
     } else if (
       n.type === 'ExpressionStatement' &&
       n.expression.type === 'CallExpression' &&
@@ -279,7 +307,10 @@ export function setup(source, build, props, listeners, loop) {
     if (!ctx.propNames?.has(name)) source.fail(source.template, `Unknown prop "${name}".`)
   for (const name of listeners.keys())
     if (!ctx.events?.has(name)) source.fail(source.template, `Undeclared event "${name}".`)
-  for (const entry of ctx.hooks) hook(ctx, entry.call, entry.handle)
+  for (const entry of ctx.hooks) {
+    if (entry.navigation) navigationHook(ctx, entry.call, entry.navigation)
+    else hook(ctx, entry.call, entry.handle)
+  }
   return ctx
 }
 
@@ -478,6 +509,7 @@ function effect(ctx, n) {
     if (n.callee.type === 'MemberExpression' && named(n.callee.object, 'uefi')) return firmwareCall(ctx, n)
     if (n.callee.type === 'MemberExpression') {
       const object = expr(ctx, n.callee.object)
+      if (object.type === 'router') return navigate(ctx, n)
       if (object.type === 'abort' && property(n.callee) === 'abort' && !n.arguments.length)
         return object.code + '=1;'
       if (object.type === 'download') {
@@ -669,6 +701,7 @@ export function statement(ctx, n) {
       if (ctx.nestedLoop && !n.label) return n.type === 'BreakStatement' ? 'break;' : 'continue;'
       break
     case 'ReturnStatement':
+      if (ctx.guardResult) return ctx.guardResult(ctx, n.argument)
       if (!n.argument && ctx.exit) return `goto ${ctx.exit};`
       break
     case 'ExpressionStatement':

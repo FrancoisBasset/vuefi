@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.99.0 · Routage natif
+
+- Créez des écrans dans `pages/` puis affichez-les avec `<RouterView />`. Les liens, les paramètres, les redirections, les dispositions, les gardes et les transitions sont compilés avec l’application. [Guide du routage](docs/routing.md).
+- Essayez `vuefi new atlas -t router` puis `vuefi routes`. L’aperçu prend en charge les adresses directes, les boutons du navigateur et la reconstruction des pages pendant le développement.
+- Utilisez `useRouter()` pour naviguer, `useRoute()` pour lire les paramètres et `watch` pour actualiser une fiche. L’historique garde les 64 dernières visites et leur défilement dans la session.
+- Alt + gauche ou droite et les boutons latéraux des souris compatibles pilotent l’historique dans le firmware. Sur le PH317-52, recréez l’ISO complète pour mettre à jour ensemble le pilote et l’application.
+
 ## 0.98.0 · Tailwind CSS par défaut
 
 - Utilisez les classes de [Tailwind CSS 4](docs/tailwind.md) dans les composants VueFI. Le compilateur officiel s’exécute sur la machine de développement. Les styles deviennent des données et des opérations natives pour l’aperçu et le firmware.

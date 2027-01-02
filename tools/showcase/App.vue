@@ -4,7 +4,7 @@
 const page = ref(0)
 const tabs = ['Media & play', 'Tools & design', 'First steps', 'Hardware', 'Online', 'Tailwind']
 const first = computed(() => (page.value === 5 ? 37 : page.value * 8))
-const shown = computed(() => (page.value === 4 ? 5 : page.value === 5 ? 7 : 8))
+const shown = computed(() => (page.value === 4 ? 5 : 8))
 const apps = [
   { name: 'Field kit', note: 'Forms, graphics and tables', tint: '#90e3c4' },
   { name: 'First light', note: 'Video, sound and captions', tint: '#9ac6ef' },
@@ -49,7 +49,8 @@ const apps = [
   { name: 'Files', note: 'Volume browser', tint: '#92cafd' },
   { name: 'Launcher', note: 'Two native boot tools', tint: '#c4b8ff' },
   { name: 'Field notes', note: 'Landscapes and filters', tint: '#f5bc8d' },
-  { name: 'Short film', note: 'Player and captions', tint: '#e9c688' }
+  { name: 'Short film', note: 'Player and captions', tint: '#e9c688' },
+  { name: 'Waypost', note: 'Pages and route history', tint: '#90e3c4' }
 ]
 
 function open(index) {
@@ -97,6 +98,7 @@ function open(index) {
   if (index === 41) uefi.launch('/EFI/tw-boot.efi')
   if (index === 42) uefi.launch('/EFI/tw-gallery.efi')
   if (index === 43) uefi.launch('/EFI/tw-player.efi')
+  if (index === 44) uefi.launch('/EFI/router.efi')
 }
 
 function shortcut(key) {

@@ -59,31 +59,52 @@ export function fieldNode(obj, key) {
 
 // All choices are compiled. Only the active instance subscribes to frames,
 // timers and effects. Re-entering a dynamic branch reinitializes its state.
-export function branch(ctx, render) {
+export function branch(ctx, render, routeScope) {
   const { build } = ctx
   const before = Object.fromEntries(
-    ['view', 'init', 'watchInit', 'mount', 'unmount', 'tick', 'watch', 'frame'].map((k) => [
+    ['view', 'init', 'watchInit', 'mount', 'unmount', 'tick', 'watch', 'frame', 'netEvents'].map((k) => [
       k,
       build[k].length
     ])
   )
+  const outer = build.routeScope
+  if (routeScope) build.routeScope = routeScope
   render()
+  build.routeScope = outer
   const take = (k) => build[k].splice(before[k]).join('\n')
   const init = take('init') + take('watchInit'),
     mount = take('mount'),
     unmount = take('unmount')
   const tick = take('tick'),
     watch = take('watch'),
-    frame = take('frame')
-  if (!(init || mount || unmount || tick || watch || frame)) return
-  const active = build.id('active'),
+    frame = take('frame'),
+    net = take('netEvents')
+  if (!(init || mount || unmount || tick || watch || frame || net || routeScope)) return
+  const active = routeScope?.active ?? build.id('active'),
     seen = build.id('seen')
   build.globals.push(`static int ${active};static u32 ${seen};`)
   build.view.splice(before.view, 0, `if(action<0){${seen}=generation;if(!${active}){${init}}}`)
   if (tick) build.tick.push(`if(${active}){${tick}}`)
   if (frame) build.frame.push(`if(${active}){${frame}}`)
   if (watch) build.watch.push(`if(${active}){${watch}}`)
-  const leave = `if(${active}){${active}=0;${unmount}}`
+  if (net) build.netEvents.push(`if(${active}){${net}}`)
+  let leave = `if(${active}){${active}=0;${unmount}}`
+  if (routeScope) {
+    const departing = '(reload||!(' + routeScope.match('to') + '))'
+    // The same scope may disappear through a route change, its parent's
+    // teardown or a v-if. Emit the handler once, including its C labels.
+    const dispose = build.id('dispose_route')
+    build.router.disposers.push(`static void ${dispose}(void) {
+      if (!${active}) return;
+      ${active}=0;
+      ${unmount}
+      #if USE_ASYNC
+      async_cancel_route(${routeScope.id},0,0);
+      #endif
+    }`)
+    leave = dispose + '();'
+    build.router.depart.push(`if (${departing}) ${leave}`)
+  }
   build.unmount.push(leave)
   build.depart.push(`if(${seen}!=generation){${leave}}`)
   build.arrive.push(`if(!${active}&&${seen}==generation){${active}=1;dirty=1;${mount}}`)

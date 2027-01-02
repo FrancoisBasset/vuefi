@@ -64,6 +64,14 @@ async function checkGlobal(tarball) {
     const kit = path.join(home, 'portable')
     assert.equal((await fs.readdir(path.join(kit, 'apps'))).length, 15)
     assert.match((await run(kit, 'check')).stdout, /Checked/)
+    await run(home, 'new', 'atlas', '-t', 'router', '-y')
+    const atlas = path.join(home, 'atlas')
+    assert.match((await run(atlas, 'routes')).stdout, /\/trails\/:id\s+trails-id/)
+    await run(atlas, 'build')
+    const routed = await fs.readFile(path.join(atlas, 'dist/EFI/BOOT/BOOTX64.EFI'))
+    inspectEFI(routed)
+    assert.ok((await fs.readFile(path.join(atlas, 'dist/atlas.iso'))).includes(routed))
+    console.log('✓ Global CLI builds Waypost from the packed page and layout directories')
     await run(home, 'new', 'first', '-t', 'counter', '-y')
     const project = path.join(home, 'first')
     await run(project, 'build')
@@ -149,6 +157,15 @@ try {
   ])
     assert.ok(paths.has('runtime/vendor/' + file), 'Missing decoder file ' + file)
   for (const name of [
+    'examples/router/pages/[...path].vue',
+    'examples/router/pages/trails/[id].vue',
+    'examples/router/layouts/default.vue',
+    'src/compiler/router/records.js',
+    'src/dev/routes.js',
+    'runtime/routing/url.h',
+    'runtime/routing/match.h',
+    'runtime/routing/history.h',
+    'runtime/routing/preview.h',
     'runtime/vendor/mbedtls/LICENSE',
     'runtime/vendor/mbedtls/tf-psa-crypto/LICENSE',
     'runtime/net/tls/sources.list',

@@ -9,6 +9,17 @@ import { root, scratch, preview, makeRecipe } from './support.js'
 // Interact with the source as published. An example can compile yet
 // still be unusable if focus, scrolling or value propagation regresses.
 const recipes = {
+  routing(ui) {
+    assert.ok(ui.id('back').disabled)
+    ui.tap('open')
+    assert.ok(ui.find('Fiche 909'))
+    ui.tap('next')
+    assert.ok(ui.find('Fiche 910'))
+    ui.tap('back')
+    assert.ok(ui.find('/fiche/909?onglet=stats#info'))
+    ui.tap('forward')
+    assert.ok(ui.find('Fiche 910'))
+  },
   tailwind(ui) {
     assert.ok(ui.find('Clics · 0'))
     ui.tap('count')
@@ -369,6 +380,7 @@ test('all documented Vue components compile, including the two-file example', as
     const md = await fs.readFile(path.join(root, file), 'utf8')
     const dir = await scratch(t)
     if (file === 'docs/position.md') await makeRecipe(dir, 'position')
+    if (file === 'docs/routing.md') await makeRecipe(dir, 'routing')
     if (file === 'docs/navigation.md') await makeRecipe(dir, 'navigation')
     if (file === 'docs/testcard.md') await makeRecipe(dir, 'testcard')
     if (file === 'docs/mp4.md') await makeRecipe(dir, 'mp4')

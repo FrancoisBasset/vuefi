@@ -2,6 +2,8 @@
 
 Un lien tel que `<a href="./Aide.vue" target="zone">Aide</a>` remplace le contenu de `<iframe name="zone" />`. VueFI compile les destinations avec l’application. Le cadre peut afficher une vue, une fiche de texte, une image ou un lecteur avec ses contrôles.
 
+Pour changer de page avec une adresse, des paramètres et un historique, utilisez le [routage natif](routing.md).
+
 ## Une régie miniature
 
 Créez un projet avec `npx vuefi new regie -t testcard -y`. Gardez `card.mp4` et `tone.wav`, remplacez `App.vue` par ce composant, puis lancez `npx vuefi dev` dans le dossier `regie`. La mire et le son de test sont inclus dans le modèle. Aucun outil de conversion n’est nécessaire pour cet exemple.

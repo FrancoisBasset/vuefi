@@ -1,4 +1,5 @@
 import { webMember, webCall } from './web.js'
+import { routeMember, queryAll } from './router/bindings.js'
 import { networkObject, networkField } from './network.js'
 import { validationTarget, validityMember } from './validity.js'
 import { dataId } from './dataset.js'
@@ -118,6 +119,7 @@ function member(ctx, n) {
   const p = property(n)
   if (named(n.object, 'uefi')) return firmware(ctx, n, p)
   const object = expr(ctx, n.object)
+  if (object.type === 'router' || object.type.startsWith('route')) return routeMember(ctx, n, object, p)
   const web = webMember(ctx, n, object, p)
   if (web) return web
   if (object.type === 'download') {
@@ -400,6 +402,8 @@ function lower(ctx, n) {
       return { type: a.type, code: `(${condition} ? ${a.code} : ${b.code})` }
     }
     case 'CallExpression': {
+      if (n.callee.type === 'MemberExpression' && property(n.callee) === 'queryAll')
+        return queryAll(ctx, n, expr(ctx, n.callee.object))
       const web = webCall(ctx, n)
       if (web) return web
       if (n.callee.type === 'MemberExpression' && property(n.callee) === 'peakAt') return peakAt(ctx, n)

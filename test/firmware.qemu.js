@@ -100,6 +100,35 @@ function testBoot(name, background, check) {
   test('OVMF · ' + name, { timeout: 90000 }, async (t) => check(await boot(t, name, background)))
 }
 
+test(
+  'OVMF · router USB ISO matches the preview across links, query replacement and history',
+  { timeout: 90000 },
+  async (t) => {
+    const { keys, screen, shot, ui, capture } = await boot(t, 'router', 0xf5f4ec, 'usb')
+    sameFrame(screen, ui)
+    await capture('waypost', screen)
+    const stroke = async (...input) => {
+      for (const k of input) ui.app.key({ ret: 13, tab: 9, f1: 65547, f2: 65548 }[k])
+      await keys(...input)
+      return waitForFrame(shot, ui)
+    }
+    await capture('waypost-trail', await stroke('ret'))
+    assert.ok(ui.find('/trails/ridge?view=notes'))
+    await stroke('tab', 'ret')
+    assert.ok(ui.find('+ 420 m'))
+    await stroke('tab', 'tab', 'ret')
+    assert.ok(ui.find('Mirror Lake'))
+    await stroke('tab', 'ret')
+    assert.ok(ui.find('+ 420 m'))
+    await stroke('tab', 'ret')
+    assert.ok(ui.find('Mirror Lake'))
+    await stroke('f2')
+    assert.ok(ui.find('Explore the atlas'))
+    await stroke('f1')
+    assert.ok(ui.find('Where to next?'))
+  }
+)
+
 testBoot('guide-tailwind', 0xf1f5f9, async ({ keys, shot, screen, ui }) => {
   sameFrame(screen, ui)
   await keys('ret', 'tab', 'ret')

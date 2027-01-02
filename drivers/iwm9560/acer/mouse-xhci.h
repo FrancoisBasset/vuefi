@@ -530,6 +530,7 @@ static SessionMouse mouse_poll(void) {
     if (data) {
         s->left = hid_value(data, r->left);
         s->right = hid_value(data, r->right);
+        s->side = hid_side_buttons(data, r);
         s->dx = hid_value(data, r->x);
         s->dy = hid_value(data, r->y);
         s->wheel = hid_value(data, r->wheel);

@@ -54,6 +54,12 @@ export function projectSlot(ctx, el, parent, fonts, depth, siblings) {
     fields.set(key, v)
   }
   const slot = ctx.slots?.get(name)
+  if (slot?.render) {
+    if (slot.used || fields.size || ctx.loop)
+      ctx.source.fail(el, 'Project the routed page once with <slot /> outside v-for.')
+    slot.used = true
+    return slot.render(ctx, parent, fonts, depth + 1)
+  }
   if (!slot) return siblings(ctx, contentNodes(el.children), parent, fonts, depth + 1)
   slot.used = true
   const vars = new Map(slot.ctx.vars)

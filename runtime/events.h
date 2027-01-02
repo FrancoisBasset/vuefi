@@ -92,6 +92,9 @@ static void reveal(int i) {
     if (y + n->h > scroll + sys.height - 6) scroll = y + n->h + 6 - sys.height;
     scroll = clamp(scroll, 0, content_height - sys.height);
 }
+#if USE_ROUTER
+#include "routing/history.h"
+#endif
 // Commands from handlers run after the next stable tree. A click can
 // replace its own subtree, so queue identities, never transient indices.
 typedef struct {
@@ -232,11 +235,16 @@ static int cursor_kind(void) {
                                                                           : HAND;
 }
 static void render_tree(void) {
-#if HAS_DYNAMIC || USE_MEDIA || USE_VALIDITY || REMOTE_PICTURES || REMOTE_WALLS
+#if USE_ROUTER || HAS_DYNAMIC || USE_MEDIA || USE_VALIDITY || REMOTE_PICTURES || REMOTE_WALLS
     int rounds = 0;
     int dirty;
     do {
+#if USE_ROUTER
+        route_pump();
+        check(++rounds <= 48, L"Dynamic component cycle");
+#else
         check(++rounds <= 16, L"Dynamic component cycle");
+#endif
         dirty = 0;
 #endif
         if (fault) return;
@@ -273,8 +281,14 @@ static void render_tree(void) {
 #if HAS_DYNAMIC
         if (!fault) dirty |= app_sync();
 #endif
-#if HAS_DYNAMIC || USE_MEDIA || USE_VALIDITY || REMOTE_PICTURES || REMOTE_WALLS
+#if USE_ROUTER
+        dirty |= route_ready();
+#endif
+#if USE_ROUTER || HAS_DYNAMIC || USE_MEDIA || USE_VALIDITY || REMOTE_PICTURES || REMOTE_WALLS
     } while (!fault && dirty);
+#endif
+#if USE_ROUTER
+    route_idle();
 #endif
 }
 #if USE_SELECTION
@@ -331,6 +345,9 @@ static void refresh_contents(void) {
 #endif
     if (fault) return;
     arrange();
+#if USE_ROUTER
+    route_restore_scroll();
+#endif
     if (root_modal >= 0) {
         Node *n = nodes + root_modal;
 #if USE_SPACING
@@ -909,7 +926,13 @@ static void start_app(void) {
     network_update(0);
 #endif
 #endif
+#if USE_ROUTER
+    route_reset();
+#endif
     app_init();
+#if USE_ROUTER
+    route_boot();
+#endif
 #if HAS_MOUNT
     refresh_tree();
     if (!fault) app_mount();
@@ -922,6 +945,9 @@ static int animate(int ms) {
 #if USE_ANIMATION
     elapsed_time = (int)(((u32)elapsed_time + ms) & 0x7fffffffu);
     changed = app_frame(ms) || USE_ELAPSED;
+#if ROUTE_TRANSITION
+    changed |= route_animate(ms);
+#endif
 #if USE_GAUGES
     for (int j = 0; !changed && j < count; j++)
         changed = nodes[j].field.indeterminate && !nodes[j].hidden;

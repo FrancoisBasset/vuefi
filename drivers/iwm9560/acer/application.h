@@ -147,8 +147,9 @@ static void app_step(void) {
 #endif
     SessionMouse prev = link.mouse;
     link.mouse = mouse_poll();
-    if (link.mouse.connected && (link.mouse.dx || link.mouse.dy || link.mouse.wheel ||
-                                 prev.left != link.mouse.left || prev.right != link.mouse.right))
+    if (link.mouse.connected &&
+        (link.mouse.dx || link.mouse.dy || link.mouse.wheel || prev.left != link.mouse.left ||
+         prev.right != link.mouse.right || prev.side != link.mouse.side))
         station.activity = dd_ms();
 #if VUEFI_DEV
     if (toggle) link.mouse.dx = link.mouse.dy = link.mouse.wheel = 0;

@@ -1,6 +1,7 @@
 import { pollRequests, closeRequests, setNetworkProfile } from './network.js'
 import { paintFrame } from './frames.js'
 import { snapshot, restore, applyStyles } from './state.js'
+import { routeBridge } from './routes.js'
 
 const get = (id) => document.getElementById(id)
 const canvas = get('screen'),
@@ -20,6 +21,7 @@ let audio,
   lastFrame = 0,
   nextSample = 0
 const playing = new Set()
+const routes = routeBridge(window, () => app, display)
 
 const link = get('link')
 const traffic = get('traffic')
@@ -132,6 +134,7 @@ function display() {
     app = null
     return
   }
+  routes.sync()
   paintFrame(context, frame, pixels)
 }
 function tick(step) {
@@ -176,6 +179,7 @@ async function restart(keep = false, next = program, id = ++generation) {
   program = next
   epoch = next.epoch
   const saved = keep ? (app ? snapshot(app) : suspended) : []
+  routes.save()
   suspended = []
   cancelAnimationFrame(animation)
   stopAudio()
@@ -190,7 +194,9 @@ async function restart(keep = false, next = program, id = ++generation) {
   traffic.hidden = !app.network_stat
   nextReading = 0
   applyLink()
+  routes.prepare()
   const offset = app.init(width, height)
+  routes.restore()
   restore(app, saved)
   pixels = new Uint32Array(app.memory.buffer, offset, width * height)
   frame = context.createImageData(width, height)
@@ -298,6 +304,7 @@ canvas.onpointerdown = (event) => {
   } else if (event.button === 2) pointer(event, 3)
 }
 canvas.onpointerup = (event) => {
+  if (event.button === 3 || event.button === 4) return // History belongs to the browser.
   cancelMove()
   pointer(event, 0)
 }
@@ -351,6 +358,7 @@ events.onmessage = async (event) => {
     stopAudio()
     status('Check your code', 'error')
     if (app) suspended = snapshot(app)
+    routes.save()
     closeRequests(app)
     app?.unmount?.()
     app = program = null

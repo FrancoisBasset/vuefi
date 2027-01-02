@@ -20,7 +20,7 @@ npm install FrancoisBasset/vuefi
 npx vuefi doctor
 ```
 
-La commande courte utilise Git. Sans Git, remplacez la ligne d’installation par `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master`. Si vous avez déjà l’archive, utilisez `npm install ./vuefi-0.98.0.tgz`, en adaptant son chemin. Avec un clone Git, utilisez `npm ci` à la racine du dépôt puis `npm run dev` pour ouvrir le serveur de l’exemple compteur, ou `node bin/vuefi.js help` pour voir toutes les commandes.
+La commande courte utilise Git. Sans Git, remplacez la ligne d’installation par `npm install https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master`. Si vous avez déjà l’archive, utilisez `npm install ./vuefi-0.99.0.tgz`, en adaptant son chemin. Avec un clone Git, utilisez `npm ci` à la racine du dépôt puis `npm run dev` pour ouvrir le serveur de l’exemple compteur, ou `node bin/vuefi.js help` pour voir toutes les commandes.
 
 **Installation globale.** Pour utiliser la commande `vuefi` depuis plusieurs dossiers sur Linux, installez l’archive GitHub dans le préfixe de la version active de Node. Cette commande inclut les dépendances facultatives de la chaîne de compilation.
 
@@ -157,6 +157,8 @@ Pour examiner une erreur sur le PC, lancez `vuefi build --dev` ou `npm run build
 | --- | --- |
 | `new --list` | Affiche les modèles par catégorie et les besoins en FFmpeg, sans créer de dossier. |
 | `new [nom] [-t modèle] [-y]` | Assistant interactif. `--template` choisit le modèle. `--yes` ou une entrée non interactive utilise `my-first-app` et `minimal` par défaut. |
+| `new atlas -t router` | Crée [Waypost](routing.md), un atlas hors ligne avec plusieurs pages. |
+| `routes [dossier]` | Affiche les chemins, noms, fichiers, dispositions et redirections de l’application. |
 | `new ma-cle -t pc-kit` | [Crée un menu et quinze applications EFI](pc-kit.md) pour les essais sur PC. |
 | `new station --network acer9560` | Crée un lanceur Vue pour la [station ACPI du PH317-52](acer9560.md). |
 | `new station --network intel9560` | Ajoute le [pilote expérimental Intel Wireless-AC 9560](intel9560.md) au modèle Wi-Fi interactif. |

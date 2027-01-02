@@ -81,6 +81,13 @@ export async function simulate(data, width = 1280, height = 800, ranges = []) {
 // Let firmware tests boot the exact component shown in a guide.
 export async function makeRecipe(dir, name) {
   const md = await fs.readFile(path.join(root, 'docs', name + '.md'), 'utf8')
+  if (name === 'routing') {
+    const pages = md.matchAll(/```vue title="(pages\/[\w/\[\]-]+\.vue)"\n([\s\S]*?)\n```/g)
+    for (const [, file, source] of pages) {
+      await fs.mkdir(path.dirname(path.join(dir, file)), { recursive: true })
+      await fs.writeFile(path.join(dir, file), source)
+    }
+  }
   if (name === 'position')
     await fs.copyFile(path.join(example('testcard'), 'card.mp4'), path.join(dir, 'card.mp4'))
   if (name === 'testcard' || name === 'navigation') {

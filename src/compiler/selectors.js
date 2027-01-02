@@ -329,7 +329,8 @@ export function descriptor(ctx, el, node, classes) {
     node,
     parent: ctx.cssParent,
     host,
-    matchClass: (name) => or(match(name), el.transition?.names.get(name) ?? '0'),
+    matchClass: (name) =>
+      or(match(name), el.transition?.names.get(name) ?? el.routeClasses?.get(name) ?? '0'),
     variables,
     dark,
     reduced

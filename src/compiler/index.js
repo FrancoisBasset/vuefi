@@ -3,6 +3,9 @@ import { geometryProgram } from './lengths.js'
 import fs from 'node:fs'
 import path from 'node:path'
 import { projectFile, readComponent } from './source.js'
+import { isOutlet, records } from './router/records.js'
+import { publicRoutes, routeProgram } from './router/program.js'
+import { guardProgram } from './router/guards.js'
 import { prepareDocument } from './metadata.js'
 import { collectUtilities, nativeStyles } from './tailwind/index.js'
 import { utilities, utilitiesSync } from './tailwind/engine.js'
@@ -34,6 +37,11 @@ function textCapacity(build, entry) {
     if (files.size > 2048) source.fail(source.template, 'Too many local components.')
     for (const n of source.program.body) if (n.type === 'ImportDeclaration') add(n.source.value, n, true)
     function visit(el) {
+      if (!build.router && isOutlet(el.tag)) {
+        build.router = records(build)
+        limit = Math.max(limit, 1023)
+        for (const file of build.router.files) files.add(file)
+      }
       for (const p of el.props) {
         if (p.type !== 6) continue
         const value = p.value?.content
@@ -301,6 +309,7 @@ function generate({ build, settings, entry, sources, styles, check }, css) {
   const body =
     [
       ...flags,
+      ...(build.router ? ['#define USE_ROUTER 1'] : []),
       ...networkConfig(build, settings),
       ...relationFlags(build),
       '#define MAX_NODES ' + limit,
@@ -345,6 +354,7 @@ function generate({ build, settings, entry, sources, styles, check }, css) {
       '#if USE_NETWORK',
       '#include "net/online.h"',
       '#endif',
+      ...(build.router ? routeProgram(build.router) : []),
       '#include "events.h"',
       '#include "platform.h"',
       ...(build.styleValues?.length
@@ -367,6 +377,7 @@ function generate({ build, settings, entry, sources, styles, check }, css) {
           ]
         : []),
       '#ifdef PREVIEW',
+      ...(build.router ? ['#include "routing/preview.h"'] : []),
       ...(checks.length
         ? [
             '#include "direct.h"',
@@ -385,6 +396,7 @@ function generate({ build, settings, entry, sources, styles, check }, css) {
       'EXPORT(binding_size) int binding_size(int i) { return (u32)i < COUNT(bindings) ? bindings[i].size : 0; }',
       'EXPORT(refresh) void refresh(void) { redraw(); }',
       '#endif',
+      ...(build.router ? guardProgram(build.router) : []),
       'static void app_init(void) {loop_reset();',
       ...build.init,
       ...build.watchInit,
@@ -438,6 +450,7 @@ function generate({ build, settings, entry, sources, styles, check }, css) {
     audio: build.features.has('AUDIO'),
     stream: build.features.has('STREAM'),
     files: [...sources.keys(), ...build.images.keys(), ...build.dependencies],
+    routes: publicRoutes(build.router),
     // Never send source code to clients. The server compares this locally.
     stateLayout: build.features.has('FILES')
       ? null

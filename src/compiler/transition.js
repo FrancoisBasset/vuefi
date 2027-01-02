@@ -1,5 +1,7 @@
 import { attributes } from './attributes.js'
 import { truth } from './expressions.js'
+import { isOutlet } from './router/records.js'
+import { routeTransition } from './router/views.js'
 
 // A transitioning child stays alive until the last leave frame. The
 // native tree can therefore finish the animation while its neighbors
@@ -8,6 +10,8 @@ export function transitionChild(ctx, el, parent, fonts, depth, render) {
   const { source, build } = ctx
   const children = el.children.filter((c) => c.type !== 3 && (c.type !== 2 || c.content.trim()))
   const child = children[0]
+  if (children.length === 1 && isOutlet(child?.tag))
+    return routeTransition(ctx, el, child, parent, fonts, depth, render)
   if (
     !parent ||
     ctx.loop ||

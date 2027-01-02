@@ -299,6 +299,12 @@ export function common(ctx, el, node, kind, a) {
     }
   }
   // One dispatch may match a general observer and several shortcuts.
+  if (el.routeClick) {
+    push('role', 'ROLE_LINK')
+    push('interactive', 1)
+    if (!listeners.groups.has('EV_CLICK')) listeners.groups.set('EV_CLICK', [])
+    listeners.groups.get('EV_CLICK').push(el.routeClick)
+  }
   // .stop affects ancestors, never the remaining handlers on this node.
   if (listeners.once) build.view.push(`if(action<0) state_for(${node}->key);`)
   for (const [code, handlers] of listeners.groups) {

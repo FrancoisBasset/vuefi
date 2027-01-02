@@ -77,7 +77,7 @@ static void reset_app_mouse(SessionMouse mouse) {
     pointer_x = sys.pointer ? x : -1;
     pointer_y = sys.pointer ? y : -1;
     // A button held before entering the app is not a new press.
-    wait_for_release = mouse.left || mouse.right;
+    wait_for_release = mouse.left || mouse.right || mouse.side;
 }
 static void cancel_app_mouse(void) {
     if (app_cursor.down || app_cursor.right) pointer_input(app_cursor.x, app_cursor.y, 5, 0, 0, 0);
@@ -92,15 +92,18 @@ static int poll_app_mouse(SessionMouse mouse, int *changed) {
     }
     if (!sys.pointer) return 0;
     if (wait_for_release) {
-        wait_for_release = mouse.left || mouse.right;
-        mouse.left = mouse.right = 0;
+        wait_for_release = mouse.left || mouse.right || mouse.side;
+        mouse.left = mouse.right = mouse.side = 0;
     }
-    Sample sample = {
-        .x = mouse.dx, .y = mouse.dy, .wheel = mouse.wheel, .left = mouse.left, .right = mouse.right};
+    Sample sample = {.x = mouse.dx,
+                     .y = mouse.dy,
+                     .wheel = mouse.wheel,
+                     .left = mouse.left,
+                     .right = mouse.right,
+                     .side = mouse.side};
     Cursor *c = &app_cursor;
     if (!update_cursor(c, &app_mouse, sample)) return 0;
-    int state = c->context ? 3 : c->right ? 4 : c->pressed ? 1 : c->down ? 2 : 0;
-    *changed |= pointer_input(c->x, c->y, state, c->wheel, 0, 0);
+    *changed |= pointer_input(c->x, c->y, cursor_button(c), c->wheel, 0, 0);
     return 1;
 }
 

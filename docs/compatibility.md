@@ -175,6 +175,8 @@ VueFI vérifie les expressions avant d’appeler le compilateur natif. Consultez
 | `watch`, `watchEffect` | 🟡 | Références, dépendances lues et effets synchrones. |
 | `onMounted`, `onUnmounted`, `onTick`, `onFrame`, `requestAnimationFrame` | 🟡 | [Cycle de vie](graphics.md#cycle-de-vie), horloge et rappels de dessin. |
 | `defineProps`, `defineEmits` | 🟡 | [Propriétés obligatoires](syntax.md#composants-et-événements) scalaires ou listes en lecture seule, déclarées par nom ou par type. Un événement peut transmettre une valeur scalaire. |
+| `RouterView`, `RouterLink` | 🟡 | [Pages natives](routing.md), vues imbriquées, classes actives, dispositions et transitions `out-in`. |
+| `useRouter`, `useRoute`, `definePageMeta` | 🟡 | [Paramètres, requêtes, fragments et gardes synchrones](routing.md). Historique de 64 visites. |
 | `component`, `Transition` | 🟡 | Alternatives connues à la compilation et [transition d’un enfant natif](motion.md). |
 | `v-html`, `v-once`, `v-memo`, `v-cloak`, `Teleport`, `Suspense`, `KeepAlive` | 🔴 | Pas de HTML injecté à l’exécution ni de ces directives ou composants intégrés. |
 

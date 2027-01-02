@@ -1,4 +1,6 @@
 import { collectFrames } from './navigation.js'
+import { isOutlet, isLink } from './router/records.js'
+import { outlet, routerLink } from './router/views.js'
 import { dynamic, spreadBindings } from './dynamic.js'
 import { transitionChild } from './transition.js'
 import { arrayItem } from './state.js'
@@ -206,6 +208,8 @@ function element(ctx, el, parent, inherited, depth) {
   if (key && !directive(el, 'for')) source.fail(key, 'Use a scalar :key on the element with v-for.')
   el = spreadBindings(ctx, el)
   if (ctx.imports.has(el.tag)) return component(ctx, el, parent, inherited, depth)
+  if (isOutlet(el.tag)) return outlet(ctx, el, parent, inherited, depth, instantiate, element)
+  if (isLink(el.tag)) el = routerLink(ctx, el)
   if (el.tag === 'component' || el.tag === 'Component')
     return dynamic(ctx, el, parent, inherited, depth, element)
   if (el.tag === 'Transition' || el.tag === 'transition')

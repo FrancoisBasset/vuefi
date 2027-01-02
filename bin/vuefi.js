@@ -21,6 +21,7 @@ ${badge}     From a Vue component to bare metal.
   ${mint('vuefi new --list')}                       Browse starter projects by category
   ${mint('vuefi dev')} [dir] [--port 5173]          Start the live development preview
   ${mint('vuefi check')} [dir]                      Check syntax, types and assets
+  ${mint('vuefi routes')} [dir]                     List routes, page files, names and redirects
   ${mint('vuefi build')} [dir] [--no-iso]           Write production EFI and ISO files under dist/
   ${mint('vuefi build --dev')} [dir]                Keep firmware diagnostics under dist/dev/
   ${mint('vuefi wifi')} [dir]                       Detect Wi-Fi, save the driver and prepare .env
@@ -382,6 +383,12 @@ async function main() {
     log(
       `\n  ${mint('✓')}  ${project.name} is ready  ${dim('· ' + project.template)}\n\n     cd ${project.name}\n     npx vuefi dev\n\n  Edit App.vue, then run ${mint('npx vuefi build')}.\n`
     )
+    if (project.template === 'router')
+      log(
+        '  Explore pages/ with ' +
+          mint('npx vuefi routes') +
+          '. Try /#/trails/lake?view=profile in the preview.\n'
+      )
     if (project.template === 'pc-kit') {
       log('  PC Kit includes 15 tools. Keep the whole dist/EFI directory together.')
       if (project.network === 'intel9560')
@@ -416,6 +423,28 @@ async function main() {
     return
   }
   const root = path.resolve(arg ?? '.')
+  if (command === 'routes') {
+    const { compileForBuild } = await import('../src/compiler/index.js')
+    const { routes } = await compileForBuild(root, { check: true })
+    log(badge + '   Routes\n')
+    if (!routes.length) return log('  No routes. Add <RouterView /> to App.vue and create pages/index.vue.')
+    const width = Math.max(...routes.map((r) => r.path.length))
+    const names = Math.max(...routes.map((r) => r.name.length))
+    for (const r of routes) {
+      log(
+        '  ' +
+          mint(r.path.padEnd(width)) +
+          '  ' +
+          r.name.padEnd(names) +
+          '  ' +
+          dim(r.file) +
+          (r.redirect ? ' → ' + r.redirect : r.layout ? '  · ' + r.layout : '')
+      )
+    }
+    return log(
+      '\n  ' + mint('✓') + '  ' + routes.length + ' route' + (routes.length === 1 ? '' : 's') + ' detected'
+    )
+  }
   if (command === 'dev') {
     const port = Number(values.port ?? 5173)
     if (!Number.isInteger(port) || port < 1 || port > 65535)

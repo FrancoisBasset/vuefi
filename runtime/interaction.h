@@ -286,6 +286,14 @@ static int pointer_input(int x, int y, int state, int wheel, int touch, int modi
         return 0;
     }
 #endif
+#if USE_ROUTER
+    if (!touch && (state == 6 || state == 7)) {
+        if (fault || root_modal >= 0 || popup.type) return 0;
+        route_go(state == 6 ? -1 : 1);
+        redraw();
+        return 1;
+    }
+#endif
     ev.touch = touch;
     ev.modifiers = modifiers & 15;
     horizontal_wheel = modifiers & 16;

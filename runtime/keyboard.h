@@ -203,6 +203,12 @@ static void key_down(int key, int modifiers, int repeat, int timeout) {
         entry = held_key(0);
     if (entry) *entry = (HeldKey){key, modifiers, timeout, receiver};
     int handled = fire(id, EV_KEYDOWN) && ev.prevent;
+#if USE_ROUTER
+    if (!handled && modifiers == MOD_ALT && root_modal < 0 && (key == KEY_LEFT || key == KEY_RIGHT)) {
+        if (!ev.repeat) route_go(key == KEY_LEFT ? -1 : 1);
+        handled = 1;
+    }
+#endif
     if (!handled && key == KEY_ESCAPE && report_key) {
         report_key = 0;
         handled = 1;

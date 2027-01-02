@@ -8,6 +8,10 @@
 enum { WAIT_NETWORK = 1, WAIT_FETCH };
 typedef struct {
     int index, handler, pc, wait, progress, observed;
+#if USE_ROUTER
+    int owner, method;
+    u32 visit;
+#endif
     WebRequest *request;
     Text error;
     u16 message[TEXT_CAP];
@@ -68,6 +72,32 @@ static void async_request(AsyncTask *t, int callback) {
     t->observed = 0;
     if (!t->request) t->error = L"All network request slots are busy";
 }
+#if USE_ROUTER
+// Retire the channel and continuation together. No rejection/finally
+// callback may write into another instance of a departed page.
+static void async_cancel_route(int owner, int method, u32 visit) {
+    for (int i = 0; i < COUNT(tasks); i++) {
+        AsyncTask *t = tasks + i;
+        if (t->handler && t->owner == owner && (!method || (method == t->method && t->visit != visit))) {
+            t->error = 0;
+            async_finish(t);
+        }
+    }
+}
+// An updated parameter or filter may run the same loader again. Replace
+// its old work while retaining other methods and parallel calls made in
+// the same visit, including requests owned by persistent layouts.
+static AsyncTask *async_for_route(int handler, int owner, int method, u32 visit) {
+    async_cancel_route(owner, method, visit);
+    AsyncTask *t = async_new(handler);
+    if (t) {
+        t->owner = owner;
+        t->method = method;
+        t->visit = visit;
+    }
+    return t;
+}
+#endif
 static int async_step(void) {
     int changed = 0;
     for (int i = 0; i < COUNT(tasks) && !fault; i++) {

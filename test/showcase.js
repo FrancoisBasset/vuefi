@@ -54,6 +54,7 @@ const apps = [
   ['tw-boot', 0x11182b],
   ['tw-gallery', 0xf6f1e7],
   ['tw-player', 0x10131b],
+  ['router', 0xf5f4ec],
   ['studio', 0x10181b],
   ['testcard', 0xe6e5dc]
 ]

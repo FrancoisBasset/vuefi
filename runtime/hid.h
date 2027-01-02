@@ -5,7 +5,7 @@ typedef struct {
     int bit, size, low, high, relative;
 } HidField;
 typedef struct {
-    HidField x, y, left, wheel, right;
+    HidField x, y, left, wheel, right, back, forward;
     int id, bytes;
 } HidReport;
 typedef struct {
@@ -111,6 +111,8 @@ static int hid_layout(const u8 *data, int length, HidReport *out) {
                 HidField f = {(int)(start + j * g.size), (int)g.size, g.low, g.high, !!(value & 4)};
                 if (usage == 0x90001 && f.size == 1) r->left = f;
                 if (usage == 0x90002 && f.size == 1) r->right = f;
+                if (usage == 0x90004 && f.size == 1) r->back = f;
+                if (usage == 0x90005 && f.size == 1) r->forward = f;
                 if (usage == 0x10030) r->x = f;
                 if (usage == 0x10031) r->y = f;
                 if (usage == 0x10038 && f.relative) r->wheel = f;
@@ -139,6 +141,11 @@ static int hid_value(const u8 *data, HidField field) {
         value |= (u32)((data[b / 8] >> (b % 8)) & 1) << i;
     }
     return field.low < 0 ? hid_signed(value, field.size) : (int)value;
+}
+// Only consume button usages actually present in this report descriptor.
+// The reserved bits in a three-byte boot packet carry no navigation data.
+static int hid_side_buttons(const u8 *data, const HidReport *r) {
+    return !!hid_value(data, r->back) | (!!hid_value(data, r->forward) << 1);
 }
 static const u8 *hid_payload(const HidReport *r, const u8 *data, int length) {
     if (!r->bytes || length < r->bytes) return 0;

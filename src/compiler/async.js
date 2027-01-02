@@ -309,5 +309,12 @@ export function startAsync(ctx, n, args) {
     ${code}
     ${exit}: async_finish(t);
   }`
-  return `do {AsyncTask *${start}=async_new(${handler});if(${start}){${params}app_async(${start});}}while(0);`
+  // onMounted(load) and watch(..., load) have separate continuations
+  // but share a method in this particular component instance.
+  let acquire = `async_new(${handler})`
+  if (ctx.routeTasks) {
+    if (!ctx.routeTasks.has(n)) ctx.routeTasks.set(n, handler)
+    acquire = `async_for_route(${handler},${ctx.routeScope?.id ?? 0},${ctx.routeTasks.get(n)},route_revision)`
+  }
+  return `do {AsyncTask *${start}=${acquire};if(${start}){${params}app_async(${start});}}while(0);`
 }

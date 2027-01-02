@@ -1,5 +1,6 @@
 // Device-independent tests for the actual firmware input code.
 #include <assert.h>
+#define USE_ROUTER 1
 #include "base.h"
 #include "efi.h"
 #include "pointer.h"
@@ -195,6 +196,18 @@ static void mouse_descriptor(void) {
     Cursor c = {.x = 640, .y = 400};
     assert(update_cursor(&c, &device, s));
     assert(c.x == 440 && c.y == 535 && c.wheel == -1 && c.pressed);
+    for (int i = 2; i < COUNT(packet); ++i)
+        packet[i] = 0;
+    packet[1] = 8; // Button 4, stationary.
+    assert(hid_sample(&layout, packet, 6, &s) && s.side == 1);
+    assert(update_cursor(&c, &device, s) && cursor_button(&c) == 6);
+    assert(!update_cursor(&c, &device, s)); // a held button is not a second press
+    packet[1] = 0;
+    assert(hid_sample(&layout, packet, 6, &s) && !update_cursor(&c, &device, s));
+    packet[1] = 16;
+    assert(hid_sample(&layout, packet, 6, &s) && s.side == 2);
+    assert(update_cursor(&c, &device, s) && cursor_button(&c) == 7);
+    assert(hid_sample(&hid_boot_mouse, packet + 1, 3, &s) && !s.side);
     packet[0] = 2;
     assert(!hid_sample(&layout, packet, 6, &s));
 }

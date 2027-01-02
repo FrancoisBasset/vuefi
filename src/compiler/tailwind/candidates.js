@@ -172,7 +172,14 @@ function scan(source, shared, variables, graph) {
       })
     }
     for (const p of el.props) {
-      if (p.type === 6 && p.name === 'class' && p.value) add(p.value.content, p)
+      if (
+        p.type === 6 &&
+        p.value &&
+        (p.name === 'class' ||
+          (['RouterLink', 'router-link'].includes(el.tag) &&
+            ['active-class', 'exact-active-class'].includes(p.name)))
+      )
+        add(p.value.content, p)
       if (p.type === 6 && p.name === 'style' && p.value) themeReferences(p.value.content, variables)
       if (p.type === 7 && p.name === 'bind' && p.exp) {
         if (p.arg?.content === 'class') read(source.expr(p.exp))

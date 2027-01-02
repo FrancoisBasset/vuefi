@@ -6,11 +6,12 @@ VueFI réutilise la syntaxe des composants Vue 3 et compile un sous-ensemble fer
 
 ## Organisation
 
-- `App.vue` est le point d’entrée. Chaque composant contient exactement un `<template>`, au plus un `<script setup>` et au plus un `<style>` ou `<style scoped>`.
+- `App.vue` est le point d’entrée. À l’exception des [redirections](routing.md#contrôler-une-navigation), chaque composant contient exactement un `<template>`, au plus un `<script setup>` et au plus un `<style>` ou `<style scoped>`.
 - Le template a un seul élément racine stable. Placez les conditions et les boucles à l’intérieur de cette racine.
 - Les chemins des composants locaux et des ressources sont relatifs au composant qui les importe et restent dans le dossier du projet. Les imports de composants commencent par une majuscule.
 - Les styles sont locaux, même sans `scoped`. Une règle de la page parente ne cible pas directement les éléments du composant enfant. La couleur, la taille et la graisse du texte, son espacement et son alignement sont hérités par défaut.
 - Le script accepte des déclarations `const`, des imports, des fonctions nommées et `onTick(handler)`. Les [fonctions de cycle de vie, les minuteries et watch](graphics.md#cycle-de-vie) permettent de réagir aux changements d’état et de temps. Les assistants `ref`, `reactive`, `computed`, `watch`, `watchEffect`, `defineProps`, `defineEmits`, `uefi` et `onTick` sont intégrés. Vous pouvez écrire `import { ref, computed } from 'vue'` sans installer Vue. Aucun module tiers n’est exécuté.
+- Pour naviguer entre des pages, utilisez `<RouterView />`, `<RouterLink>`, `useRouter()` et `useRoute()`. Le [guide de routage](routing.md) décrit les paramètres, les gardes et les dispositions.
 
 ## État et expressions
 

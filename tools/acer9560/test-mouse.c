@@ -462,6 +462,11 @@ static void check_wheel(void) {
     const u8 pan[] = {0, 0, 0, 0, 0, 1};
     s = send_report(pan, sizeof pan);
     assert(s.connected && !s.left && !s.right && !s.dx && !s.dy && !s.wheel);
+    const u8 back[] = {8, 0, 0, 0, 0, 0}, forward[] = {16, 0, 0, 0, 0, 0};
+    assert(send_report(back, sizeof back).side == 1);
+    assert(mouse_poll().side == 1);
+    assert(send_report(forward, sizeof forward).side == 2);
+    assert(!send_report(pan, sizeof pan).side);
 }
 static void check_reports(void) {
     static u32 registers[128];

@@ -57,7 +57,8 @@ export const templates = new Map([
   ['downloads', 'Download a file · confirm a new copy or verify in memory'],
   ['connected-dashboard', 'Link monitor · traffic, requests and response time'],
   ['usb-network', 'USB Ethernet · tethering, DHCP and HTTPS'],
-  ...tailwindTemplates
+  ...tailwindTemplates,
+  ['router', 'Waypost · trail atlas with pages, parameters and history']
 ])
 // A PC kit is composed at creation time from the separately usable
 // examples. The gallery lists each example once and needs no kit variants.
@@ -90,7 +91,8 @@ const groups = [
   ],
   ['Connected', connected],
   ['Collections', ['pc-kit']],
-  ['Tailwind CSS', [...tailwindTemplates.keys()]]
+  ['Tailwind CSS', [...tailwindTemplates.keys()]],
+  ['Navigation', ['router']]
 ]
 const names = groups.flatMap(([, items]) => items)
 
@@ -336,6 +338,7 @@ export async function scaffold(name, template, { yes = false, log = console.log,
     scripts: { dev: 'vuefi dev', build: 'vuefi build', check: 'vuefi check', qemu: 'vuefi run' },
     devDependencies: { vuefi: 'https://codeload.github.com/FrancoisBasset/vuefi/tar.gz/refs/heads/master' }
   }
+  if (template === 'router') manifest.scripts.routes = 'vuefi routes'
   if (
     template === 'pc-kit' ||
     ((connected.includes(template) || dedicated === 'wifi') && !['usb', 'ethernet'].includes(adapter))
@@ -357,6 +360,12 @@ export async function scaffold(name, template, { yes = false, log = console.log,
       '',
       'Edit App.vue. If this project has moved away from the original VueFI installation, run `npm install` first.',
       '',
+      ...(template === 'router'
+        ? [
+            'Run `npm run routes` to see the atlas. Edit `pages/index.vue` or `pages/trails/[id].vue`, then open `/#/trails/lake?view=profile` in the preview. [Routing guide](https://github.com/FrancoisBasset/vuefi/blob/master/docs/routing.md).',
+            ''
+          ]
+        : []),
       'Tailwind CSS is ready. Try `class="p-4 text-blue-600"` or read the [native utility guide](https://github.com/FrancoisBasset/vuefi/blob/master/docs/tailwind.md).',
       '',
       '- `npm run dev` starts the live preview server. Compatible style edits preserve refs.',

@@ -12,6 +12,7 @@ const pages = new Map([
   ['/network.js', ['network.js', 'text/javascript; charset=utf-8']],
   ['/frames.js', ['frames.js', 'text/javascript; charset=utf-8']],
   ['/state.js', ['state.js', 'text/javascript; charset=utf-8']],
+  ['/routes.js', ['routes.js', 'text/javascript; charset=utf-8']],
   ['/style.css', ['style.css', 'text/css; charset=utf-8']]
 ])
 

@@ -69,8 +69,13 @@ static int hid_sample(const HidReport *r, const u8 *data, int length, Sample *s)
         y = absolute_pixel(y < r->y.low ? 0 : (u32)y - (u32)r->y.low, (u32)r->y.high - (u32)r->y.low,
                            sys.height);
     }
-    *s = (Sample){
-        x, y, hid_value(data, r->wheel), hid_value(data, r->left), !r->x.relative, hid_value(data, r->right)};
+    *s = (Sample){.x = x,
+                  .y = y,
+                  .wheel = hid_value(data, r->wheel),
+                  .left = hid_value(data, r->left),
+                  .absolute = !r->x.relative,
+                  .right = hid_value(data, r->right),
+                  .side = hid_side_buttons(data, r)};
     return 1;
 }
 static int usb_sample(Usb *usb, const UsbMouse *mouse, Sample *s) {

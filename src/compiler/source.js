@@ -4,6 +4,7 @@ import { parse as parseVue } from '@vue/compiler-dom'
 import { parse, parseExpression } from '@babel/parser'
 import { pinnedAsset } from '../assets.js'
 import { supported } from './font.js'
+import { redirectOnly } from './router/meta.js'
 
 export class Diagnostic extends Error {
   constructor(file, code, loc, message) {
@@ -162,15 +163,19 @@ export function readComponent(root, filename, build) {
       fail(node, 'Use <script setup> for native state and handlers.')
     blocks.set(node.tag, node)
   }
-  const template = blocks.get('template')
-  if (!template) fail(null, 'Add a <template> with one root element.')
-  const children = template.children.filter((c) => c.type !== 3 && (c.type !== 2 || c.content.trim()))
-  if (children.length !== 1 || children[0].type !== 1)
-    fail(template, 'Wrap the template in one root element, for example <main>.')
   const script = blocks.get('script')?.innerLoc
   const program = script ? js(script.source, script.start).program : { body: [] }
   if (program.directives?.length || program.interpreter)
     fail(script, 'Directives and shebangs are not supported.')
+  let template = blocks.get('template')
+  // A redirect has no mounted view. Give the component traversal an
+  // empty root without changing source positions for the script.
+  if (!template && path.relative(root, filename).startsWith('pages' + path.sep) && redirectOnly(program))
+    template = parseVue('<div/>')
+  if (!template) fail(null, 'Add a <template> with one root element.')
+  const children = template.children.filter((c) => c.type !== 3 && (c.type !== 2 || c.content.trim()))
+  if (children.length !== 1 || children[0].type !== 1)
+    fail(template, 'Wrap the template in one root element, for example <main>.')
   return {
     file,
     filename,
