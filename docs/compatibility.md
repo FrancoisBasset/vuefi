@@ -176,7 +176,7 @@ VueFI vérifie les expressions avant d’appeler le compilateur natif. Consultez
 | `v-slot` | 🟡 | Défaut, noms statiques et valeurs scalaires. Raccourci `#`. |
 | `ref`, `reactive`, `computed` | 🟡 | Valeurs typées, objets et tableaux bornés, références d’éléments, [listes de lecteurs](media.md#lecteurs-dans-une-boucle) et expressions calculées. |
 | `watch`, `watchEffect` | 🟡 | Références, dépendances lues et effets synchrones. |
-| `onMounted`, `onUnmounted`, `onTick`, `onFrame`, `requestAnimationFrame` | 🟡 | [Cycle de vie](graphics.md#cycle-de-vie), horloge et rappels de dessin. |
+| `onMounted`, `onUnmounted`, `onTick`, `onFrame` | 🟡 | [Cycle de vie](graphics.md#cycle-de-vie), horloge et rappels de dessin. |
 | `defineProps`, `defineEmits` | 🟡 | [Propriétés obligatoires](syntax.md#composants-et-événements) scalaires ou listes en lecture seule, déclarées par nom ou par type. Un événement peut transmettre une valeur scalaire. |
 | `RouterView`, `RouterLink` | 🟡 | [Pages natives](routing.md), vues imbriquées, classes actives, dispositions et transitions `out-in`. |
 | `useRouter`, `useRoute`, `definePageMeta` | 🟡 | [Paramètres, requêtes, fragments et gardes synchrones](routing.md). Historique de 64 visites. |

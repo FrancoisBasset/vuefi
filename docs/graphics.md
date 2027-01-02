@@ -106,7 +106,11 @@ Les gestionnaires peuvent être des fonctions nommées ou des fonctions synchron
 | `onFrame((delta, elapsed) => …)` | À chaque image programmée. Les arguments sont des millisecondes. `uefi.elapsedMs` fournit le temps écoulé. |
 | `onTick(fn)` | Environ une fois par seconde avec l’horloge du firmware. |
 | `setTimeout(fn, 500)` / `setInterval(fn, 500)` | Une fois ou régulièrement. Le délai littéral va de 1 à 86 400 000 ms. Les retards sont regroupés pour laisser la main aux périphériques. |
-| `requestAnimationFrame(fn)` | À la prochaine image, avec le temps écoulé. Pour une animation continue utilisez `onFrame`. |
+| `requestAnimationFrame(fn)` | Une fois à la prochaine image. Le rappel reçoit le temps écoulé depuis le début de l’application en millisecondes. |
 | `watch(ref, (value, old) => …)` | Sur changement d’une référence, d’un calcul ou d’un getter scalaire. L’option `{ immediate: true }` appelle aussi le gestionnaire à l’initialisation. |
 
-Déclarez les hooks et les minuteries au premier niveau du script. Conservez un identifiant par `const timer = setInterval(fn, 500)` puis utilisez `clearInterval(timer)`, `clearTimeout(timer)` ou `cancelAnimationFrame(timer)` selon le cas. La cadence dépend des temps de calcul et du transfert de l’écran. Un composant masqué demeure instancié. L’exécution signale les cycles réactifs persistants.
+Déclarez les hooks et les minuteries au premier niveau du script. Conservez l’identifiant renvoyé par `setInterval` ou `setTimeout` puis utilisez `clearInterval(timer)` ou `clearTimeout(timer)` selon le cas.
+
+Une demande `requestAnimationFrame` peut aussi partir d’un gestionnaire ou du rappel lui-même. Pour l’annuler, passez son identifiant à `cancelAnimationFrame`. La sortie de la vue annule ses demandes en attente. Consultez les [exemples de boucles de rendu](three.md#un-cube-dans-appvue).
+
+La cadence dépend des temps de calcul et du transfert de l’écran. Un composant masqué demeure instancié. L’exécution signale les cycles réactifs persistants.
